@@ -287,7 +287,7 @@ void dos_int21(void)
         break;
     }
     case 0x2C: {
-        uint32_t ms = plat_ticks();
+        uint32_t ms = machine_ms();
         time_t t = time(NULL);
         struct tm *tm = localtime(&t);
         CH = (uint8_t)tm->tm_hour;

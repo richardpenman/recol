@@ -143,7 +143,7 @@ static void sb_start_block(int len)
     dma[ch].addr = (uint16_t)(dma[ch].base_addr + pos);
     sb.playing = 1;
     uint32_t ms = (uint32_t)((int64_t)len * 1000 / rate);
-    sb.irq_due = plat_ticks() + (ms ? ms : 1);
+    sb.irq_due = machine_ms() + (ms ? ms : 1);
 }
 
 static int dsp_args(uint8_t cmd)
@@ -179,7 +179,7 @@ static void dsp_command(void)
     case 0x41: case 0x42: sb.rate = a[0] << 8 | a[1]; break;
     case 0x48: sb.block_len = (a[0] | a[1] << 8) + 1; break;
     case 0x80:                                          /* silence: just the IRQ */
-        sb.irq_due = plat_ticks() + (uint32_t)(((a[0] | a[1] << 8) + 1) * 1000 / (sb.rate ? sb.rate : 11025)) + 1;
+        sb.irq_due = machine_ms() + (uint32_t)(((a[0] | a[1] << 8) + 1) * 1000 / (sb.rate ? sb.rate : 11025)) + 1;
         sb.autoinit = 0;
         break;
     case 0xD0: case 0xD5: sb.paused = 1; break;
@@ -198,7 +198,7 @@ static void dsp_command(void)
     }
     case 0xE4: sb.test = a[0]; break;
     case 0xE8: sb_out(sb.test); break;
-    case 0xF2: case 0xF3: sb.irq_due = plat_ticks() + 1; sb.autoinit = 0; sb.playing = 0; break;
+    case 0xF2: case 0xF3: sb.irq_due = machine_ms() + 1; sb.autoinit = 0; sb.playing = 0; break;
     default:
         if (c >= 0xC0 && c <= 0xCF) {                   /* SB16 8-bit DMA: mode, length */
             sb.autoinit = (c & 4) != 0;
@@ -344,7 +344,7 @@ void sound_init(void)
     sb.speaker = 1;
     sb.block_len = 2048;
     audio_ok = !getenv("RECOL_NO_AUDIO") && plat_audio_open(OUT_RATE) == 0;
-    mix_t0 = plat_ticks();
+    mix_t0 = machine_ms();
     mix_pos = 0;
     if (getenv("RECOL_WAV") && (wav = fopen(getenv("RECOL_WAV"), "wb")) != NULL) {
         audio_ok = 1;

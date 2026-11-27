@@ -15,6 +15,11 @@ int machine_load(const char *exe_name);
 /* Set up DOS, the BIOS data area and the hardware, then run the program. Returns its exit code. */
 int machine_run(void);
 
+/* The PC's time in ms: the host's clock, or with RECOL_VCLOCK a virtual clock that advances
+ * with the program's work and polling, so that runs are reproducible (tests). */
+uint32_t machine_ms(void);
+/* Wait ms milliseconds of the PC's time (sleeping on the host unless the clock is virtual). */
+void machine_wait(uint32_t ms);
 void machine_interrupt(uint8_t n);
 /* The program is polling (the retrace, keyboard, mouse, clock): when it polls very often, sleep
  * a little instead of spinning. */

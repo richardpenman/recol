@@ -201,7 +201,7 @@ static void int16(void)
         while (RW(BDA, 0x1A) == RW(BDA, 0x1C)) {
             cpu_irq_service();
             if (RW(BDA, 0x1A) == RW(BDA, 0x1C))
-                plat_delay(5);
+                machine_wait(5);
         }
         {
             uint16_t head = RW(BDA, 0x1A);
@@ -358,17 +358,35 @@ static void bios_int8(void)
 
 int cpu_irq_hold;
 
+static int vclock;            /* RECOL_VCLOCK */
+static double vclock_ms;
+
+uint32_t machine_ms(void) { return vclock ? (uint32_t)vclock_ms : plat_ticks(); }
+
+void machine_wait(uint32_t ms)
+{
+    if (vclock) {
+        vclock_ms += ms;
+        plat_poll();
+    } else {
+        plat_delay(ms);
+    }
+}
+
 void cpu_irq_service(void)
 {
     cpu.irq_countdown = 2000;
     if (in_irq || cpu_irq_hold)
         return;
-    uint32_t now = plat_ticks();
+    if (vclock)
+        vclock_ms += 0.2;   /* 2000 loop iterations of a 386 */
+    uint32_t now = machine_ms();
     if (now == next_check)
         return;
     next_check = now;
     in_irq = 1;
-    if ((int32_t)(now - next_present) >= 0) {
+    uint32_t host = plat_ticks();   /* the window is updated by the host's clock */
+    if ((int32_t)(host - next_present) >= 0) {
         plat_poll();
         if (plat_quit_requested())
             machine_exit(0);
@@ -376,7 +394,7 @@ void cpu_irq_service(void)
         while ((sc = plat_pc_scancode(&down)) >= 0)
             kbd_push_scancode((uint8_t)(down ? sc : sc | 0x80));
         video_present();
-        next_present = now + 15;
+        next_present = host + 15;
     }
     script_tick(now);
     if (trace_after && now >= trace_after) {
@@ -404,6 +422,10 @@ void machine_idle_poll(void)
 {
     static uint32_t last_ms;
     static int polls;
+    if (vclock) {
+        vclock_ms += 0.25;  /* a busy-waiting poll */
+        return;
+    }
     uint32_t now = plat_ticks();
     if (now != last_ms) {
         last_ms = now;
@@ -509,6 +531,7 @@ int machine_run(void)
             return 1;
         }
     }
+    vclock = getenv("RECOL_VCLOCK") != NULL;
     bios_init();
     ports_init();
     sound_init();
@@ -518,7 +541,7 @@ int machine_run(void)
     if (getenv("RECOL_SEED"))
         machine_seed = atol(getenv("RECOL_SEED")) & 0x7FFF;
     if (getenv("RECOL_TRACE_AFTER"))   /* start the call trace after this many ms */
-        trace_after = plat_ticks() + (uint32_t)atoi(getenv("RECOL_TRACE_AFTER"));
+        trace_after = machine_ms() + (uint32_t)atoi(getenv("RECOL_TRACE_AFTER"));
     memset(&cpu, 0, sizeof cpu);
     cpu.ds = cpu.es = PSP_SEG;
     cpu.ss = RECOMP_SS;
@@ -527,7 +550,7 @@ int machine_run(void)
     cpu.fop = F_EXPL;
     cpu.fexpl = 0x0202;
     cpu.irq_countdown = 2000;
-    timer_due = plat_ticks();
+    timer_due = machine_ms();
     RECOMP_ENTRY();
     fprintf(stderr, "recol: the program returned from its entry point\n");
     return 0;

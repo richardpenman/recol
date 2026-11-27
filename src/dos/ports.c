@@ -37,7 +37,7 @@ uint8_t port_in8(uint16_t port)
     }
     case 0x3DA: {
         /* vertical retrace (bit 3) for ~1.4 ms of each 14.3 ms frame (70 Hz) */
-        uint32_t t = plat_ticks() % 14;
+        uint32_t t = machine_ms() % 14;
         machine_idle_poll();
         IRQ_POLL();
         return (uint8_t)(t < 2 ? 0x09 : (t & 1));
@@ -47,7 +47,7 @@ uint8_t port_in8(uint16_t port)
     case 0x61: return port61;
     case 0x64: return 0x14;
     case 0x21: return 0;
-    case 0x40: return (uint8_t)(plat_ticks() * 1193);
+    case 0x40: return (uint8_t)(machine_ms() * 1193);
     case 0x201: return 0xF0;  /* no joystick (buttons up, axes timed out) */
     default:
         if (verbose)
