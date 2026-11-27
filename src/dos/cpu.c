@@ -10,11 +10,12 @@
 Cpu cpu;
 uint32_t ret_stack[RET_STACK_MAX];
 int cpu_trace;
+uint32_t cpu_where;
 
 void cpu_trace_enter(uint16_t seg, uint16_t off)
 {
-    fprintf(stderr, "> %04x:%04x d%d ax=%04x bx=%04x cx=%04x dx=%04x si=%04x di=%04x bp=%04x sp=%04x ds=%04x es=%04x [sp]=%04x %04x %04x %04x %04x %04x\n",
-            seg, off, ret_sp, AX, BX, CX, DX, SI, DI, BP, SP, DS, ES, RW(SS, SP), RW(SS, SP + 2), RW(SS, SP + 4),
+    fprintf(stderr, "> %04x:%04x (loop %04x:%04x) d%d ax=%04x bx=%04x cx=%04x dx=%04x si=%04x di=%04x bp=%04x sp=%04x ds=%04x es=%04x [sp]=%04x %04x %04x %04x %04x %04x\n",
+            seg, off, cpu_where >> 16, cpu_where & 0xFFFF, ret_sp, AX, BX, CX, DX, SI, DI, BP, SP, DS, ES, RW(SS, SP), RW(SS, SP + 2), RW(SS, SP + 4),
             RW(SS, SP + 6), RW(SS, SP + 8), RW(SS, SP + 10));
 }
 int ret_sp, unwind_to = -1;

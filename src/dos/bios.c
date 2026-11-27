@@ -20,6 +20,8 @@ static uint32_t next_present, next_check;
 static double timer_due;          /* ms of the next timer interrupt */
 static int video_mode = 3;
 static int in_irq;
+long machine_seed = -1;
+static uint32_t trace_after;
 
 /* mouse */
 static struct {
@@ -70,7 +72,7 @@ void video_present(void)
     if (vga_dac_dirty) {
         uint8_t rgb[768];
         for (int i = 0; i < 768; i++)
-            rgb[i] = (uint8_t)((vga_dac[i] & 63) * 255 / 63);
+            rgb[i] = (uint8_t)((vga_dac[i] & 63) << 2 | (vga_dac[i] & 63) >> 4); /* as DOSBox */
         plat_set_palette(rgb);
         vga_dac_dirty = 0;
     }
@@ -345,6 +347,9 @@ static void bios_int8(void)
     t++;
     WW(BDA, 0x6C, (uint16_t)t);
     WW(BDA, 0x6E, (uint16_t)(t >> 16));
+    /* the diskette motor time-out: programs set it and wait for the tick to count it down */
+    if (RB(BDA, 0x40))
+        WB(BDA, 0x40, (uint8_t)(RB(BDA, 0x40) - 1));
     cpu_int(0x1C);
 }
 
@@ -369,6 +374,10 @@ void cpu_irq_service(void)
         next_present = now + 15;
     }
     script_tick(now);
+    if (trace_after && now >= trace_after) {
+        cpu_trace = 1;
+        trace_after = 0;
+    }
     if (cpu.iflag) {
         int n = 0;
         while (timer_due <= now && n < 4) {
@@ -472,6 +481,10 @@ int machine_run(void)
     dos_init();
     script_init();
     cpu_trace = getenv("RECOL_TRACE_CALLS") != NULL;
+    if (getenv("RECOL_SEED"))
+        machine_seed = atol(getenv("RECOL_SEED")) & 0x7FFF;
+    if (getenv("RECOL_TRACE_AFTER"))   /* start the call trace after this many ms */
+        trace_after = plat_ticks() + (uint32_t)atoi(getenv("RECOL_TRACE_AFTER"));
     memset(&cpu, 0, sizeof cpu);
     cpu.ds = cpu.es = PSP_SEG;
     cpu.ss = RECOMP_SS;

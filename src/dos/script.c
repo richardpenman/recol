@@ -157,6 +157,12 @@ void script_tick(uint32_t now)
             char path[512];
             video_present();
             snprintf(path, sizeof path, "%s/%s.bmp", shot_dir, arg);
+            if (getenv("RECOL_SHOT_INFO")) {
+                long dac = 0, vram = 0;
+                for (int k = 0; k < 768; k++) dac += vga_dac[k];
+                for (int k = 0; k < 64000; k++) vram += mem[0xA0000 + k] != 0;
+                fprintf(stderr, "shot %s: DAC sum %ld, %ld non-zero pixels\n", arg, dac, vram);
+            }
             if (plat_save_screenshot(path) != 0)
                 fprintf(stderr, "script: cannot write %s\n", path);
         } else if (strcmp(cmd, "quit") == 0) {

@@ -34,6 +34,14 @@ JCC = {'jo': 'OF()', 'jno': '!OF()', 'jb': 'CF()', 'jae': '!CF()', 'je': 'ZF()',
        'jg': '(!ZF() && SF() == OF())'}
 
 
+# Instructions replaced by C (address relative to the load segment -> code). The random seed:
+# `call far 0C0C:0012` (the BIOS tick count) at 09EF:0008 becomes the fixed seed when one is set
+# (RECOL_SEED; harness/patch_seed.py does the same to the original for the reference runs).
+HOOKS = {
+    (0x09EF, 0x0008): 'if (machine_seed >= 0) AX = (uint16_t)machine_seed; else { %(orig)s }',
+}
+
+
 class Unsupported(Exception):
     pass
 
@@ -258,7 +266,7 @@ class Emitter:
 
     def jump(self, from_off, to):
         if to <= from_off:
-            self.w('IRQ_POLL();')
+            self.w('IRQ_POLL_AT(0x%04x, 0x%04x);' % (self.f.seg, from_off))
         self.w('goto %s;' % self.label(to))
 
     def call_name(self, seg, off):
@@ -267,6 +275,18 @@ class Emitter:
     # the instruction ----------------------------------------------------------
     def insn(self, o, i):
         f = self.f
+        hook = HOOKS.get((f.seg - LOAD_SEG, o))
+        if hook and i is not None:
+            del HOOKS[(f.seg - LOAD_SEG, o)]
+            try:
+                saved, self.out = self.out, []
+                cont = self.insn(o, i)
+                orig = ' '.join(self.out)
+            finally:
+                self.out = saved
+                HOOKS[(f.seg - LOAD_SEG, o)] = hook
+            self.w(hook % dict(orig=orig))
+            return cont
         if i is None:
             self.w('cpu_bad_code(0x%04x, 0x%04x);' % (f.seg, o))
             return False
