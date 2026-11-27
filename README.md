@@ -60,6 +60,13 @@ through the emulated OPL2; `midi` keeps CONFIG.COL's General MIDI, silent for no
 `RECOL_SEED=N` (a fixed random seed), `RECOL_SCRIPT=file` with `RECOL_SHOTS=dir`
 (scripted input and screenshots, the harness's commands), `RECOL_WAV=file` (record the sound).
 
+### Windows from Linux
+
+`make windows GAME=...` cross-compiles `build/windows-x86_64/recol.exe` (with `SDL2.dll`) using
+[Zig](https://ziglang.org) 0.13 in `toolchain/zig` and SDL2's MinGW development release in
+`toolchain/sdl2-mingw`; `WINARCH=x86` makes a 32-bit build (which 32-bit Wine runs). The 32-bit
+build under Wine gives the same screens as the Linux build.
+
 ### Browser version
 
 `make web GAME=...` builds `build/web` (a page, `recol.js` and `recol.wasm`; no server-side

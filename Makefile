@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all build recomp run build/recol insn-test test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: all build recomp run build/recol windows insn-test test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -126,3 +126,23 @@ assets:
 
 clean:
 	rm -rf build
+
+# ---- Windows build, cross-compiled with Zig (toolchain/zig) and SDL2's MinGW release
+# (toolchain/sdl2-mingw); the result runs on Windows, or under Wine ----
+ZIG ?= toolchain/zig/zig
+WINARCH ?= x86_64
+SDL_MINGW ?= toolchain/sdl2-mingw/$(if $(filter x86,$(WINARCH)),i686,x86_64)-w64-mingw32
+WINCC = $(ZIG) cc -target $(WINARCH)-windows-gnu
+WIN_CFLAGS = -O2 -std=c11 -D_DEFAULT_SOURCE -I $(SDL_MINGW)/include/SDL2 -Dmain=SDL_main
+WIN_RECOMP_OBJS = $(patsubst %.c,%.$(WINARCH).wino,$(wildcard $(RECOMP_DIR)/*.c))
+
+$(RECOMP_DIR)/%.$(WINARCH).wino: $(RECOMP_DIR)/%.c src/dos/cpu.h
+	$(WINCC) -O1 -w -I src -I $(RECOMP_DIR) -c -o $@ $<
+
+windows: $(RECOMP_STAMP)
+	$(MAKE) build/windows-$(WINARCH)/recol.exe
+build/windows-$(WINARCH)/recol.exe: $(WIN_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	@mkdir -p build/windows-$(WINARCH)
+	$(WINCC) $(WIN_CFLAGS) -I src -I $(RECOMP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) \
+	  $(WIN_RECOMP_OBJS) $(SDL_MINGW)/lib/libSDL2main.a $(SDL_MINGW)/lib/libSDL2.dll.a
+	cp $(SDL_MINGW)/bin/SDL2.dll build/windows-$(WINARCH)/
