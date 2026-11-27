@@ -38,6 +38,7 @@ uint8_t port_in8(uint16_t port)
     case 0x3DA: {
         /* vertical retrace (bit 3) for ~1.4 ms of each 14.3 ms frame (70 Hz) */
         uint32_t t = plat_ticks() % 14;
+        machine_idle_poll();
         IRQ_POLL();
         return (uint8_t)(t < 2 ? 0x09 : (t & 1));
     }

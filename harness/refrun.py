@@ -14,6 +14,7 @@ A script is a text file of commands, one per line (# starts a comment):
 import argparse, os, shutil, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(__file__))
 from xwd import read_xwd
+from PIL import Image
 from Xlib import X, XK, display
 from Xlib.ext import xtest
 
@@ -115,7 +116,7 @@ class Ref:
         time.sleep(2)
 
     def screen(self):
-        return read_xwd(os.path.join(self.fb, 'Xvfb_screen0'), (0, 0) + WIN).resize((320, 200))
+        return read_xwd(os.path.join(self.fb, 'Xvfb_screen0'), (0, 0) + WIN).resize((320, 200), Image.NEAREST)
 
     def _keycode(self, name):
         sym = XK.string_to_keysym(name)

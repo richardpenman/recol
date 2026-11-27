@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "../platform/platform.h"
 #include "cpu.h"
@@ -213,6 +214,7 @@ static void int16(void)
         break;
     case 0x01:
     case 0x11: {
+        machine_idle_poll();
         cpu_irq_service();
         uint16_t head = RW(BDA, 0x1A);
         int empty = head == RW(BDA, 0x1C);
@@ -293,6 +295,7 @@ static void int33(void)
     case 0x01: mouse.visible = 1; break;
     case 0x02: mouse.visible = 0; break;
     case 0x03:
+        machine_idle_poll();
         BX = (uint16_t)mouse.buttons;
         CX = (uint16_t)mouse.x;
         DX = (uint16_t)mouse.y;
@@ -395,6 +398,22 @@ void cpu_irq_service(void)
     in_irq = 0;
 }
 
+void machine_idle_poll(void)
+{
+    static uint32_t last_ms;
+    static int polls;
+    uint32_t now = plat_ticks();
+    if (now != last_ms) {
+        last_ms = now;
+        polls = 0;
+        return;
+    }
+    if (++polls > 20) {
+        plat_delay(1);
+        polls = 0;
+    }
+}
+
 /* ---- dispatch ---- */
 void machine_interrupt(uint8_t n)
 {
@@ -412,6 +431,7 @@ void machine_interrupt(uint8_t n)
     case 0x16: int16(); break;
     case 0x1A:
         if (AH == 0) {
+            machine_idle_poll();
             cpu_irq_service();
             CX = RW(BDA, 0x6E);
             DX = RW(BDA, 0x6C);
@@ -464,6 +484,16 @@ void bios_init(void)
     memset(&mouse, 0, sizeof mouse);
     mouse.max_x = 639;
     mouse.max_y = 199;
+    /* the tick count since midnight (18.2 Hz), as a BIOS starts it */
+    {
+        time_t t = time(NULL);
+        struct tm *tm = localtime(&t);
+        uint32_t ticks = (uint32_t)((tm->tm_hour * 3600 + tm->tm_min * 60 + tm->tm_sec) * 1193182.0 / 65536.0);
+        if (getenv("RECOL_SEED"))
+            ticks = 0;   /* reproducible runs */
+        WW(BDA, 0x6C, (uint16_t)ticks);
+        WW(BDA, 0x6E, (uint16_t)(ticks >> 16));
+    }
     /* the machine id byte at F000:FFFE (an AT) */
     WB(0xF000, 0xFFFE, 0xFC);
 }

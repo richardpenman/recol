@@ -15,7 +15,10 @@ int machine_load(const char *exe_name);
 /* Set up DOS, the BIOS data area and the hardware, then run the program. Returns its exit code. */
 int machine_run(void);
 
-void machine_interrupt(uint8_t n);       /* the built-in handler of interrupt n */
+void machine_interrupt(uint8_t n);
+/* The program is polling (the retrace, keyboard, mouse, clock): when it polls very often, sleep
+ * a little instead of spinning. */
+void machine_idle_poll(void);       /* the built-in handler of interrupt n */
 void machine_builtin_vector(uint16_t n); /* a far call/jump to an original vector (iret frame on the stack) */
 int machine_foreign_call(uint16_t seg, uint16_t off); /* code loaded at run time (sound drivers) */
 void machine_fatal(void);

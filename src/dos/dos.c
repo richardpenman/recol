@@ -379,6 +379,8 @@ void dos_int21(void)
             set_cf(0);
             break;
         }
+        if (verbose)
+            fprintf(stderr, "dos: write %u bytes at file offset %ld from %04x:%04x\n", n, ftell(files[BX]), DS, o);
         for (uint16_t i = 0; i < n; i++)
             fputc(RB(DS, (uint16_t)(o + i)), files[BX]);
         AX = n;
