@@ -10,8 +10,9 @@ The repository holds no part of the game. You need your own copy (e.g. GOG's): i
 
 ## Status
 
-**The game is playable** from the title through new games, saving and loading, with music and
-sound effects. It runs the program's own code, recompiled to C:
+**The game is playable** on Linux, Windows, macOS and in browsers, from the title through new
+games, saving and loading, with the AdLib music and the digitized sound effects. It runs the
+program's own code, recompiled to C:
 
 - **Static recompiler** (`tools/recomp/`): every function of `VICEROY.EXE` (resident code and the
   31 .RTLink overlays, about 1,900 functions and 150,000 instructions) becomes a C function over
@@ -20,8 +21,9 @@ sound effects. It runs the program's own code, recompiled to C:
   the program is checked against the Unicorn CPU emulator (`make insn-test`).
 - **The PC around it** (`src/dos/`): DOS (files in the game folder, memory blocks, the PSP), the
   BIOS, VGA mode 13h and its palette, keyboard, mouse (with the program's event handler), the
-  timer, and the sound hardware the game's drivers expect: an OPL2 FM synthesizer for the AdLib
-  music, a Sound Blaster 16 with DMA for the effects, an MPU-401. The drivers (`*SOUND.COL`) are
+  timer, EMS (where the sound drivers keep the effects), and the sound hardware the drivers
+  expect: an OPL2 FM synthesizer for the AdLib music, a Sound Blaster 16 with DMA for the
+  effects, an MPU-401. The drivers (`*SOUND.COL`) are
   loaded by the game as on DOS and run in a fallback 286 interpreter, which also catches any code
   the recompiler did not see.
 - **Platform** (`src/platform/`): SDL2, the 320x200 screen shown at 4:3.
@@ -32,8 +34,9 @@ sound effects. It runs the program's own code, recompiled to C:
   containers, `.PIK` pictures, `.SS` sprite sets, `.FF` fonts and the palette, in C
   (`src/engine`) and Python; `build/recol-viewer` shows every picture and sprite set.
 
-Next: replacing the recompiled functions with hand-written, readable C (named functions and
-data, standard types), subject by subject, each checked against the recompiled one.
+Optional, ongoing: replacing recompiled functions with hand-written, readable C, each verified
+against the recompiled original as the game runs (`src/game`, `RECOL_VERIFY`); the C run-time
+library's functions are done.
 
 ## Building and running
 
@@ -52,13 +55,23 @@ make GAME=/path/to/MPS/COLONIZE             # build/recol: recompiles your VICER
 build/recol /path/to/MPS/COLONIZE         # or: make run GAME=...
 ```
 
-The game writes its saves and settings in that folder, as the original does. The first build
+Without an argument the game looks for a folder named `game` next to the program (next to
+`reCol.app` on macOS). The game writes its saves and settings in that folder, as the original
+does. Keys and mouse are the original's; F11 or Alt+Enter toggles fullscreen. The first build
 takes several minutes (the generated code is large); later ones compile only what changed.
 
 Options (environment variables): `RECOL_MUSIC=adlib|midi|none` (default AdLib: the music
 through the emulated OPL2; `midi` keeps CONFIG.COL's General MIDI, silent for now),
 `RECOL_SEED=N` (a fixed random seed), `RECOL_SCRIPT=file` with `RECOL_SHOTS=dir`
 (scripted input and screenshots, the harness's commands), `RECOL_WAV=file` (record the sound).
+
+### macOS from Linux
+
+`make macos GAME=...` cross-compiles `build/macos-aarch64/reCol.app` (Apple Silicon;
+`MACARCH=x86_64` for Intel Macs) with Zig and SDL2's macOS framework in `toolchain/sdl2-macos`
+(from SDL2's release .dmg). The app is not signed by a developer: the first time, open it with
+right-click, Open (or `xattr -dr com.apple.quarantine reCol.app`). On a Mac, `make` builds
+natively as on Linux.
 
 ### Windows from Linux
 
