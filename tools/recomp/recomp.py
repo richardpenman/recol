@@ -288,7 +288,7 @@ class Emitter:
             self.w(hook % dict(orig=orig))
             return cont
         if i is None:
-            self.w('cpu_bad_code(0x%04x, 0x%04x);' % (f.seg, o))
+            self.w('cpu_bad_code(0x%04x, 0x%04x); return;' % (f.seg, o))
             return False
         m = i.mnemonic
         ops = i.operands

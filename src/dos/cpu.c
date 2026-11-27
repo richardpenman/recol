@@ -474,6 +474,16 @@ static RecompFn find_linear(uint32_t lin)
     return NULL;
 }
 
+void interp_run(uint16_t seg, uint16_t off);
+
+RecompFn recomp_find(uint16_t seg, uint16_t off)
+{
+    RecompFn fn = find_exact(seg, off);
+    if (!fn && seg != BIOS_SEG)
+        fn = find_linear(LIN(seg, off));
+    return fn;
+}
+
 void cpu_call_far(uint16_t seg, uint16_t off)
 {
     RecompFn fn = find_exact(seg, off);
@@ -489,16 +499,9 @@ void cpu_call_far(uint16_t seg, uint16_t off)
     if (!fn && unwind_to_return(seg, off))
         return;
     if (!fn) {
-        const char *learn = getenv("RECOL_LEARN");
-        if (learn) {   /* development: record the entry point for the next recompilation */
-            FILE *f = fopen(learn, "a");
-            if (f) {
-                fprintf(f, "%04x:%04x\n", seg, off);
-                fclose(f);
-            }
-        }
-        fprintf(stderr, "recol: call to %04x:%04x, which is not known code (add it to re/entry_points.txt)\n", seg, off);
-        machine_fatal();
+        /* code the recompiler did not see: interpret it */
+        interp_run(seg, off);
+        return;
     }
     fn();
 }
@@ -522,8 +525,8 @@ void cpu_int(uint8_t n)
 
 void cpu_bad_code(uint16_t seg, uint16_t off)
 {
-    fprintf(stderr, "recol: execution reached %04x:%04x, which was not decoded as code\n", seg, off);
-    machine_fatal();
+    /* execution went on past the code the recompiler decoded: interpret the rest of the function */
+    interp_run(seg, off);
 }
 
 void cpu_unsupported(uint16_t seg, uint16_t off)

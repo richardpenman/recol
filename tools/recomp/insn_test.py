@@ -99,6 +99,8 @@ int machine_foreign_call(uint16_t s, uint16_t o) { (void)s; (void)o; return 0; }
 void machine_fatal(void) { printf("fatal\n"); exit(1); }
 void machine_interrupt(uint8_t n) { (void)n; }
 void cpu_irq_service(void) { cpu.irq_countdown = 1000000; }
+void machine_exit(int c) { (void)c; exit(1); }
+void interp_run(uint16_t seg, uint16_t off);
 uint8_t port_in8(uint16_t p) { (void)p; return 0; }
 uint16_t port_in16(uint16_t p) { (void)p; return 0; }
 void port_out8(uint16_t p, uint8_t v) { (void)p; (void)v; }
@@ -110,9 +112,10 @@ static const T tests[] = { %(names)s };
 static const unsigned char *codes[] = { %(codes)s };
 static const int code_len[] = { %(lens)s };
 static const int code_ip[] = { %(ips)s };
-int main(void)
+int main(int argc, char **argv)
 {
     unsigned idx, seed, r[11], fl;
+    int interp = argc > 1;
     while (scanf("%%u %%u %%x %%x %%x %%x %%x %%x %%x %%x %%x %%x %%x %%x", &idx, &seed, &r[0], &r[1], &r[2], &r[3], &r[4],
                  &r[5], &r[6], &r[7], &r[8], &r[9], &r[10], &fl) == 14) {
         for (uint32_t k = 0; k < %(size)d; k++)
@@ -123,7 +126,20 @@ int main(void)
         DS = r[8]; ES = r[9]; SS = r[10];
         cpu_set_flags((uint16_t)fl);
         cpu.irq_countdown = 1000000;
-        tests[idx]();
+        if (interp) {
+            /* the instruction then retf, entered as a far call; the 4 stack bytes put back after */
+            uint16_t sp0 = SP;
+            uint8_t saved[4];
+            for (int k = 0; k < 4; k++) saved[k] = RB(SS, (uint16_t)(sp0 - 4 + k));
+            mem[%(cseg)d * 16 + code_ip[idx] + code_len[idx]] = 0xCB;
+            PUSH(0x1234);
+            PUSH(0x5678);
+            interp_run(%(cseg)d, (uint16_t)code_ip[idx]);
+            for (int k = 0; k < 4; k++) WB(SS, (uint16_t)(sp0 - 4 + k), saved[k]);
+            mem[%(cseg)d * 16 + code_ip[idx] + code_len[idx]] = base[%(cseg)d * 16 + code_ip[idx] + code_len[idx] - %(lo)d];
+        } else {
+            tests[idx]();
+        }
         uint32_t h = 2166136261u;
         for (int k = %(lo)d; k < %(hi)d; k++) { h ^= mem[k]; h *= 16777619u; }
         printf("%%04x %%04x %%04x %%04x %%04x %%04x %%04x %%04x %%04x %%04x %%04x %%04x %%08x\n", AX, BX, CX, DX, SI, DI, BP,
@@ -177,7 +193,7 @@ def main():
                                        ips=', '.join(ips)))
     exe = os.path.join(tmp, 't')
     subprocess.check_call(['cc', '-O1', '-w', '-I', os.path.join(REPO, 'src'), '-o', exe, src,
-                           os.path.join(REPO, 'src', 'dos', 'cpu.c')])
+                           os.path.join(REPO, 'src', 'dos', 'cpu.c'), os.path.join(REPO, 'src', 'dos', 'interp.c')])
     rnd = random.Random(1)
     lines, expect = [], []
     memcache = {}
@@ -213,7 +229,19 @@ def main():
             h = fnv(uc.mem_read(LO, HI - LO))
             lines.append('%d %d %s %x' % (n, seed, ' '.join('%x' % v for v in r), fl))
             expect.append((n, r, fl, out, h))
-    res = subprocess.run([exe], input='\n'.join(lines) + '\n', capture_output=True, text=True).stdout.split('\n')
+    for mode in ('compiled', 'interpreted'):
+        check(mode, exe, cases, lines, expect)
+
+
+def check(mode, exe, cases, lines, expect):
+    if mode == 'interpreted':
+        # not entered as a far call: instructions that use or change the stack pointer
+        keep = [k for k, e in enumerate(expect) if not re.search(r'\b(sp|ss)\b|push|pop|enter|leave',
+                                                                  cases[e[0]][1].mnemonic + ' ' + cases[e[0]][1].op_str)]
+        lines = [lines[k] for k in keep]
+        expect = [expect[k] for k in keep]
+    args = [exe] + (['interp'] if mode == 'interpreted' else [])
+    res = subprocess.run(args, input='\n'.join(lines) + '\n', capture_output=True, text=True).stdout.split('\n')
     bad = {}
     for (n, r, fl, out, h), line in zip(expect, res):
         f, i, o = cases[n]
@@ -249,7 +277,7 @@ def main():
         print('FAIL %s %s  (%s at %04x:%04x)' % (i.mnemonic, i.op_str, bytes(i.bytes).hex(), f.seg, o))
         for msg in msgs[:2]:
             print('    ' + msg)
-    print('%d of %d cases differ (%d runs)' % (len(bad), len(cases), len(expect)))
+    print('%s: %d of %d cases differ (%d runs)' % (mode, len(bad), len(cases), len(expect)))
 
 
 if __name__ == '__main__':
