@@ -23,10 +23,40 @@ Early: the reverse-engineering foundation.
   into), to `build/decomp`. DS is set to the data segment (DGROUP, `0x1B5A`) before analysis, so
   globals and strings appear as data references, not bare offsets.
 
-## Setting up
+- **The C code base started** (C11 + SDL2; Emscripten for the browser): the MADS engine's
+  pictures, sprite sets, fonts and palette (`src/engine`) and the platform layer that stands in
+  for the PC: the 320x200 VGA screen shown at 4:3, keyboard, mouse, timer, the game's files in any
+  case (`src/platform`). For now it is an asset viewer: the title screen, then every picture and
+  sprite set. `make test` checks the C decoders against the Python ones on all 246 files.
+
+## Building and running
+
+What to install first:
+
+- **Linux:** a C compiler, make, Python 3, `libsdl2-dev` and `pkg-config`.
+- **macOS:** `xcode-select --install` and `brew install sdl2 pkg-config`.
+- **Windows:** in an [MSYS2](https://www.msys2.org) UCRT64 shell,
+  `pacman -S make python mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-pkgconf`.
 
 ```sh
-make venv                                   # Python tools: capstone, Pillow, numpy
+make                                        # build/recol
+make run GAME=/path/to/MPS/COLONIZE         # or: build/recol /path/to/MPS/COLONIZE
+make test GAME=/path/to/MPS/COLONIZE        # the C decoders agree with the Python ones
+```
+
+### Browser version
+
+`make web` builds `build/web` (a page, `recol.js` and `recol.wasm`; no server-side code)
+with Emscripten from `toolchain/emsdk` (install it there with
+`git clone https://github.com/emscripten-core/emsdk toolchain/emsdk && toolchain/emsdk/emsdk install latest && toolchain/emsdk/emsdk activate latest`)
+or from `PATH`. `make serve` serves it at http://localhost:8000. The page asks for the
+Colonization folder and keeps the files in the browser (IndexedDB); nothing is uploaded.
+`make test-web` runs it in headless Chromium (Playwright).
+
+## Reverse-engineering tools
+
+```sh
+make venv                                   # Python tools: capstone, Pillow, numpy, Playwright
 make flat GAME=/path/to/MPS/COLONIZE        # build/viceroy_flat.exe + build/viceroy_map.json
 make assets GAME=/path/to/MPS/COLONIZE      # every picture and sprite set as PNG (build/assets)
 make decomp                                 # Ghidra analysis + decompiled C (build/decomp)
@@ -54,6 +84,11 @@ Following the approach of [OpenCiv2](https://github.com/richardpenman/civ2):
 
 | Path | What |
 | --- | --- |
+| `src/engine/` | The MADS engine: resources and drawing |
+| `src/platform/` | The PC the game ran on, over SDL2 |
+| `src/main.c` | The program (for now the asset viewer) |
+| `web/` | The browser page |
+| `tests/` | Decoder cross-check, browser smoke test |
 | `tools/` | Format decoders, the overlay unpacker |
 | `re/ghidra_scripts/` | Ghidra scripts: seeding the overlay thunks, exporting the decompilation |
 | `docs/` | Notes on the formats and the reconstruction |

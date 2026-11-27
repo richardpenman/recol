@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reCol</title>
+<style>
+  :root { --bg: #1b1410; --fg: #f1e6cf; --muted: #b9a987; --accent: #d9a441; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font: 16px/1.5 system-ui, sans-serif; }
+  #setup { max-width: 34rem; margin: 10vh auto 0; padding: 0 16px; }
+  h1 { font-weight: 600; letter-spacing: .02em; }
+  p { color: var(--muted); }
+  label.button { display: inline-block; padding: .6rem 1rem; background: var(--accent); color: #1b1410;
+    border-radius: 6px; cursor: pointer; font-weight: 600; }
+  input[type=file] { display: none; }
+  #status { margin-top: 1rem; min-height: 1.5em; }
+  #canvas { display: none; width: 100vw; height: 100vh; object-fit: contain; image-rendering: pixelated;
+    background: #000; outline: none; }
+</style>
+</head>
+<body>
+<div id="setup">
+  <h1>reCol</h1>
+  <p>reCol needs your own copy of Sid Meier's Colonization (DOS). Choose its folder: the one
+  with <code>VICEROY.EXE</code> (in GOG's version, <code>MPS/COLONIZE</code>). The files stay in
+  this browser; nothing is uploaded.</p>
+  <label class="button">Choose the Colonization folder
+    <input id="folder" type="file" webkitdirectory multiple></label>
+  <div id="status"></div>
+</div>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<script>
+  const GAME = '/game';
+  const status = (t) => { document.getElementById('status').textContent = t; };
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    print: (t) => console.log(t),
+    printErr: (t) => console.warn(t),
+    onRuntimeInitialized() {
+      FS.mkdir(GAME);
+      FS.mount(IDBFS, {}, GAME);
+      FS.syncfs(true, (err) => {
+        if (!err && haveGame()) start();
+        else status('');
+      });
+    },
+  };
+  function haveGame() {
+    try { return FS.readdir(GAME).some((n) => n.toUpperCase() === 'VICEROY.PAL'); } catch (e) { return false; }
+  }
+  function start() {
+    document.getElementById('setup').style.display = 'none';
+    const c = document.getElementById('canvas');
+    c.style.display = 'block';
+    c.focus();
+    Module.callMain([GAME]);
+  }
+  // The game's own files (the top folder: pictures, sprites, fonts, texts, sounds, the program).
+  const WANTED = /\.(pik|ss|ff|pal|txt|col|mp|bin|dat|db|mov|exe)$/i;
+  document.getElementById('folder').addEventListener('change', async (ev) => {
+    const files = [...ev.target.files].filter((f) => {
+      const parts = f.webkitRelativePath.split('/');
+      return parts.length === 2 && WANTED.test(f.name);
+    });
+    if (!files.some((f) => f.name.toUpperCase() === 'VICEROY.PAL')) {
+      status('That folder has no VICEROY.PAL: choose the folder with VICEROY.EXE.');
+      return;
+    }
+    let done = 0;
+    for (const f of files) {
+      FS.writeFile(GAME + '/' + f.name.toUpperCase(), new Uint8Array(await f.arrayBuffer()));
+      status(`Copying the game's files: ${++done} of ${files.length}`);
+    }
+    FS.syncfs(false, (err) => {
+      if (err) console.warn('could not keep the files in this browser', err);
+      start();
+    });
+  });
+</script>
+<script src="recol.js"></script>
+</body>
+</html>

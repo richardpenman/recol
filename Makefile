@@ -7,12 +7,58 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all flat decomp assets venv clean
+.PHONY: all build run test test-web web serve flat decomp assets venv clean
 
-all: flat
+all: build
+
+# ---- The game (C + SDL2) ----
+CC      ?= cc
+CFLAGS  ?= -O2 -g
+CFLAGS  += -std=c11 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE
+SDL_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null || sdl2-config --cflags)
+SDL_LIBS   := $(shell pkg-config --libs sdl2 2>/dev/null || sdl2-config --libs)
+SRC := $(wildcard src/*.c src/engine/*.c src/platform/*.c)
+HDR := $(wildcard src/*.h src/engine/*.h src/platform/*.h)
+
+build: build/recol
+build/recol: $(SRC) $(HDR)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -o $@ $(SRC) $(SDL_LIBS) -lm
+
+run: build/recol
+	build/recol $(GAME)
+
+# The C and Python decoders must agree on every picture, sprite set and font of the game.
+ENGINE_SRC := $(wildcard src/engine/*.c src/platform/*.c)
+build/asset_checksums: tests/asset_checksums.c $(ENGINE_SRC) $(HDR)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -o $@ $< $(ENGINE_SRC) $(SDL_LIBS) -lm
+test: build/asset_checksums
+	build/asset_checksums $(GAME) > build/checksums_c.txt
+	$(PYTHON) tools/asset_checksums.py $(GAME) > build/checksums_py.txt
+	diff build/checksums_c.txt build/checksums_py.txt && echo "assets: C and Python decoders agree on $$(wc -l < build/checksums_c.txt) files"
+
+# ---- Browser build (Emscripten, in toolchain/emsdk or on PATH) ----
+EMSDK ?= toolchain/emsdk
+EMCC  ?= $(if $(wildcard $(EMSDK)/upstream/emscripten/emcc),$(EMSDK)/upstream/emscripten/emcc,emcc)
+WEBFLAGS := -O2 -std=c11 -D_DEFAULT_SOURCE -sUSE_SDL=2 -sASYNCIFY -sALLOW_MEMORY_GROWTH \
+	-sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,callMain -sENVIRONMENT=web -lidbfs.js
+
+web: build/web/index.html
+build/web/index.html: $(SRC) $(HDR) web/index.html
+	@mkdir -p build/web
+	$(EMCC) $(WEBFLAGS) -o build/web/recol.js $(SRC)
+	cp web/index.html build/web/index.html
+
+# The browser build in headless Chromium (Playwright): choose the game folder, start, screenshot.
+test-web: web
+	$(PYTHON) tests/web_smoke.py $(GAME) build/web-title.png
+
+serve: web
+	cd build/web && python3 -m http.server $${PORT:-8000}
 
 venv:
-	python3 -m venv .venv && .venv/bin/pip install -q capstone pillow numpy
+	python3 -m venv .venv && .venv/bin/pip install -q capstone pillow numpy playwright
 
 # One flat MZ executable with the RTLink overlays in place, and the overlay/thunk map
 flat: build/viceroy_flat.exe

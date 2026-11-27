@@ -1,0 +1,61 @@
+/* The machine the game runs on: what Colonization asked of DOS and the PC (VGA mode 13h,
+ * the mouse driver, the keyboard, the timer, files), implemented over SDL2. */
+#ifndef RECOL_PLATFORM_H
+#define RECOL_PLATFORM_H
+
+#include <stdint.h>
+#include <stdio.h>
+
+#define SCREEN_W 320
+#define SCREEN_H 200
+
+/* Start up: open the window, find the game's files in game_dir. 0 on success. */
+int plat_init(const char *game_dir, int scale);
+/* Only set the game folder (tools and tests: no window). */
+int plat_init_files_only(const char *game_dir);
+void plat_shutdown(void);
+
+/* The VGA screen: 320x200 bytes, and the DAC palette (256 x RGB, 8 bits per component). */
+uint8_t *plat_screen(void);
+void plat_set_palette(const uint8_t rgb[768]);
+/* Show the screen as it is now. */
+void plat_present(void);
+
+/* Input. */
+enum {
+    KEY_NONE = 0,
+    KEY_ESCAPE = 27,
+    KEY_ENTER = 13,
+    KEY_LEFT = 0x14B,
+    KEY_RIGHT = 0x14D,
+    KEY_UP = 0x148,
+    KEY_DOWN = 0x150,
+    KEY_QUIT = 0x1FF /* the window was closed */
+};
+/* Process pending events and yield to the host (the browser, on the web). */
+void plat_poll(void);
+/* Next key from the keyboard buffer, or KEY_NONE. */
+int plat_key(void);
+/* Mouse position in screen pixels and buttons (bit 0 left, bit 1 right). */
+void plat_mouse(int *x, int *y, int *buttons);
+/* Whether the window has been closed. */
+int plat_quit_requested(void);
+
+/* Milliseconds since start. */
+uint32_t plat_ticks(void);
+/* Wait (yielding to the host) for ms milliseconds. */
+void plat_delay(uint32_t ms);
+
+/* Open a file of the game by its DOS name, in any case (the files' names are upper case). */
+FILE *plat_open_game_file(const char *name, const char *mode);
+/* Read a whole game file into memory (malloc'd); NULL if missing. */
+uint8_t *plat_load_game_file(const char *name, size_t *size);
+
+/* Names of the game's files ending in ext (e.g. ".PIK"), upper case, sorted. Returns how many
+ * (at most max); each name up to 15 characters. */
+int plat_list_game_files(const char *ext, char (*names)[16], int max);
+
+/* Write the screen as it is now to a BMP file. 0 on success. */
+int plat_save_screenshot(const char *path);
+
+#endif
