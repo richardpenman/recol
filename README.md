@@ -18,8 +18,10 @@ Early: the reverse-engineering foundation.
 - **The program unpacked**: `VICEROY.EXE` is a 16-bit Microsoft C program with .RTLink/Plus
   overlays. `tools/rtlink.py` reads its 31 overlays and 1,023 thunks and writes one flat
   executable with every overlay at a fixed address.
-- **Decompiled**: Ghidra finds 2,682 functions in that executable (1,119 of them in the
-  overlays, the game proper) and decompiles all but one, to `build/decomp`.
+- **Decompiled**: Ghidra finds 2,686 functions in that executable (about 1,100 of them in the
+  overlays, the game proper) and decompiles all but 10 (an address-space error still to look
+  into), to `build/decomp`. DS is set to the data segment (DGROUP, `0x1B5A`) before analysis, so
+  globals and strings appear as data references, not bare offsets.
 
 ## Setting up
 
