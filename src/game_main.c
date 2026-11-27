@@ -33,7 +33,9 @@ int main(int argc, char **argv)
     const char *game = argc > 1 ? argv[1] : getenv("RECOL_GAME");
     if (!game) {
         const char *base = plat_base_path();
-        const char *candidates[] = {"game", "../../../game", "../../game", NULL};
+        /* a folder named "game" next to the program (next to reCol.app on macOS, whose base
+         * path is reCol.app/Contents/Resources/), or the program's own folder */
+        const char *candidates[] = {"game", "../../../game", "../../game", ".", "../../..", NULL};
         game = "game";
         for (int i = 0; candidates[i]; i++) {
             snprintf(found, sizeof found, "%s%s", base, candidates[i]);
@@ -50,7 +52,7 @@ int main(int argc, char **argv)
         snprintf(msg, sizeof msg,
                  "Colonization's files were not found in '%s'.\n\nreCol needs your own copy of Sid Meier's "
                  "Colonization (DOS): put its folder (the one with VICEROY.EXE; in GOG's version MPS/COLONIZE) "
-                 "next to reCol, named \"game\", or give the folder as the first argument.", game);
+                 "next to reCol, named \"game\", put reCol in that folder, or give the folder as the first argument.", game);
         plat_message("reCol", msg);
         plat_shutdown();
         return 1;

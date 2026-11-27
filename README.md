@@ -56,7 +56,8 @@ build/recol /path/to/MPS/COLONIZE         # or: make run GAME=...
 ```
 
 Without an argument the game looks for a folder named `game` next to the program (next to
-`reCol.app` on macOS). The game writes its saves and settings in that folder, as the original
+`reCol.app` on macOS), then in the program's own folder: the program (or `reCol.app`) can
+also go into the Colonization folder itself. The game writes its saves and settings in that folder, as the original
 does. Keys and mouse are the original's; F11 or Alt+Enter toggles fullscreen. The first build
 takes several minutes (the generated code is large); later ones compile only what changed.
 
