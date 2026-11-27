@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all build recomp run build/recol test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: all build recomp run build/recol insn-test test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -64,6 +64,10 @@ test: build/asset_checksums
 	$(PYTHON) tools/asset_checksums.py $(GAME) > build/checksums_py.txt
 	diff build/checksums_c.txt build/checksums_py.txt && echo "assets: C and Python decoders agree on $$(wc -l < build/checksums_c.txt) files"
 
+# The recompiler's translation and the interpreter, instruction by instruction, against Unicorn.
+insn-test:
+	$(PYTHON) tools/recomp/insn_test.py $(GAME)/VICEROY.EXE
+
 # A copy of the game for the reference runs to write to (saves, settings); the CD image is linked.
 ref-game:
 	@mkdir -p run/ref-game
@@ -98,7 +102,7 @@ serve: web
 	cd build/web && python3 -m http.server $${PORT:-8000}
 
 venv:
-	python3 -m venv .venv && .venv/bin/pip install -q capstone pillow numpy playwright python-xlib
+	python3 -m venv .venv && .venv/bin/pip install -q capstone unicorn pillow numpy playwright python-xlib
 
 # One flat MZ executable with the RTLink overlays in place, and the overlay/thunk map
 flat: build/viceroy_flat.exe

@@ -1,94 +1,106 @@
 # reCol
 
-Goal: reconstruct the lost source of *Sid Meier's Colonization* (MicroProse, 1994; DOS version
-3.0) as portable code that builds and runs natively on Linux, macOS and Windows, and in web
-browsers (WebAssembly).
+A portable *Sid Meier's Colonization* (MicroProse, 1994; DOS version 3.0) whose source was
+lost: it builds and runs natively on Linux, macOS and Windows, and in web browsers
+(WebAssembly).
 
 The repository holds no part of the game. You need your own copy (e.g. GOG's): its folder with
-`VICEROY.EXE`, the pictures, sprites, fonts and texts. Everything the tools decode from it goes
-into `build/`, which is not committed.
+`VICEROY.EXE`, the pictures, sprites, fonts, texts and sounds. Everything derived from it
+(including the recompiled code) goes into `build/`, which is not committed.
 
 ## Status
 
-Early: the reverse-engineering foundation.
+**The game is playable** from the title through new games, saving and loading, with music and
+sound effects. It runs the program's own code, recompiled to C:
 
-- **Graphics formats decoded** ([docs/FORMATS.md](docs/FORMATS.md)): MADSPACK containers with
-  FAB compression, `.PIK` pictures, `.SS` sprite sets, `.FF` fonts, the palette. All 241 pictures
-  and sprite sets decode.
-- **The program unpacked**: `VICEROY.EXE` is a 16-bit Microsoft C program with .RTLink/Plus
-  overlays. `tools/rtlink.py` reads its 31 overlays and 1,023 thunks and writes one flat
-  executable with every overlay at a fixed address.
-- **Decompiled**: Ghidra finds 2,686 functions in that executable (about 1,100 of them in the
-  overlays, the game proper) and decompiles all but 10 (an address-space error still to look
-  into), to `build/decomp`. DS is set to the data segment (DGROUP, `0x1B5A`) before analysis, so
-  globals and strings appear as data references, not bare offsets.
+- **Static recompiler** (`tools/recomp/`): every function of `VICEROY.EXE` (resident code and the
+  31 .RTLink overlays, about 1,900 functions and 150,000 instructions) becomes a C function over
+  an emulated 8086/286 state (registers, lazily evaluated flags, 1 MB of memory). Calls stay
+  calls, jumps become gotos, jump tables switches. The translation of every instruction form in
+  the program is checked against the Unicorn CPU emulator (`make insn-test`).
+- **The PC around it** (`src/dos/`): DOS (files in the game folder, memory blocks, the PSP), the
+  BIOS, VGA mode 13h and its palette, keyboard, mouse (with the program's event handler), the
+  timer, and the sound hardware the game's drivers expect: an OPL2 FM synthesizer for the AdLib
+  music, a Sound Blaster 16 with DMA for the effects, an MPU-401. The drivers (`*SOUND.COL`) are
+  loaded by the game as on DOS and run in a fallback 286 interpreter, which also catches any code
+  the recompiler did not see.
+- **Platform** (`src/platform/`): SDL2, the 320x200 screen shown at 4:3.
+- **Reference harness** (`harness/`): the original in DOSBox-X, driven by the same scripts. With
+  the same random seed (`RECOL_SEED`, `harness/patch_seed.py`) the recompiled game reaches the
+  same states and screens.
+- **Reconstructed formats** ([docs/FORMATS.md](docs/FORMATS.md)): the MADS engine's MADSPACK/FAB
+  containers, `.PIK` pictures, `.SS` sprite sets, `.FF` fonts and the palette, in C
+  (`src/engine`) and Python; `build/recol-viewer` shows every picture and sprite set.
 
-- **The C code base started** (C11 + SDL2; Emscripten for the browser): the MADS engine's
-  pictures, sprite sets, fonts and palette (`src/engine`) and the platform layer that stands in
-  for the PC: the 320x200 VGA screen shown at 4:3, keyboard, mouse, timer, the game's files in any
-  case (`src/platform`). For now it is an asset viewer: the title screen, then every picture and
-  sprite set. `make test` checks the C decoders against the Python ones on all 246 files.
+Next: replacing the recompiled functions with hand-written, readable C (named functions and
+data, standard types), subject by subject, each checked against the recompiled one.
 
 ## Building and running
 
 What to install first:
 
 - **Linux:** a C compiler, make, Python 3, `libsdl2-dev` and `pkg-config`.
-- **macOS:** `xcode-select --install` and `brew install sdl2 pkg-config`.
+- **macOS:** `xcode-select --install` and `brew install sdl2 pkg-config python`.
 - **Windows:** in an [MSYS2](https://www.msys2.org) UCRT64 shell,
   `pacman -S make python mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-pkgconf`.
 
+Then (the recompiler needs Python with capstone, which `make venv` installs in `.venv`):
+
 ```sh
-make                                        # build/recol
-make run GAME=/path/to/MPS/COLONIZE         # or: build/recol /path/to/MPS/COLONIZE
-make test GAME=/path/to/MPS/COLONIZE        # the C decoders agree with the Python ones
+make venv
+make GAME=/path/to/MPS/COLONIZE             # build/recol: recompiles your VICEROY.EXE, then builds
+build/recol /path/to/MPS/COLONIZE         # or: make run GAME=...
 ```
+
+The game writes its saves and settings in that folder, as the original does. The first build
+takes several minutes (the generated code is large); later ones compile only what changed.
+
+Options (environment variables): `RECOL_MUSIC=adlib|midi|none` (default AdLib: the music
+through the emulated OPL2; `midi` keeps CONFIG.COL's General MIDI, silent for now),
+`RECOL_SEED=N` (a fixed random seed), `RECOL_SCRIPT=file` with `RECOL_SHOTS=dir`
+(scripted input and screenshots, the harness's commands), `RECOL_WAV=file` (record the sound).
 
 ### Browser version
 
-`make web` builds `build/web` (a page, `recol.js` and `recol.wasm`; no server-side code)
-with Emscripten from `toolchain/emsdk` (install it there with
+`make web GAME=...` builds `build/web` (a page, `recol.js` and `recol.wasm`; no server-side
+code) with Emscripten from `toolchain/emsdk` (install it there with
 `git clone https://github.com/emscripten-core/emsdk toolchain/emsdk && toolchain/emsdk/emsdk install latest && toolchain/emsdk/emsdk activate latest`)
 or from `PATH`. `make serve` serves it at http://localhost:8000. The page asks for the
-Colonization folder and keeps the files in the browser (IndexedDB); nothing is uploaded.
-`make test-web` runs it in headless Chromium (Playwright).
+Colonization folder and keeps the files, and the saved games, in the browser (IndexedDB);
+nothing is uploaded. `make test-web` runs it in headless Chromium (Playwright).
 
-## Reverse-engineering tools
+## Tools
 
 ```sh
-make venv                                   # Python tools: capstone, Pillow, numpy, Playwright
-make flat GAME=/path/to/MPS/COLONIZE        # build/viceroy_flat.exe + build/viceroy_map.json
-make assets GAME=/path/to/MPS/COLONIZE      # every picture and sprite set as PNG (build/assets)
+make insn-test GAME=...                     # the recompiler and interpreter against Unicorn
+make test GAME=...                          # the C asset decoders against the Python ones
+make ref-game GAME=...; python harness/refrun.py SCRIPT OUT   # the original, scripted
+make flat GAME=...                          # build/viceroy_flat.exe: overlays in place
 make decomp                                 # Ghidra analysis + decompiled C (build/decomp)
+make assets GAME=...                        # every picture and sprite set as PNG
 ```
 
+Development aids: `tools/recomp/disasm.py EXE SEG:OFF` disassembles the recompiler's memory
+image; `RECOL_TRACE_DOS`, `RECOL_TRACE_CALLS` (or `RECOL_TRACE_AFTER=ms`),
+`RECOL_TRACE_INTERP`, `RECOL_TRACE_EXIT` trace the program; `tools/recomp/learn.sh` runs
+the game and adds entry points the interpreter had to run to `re/entry_points.txt`.
+
 `make decomp` needs Ghidra 11.4.3 in `toolchain/` (the last Ghidra that runs on JDK 21) and
-takes about 15 minutes. `GHIDRA_MAXMEM` sets Ghidra's memory (default 1500M).
-
-## Plan
-
-Following the approach of [OpenCiv2](https://github.com/richardpenman/civ2):
-
-1. **Inventory**: name the functions and globals of the decompilation, recover the game's data
-   structures (colonies, units, nations, tribes, the map), starting from the MADS engine
-   (graphics, sprites, fonts, menus, the mouse) and the save-file layout.
-2. **Translation**: turn the decompiled code into portable C, one subject at a time.
-3. **Platform layer**: what the game asks of DOS and the PC (VGA mode 13h, the mouse driver,
-   keyboard, timer, files, sound drivers) implemented on SDL2; WebAssembly through Emscripten.
-4. **Reference harness**: run the original deterministically (fixed random seed, virtual clock,
-   scripted input) and record screenshots and random-number traces.
-5. **Differential testing**: replay the same scripts on the reconstruction and require identical
-   screens and traces.
+takes about 15 minutes. The recompiler also uses its function list when present.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `src/engine/` | The MADS engine: resources and drawing |
-| `src/platform/` | The PC the game ran on, over SDL2 |
-| `src/main.c` | The program (for now the asset viewer) |
+| `tools/recomp/` | The recompiler, its instruction tests, disassembler |
+| `src/dos/` | The emulated PC: CPU helpers, interpreter, DOS, BIOS, ports, sound |
+| `src/game_main.c` | The game |
+| `src/engine/` | The MADS engine's resources and drawing, reconstructed |
+| `src/viewer.c` | The asset viewer |
+| `src/platform/` | SDL2: screen, input, audio, files |
+| `re/` | Entry points for the recompiler, Ghidra scripts |
+| `harness/` | The original in DOSBox-X, scripted |
 | `web/` | The browser page |
 | `tests/` | Decoder cross-check, browser smoke test |
 | `tools/` | Format decoders, the overlay unpacker |
-| `re/ghidra_scripts/` | Ghidra scripts: seeding the overlay thunks, exporting the decompilation |
 | `docs/` | Notes on the formats and the reconstruction |
