@@ -217,6 +217,7 @@ void port_out16(uint16_t port, uint16_t v);
 
 /* ---- hardware interrupts: polled at loops' back edges ---- */
 void cpu_irq_service(void);
+extern int cpu_irq_hold;   /* no hardware interrupts while set (the replacement verification) */
 extern uint32_t cpu_where;   /* seg << 16 | off of the last loop back edge (diagnostics) */
 #define IRQ_POLL() do { if (--cpu.irq_countdown <= 0) cpu_irq_service(); } while (0)
 #define IRQ_POLL_AT(s, o) do { cpu_where = (uint32_t)(s) << 16 | (o); IRQ_POLL(); } while (0)

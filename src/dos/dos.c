@@ -296,6 +296,7 @@ void dos_int21(void)
         DL = (uint8_t)(ms / 10 % 100);
         break;
     }
+    case 0x2B: case 0x2D: AL = 0; break;   /* set date / time: accepted, the host's clock is kept */
     case 0x2F: ES = dta_seg; BX = dta_off; break;
     case 0x30: AX = 0x0005; BX = 0; CX = 0; break;  /* DOS 5.0 */
     case 0x33: if (AL == 0) DL = 0; break;

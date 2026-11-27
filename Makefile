@@ -17,10 +17,11 @@ CFLAGS  ?= -O2 -g
 CFLAGS  += -std=c11 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE
 SDL_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null || sdl2-config --cflags)
 SDL_LIBS   := $(shell pkg-config --libs sdl2 2>/dev/null || sdl2-config --libs)
-HDR := $(wildcard src/*.h src/engine/*.h src/platform/*.h src/dos/*.h)
+HDR := $(wildcard src/*.h src/engine/*.h src/platform/*.h src/dos/*.h src/game/*.h)
 PLATFORM_SRC := $(wildcard src/platform/*.c)
 ENGINE_SRC := $(wildcard src/engine/*.c) $(PLATFORM_SRC)
 DOS_SRC := $(wildcard src/dos/*.c)
+GAME_SRC := $(wildcard src/game/*.c)
 
 build: build/recol build/recol-viewer
 
@@ -29,7 +30,7 @@ build: build/recol build/recol-viewer
 RECOMP_DIR := build/recomp
 RECOMP_STAMP := $(RECOMP_DIR)/.stamp
 RECOMP_CFLAGS ?= -O1 -g0 -w
-$(RECOMP_STAMP): $(GAME)/VICEROY.EXE $(wildcard tools/recomp/*.py) tools/rtlink.py $(wildcard re/entry_points.txt)
+$(RECOMP_STAMP): $(GAME)/VICEROY.EXE $(wildcard tools/recomp/*.py) tools/rtlink.py $(wildcard re/entry_points.txt) $(GAME_SRC)
 	@mkdir -p $(RECOMP_DIR)
 	$(PYTHON) tools/recomp/recomp.py $< $(RECOMP_DIR)
 	touch $@
@@ -42,8 +43,8 @@ $(RECOMP_DIR)/%.o: $(RECOMP_DIR)/%.c src/dos/cpu.h
 
 build/recol: $(RECOMP_STAMP)
 	$(MAKE) build/recol-link
-build/recol-link: $(RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) $(HDR)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -I $(RECOMP_DIR) -o build/recol src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) \
+build/recol-link: $(RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -I $(RECOMP_DIR) -o build/recol src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) \
 	  $(RECOMP_OBJS) $(SDL_LIBS) -lm
 	touch $@
 
@@ -88,9 +89,9 @@ $(RECOMP_DIR)/%.wo: $(RECOMP_DIR)/%.c src/dos/cpu.h
 
 web: $(RECOMP_STAMP)
 	$(MAKE) build/web/index.html
-build/web/index.html: $(WEB_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
+build/web/index.html: $(WEB_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
 	@mkdir -p build/web
-	$(EMCC) $(WEBCFLAGS) $(WEBLDFLAGS) -I src -I $(RECOMP_DIR) -o build/web/recol.js src/game_main.c $(DOS_SRC) \
+	$(EMCC) $(WEBCFLAGS) $(WEBLDFLAGS) -I src -I $(RECOMP_DIR) -o build/web/recol.js src/game_main.c $(DOS_SRC) $(GAME_SRC) \
 	  $(PLATFORM_SRC) $(WEB_RECOMP_OBJS)
 	cp web/index.html build/web/index.html
 

@@ -356,10 +356,12 @@ static void bios_int8(void)
     cpu_int(0x1C);
 }
 
+int cpu_irq_hold;
+
 void cpu_irq_service(void)
 {
     cpu.irq_countdown = 2000;
-    if (in_irq)
+    if (in_irq || cpu_irq_hold)
         return;
     uint32_t now = plat_ticks();
     if (now == next_check)
