@@ -1,0 +1,467 @@
+/* DOS (int 21h) for the recompiled program: files in the game folder, memory blocks (a real
+ * MCB chain in emulated memory), the PSP and environment, interrupt vectors, date and time. */
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "../platform/platform.h"
+#include "cpu.h"
+#include "machine.h"
+
+#define MAX_FILES 40
+#define MEM_TOP 0xA000
+
+static FILE *files[MAX_FILES];
+static uint16_t dta_seg, dta_off;
+static int verbose;
+
+static void set_cf(int c) { cpu_set_cf(c); }
+static void fail(uint16_t err) { AX = err; set_cf(1); }
+
+/* ---- memory: MCBs ('M'/'Z', owner, size in paragraphs) ---- */
+static void mcb_write(uint16_t seg, char type, uint16_t owner, uint16_t size)
+{
+    WB(seg, 0, (uint8_t)type);
+    WW(seg, 1, owner);
+    WW(seg, 3, size);
+}
+
+static void mcb_init(void)
+{
+    /* The program owns everything from its PSP to the top of conventional memory. */
+    mcb_write(PSP_SEG - 1, 'Z', PSP_SEG, (uint16_t)(MEM_TOP - PSP_SEG));
+}
+
+static void mcb_coalesce(void)
+{
+    uint16_t seg = PSP_SEG - 1;
+    for (;;) {
+        char type = (char)RB(seg, 0);
+        uint16_t size = RW(seg, 3);
+        if (type == 'Z')
+            return;
+        uint16_t next = (uint16_t)(seg + 1 + size);
+        if (RW(seg, 1) == 0 && RW(next, 1) == 0) {
+            mcb_write(seg, (char)RB(next, 0), 0, (uint16_t)(size + 1 + RW(next, 3)));
+            continue;
+        }
+        seg = next;
+    }
+}
+
+static int mem_alloc(uint16_t paras, uint16_t *out, uint16_t *largest)
+{
+    uint16_t seg = PSP_SEG - 1, best = 0;
+    mcb_coalesce();
+    for (;;) {
+        char type = (char)RB(seg, 0);
+        uint16_t size = RW(seg, 3);
+        if (RW(seg, 1) == 0) {
+            if (size >= paras) {
+                if (size > paras) {
+                    mcb_write((uint16_t)(seg + 1 + paras), type, 0, (uint16_t)(size - paras - 1));
+                    type = 'M';
+                }
+                mcb_write(seg, type, PSP_SEG, paras);
+                *out = (uint16_t)(seg + 1);
+                return 1;
+            }
+            if (size > best)
+                best = size;
+        }
+        if (type == 'Z')
+            break;
+        seg = (uint16_t)(seg + 1 + size);
+    }
+    *largest = best;
+    return 0;
+}
+
+static int mem_resize(uint16_t block, uint16_t paras, uint16_t *largest)
+{
+    uint16_t m = (uint16_t)(block - 1);
+    mcb_coalesce();
+    char type = (char)RB(m, 0);
+    uint16_t size = RW(m, 3);
+    if (paras <= size) {
+        if (paras < size) {
+            mcb_write((uint16_t)(m + 1 + paras), type, 0, (uint16_t)(size - paras - 1));
+            mcb_write(m, 'M', RW(m, 1), paras);
+            mcb_coalesce();
+        }
+        return 1;
+    }
+    uint16_t avail = size;
+    if (type != 'Z') {
+        uint16_t next = (uint16_t)(m + 1 + size);
+        if (RW(next, 1) == 0)
+            avail = (uint16_t)(size + 1 + RW(next, 3));
+        if (avail >= paras) {
+            char ntype = (char)RB(next, 0);
+            if (avail > paras) {
+                mcb_write((uint16_t)(m + 1 + paras), ntype, 0, (uint16_t)(avail - paras - 1));
+                mcb_write(m, 'M', RW(m, 1), paras);
+            } else {
+                mcb_write(m, ntype, RW(m, 1), paras);
+            }
+            return 1;
+        }
+    }
+    *largest = avail;
+    return 0;
+}
+
+/* ---- names: strip drive and directories, keep the file name (all files are in one folder) ---- */
+static void dos_name(uint16_t seg, uint16_t off, char *out, size_t size)
+{
+    char raw[128];
+    size_t n = 0;
+    while (n < sizeof raw - 1 && RB(seg, (uint16_t)(off + n)))
+        raw[n] = (char)RB(seg, (uint16_t)(off + n)), n++;
+    raw[n] = 0;
+    const char *p = raw;
+    for (const char *q = raw; *q; q++)
+        if (*q == '\\' || *q == '/' || *q == ':')
+            p = q + 1;
+    size_t k = 0;
+    for (; *p && k < size - 1; p++)
+        out[k++] = (char)toupper((unsigned char)*p);
+    out[k] = 0;
+}
+
+static int new_handle(void)
+{
+    for (int h = 5; h < MAX_FILES; h++)
+        if (!files[h])
+            return h;
+    return -1;
+}
+
+/* ---- find first / next ---- */
+static char find_pattern[16];
+static char find_names[512][16];
+static int find_count, find_pos;
+static uint8_t find_attr;
+
+static int wild_match(const char *pat, const char *name)
+{
+    /* DOS 8.3 matching: compare name and extension parts separately */
+    char pn[9], pe[4], nn[9], ne[4];
+    const char *dot;
+    memset(pn, ' ', 8); memset(pe, ' ', 3); memset(nn, ' ', 8); memset(ne, ' ', 3);
+    dot = strchr(pat, '.');
+    for (int i = 0, j = 0; pat[i] && pat + i != dot && j < 8; i++) {
+        if (pat[i] == '*') { while (j < 8) pn[j++] = '?'; break; }
+        pn[j++] = pat[i];
+    }
+    if (dot)
+        for (int i = 1, j = 0; dot[i] && j < 3; i++) {
+            if (dot[i] == '*') { while (j < 3) pe[j++] = '?'; break; }
+            pe[j++] = dot[i];
+        }
+    dot = strchr(name, '.');
+    for (int i = 0, j = 0; name[i] && name + i != dot && j < 8; i++) nn[j++] = name[i];
+    if (dot)
+        for (int i = 1, j = 0; dot[i] && j < 3; i++) ne[j++] = dot[i];
+    for (int i = 0; i < 8; i++) if (pn[i] != '?' && pn[i] != nn[i]) return 0;
+    for (int i = 0; i < 3; i++) if (pe[i] != '?' && pe[i] != ne[i]) return 0;
+    return 1;
+}
+
+static int find_next(void)
+{
+    while (find_pos < find_count) {
+        const char *name = find_names[find_pos++];
+        if (!wild_match(find_pattern, name))
+            continue;
+        FILE *f = plat_open_game_file(name, "rb");
+        long size = 0;
+        if (f) {
+            fseek(f, 0, SEEK_END);
+            size = ftell(f);
+            fclose(f);
+        }
+        uint16_t s = dta_seg, o = dta_off;
+        WB(s, (uint16_t)(o + 0x15), 0x20);
+        WW(s, (uint16_t)(o + 0x16), 0);
+        WW(s, (uint16_t)(o + 0x18), (uint16_t)((1994 - 1980) << 9 | 1 << 5 | 1));
+        WW(s, (uint16_t)(o + 0x1A), (uint16_t)size);
+        WW(s, (uint16_t)(o + 0x1C), (uint16_t)(size >> 16));
+        for (int i = 0; i < 13; i++)
+            WB(s, (uint16_t)(o + 0x1E + i), (uint8_t)(i < (int)strlen(name) ? name[i] : 0));
+        return 1;
+    }
+    return 0;
+}
+
+/* ---- int 21h ---- */
+void dos_int21(void)
+{
+    char name[64];
+    uint8_t ah = AH;
+    if (verbose)
+        fprintf(stderr, "int21 ax=%04x bx=%04x cx=%04x dx=%04x\n", AX, BX, CX, DX);
+    switch (ah) {
+    case 0x02:
+        putchar(DL);
+        break;
+    case 0x06:
+        if (DL == 0xFF) { AL = 0; cpu_set_flags((uint16_t)(cpu_get_flags() | 0x40)); }
+        else putchar(DL);
+        break;
+    case 0x09: {
+        uint16_t o = DX;
+        for (int n = 0; n < 4096 && RB(DS, o) != '$'; n++, o++)
+            putchar(RB(DS, o));
+        fflush(stdout);
+        break;
+    }
+    case 0x0B: AL = 0; break;
+    case 0x0E: AL = 26; break;
+    case 0x19: AL = 2; break;    /* C: */
+    case 0x1A: dta_seg = DS; dta_off = DX; break;
+    case 0x25:
+        WW(0, (uint16_t)(AL * 4), DX);
+        WW(0, (uint16_t)(AL * 4 + 2), DS);
+        break;
+    case 0x2A: {
+        time_t t = time(NULL);
+        struct tm *tm = localtime(&t);
+        CX = (uint16_t)(tm->tm_year + 1900);
+        DH = (uint8_t)(tm->tm_mon + 1);
+        DL = (uint8_t)tm->tm_mday;
+        AL = (uint8_t)tm->tm_wday;
+        break;
+    }
+    case 0x2C: {
+        uint32_t ms = plat_ticks();
+        time_t t = time(NULL);
+        struct tm *tm = localtime(&t);
+        CH = (uint8_t)tm->tm_hour;
+        CL = (uint8_t)tm->tm_min;
+        DH = (uint8_t)tm->tm_sec;
+        DL = (uint8_t)(ms / 10 % 100);
+        break;
+    }
+    case 0x2F: ES = dta_seg; BX = dta_off; break;
+    case 0x30: AX = 0x0005; BX = 0; CX = 0; break;  /* DOS 5.0 */
+    case 0x33: if (AL == 0) DL = 0; break;
+    case 0x35:
+        BX = RW(0, (uint16_t)(AL * 4));
+        ES = RW(0, (uint16_t)(AL * 4 + 2));
+        break;
+    case 0x36: AX = 64; BX = 0x4000; CX = 512; DX = 0x8000; break;
+    case 0x3B: set_cf(0); break;
+    case 0x3C:
+    case 0x3D:
+    case 0x5B: {
+        dos_name(DS, DX, name, sizeof name);
+        int h = new_handle();
+        if (h < 0) { fail(4); break; }
+        FILE *f;
+        if (ah == 0x3D) {
+            int mode = AL & 3;
+            f = plat_open_game_file(name, mode == 0 ? "rb" : "r+b");
+            if (!f && mode != 0)
+                f = plat_open_game_file(name, "rb");
+        } else {
+            f = plat_open_game_file(name, "w+b");
+        }
+        if (verbose || !f)
+            fprintf(stderr, "dos: open %s (%02x) -> %s\n", name, AL, f ? "ok" : "not found");
+        if (!f) { fail(2); break; }
+        files[h] = f;
+        AX = (uint16_t)h;
+        set_cf(0);
+        break;
+    }
+    case 0x3E:
+        if (BX < MAX_FILES && files[BX]) {
+            fclose(files[BX]);
+            files[BX] = NULL;
+            set_cf(0);
+        } else if (BX < 5) {
+            set_cf(0);
+        } else {
+            fail(6);
+        }
+        break;
+    case 0x3F: {
+        if (BX == 0) { AX = 0; set_cf(0); break; }
+        if (BX >= MAX_FILES || !files[BX]) { fail(6); break; }
+        uint16_t n = CX, o = DX;
+        size_t got = 0;
+        /* read in pieces: the buffer may cross a 64K boundary of the segment's offsets */
+        uint8_t buf[4096];
+        while (got < n) {
+            size_t want = n - got < sizeof buf ? n - got : sizeof buf;
+            size_t r = fread(buf, 1, want, files[BX]);
+            for (size_t i = 0; i < r; i++)
+                WB(DS, (uint16_t)(o + got + i), buf[i]);
+            got += r;
+            if (r < want) break;
+        }
+        AX = (uint16_t)got;
+        set_cf(0);
+        break;
+    }
+    case 0x40: {
+        uint16_t n = CX, o = DX;
+        if (BX == 1 || BX == 2) {
+            for (uint16_t i = 0; i < n; i++) fputc(RB(DS, (uint16_t)(o + i)), BX == 1 ? stdout : stderr);
+            AX = n;
+            set_cf(0);
+            break;
+        }
+        if (BX >= MAX_FILES || !files[BX]) { fail(6); break; }
+        if (n == 0) {   /* truncate at the current position */
+            long pos = ftell(files[BX]);
+            fflush(files[BX]);
+            (void)pos;
+            AX = 0;
+            set_cf(0);
+            break;
+        }
+        for (uint16_t i = 0; i < n; i++)
+            fputc(RB(DS, (uint16_t)(o + i)), files[BX]);
+        AX = n;
+        set_cf(0);
+        break;
+    }
+    case 0x41: {
+        dos_name(DS, DX, name, sizeof name);
+        FILE *f = plat_open_game_file(name, "rb");
+        if (!f) { fail(2); break; }
+        fclose(f);
+        plat_remove_game_file(name);
+        set_cf(0);
+        break;
+    }
+    case 0x42: {
+        if (BX >= MAX_FILES || !files[BX]) { fail(6); break; }
+        long ofs = (long)(int32_t)((uint32_t)CX << 16 | DX);
+        int whence = AL == 0 ? SEEK_SET : AL == 1 ? SEEK_CUR : SEEK_END;
+        if (fseek(files[BX], ofs, whence) != 0) { fail(25); break; }
+        long pos = ftell(files[BX]);
+        AX = (uint16_t)pos;
+        DX = (uint16_t)(pos >> 16);
+        set_cf(0);
+        break;
+    }
+    case 0x43:
+        dos_name(DS, DX, name, sizeof name);
+        if (AL == 0) {
+            FILE *f = plat_open_game_file(name, "rb");
+            if (!f) { fail(2); break; }
+            fclose(f);
+            CX = 0x20;
+        }
+        set_cf(0);
+        break;
+    case 0x44:
+        switch (AL) {
+        case 0x00:
+            DX = BX < 5 ? (BX == 0 ? 0x80 | 0x01 : 0x80 | 0x02) : 0x0002;
+            set_cf(0);
+            break;
+        case 0x08: AX = 1; set_cf(0); break;   /* not removable */
+        case 0x09: DX = 0; set_cf(0); break;   /* local */
+        default: set_cf(0); break;
+        }
+        break;
+    case 0x47:
+        WB(DS, SI, 0);
+        set_cf(0);
+        break;
+    case 0x48: {
+        uint16_t seg, largest = 0;
+        if (mem_alloc(BX, &seg, &largest)) { AX = seg; set_cf(0); }
+        else { BX = largest; fail(8); }
+        break;
+    }
+    case 0x49:
+        if (RB((uint16_t)(ES - 1), 0) == 'M' || RB((uint16_t)(ES - 1), 0) == 'Z') {
+            WW((uint16_t)(ES - 1), 1, 0);
+            mcb_coalesce();
+            set_cf(0);
+        } else {
+            fail(9);
+        }
+        break;
+    case 0x4A: {
+        uint16_t largest = 0;
+        if (mem_resize(ES, BX, &largest)) set_cf(0);
+        else { BX = largest; fail(8); }
+        break;
+    }
+    case 0x4B:
+        /* EXEC / load overlay: the sound drivers (*SOUND.COL). Not loaded: the game then
+         * uses its silent stubs. */
+        if (verbose)
+            fprintf(stderr, "dos: exec/load %02x refused\n", AL);
+        fail(2);
+        break;
+    case 0x4C:
+        machine_exit(AL);
+        break;
+    case 0x4D: AX = 0; break;
+    case 0x4E: {
+        dos_name(DS, DX, find_pattern, sizeof find_pattern);
+        find_attr = (uint8_t)CX;
+        find_count = plat_list_game_files("", find_names, 512);
+        find_pos = 0;
+        if (find_next()) set_cf(0);
+        else fail(18);
+        break;
+    }
+    case 0x4F:
+        if (find_next()) set_cf(0);
+        else fail(18);
+        break;
+    case 0x50: break;
+    case 0x51:
+    case 0x62: BX = PSP_SEG; break;
+    case 0x56: {
+        char to[64];
+        dos_name(DS, DX, name, sizeof name);
+        dos_name(ES, DI, to, sizeof to);
+        if (plat_rename_game_file(name, to) == 0) set_cf(0);
+        else fail(2);
+        break;
+    }
+    case 0x57:
+        if (AL == 0) { CX = 0; DX = (uint16_t)((1994 - 1980) << 9 | 1 << 5 | 1); }
+        set_cf(0);
+        break;
+    case 0x59: AX = 0; BH = 0; BL = 0; CH = 0; break;
+    default:
+        fprintf(stderr, "recol: unimplemented DOS function %02x (ax=%04x)\n", ah, AX);
+        fail(1);
+        break;
+    }
+}
+
+void dos_init(void)
+{
+    verbose = getenv("RECOL_TRACE_DOS") != NULL;
+    mcb_init();
+    /* PSP */
+    WW(PSP_SEG, 0, 0x20CD);
+    WW(PSP_SEG, 2, MEM_TOP);
+    WW(PSP_SEG, 0x2C, ENV_SEG);
+    WB(PSP_SEG, 0x80, 0);
+    WB(PSP_SEG, 0x81, 0x0D);
+    for (int i = 0; i < 20; i++)
+        WB(PSP_SEG, (uint16_t)(0x18 + i), (uint8_t)(i < 5 ? i : 0xFF));
+    WW(PSP_SEG, 0x32, 20);
+    WW(PSP_SEG, 0x34, 0x18);
+    WW(PSP_SEG, 0x36, PSP_SEG);
+    /* Environment: one variable, then the program's path (argv[0]). */
+    static const char env[] = "PATH=C:\\\0\0\1\0C:\\VICEROY.EXE";
+    for (size_t i = 0; i < sizeof env; i++)
+        WB(ENV_SEG, (uint16_t)i, (uint8_t)env[i]);
+    dta_seg = PSP_SEG;
+    dta_off = 0x80;
+}

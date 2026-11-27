@@ -20,7 +20,9 @@ Overlay header (at its file offset):
 Thunks (resident segments 0x181f..0x1b2x), each starting with a far call into the loader:
     9A AB 0D 0D 11   call 110D:0DAB   ; load overlay, then continue at the jmp
     EA oo oo 00 00   jmp 0000:oooo     ; segment patched by the loader
-    ww ww            overlay index (low 14 bits, 1-based) [+ another word in some segments]
+    ww ww            overlay index (low 14 bits, 1-based)
+    [pp pp]          in some thunk segments (14-byte entries): the paragraph, within the
+                     overlay, of the target's segment; the entry is overlay + pp*16 + oooo
     9A 91 0D 0D 11   call 110D:0D91   ; a thunk to resident code (keeps the return chain)
     EA oo oo ss ss   jmp ssss:oooo     ; already a real (relocated) target
 
@@ -94,6 +96,23 @@ class Viceroy:
                 if js != 0 or not 1 <= t['overlay'] <= len(self.overlays) or jo >= self.overlays[t['overlay'] - 1]['size']:
                     raise ValueError('bad overlay thunk at %#x' % o)
             self.thunks.append(t)
+        # Entries are 12 bytes, or 14 with the target's paragraph within the overlay; a thunk
+        # segment uses one size throughout.
+        last = 12
+        for n, t in enumerate(self.thunks):
+            size = None
+            if n + 1 < len(self.thunks) and self.thunks[n + 1]['ofs'] - t['ofs'] in (12, 14):
+                size = self.thunks[n + 1]['ofs'] - t['ofs']
+            elif n > 0 and t['ofs'] - self.thunks[n - 1]['ofs'] in (12, 14):
+                size = t['ofs'] - self.thunks[n - 1]['ofs']
+            else:
+                size = last   # isolated: as the entries before it
+            last = size
+            t['size'] = size or 12
+            if t['kind'] == 'overlay':
+                t['para'] = struct.unpack_from('<H', img, t['ofs'] + 12)[0] if t['size'] == 14 else 0
+                if t['para'] * 16 + t['target_ofs'] >= self.overlays[t['overlay'] - 1]['size']:
+                    raise ValueError('bad overlay thunk at %#x' % t['ofs'])
 
     def build_flat(self):
         """Return (exe bytes, info) with every overlay at a fixed segment."""
@@ -117,7 +136,7 @@ class Viceroy:
                 relocs.append((a & 0xF, (base + a) >> 4))  # normalised segment:offset of the word
         for t in self.thunks:
             if t['kind'] == 'overlay':
-                s = layout[t['overlay'] - 1]
+                s = layout[t['overlay'] - 1] + t['para']
                 t['flat_target'] = (s, t['target_ofs'])
                 struct.pack_into('<H', body, t['ofs'] + 8, s)
                 a = t['ofs'] + 8

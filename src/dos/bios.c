@@ -1,0 +1,489 @@
+/* The BIOS, the mouse driver and the hardware interrupts for the recompiled program:
+ * VGA mode 13h shown through the platform layer, the keyboard (int 9 and int 16h), the
+ * mouse (int 33h, with the program's event handler), the timer (int 8 at the rate the program
+ * sets the PIT to), and running the program. */
+#include <setjmp.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../platform/platform.h"
+#include "cpu.h"
+#include "machine.h"
+#include "recomp_layout.h"
+
+#define BDA 0x0040
+
+static jmp_buf exit_jmp;
+static int exit_code;
+static uint32_t next_present, next_check;
+static double timer_due;          /* ms of the next timer interrupt */
+static int video_mode = 3;
+static int in_irq;
+
+/* mouse */
+static struct {
+    int x, y, buttons;          /* in the driver's coordinates */
+    int min_x, max_x, min_y, max_y;
+    uint16_t handler_mask, handler_seg, handler_off;
+    int presses[3], releases[3];
+    int press_x[3], press_y[3], release_x[3], release_y[3];
+    int visible;
+    int16_t mickey_x, mickey_y;
+} mouse;
+
+static void dump_calls(void);
+
+void machine_fatal(void)
+{
+    fprintf(stderr, "recol: stopped (ax=%04x bx=%04x cx=%04x dx=%04x si=%04x di=%04x bp=%04x sp=%04x ds=%04x es=%04x ss=%04x)\n",
+            AX, BX, CX, DX, SI, DI, BP, SP, DS, ES, SS);
+    dump_calls();
+    exit_code = 255;
+    longjmp(exit_jmp, 1);
+}
+
+static void dump_calls(void)
+{
+    fprintf(stderr, "calls in progress (return addresses, innermost first):\n");
+    for (int k = ret_sp - 1; k >= 0 && k >= ret_sp - 40; k--)
+        fprintf(stderr, "  %04x:%04x\n", ret_stack[k] >> 16, ret_stack[k] & 0xFFFF);
+}
+
+void machine_exit(int code)
+{
+    if (code && getenv("RECOL_TRACE_EXIT"))
+        dump_calls();
+    exit_code = code;
+    longjmp(exit_jmp, 1);
+}
+
+/* ---- video ---- */
+void video_present(void)
+{
+    uint8_t *screen = plat_screen();
+    if (video_mode == 0x13) {
+        memcpy(screen, mem + 0xA0000, SCREEN_W * SCREEN_H);
+    } else {
+        memset(screen, 0, SCREEN_W * SCREEN_H);
+    }
+    if (vga_dac_dirty) {
+        uint8_t rgb[768];
+        for (int i = 0; i < 768; i++)
+            rgb[i] = (uint8_t)((vga_dac[i] & 63) * 255 / 63);
+        plat_set_palette(rgb);
+        vga_dac_dirty = 0;
+    }
+    plat_present();
+}
+
+static void int10(void)
+{
+    switch (AH) {
+    case 0x00:
+        video_mode = AL & 0x7F;
+        if (video_mode == 0x13 && !(AL & 0x80))
+            memset(mem + 0xA0000, 0, 0x10000);
+        WB(BDA, 0x49, (uint8_t)video_mode);
+        break;
+    case 0x0F:
+        AL = (uint8_t)video_mode;
+        AH = video_mode == 0x13 ? 40 : 80;
+        BH = 0;
+        break;
+    case 0x10:
+        switch (AL) {
+        case 0x10:
+            vga_dac[BX * 3 % 768] = DH; vga_dac[(BX * 3 + 1) % 768] = CH; vga_dac[(BX * 3 + 2) % 768] = CL;
+            vga_dac_dirty = 1;
+            break;
+        case 0x12:
+            for (int i = 0; i < CX * 3 && BX * 3 + i < 768; i++)
+                vga_dac[BX * 3 + i] = RB(ES, (uint16_t)(DX + i)) & 63;
+            vga_dac_dirty = 1;
+            break;
+        case 0x15:
+            DH = vga_dac[BX * 3 % 768]; CH = vga_dac[(BX * 3 + 1) % 768]; CL = vga_dac[(BX * 3 + 2) % 768];
+            break;
+        case 0x17:
+            for (int i = 0; i < CX * 3 && BX * 3 + i < 768; i++)
+                WB(ES, (uint16_t)(DX + i), vga_dac[BX * 3 + i]);
+            break;
+        }
+        break;
+    case 0x12:
+        if (BL == 0x10) { BH = 0; BL = 3; CX = 0; }
+        break;
+    case 0x1A:
+        if (AL == 0) { AL = 0x1A; BX = 0x0008; }   /* VGA with colour display */
+        break;
+    case 0x0E:
+        putchar(AL);
+        break;
+    default:
+        break;
+    }
+}
+
+/* ---- keyboard ---- */
+static uint8_t kbd_queue[64];
+static int kbd_head, kbd_tail;
+static uint8_t port60;
+static int shift_state;
+
+void kbd_push_scancode(uint8_t code)
+{
+    int next = (kbd_tail + 1) % 64;
+    if (next != kbd_head) {
+        kbd_queue[kbd_tail] = code;
+        kbd_tail = next;
+    }
+}
+int kbd_pending(void) { return kbd_head != kbd_tail; }
+uint8_t kbd_port60(void) { return port60; }
+
+/* scan code -> ASCII (unshifted, shifted) for the BIOS buffer */
+static const char ascii_lo[128] =
+    "\0\x1b" "1234567890-=\b\tqwertyuiop[]\r\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ";
+static const char ascii_hi[128] =
+    "\0\x1b" "!@#$%^&*()_+\b\tQWERTYUIOP{}\r\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
+
+static void bios_key_buffer_put(uint16_t v)
+{
+    uint16_t head = RW(BDA, 0x1A), tail = RW(BDA, 0x1C);
+    uint16_t next = (uint16_t)(tail + 2);
+    if (next >= 0x3E)
+        next = 0x1E;
+    if (next == head)
+        return;
+    WW(BDA, tail, v);
+    WW(BDA, 0x1C, next);
+}
+
+/* The BIOS's int 9: scan code from port 60h into the key buffer. */
+static void bios_int9(void)
+{
+    uint8_t code = port60;
+    int release = code & 0x80;
+    uint8_t sc = code & 0x7F;
+    if (sc == 0x2A || sc == 0x36) {
+        shift_state = release ? shift_state & ~(sc == 0x2A ? 2 : 1) : shift_state | (sc == 0x2A ? 2 : 1);
+    } else if (sc == 0x1D) {
+        shift_state = release ? shift_state & ~4 : shift_state | 4;
+    } else if (sc == 0x38) {
+        shift_state = release ? shift_state & ~8 : shift_state | 8;
+    } else if (!release) {
+        uint8_t ch = sc < 128 ? (uint8_t)((shift_state & 3) ? ascii_hi[sc] : ascii_lo[sc]) : 0;
+        if ((shift_state & 4) && ch >= 'a' && ch <= 'z')
+            ch = (uint8_t)(ch - 'a' + 1);
+        if (shift_state & 8)
+            ch = 0;
+        bios_key_buffer_put((uint16_t)(sc << 8 | ch));
+    }
+    WB(BDA, 0x17, (uint8_t)shift_state);
+}
+
+static void deliver_key(void)
+{
+    port60 = kbd_queue[kbd_head];
+    kbd_head = (kbd_head + 1) % 64;
+    cpu_int(9);
+}
+
+static void int16(void)
+{
+    switch (AH) {
+    case 0x00:
+    case 0x10:
+        while (RW(BDA, 0x1A) == RW(BDA, 0x1C)) {
+            cpu_irq_service();
+            if (RW(BDA, 0x1A) == RW(BDA, 0x1C))
+                plat_delay(5);
+        }
+        {
+            uint16_t head = RW(BDA, 0x1A);
+            AX = RW(BDA, head);
+            head = (uint16_t)(head + 2);
+            if (head >= 0x3E)
+                head = 0x1E;
+            WW(BDA, 0x1A, head);
+        }
+        break;
+    case 0x01:
+    case 0x11: {
+        cpu_irq_service();
+        uint16_t head = RW(BDA, 0x1A);
+        int empty = head == RW(BDA, 0x1C);
+        if (!empty)
+            AX = RW(BDA, head);
+        uint16_t f = cpu_get_flags();
+        cpu_set_flags((uint16_t)(empty ? f | 0x40 : f & ~0x40));
+        break;
+    }
+    case 0x02:
+    case 0x12:
+        AL = (uint8_t)shift_state;
+        break;
+    }
+}
+
+/* ---- mouse ---- */
+static void mouse_update(void)
+{
+    int x, y, b;
+    if (!script_mouse(&x, &y, &b))
+        plat_mouse(&x, &y, &b);
+    /* the driver's coordinates: x over 0..639 in mode 13h, clipped to the program's range */
+    int nx = mouse.min_x + x * (mouse.max_x - mouse.min_x + 1) / SCREEN_W;
+    int ny = mouse.min_y + y * (mouse.max_y - mouse.min_y + 1) / SCREEN_H;
+    uint16_t events = 0;
+    if (nx != mouse.x || ny != mouse.y) {
+        mouse.mickey_x = (int16_t)(mouse.mickey_x + (nx - mouse.x) * 8 / 2);
+        mouse.mickey_y = (int16_t)(mouse.mickey_y + (ny - mouse.y) * 8);
+        events |= 1;
+    }
+    mouse.x = nx;
+    mouse.y = ny;
+    for (int i = 0; i < 2; i++) {
+        int was = (mouse.buttons >> i) & 1, is = (b >> i) & 1;
+        if (is && !was) {
+            mouse.presses[i]++;
+            mouse.press_x[i] = nx; mouse.press_y[i] = ny;
+            events |= (uint16_t)(i == 0 ? 2 : 8);
+        }
+        if (!is && was) {
+            mouse.releases[i]++;
+            mouse.release_x[i] = nx; mouse.release_y[i] = ny;
+            events |= (uint16_t)(i == 0 ? 4 : 16);
+        }
+    }
+    mouse.buttons = b & 3;
+    if (events & mouse.handler_mask && (mouse.handler_seg || mouse.handler_off)) {
+        Cpu saved = cpu;
+        AX = events & mouse.handler_mask;
+        BX = (uint16_t)mouse.buttons;
+        CX = (uint16_t)mouse.x;
+        DX = (uint16_t)mouse.y;
+        SI = (uint16_t)mouse.mickey_x;
+        DI = (uint16_t)mouse.mickey_y;
+        PUSH(0xFFFF);
+        PUSH(0xFFFF);
+        cpu_call_far(mouse.handler_seg, mouse.handler_off);
+        uint16_t sp = SP;
+        (void)sp;
+        cpu = saved;
+    }
+}
+
+static void int33(void)
+{
+    switch (AX) {
+    case 0x00:
+    case 0x21:
+        memset(&mouse, 0, sizeof mouse);
+        mouse.max_x = 639;
+        mouse.max_y = 199;
+        mouse.x = 320;
+        mouse.y = 100;
+        AX = 0xFFFF;
+        BX = 2;
+        break;
+    case 0x01: mouse.visible = 1; break;
+    case 0x02: mouse.visible = 0; break;
+    case 0x03:
+        BX = (uint16_t)mouse.buttons;
+        CX = (uint16_t)mouse.x;
+        DX = (uint16_t)mouse.y;
+        break;
+    case 0x04: mouse.x = (int16_t)CX; mouse.y = (int16_t)DX; break;
+    case 0x05:
+    case 0x06: {
+        int i = BX & 1, press = AX == 5;
+        AX = (uint16_t)mouse.buttons;
+        BX = (uint16_t)(press ? mouse.presses[i] : mouse.releases[i]);
+        CX = (uint16_t)(press ? mouse.press_x[i] : mouse.release_x[i]);
+        DX = (uint16_t)(press ? mouse.press_y[i] : mouse.release_y[i]);
+        if (press) mouse.presses[i] = 0; else mouse.releases[i] = 0;
+        break;
+    }
+    case 0x07: mouse.min_x = (int16_t)CX; mouse.max_x = (int16_t)DX; break;
+    case 0x08: mouse.min_y = (int16_t)CX; mouse.max_y = (int16_t)DX; break;
+    case 0x0B:
+        CX = (uint16_t)mouse.mickey_x;
+        DX = (uint16_t)mouse.mickey_y;
+        mouse.mickey_x = mouse.mickey_y = 0;
+        break;
+    case 0x0C:
+        mouse.handler_mask = CX;
+        mouse.handler_seg = ES;
+        mouse.handler_off = DX;
+        break;
+    case 0x14: {
+        uint16_t m = mouse.handler_mask, s = mouse.handler_seg, o = mouse.handler_off;
+        mouse.handler_mask = CX; mouse.handler_seg = ES; mouse.handler_off = DX;
+        CX = m; ES = s; DX = o;
+        break;
+    }
+    case 0x15: BX = 64; break;
+    case 0x16: case 0x17: break;
+    case 0x24: BX = 0x0626; CX = 0x0400; break;
+    default: break;
+    }
+}
+
+/* ---- the timer and the poll ---- */
+static double timer_period_ms(void)
+{
+    uint32_t div = pit_divisor ? pit_divisor : 65536;
+    return div * 1000.0 / 1193182.0;
+}
+
+/* The BIOS's int 8: count the tick, call int 1Ch. */
+static void bios_int8(void)
+{
+    uint32_t t = (uint32_t)RW(BDA, 0x6C) | (uint32_t)RW(BDA, 0x6E) << 16;
+    t++;
+    WW(BDA, 0x6C, (uint16_t)t);
+    WW(BDA, 0x6E, (uint16_t)(t >> 16));
+    cpu_int(0x1C);
+}
+
+void cpu_irq_service(void)
+{
+    cpu.irq_countdown = 2000;
+    if (in_irq)
+        return;
+    uint32_t now = plat_ticks();
+    if (now == next_check)
+        return;
+    next_check = now;
+    in_irq = 1;
+    if ((int32_t)(now - next_present) >= 0) {
+        plat_poll();
+        if (plat_quit_requested())
+            machine_exit(0);
+        int sc, down;
+        while ((sc = plat_pc_scancode(&down)) >= 0)
+            kbd_push_scancode((uint8_t)(down ? sc : sc | 0x80));
+        video_present();
+        next_present = now + 15;
+    }
+    script_tick(now);
+    if (cpu.iflag) {
+        int n = 0;
+        while (timer_due <= now && n < 4) {
+            timer_due += timer_period_ms();
+            n++;
+            cpu_int(8);
+        }
+        if (timer_due < now)
+            timer_due = now;
+        if (kbd_pending())
+            deliver_key();
+        mouse_update();
+    }
+    in_irq = 0;
+}
+
+/* ---- dispatch ---- */
+void machine_interrupt(uint8_t n)
+{
+    switch (n) {
+    case 0x00:
+        fprintf(stderr, "recol: divide error\n");
+        machine_fatal();
+        break;
+    case 0x08: bios_int8(); break;
+    case 0x09: bios_int9(); break;
+    case 0x10: int10(); break;
+    case 0x11: AX = 0x0026; break;
+    case 0x12: AX = 640; break;
+    case 0x15: cpu_set_cf(1); AH = 0x86; break;
+    case 0x16: int16(); break;
+    case 0x1A:
+        if (AH == 0) {
+            cpu_irq_service();
+            CX = RW(BDA, 0x6E);
+            DX = RW(BDA, 0x6C);
+            AL = 0;
+        }
+        break;
+    case 0x1C: break;
+    case 0x21: dos_int21(); break;
+    case 0x23: break;
+    case 0x24: AL = 3; break;
+    case 0x2F: if (AH == 0x43) AL = 0; break;   /* no XMS */
+    case 0x33: int33(); break;
+    case 0x67: AH = 0x80; break;                /* no EMS */
+    default:
+        fprintf(stderr, "recol: interrupt %02x (ax=%04x) ignored\n", n, AX);
+        break;
+    }
+}
+
+/* A far call or jump to an original vector (the program chaining to the old handler, with
+ * the interrupt's flags pushed): run the built-in handler and return as iret would. */
+void machine_builtin_vector(uint16_t n)
+{
+    machine_interrupt((uint8_t)n);
+    RET_IRET();
+}
+
+int machine_foreign_call(uint16_t seg, uint16_t off)
+{
+    (void)seg;
+    (void)off;
+    return 0;
+}
+
+void bios_init(void)
+{
+    for (int n = 0; n < 256; n++) {
+        WW(0, (uint16_t)(n * 4), (uint16_t)n);
+        WW(0, (uint16_t)(n * 4 + 2), BIOS_SEG);
+    }
+    WW(BDA, 0x10, 0x0026);     /* equipment */
+    WW(BDA, 0x13, 640);
+    WW(BDA, 0x1A, 0x1E);
+    WW(BDA, 0x1C, 0x1E);
+    WW(BDA, 0x80, 0x1E);
+    WW(BDA, 0x82, 0x3E);
+    WB(BDA, 0x49, 3);
+    WW(BDA, 0x63, 0x3D4);
+    WB(BDA, 0x84, 24);
+    memset(&mouse, 0, sizeof mouse);
+    mouse.max_x = 639;
+    mouse.max_y = 199;
+    /* the machine id byte at F000:FFFE (an AT) */
+    WB(0xF000, 0xFFFE, 0xFC);
+}
+
+int machine_run(void)
+{
+    {
+        uint16_t probe = 1;
+        if (*(uint8_t *)&probe != 1) {
+            fprintf(stderr, "recol: this build needs a little-endian machine\n");
+            return 1;
+        }
+    }
+    bios_init();
+    ports_init();
+    dos_init();
+    script_init();
+    cpu_trace = getenv("RECOL_TRACE_CALLS") != NULL;
+    memset(&cpu, 0, sizeof cpu);
+    cpu.ds = cpu.es = PSP_SEG;
+    cpu.ss = RECOMP_SS;
+    cpu.sp = RECOMP_SP;
+    cpu.iflag = 1;
+    cpu.fop = F_EXPL;
+    cpu.fexpl = 0x0202;
+    cpu.irq_countdown = 2000;
+    timer_due = plat_ticks();
+    if (setjmp(exit_jmp) == 0) {
+        RECOMP_ENTRY();
+        fprintf(stderr, "recol: the program returned from its entry point\n");
+    }
+    return exit_code;
+}

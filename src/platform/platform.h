@@ -36,6 +36,9 @@ enum {
 void plat_poll(void);
 /* Next key from the keyboard buffer, or KEY_NONE. */
 int plat_key(void);
+/* Next PC keyboard scan code (set 1, without the release bit) and whether it was pressed or
+ * released; -1 if none. Feeds the emulated keyboard controller. */
+int plat_pc_scancode(int *down);
 /* Mouse position in screen pixels and buttons (bit 0 left, bit 1 right). */
 void plat_mouse(int *x, int *y, int *buttons);
 /* Whether the window has been closed. */
@@ -51,7 +54,11 @@ FILE *plat_open_game_file(const char *name, const char *mode);
 /* Read a whole game file into memory (malloc'd); NULL if missing. */
 uint8_t *plat_load_game_file(const char *name, size_t *size);
 
-/* Names of the game's files ending in ext (e.g. ".PIK"), upper case, sorted. Returns how many
+/* Delete / rename a file of the game folder. 0 on success. */
+int plat_remove_game_file(const char *name);
+int plat_rename_game_file(const char *from, const char *to);
+
+/* Names of the game's files ending in ext (e.g. ".PIK"; "" for all), upper case, sorted. Returns how many
  * (at most max); each name up to 15 characters. */
 int plat_list_game_files(const char *ext, char (*names)[16], int max);
 

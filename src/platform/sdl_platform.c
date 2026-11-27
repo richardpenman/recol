@@ -23,6 +23,8 @@ static struct {
     char game_dir[1024];
     int keys[KEYBUF];
     int key_head, key_tail;
+    int scancodes[KEYBUF];
+    int sc_head, sc_tail;
     int mouse_x, mouse_y, mouse_buttons;
     int quit;
 } P;
@@ -93,6 +95,9 @@ void plat_present(void)
     SDL_RenderPresent(P.renderer);
 }
 
+static int pc_scancode(SDL_Scancode s);
+static void push_scancode(int sc, int down);
+
 static void push_key(int k)
 {
     int next = (P.key_tail + 1) % KEYBUF;
@@ -134,8 +139,12 @@ void plat_poll(void)
             int k = translate_key(&e.key);
             if (k)
                 push_key(k);
+            push_scancode(pc_scancode(e.key.keysym.scancode), 1);
             break;
         }
+        case SDL_KEYUP:
+            push_scancode(pc_scancode(e.key.keysym.scancode), 0);
+            break;
         case SDL_MOUSEMOTION:
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP: {
@@ -159,6 +168,80 @@ void plat_poll(void)
         }
         }
     }
+}
+
+/* SDL scan code -> PC scan code set 1 */
+static int pc_scancode(SDL_Scancode s)
+{
+    if (s >= SDL_SCANCODE_A && s <= SDL_SCANCODE_Z) {
+        static const unsigned char letters[26] = {0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25,
+                                                  0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F,
+                                                  0x11, 0x2D, 0x15, 0x2C};
+        return letters[s - SDL_SCANCODE_A];
+    }
+    if (s >= SDL_SCANCODE_1 && s <= SDL_SCANCODE_0)
+        return 0x02 + (s - SDL_SCANCODE_1);
+    if (s >= SDL_SCANCODE_F1 && s <= SDL_SCANCODE_F10)
+        return 0x3B + (s - SDL_SCANCODE_F1);
+    switch (s) {
+    case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: return 0x1C;
+    case SDL_SCANCODE_ESCAPE: return 0x01;
+    case SDL_SCANCODE_BACKSPACE: return 0x0E;
+    case SDL_SCANCODE_TAB: return 0x0F;
+    case SDL_SCANCODE_SPACE: return 0x39;
+    case SDL_SCANCODE_MINUS: return 0x0C;
+    case SDL_SCANCODE_EQUALS: return 0x0D;
+    case SDL_SCANCODE_LEFTBRACKET: return 0x1A;
+    case SDL_SCANCODE_RIGHTBRACKET: return 0x1B;
+    case SDL_SCANCODE_BACKSLASH: return 0x2B;
+    case SDL_SCANCODE_SEMICOLON: return 0x27;
+    case SDL_SCANCODE_APOSTROPHE: return 0x28;
+    case SDL_SCANCODE_GRAVE: return 0x29;
+    case SDL_SCANCODE_COMMA: return 0x33;
+    case SDL_SCANCODE_PERIOD: return 0x34;
+    case SDL_SCANCODE_SLASH: return 0x35;
+    case SDL_SCANCODE_LSHIFT: return 0x2A;
+    case SDL_SCANCODE_RSHIFT: return 0x36;
+    case SDL_SCANCODE_LCTRL: case SDL_SCANCODE_RCTRL: return 0x1D;
+    case SDL_SCANCODE_LALT: case SDL_SCANCODE_RALT: return 0x38;
+    case SDL_SCANCODE_CAPSLOCK: return 0x3A;
+    case SDL_SCANCODE_F11: return 0x57;
+    case SDL_SCANCODE_F12: return 0x58;
+    case SDL_SCANCODE_UP: case SDL_SCANCODE_KP_8: return 0x48;
+    case SDL_SCANCODE_DOWN: case SDL_SCANCODE_KP_2: return 0x50;
+    case SDL_SCANCODE_LEFT: case SDL_SCANCODE_KP_4: return 0x4B;
+    case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_KP_6: return 0x4D;
+    case SDL_SCANCODE_HOME: case SDL_SCANCODE_KP_7: return 0x47;
+    case SDL_SCANCODE_END: case SDL_SCANCODE_KP_1: return 0x4F;
+    case SDL_SCANCODE_PAGEUP: case SDL_SCANCODE_KP_9: return 0x49;
+    case SDL_SCANCODE_PAGEDOWN: case SDL_SCANCODE_KP_3: return 0x51;
+    case SDL_SCANCODE_KP_5: return 0x4C;
+    case SDL_SCANCODE_INSERT: case SDL_SCANCODE_KP_0: return 0x52;
+    case SDL_SCANCODE_DELETE: case SDL_SCANCODE_KP_PERIOD: return 0x53;
+    case SDL_SCANCODE_KP_MINUS: return 0x4A;
+    case SDL_SCANCODE_KP_PLUS: return 0x4E;
+    case SDL_SCANCODE_KP_MULTIPLY: return 0x37;
+    default: return -1;
+    }
+}
+
+static void push_scancode(int sc, int down)
+{
+    int next = (P.sc_tail + 1) % KEYBUF;
+    if (sc >= 0 && next != P.sc_head) {
+        P.scancodes[P.sc_tail] = sc | (down ? 0x100 : 0);
+        P.sc_tail = next;
+    }
+}
+
+int plat_pc_scancode(int *down)
+{
+    if (P.sc_head == P.sc_tail)
+        return -1;
+    int v = P.scancodes[P.sc_head];
+    P.sc_head = (P.sc_head + 1) % KEYBUF;
+    *down = (v & 0x100) != 0;
+    return v & 0xFF;
 }
 
 int plat_key(void)
@@ -249,6 +332,23 @@ uint8_t *plat_load_game_file(const char *name, size_t *size)
     if (buf && size)
         *size = (size_t)n;
     return buf;
+}
+
+int plat_remove_game_file(const char *name)
+{
+    char path[2048];
+    if (!find_game_file(name, path, sizeof path))
+        return -1;
+    return remove(path);
+}
+
+int plat_rename_game_file(const char *from, const char *to)
+{
+    char a[2048], b[2048];
+    if (!find_game_file(from, a, sizeof a))
+        return -1;
+    snprintf(b, sizeof b, "%s/%s", P.game_dir, to);
+    return rename(a, b);
 }
 
 static int cmp_names(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }

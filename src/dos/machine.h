@@ -1,0 +1,44 @@
+/* The PC around the recompiled program: DOS, the BIOS, the VGA, the timer, keyboard and mouse,
+ * implemented over the platform layer (src/platform). */
+#ifndef RECOL_MACHINE_H
+#define RECOL_MACHINE_H
+
+#include <stdint.h>
+
+/* Interrupt vectors not taken over by the program point at BIOS_SEG:n. */
+#define BIOS_SEG 0xF000
+#define PSP_SEG 0x0100
+#define ENV_SEG 0x00E0
+
+/* Load VICEROY.EXE from the game folder into memory as the recompiled code expects. 0 on success. */
+int machine_load(const char *exe_name);
+/* Set up DOS, the BIOS data area and the hardware, then run the program. Returns its exit code. */
+int machine_run(void);
+
+void machine_interrupt(uint8_t n);       /* the built-in handler of interrupt n */
+void machine_builtin_vector(uint16_t n); /* a far call/jump to an original vector (iret frame on the stack) */
+int machine_foreign_call(uint16_t seg, uint16_t off); /* code loaded at run time (sound drivers) */
+void machine_fatal(void);
+void machine_exit(int code);
+
+/* dos.c */
+void dos_init(void);
+void dos_int21(void);
+/* bios.c */
+void bios_init(void);
+void bios_int(uint8_t n);
+void video_present(void);
+/* ports.c */
+extern uint8_t vga_dac[768];   /* 6-bit */
+extern int vga_dac_dirty;
+extern uint16_t pit_divisor;
+void ports_init(void);
+/* keyboard: queue a PC scan code (set 1, bit 7 = release) */
+void kbd_push_scancode(uint8_t code);
+int kbd_pending(void);
+/* script.c: scripted input and screenshots (RECOL_SCRIPT) */
+void script_init(void);
+void script_tick(uint32_t now_ms);
+int script_mouse(int *x, int *y, int *buttons);
+
+#endif

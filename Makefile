@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all build run test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: all build recomp run test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -17,19 +17,42 @@ CFLAGS  ?= -O2 -g
 CFLAGS  += -std=c11 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE
 SDL_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null || sdl2-config --cflags)
 SDL_LIBS   := $(shell pkg-config --libs sdl2 2>/dev/null || sdl2-config --libs)
-SRC := $(wildcard src/*.c src/engine/*.c src/platform/*.c)
-HDR := $(wildcard src/*.h src/engine/*.h src/platform/*.h)
+HDR := $(wildcard src/*.h src/engine/*.h src/platform/*.h src/dos/*.h)
+PLATFORM_SRC := $(wildcard src/platform/*.c)
+ENGINE_SRC := $(wildcard src/engine/*.c) $(PLATFORM_SRC)
+DOS_SRC := $(wildcard src/dos/*.c)
 
-build: build/recol
-build/recol: $(SRC) $(HDR)
+build: build/recol build/recol-viewer
+
+# The game: the program's own code, recompiled to C from your VICEROY.EXE (build/recomp, not in
+# the repository), running on the emulated PC of src/dos.
+RECOMP_DIR := build/recomp
+RECOMP_STAMP := $(RECOMP_DIR)/.stamp
+RECOMP_CFLAGS ?= -O1 -g0 -w
+$(RECOMP_STAMP): $(GAME)/VICEROY.EXE $(wildcard tools/recomp/*.py) tools/rtlink.py $(wildcard re/entry_points.txt)
+	@mkdir -p $(RECOMP_DIR)
+	rm -f $(RECOMP_DIR)/*.c $(RECOMP_DIR)/*.o
+	$(PYTHON) tools/recomp/recomp.py $< $(RECOMP_DIR)
+	touch $@
+recomp: $(RECOMP_STAMP)
+
+$(RECOMP_DIR)/%.o: $(RECOMP_STAMP) src/dos/cpu.h
+	$(CC) $(RECOMP_CFLAGS) -I src -I $(RECOMP_DIR) -c -o $@ $(RECOMP_DIR)/$*.c
+
+build/recol: $(RECOMP_STAMP) src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) $(HDR)
+	$(MAKE) $$(for f in $(RECOMP_DIR)/*.c; do echo $${f%.c}.o; done)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -I $(RECOMP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) \
+	  $(RECOMP_DIR)/*.o $(SDL_LIBS) -lm
+
+# The asset viewer (pictures, sprite sets) from the reconstructed MADS engine code.
+build/recol-viewer: src/viewer.c $(ENGINE_SRC) $(HDR)
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -o $@ $(SRC) $(SDL_LIBS) -lm
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -o $@ src/viewer.c $(ENGINE_SRC) $(SDL_LIBS) -lm
 
 run: build/recol
 	build/recol $(GAME)
 
 # The C and Python decoders must agree on every picture, sprite set and font of the game.
-ENGINE_SRC := $(wildcard src/engine/*.c src/platform/*.c)
 build/asset_checksums: tests/asset_checksums.c $(ENGINE_SRC) $(HDR)
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -o $@ $< $(ENGINE_SRC) $(SDL_LIBS) -lm

@@ -1,0 +1,7 @@
+# Entry points of the program reached only through pointers (callbacks, handlers), as
+# SEG:OFF in the recompiler's memory image (src/dos/loader.c's layout). Found by running
+# with RECOL_LEARN=re/entry_points.txt; the recompiler starts from these too.
+0b68:0207
+0e2d:190a
+1157:0103
+0b39:0004
