@@ -1,0 +1,30 @@
+# The original game is copyrighted: never commit it or anything decoded from it.
+# Players supply their own copy of Colonization.
+/orig/
+/extracted/
+/game/
+*.EXE
+*.exe
+*.SS
+*.PIK
+*.FF
+*.PAL
+*.COL
+*.MP
+*.SAV
+*.BIN
+*.GOG
+
+# Decoded/derived output
+/out/
+/build/
+/run/
+*.png
+
+# Third-party vendored web runtime (js-dos) — fetched, not committed
+/web/vendor/
+
+# Local environment
+/.venv/
+__pycache__/
+*.pyc
