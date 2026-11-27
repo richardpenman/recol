@@ -44,6 +44,12 @@ void plat_mouse(int *x, int *y, int *buttons);
 /* Whether the window has been closed. */
 int plat_quit_requested(void);
 
+/* Audio output: mono 16-bit samples at rate Hz. 0 on success. */
+int plat_audio_open(int rate);
+void plat_audio_queue(const int16_t *samples, int n);
+/* Samples queued and not yet played. */
+int plat_audio_queued(void);
+
 /* Milliseconds since start. */
 uint32_t plat_ticks(void);
 /* Wait (yielding to the host) for ms milliseconds. */

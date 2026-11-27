@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all build recomp run test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: all build recomp run build/recol test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -31,18 +31,21 @@ RECOMP_STAMP := $(RECOMP_DIR)/.stamp
 RECOMP_CFLAGS ?= -O1 -g0 -w
 $(RECOMP_STAMP): $(GAME)/VICEROY.EXE $(wildcard tools/recomp/*.py) tools/rtlink.py $(wildcard re/entry_points.txt)
 	@mkdir -p $(RECOMP_DIR)
-	rm -f $(RECOMP_DIR)/*.c $(RECOMP_DIR)/*.o
 	$(PYTHON) tools/recomp/recomp.py $< $(RECOMP_DIR)
 	touch $@
 recomp: $(RECOMP_STAMP)
 
-$(RECOMP_DIR)/%.o: $(RECOMP_STAMP) src/dos/cpu.h
-	$(CC) $(RECOMP_CFLAGS) -I src -I $(RECOMP_DIR) -c -o $@ $(RECOMP_DIR)/$*.c
+# (the generator rewrites only the units that changed, so only those are compiled again)
+RECOMP_OBJS = $(patsubst %.c,%.o,$(wildcard $(RECOMP_DIR)/*.c))
+$(RECOMP_DIR)/%.o: $(RECOMP_DIR)/%.c src/dos/cpu.h
+	$(CC) $(RECOMP_CFLAGS) -I src -I $(RECOMP_DIR) -c -o $@ $<
 
-build/recol: $(RECOMP_STAMP) src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) $(HDR)
-	$(MAKE) $$(for f in $(RECOMP_DIR)/*.c; do echo $${f%.c}.o; done)
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -I $(RECOMP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) \
-	  $(RECOMP_DIR)/*.o $(SDL_LIBS) -lm
+build/recol: $(RECOMP_STAMP)
+	$(MAKE) build/recol-link
+build/recol-link: $(RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) $(HDR)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -I $(RECOMP_DIR) -o build/recol src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) \
+	  $(RECOMP_OBJS) $(SDL_LIBS) -lm
+	touch $@
 
 # The asset viewer (pictures, sprite sets) from the reconstructed MADS engine code.
 build/recol-viewer: src/viewer.c $(ENGINE_SRC) $(HDR)
@@ -71,13 +74,20 @@ ref-game:
 # ---- Browser build (Emscripten, in toolchain/emsdk or on PATH) ----
 EMSDK ?= toolchain/emsdk
 EMCC  ?= $(if $(wildcard $(EMSDK)/upstream/emscripten/emcc),$(EMSDK)/upstream/emscripten/emcc,emcc)
-WEBFLAGS := -O2 -std=c11 -D_DEFAULT_SOURCE -sUSE_SDL=2 -sASYNCIFY -sALLOW_MEMORY_GROWTH \
+WEBCFLAGS := -O2 -std=c11 -D_DEFAULT_SOURCE -sUSE_SDL=2
+WEBLDFLAGS := -O2 -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=4MB -sALLOW_MEMORY_GROWTH \
 	-sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,callMain -sENVIRONMENT=web -lidbfs.js
+WEB_RECOMP_OBJS = $(patsubst %.c,%.wo,$(wildcard $(RECOMP_DIR)/*.c))
 
-web: build/web/index.html
-build/web/index.html: $(SRC) $(HDR) web/index.html
+$(RECOMP_DIR)/%.wo: $(RECOMP_DIR)/%.c src/dos/cpu.h
+	$(EMCC) $(WEBCFLAGS) -w -I src -I $(RECOMP_DIR) -c -o $@ $<
+
+web: $(RECOMP_STAMP)
+	$(MAKE) build/web/index.html
+build/web/index.html: $(WEB_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
 	@mkdir -p build/web
-	$(EMCC) $(WEBFLAGS) -o build/web/recol.js $(SRC)
+	$(EMCC) $(WEBCFLAGS) $(WEBLDFLAGS) -I src -I $(RECOMP_DIR) -o build/web/recol.js src/game_main.c $(DOS_SRC) \
+	  $(PLATFORM_SRC) $(WEB_RECOMP_OBJS)
 	cp web/index.html build/web/index.html
 
 # The browser build in headless Chromium (Playwright): choose the game folder, start, screenshot.

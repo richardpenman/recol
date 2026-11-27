@@ -2,7 +2,6 @@
  * VGA mode 13h shown through the platform layer, the keyboard (int 9 and int 16h), the
  * mouse (int 33h, with the program's event handler), the timer (int 8 at the rate the program
  * sets the PIT to), and running the program. */
-#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,11 +10,10 @@
 #include "cpu.h"
 #include "machine.h"
 #include "recomp_layout.h"
+#include "sound.h"
 
 #define BDA 0x0040
 
-static jmp_buf exit_jmp;
-static int exit_code;
 static uint32_t next_present, next_check;
 static double timer_due;          /* ms of the next timer interrupt */
 static int video_mode = 3;
@@ -41,8 +39,7 @@ void machine_fatal(void)
     fprintf(stderr, "recol: stopped (ax=%04x bx=%04x cx=%04x dx=%04x si=%04x di=%04x bp=%04x sp=%04x ds=%04x es=%04x ss=%04x)\n",
             AX, BX, CX, DX, SI, DI, BP, SP, DS, ES, SS);
     dump_calls();
-    exit_code = 255;
-    longjmp(exit_jmp, 1);
+    machine_exit(255);
 }
 
 static void dump_calls(void)
@@ -56,8 +53,11 @@ void machine_exit(int code)
 {
     if (code && getenv("RECOL_TRACE_EXIT"))
         dump_calls();
-    exit_code = code;
-    longjmp(exit_jmp, 1);
+    /* the program's end, from however deep in its calls: no unwinding (ASYNCIFY on the web
+     * cannot unwind through longjmp) */
+    fflush(stdout);
+    plat_shutdown();
+    exit(code);
 }
 
 /* ---- video ---- */
@@ -387,6 +387,7 @@ void cpu_irq_service(void)
         }
         if (timer_due < now)
             timer_due = now;
+        sound_tick(now);
         if (kbd_pending())
             deliver_key();
         mouse_update();
@@ -478,6 +479,7 @@ int machine_run(void)
     }
     bios_init();
     ports_init();
+    sound_init();
     dos_init();
     script_init();
     cpu_trace = getenv("RECOL_TRACE_CALLS") != NULL;
@@ -494,9 +496,7 @@ int machine_run(void)
     cpu.fexpl = 0x0202;
     cpu.irq_countdown = 2000;
     timer_due = plat_ticks();
-    if (setjmp(exit_jmp) == 0) {
-        RECOMP_ENTRY();
-        fprintf(stderr, "recol: the program returned from its entry point\n");
-    }
-    return exit_code;
+    RECOMP_ENTRY();
+    fprintf(stderr, "recol: the program returned from its entry point\n");
+    return 0;
 }

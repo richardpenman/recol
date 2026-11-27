@@ -14,6 +14,21 @@
 #define MEM_TOP 0xA000
 
 static FILE *files[MAX_FILES];
+static int is_config[MAX_FILES];   /* the handle is CONFIG.COL (see config_patch) */
+
+/* CONFIG.COL, byte 2: the music driver (0x10 AdLib ASOUND.COL, 0x20 PSOUND.COL, 0x30 Roland
+ * RSOUND.COL, 0x38 General MIDI GSOUND.COL, other: none). The music is played through the
+ * emulated OPL2 (AdLib) unless RECOL_MUSIC says otherwise (midi: as configured, none). */
+static void config_patch(uint16_t seg, uint16_t off, long pos, size_t n)
+{
+    const char *music = getenv("RECOL_MUSIC");
+    uint8_t v;
+    if (music && strcmp(music, "midi") == 0)
+        return;
+    v = music && strcmp(music, "none") == 0 ? 0x00 : 0x10;
+    if (pos <= 2 && pos + (long)n > 2)
+        WB(seg, (uint16_t)(off + 2 - pos), v);
+}
 static uint16_t dta_seg, dta_off;
 static int verbose;
 
@@ -196,6 +211,42 @@ static int find_next(void)
     return 0;
 }
 
+/* ---- load overlay: an MZ program's image at seg, its relocations by reloc ---- */
+static int load_overlay(const char *name, uint16_t seg, uint16_t reloc)
+{
+    size_t size;
+    uint8_t *d = plat_load_game_file(name, &size);
+    if (!d)
+        return 2;
+    if (size < 28 || d[0] != 'M' || d[1] != 'Z') {
+        free(d);
+        return 11;
+    }
+#define U16(p) ((uint16_t)((p)[0] | (p)[1] << 8))
+    uint32_t pages = U16(d + 4), last = U16(d + 2), hdr = U16(d + 8) * 16u;
+    uint32_t end = last ? (pages - 1) * 512 + last : pages * 512;
+    if (end > size)
+        end = (uint32_t)size;
+    uint32_t base = (uint32_t)seg * 16;
+    if (hdr > end || base + (end - hdr) > MEM_SIZE) {
+        free(d);
+        return 8;
+    }
+    memcpy(mem + base, d + hdr, end - hdr);
+    unsigned nrel = U16(d + 6), relofs = U16(d + 24);
+    for (unsigned i = 0; i < nrel && relofs + 4 * i + 4 <= size; i++) {
+        const uint8_t *r = d + relofs + 4 * i;
+        uint32_t a = base + U16(r + 2) * 16u + U16(r);
+        uint16_t v = (uint16_t)(mem[a] | mem[a + 1] << 8);
+        v = (uint16_t)(v + reloc);
+        mem[a] = (uint8_t)v;
+        mem[a + 1] = (uint8_t)(v >> 8);
+    }
+#undef U16
+    free(d);
+    return 0;
+}
+
 /* ---- int 21h ---- */
 void dos_int21(void)
 {
@@ -273,6 +324,7 @@ void dos_int21(void)
             fprintf(stderr, "dos: open %s (%02x) -> %s\n", name, AL, f ? "ok" : "not found");
         if (!f) { fail(2); break; }
         files[h] = f;
+        is_config[h] = strcmp(name, "CONFIG.COL") == 0;
         AX = (uint16_t)h;
         set_cf(0);
         break;
@@ -293,6 +345,7 @@ void dos_int21(void)
         if (BX >= MAX_FILES || !files[BX]) { fail(6); break; }
         uint16_t n = CX, o = DX;
         size_t got = 0;
+        long pos0 = ftell(files[BX]);
         /* read in pieces: the buffer may cross a 64K boundary of the segment's offsets */
         uint8_t buf[4096];
         while (got < n) {
@@ -303,6 +356,8 @@ void dos_int21(void)
             got += r;
             if (r < want) break;
         }
+        if (is_config[BX])
+            config_patch(DS, o, pos0, got);
         AX = (uint16_t)got;
         set_cf(0);
         break;
@@ -397,11 +452,20 @@ void dos_int21(void)
         break;
     }
     case 0x4B:
-        /* EXEC / load overlay: the sound drivers (*SOUND.COL). Not loaded: the game then
-         * uses its silent stubs. */
-        if (verbose)
-            fprintf(stderr, "dos: exec/load %02x refused\n", AL);
-        fail(2);
+        /* Load overlay (AL=3): the sound drivers (*SOUND.COL), run by the interpreter.
+         * EXEC of other programs is not supported. */
+        dos_name(DS, DX, name, sizeof name);
+        if (AL == 3 && !getenv("RECOL_NO_SOUND_DRIVER")) {
+            int err = load_overlay(name, RW(ES, BX), RW(ES, (uint16_t)(BX + 2)));
+            if (verbose || err)
+                fprintf(stderr, "dos: load overlay %s at %04x -> %d\n", name, RW(ES, BX), err);
+            if (err) fail((uint16_t)err);
+            else set_cf(0);
+        } else {
+            if (verbose)
+                fprintf(stderr, "dos: exec %s (%02x) refused\n", name, AL);
+            fail(2);
+        }
         break;
     case 0x4C:
         machine_exit(AL);

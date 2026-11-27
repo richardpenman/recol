@@ -262,6 +262,33 @@ void plat_mouse(int *x, int *y, int *buttons)
 
 int plat_quit_requested(void) { return P.quit; }
 
+static SDL_AudioDeviceID audio_dev;
+
+int plat_audio_open(int rate)
+{
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
+        return -1;
+    SDL_AudioSpec want, have;
+    memset(&want, 0, sizeof want);
+    want.freq = rate;
+    want.format = AUDIO_S16SYS;
+    want.channels = 1;
+    want.samples = 1024;
+    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (!audio_dev)
+        return -1;
+    SDL_PauseAudioDevice(audio_dev, 0);
+    return 0;
+}
+
+void plat_audio_queue(const int16_t *samples, int n)
+{
+    if (audio_dev && n > 0 && SDL_GetQueuedAudioSize(audio_dev) < (Uint32)(2 * 22050 * 2))
+        SDL_QueueAudio(audio_dev, samples, (Uint32)n * 2);
+}
+
+int plat_audio_queued(void) { return audio_dev ? (int)(SDL_GetQueuedAudioSize(audio_dev) / 2) : 0; }
+
 uint32_t plat_ticks(void) { return SDL_GetTicks(); }
 
 void plat_delay(uint32_t ms)

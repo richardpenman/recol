@@ -6,6 +6,7 @@
 #include "../platform/platform.h"
 #include "cpu.h"
 #include "machine.h"
+#include "sound.h"
 
 uint8_t vga_dac[768];
 int vga_dac_dirty = 1;
@@ -25,6 +26,9 @@ void ports_init(void)
 
 uint8_t port_in8(uint16_t port)
 {
+    uint8_t sv;
+    if (sound_port_in(port, &sv))
+        return sv;
     switch (port) {
     case 0x3C9: {
         uint8_t v = vga_dac[dac_read_index % 768];
@@ -58,6 +62,8 @@ uint16_t port_in16(uint16_t port)
 
 void port_out8(uint16_t port, uint8_t v)
 {
+    if (sound_port_out(port, v))
+        return;
     switch (port) {
     case 0x3C8: dac_write_index = v * 3; break;
     case 0x3C7: dac_read_index = v * 3; break;

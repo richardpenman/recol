@@ -54,6 +54,10 @@
     const c = document.getElementById('canvas');
     c.style.display = 'block';
     c.focus();
+    // Saved games and settings are written to /game: keep them in the browser's storage.
+    const save = () => FS.syncfs(false, (err) => { if (err) console.warn('could not save to browser storage', err); });
+    setInterval(save, 5000);
+    addEventListener('visibilitychange', () => { if (document.hidden) save(); });
     Module.callMain([GAME]);
   }
   // The game's own files (the top folder: pictures, sprites, fonts, texts, sounds, the program).
