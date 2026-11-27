@@ -15,6 +15,10 @@
     border-radius: 6px; cursor: pointer; font-weight: 600; }
   input[type=file] { display: none; }
   #status { margin-top: 1rem; min-height: 1.5em; }
+  #bar { display: none; position: fixed; top: 6px; right: 8px; gap: 6px; opacity: .25; transition: opacity .2s; }
+  #bar:hover { opacity: 1; }
+  #bar button { background: #000a; color: var(--fg); border: 1px solid var(--muted); border-radius: 4px;
+    padding: .2rem .6rem; font: 13px system-ui, sans-serif; cursor: pointer; }
   #canvas { display: none; width: 100vw; height: 100vh; object-fit: contain; image-rendering: pixelated;
     background: #000; outline: none; }
 </style>
@@ -30,6 +34,10 @@
   <div id="status"></div>
 </div>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="bar">
+  <button id="full" title="Fullscreen (Esc leaves it)">Fullscreen</button>
+  <button id="forget" title="Remove the game's files (and saved games) from this browser">Use another folder</button>
+</div>
 <script>
   const GAME = '/game';
   const status = (t) => { document.getElementById('status').textContent = t; };
@@ -53,6 +61,7 @@
     document.getElementById('setup').style.display = 'none';
     const c = document.getElementById('canvas');
     c.style.display = 'block';
+    document.getElementById('bar').style.display = 'flex';
     c.focus();
     // Saved games and settings are written to /game: keep them in the browser's storage.
     const save = () => FS.syncfs(false, (err) => { if (err) console.warn('could not save to browser storage', err); });
@@ -60,8 +69,17 @@
     addEventListener('visibilitychange', () => { if (document.hidden) save(); });
     Module.callMain([GAME]);
   }
+  document.getElementById('full').onclick = () => {
+    document.getElementById('canvas').requestFullscreen().catch(() => {});
+    document.getElementById('canvas').focus();
+  };
+  document.getElementById('forget').onclick = () => {
+    if (!confirm('Remove the game\'s files and saved games from this browser?')) return;
+    for (const n of FS.readdir(GAME)) if (n !== '.' && n !== '..') FS.unlink(GAME + '/' + n);
+    FS.syncfs(false, () => location.reload());
+  };
   // The game's own files (the top folder: pictures, sprites, fonts, texts, sounds, the program).
-  const WANTED = /\.(pik|ss|ff|pal|txt|col|mp|bin|dat|db|mov|exe)$/i;
+  const WANTED = /\.(pik|ss|ff|pal|txt|col|mp|bin|dat|db|mov|exe|sav)$/i;
   document.getElementById('folder').addEventListener('change', async (ev) => {
     const files = [...ev.target.files].filter((f) => {
       const parts = f.webkitRelativePath.split('/');
