@@ -59,6 +59,7 @@ class Program:
                 if line:
                     s, o = line.split()[0].split(':')   # the address as the program sees it
                     self.extra.append((int(s, 16), int(o, 16)))
+        self.names = read_names()
 
     def ghidra_seeds(self, path):
         """Function entries Ghidra found (build/decomp/functions.tsv), in this image's addresses."""
@@ -92,6 +93,11 @@ class Program:
         return None
 
     def name(self, seg, off):
+        """The function's C name: its descriptive name from re/names.txt, or its address."""
+        address = self.address_name(seg, off)
+        return self.names.get(address, address)
+
+    def address_name(self, seg, off):
         if seg >= OVERLAY_BASE:
             for k, s in sorted(self.img.overlay_seg.items(), key=lambda kv: -kv[1]):
                 if seg >= s:
@@ -545,6 +551,23 @@ class Emitter:
         return labels
 
 
+def read_names():
+    """re/names.txt: descriptive names of the functions identified so far, as lines
+    "ADDRESS_NAME NAME" (e.g. "res_0d1d_0842 crt_strlen"), the address name being the one the
+    recompiler gives otherwise."""
+    names = {}
+    path = os.path.join(REPO, 're', 'names.txt')
+    if os.path.exists(path):
+        for line in open(path):
+            fields = line.split('#')[0].split()
+            if fields:
+                address, name = fields
+                if name in names.values():
+                    sys.exit('re/names.txt: %s is used twice' % name)
+                names[address] = name
+    return names
+
+
 def lifted_names():
     """Functions replaced by hand-written C (LIFTED_FAR/LIFTED_NEAR in src/game): generated as orig_NAME."""
     names = set()
@@ -615,7 +638,7 @@ def generate(prog, outdir):
 
     errors = []
     def unit(f):
-        n = prog.name(f.seg, f.entry)
+        n = prog.address_name(f.seg, f.entry)
         return n[:6] if n.startswith('ovl') else 'res_%03x' % ((f.seg - LOAD_SEG) >> 4)
 
     groups = {}

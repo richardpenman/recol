@@ -1,0 +1,51 @@
+# Descriptive names of VICEROY.EXE's functions: "ADDRESS_NAME NAME", the address name being the
+# one tools/recomp/recomp.py gives otherwise (res_SEG_OFF for the resident code, SEG relative to
+# the load segment; ovlNN_SEG_OFF in overlay NN). The generated C and src/game use these names.
+
+# Microsoft C run-time library (segment 0d1d)
+res_0d1d_0528 crt_fread
+res_0d1d_060c crt_fwrite
+res_0d1d_0758 crt_putc
+res_0d1d_0786 crt_getc
+res_0d1d_07a4 crt_strcat
+res_0d1d_07e4 crt_strcpy
+res_0d1d_0816 crt_strcmp
+res_0d1d_0842 crt_strlen
+res_0d1d_08bc crt_strncmp
+res_0d1d_0c56 crt_strchr
+res_0d1d_0c80 crt_stricmp
+res_0d1d_0cc2 crt_strnicmp
+res_0d1d_0d1a crt_strrchr
+res_0d1d_0d46 crt_strlwr
+res_0d1d_0d64 crt_strupr
+res_0d1d_0d82 crt_memcpy
+res_0d1d_0dae crt_memset
+res_0d1d_0df2 crt_srand
+res_0d1d_0e04 crt_rand
+res_0d1d_0ec6 crt_long_divide
+res_0d1d_0f60 crt_long_multiply
+res_0d1d_117e crt_far_strcpy
+res_0d1d_11b4 crt_far_strcat
+
+# Text building (segment 004b)
+res_004b_0000 text_append_space
+res_004b_0032 text_append_comma
+res_004b_0042 text_append_colon
+res_004b_0052 text_append_full_stop
+res_004b_0062 text_append_percent
+res_004b_0072 text_append_open_parenthesis
+res_004b_0082 text_append_close_parenthesis
+res_004b_0092 text_append_highlight_on
+res_004b_00a2 text_append_highlight_off
+res_004b_00b2 text_append_plus
+res_004b_00c2 text_append_minus
+res_004b_00d2 text_append_times
+res_004b_00e2 text_append_table_string
+res_004b_00fc text_append_highlighted_table_string
+res_004b_012e text_append_number
+res_004b_0156 text_append_binary_byte
+res_004b_01be text_append_long_number
+res_004b_01e8 text_append_gold
+
+# The string table (segment 0000)
+res_0000_0062 string_table_entry_far

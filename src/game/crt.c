@@ -23,26 +23,26 @@ static void copy_bytes(uint16_t dst, uint16_t src, uint16_t n)
 static uint8_t to_lower(uint8_t c) { return (c >= 'A' && c <= 'Z') ? (uint8_t)(c + 32) : c; }
 static uint8_t to_upper(uint8_t c) { return (c >= 'a' && c <= 'z') ? (uint8_t)(c - 32) : c; }
 
-LIFTED_FAR(res_0d1d_0842) /* size_t strlen(const char *s) */
+LIFTED_FAR(crt_strlen) /* size_t strlen(const char *s) */
 {
     AX = string_length(arg_far(0));
 }
 
-LIFTED_FAR(res_0d1d_07e4) /* char *strcpy(char *dst, const char *src) */
+LIFTED_FAR(crt_strcpy) /* char *strcpy(char *dst, const char *src) */
 {
     uint16_t dst = arg_far(0), src = arg_far(1);
     copy_bytes(dst, src, (uint16_t)(string_length(src) + 1));
     AX = dst;
 }
 
-LIFTED_FAR(res_0d1d_07a4) /* char *strcat(char *dst, const char *src) */
+LIFTED_FAR(crt_strcat) /* char *strcat(char *dst, const char *src) */
 {
     uint16_t dst = arg_far(0), src = arg_far(1);
     copy_bytes((uint16_t)(dst + string_length(dst)), src, (uint16_t)(string_length(src) + 1));
     AX = dst;
 }
 
-LIFTED_FAR(res_0d1d_0816) /* int strcmp(const char *a, const char *b) */
+LIFTED_FAR(crt_strcmp) /* int strcmp(const char *a, const char *b) */
 {
     uint16_t a = arg_far(0), b = arg_far(1);
     int result = 0;
@@ -58,7 +58,7 @@ LIFTED_FAR(res_0d1d_0816) /* int strcmp(const char *a, const char *b) */
     AX = (uint16_t)result;
 }
 
-LIFTED_FAR(res_0d1d_0c80) /* int stricmp(const char *a, const char *b) */
+LIFTED_FAR(crt_stricmp) /* int stricmp(const char *a, const char *b) */
 {
     uint16_t a = arg_far(0), b = arg_far(1);
     int result = 0;
@@ -74,7 +74,7 @@ LIFTED_FAR(res_0d1d_0c80) /* int stricmp(const char *a, const char *b) */
     AX = (uint16_t)result;
 }
 
-LIFTED_FAR(res_0d1d_0cc2) /* int strnicmp(const char *a, const char *b, size_t n) */
+LIFTED_FAR(crt_strnicmp) /* int strnicmp(const char *a, const char *b, size_t n) */
 {
     uint16_t a = arg_far(0), b = arg_far(1), n = arg_far(2);
     int result = 0;
@@ -90,7 +90,7 @@ LIFTED_FAR(res_0d1d_0cc2) /* int strnicmp(const char *a, const char *b, size_t n
     AX = (uint16_t)result;
 }
 
-LIFTED_FAR(res_0d1d_0c56) /* char *strchr(const char *s, int c) */
+LIFTED_FAR(crt_strchr) /* char *strchr(const char *s, int c) */
 {
     uint16_t s = arg_far(0);
     uint8_t c = (uint8_t)arg_far(1);
@@ -106,7 +106,7 @@ LIFTED_FAR(res_0d1d_0c56) /* char *strchr(const char *s, int c) */
     AX = 0;
 }
 
-LIFTED_FAR(res_0d1d_0d1a) /* char *strrchr(const char *s, int c) */
+LIFTED_FAR(crt_strrchr) /* char *strrchr(const char *s, int c) */
 {
     uint16_t s = arg_far(0);
     uint8_t c = (uint8_t)arg_far(1);
@@ -117,7 +117,7 @@ LIFTED_FAR(res_0d1d_0d1a) /* char *strrchr(const char *s, int c) */
     AX = found;
 }
 
-LIFTED_FAR(res_0d1d_0d46) /* char *strlwr(char *s) */
+LIFTED_FAR(crt_strlwr) /* char *strlwr(char *s) */
 {
     uint16_t s = arg_far(0);
     for (uint16_t p = s; data_byte(p); p++)
@@ -125,7 +125,7 @@ LIFTED_FAR(res_0d1d_0d46) /* char *strlwr(char *s) */
     AX = s;
 }
 
-LIFTED_FAR(res_0d1d_0d64) /* char *strupr(char *s) */
+LIFTED_FAR(crt_strupr) /* char *strupr(char *s) */
 {
     uint16_t s = arg_far(0);
     for (uint16_t p = s; data_byte(p); p++)
@@ -135,14 +135,14 @@ LIFTED_FAR(res_0d1d_0d64) /* char *strupr(char *s) */
 
 /* ---- memory ---- */
 
-LIFTED_FAR(res_0d1d_0d82) /* void *memcpy(void *dst, const void *src, size_t n) */
+LIFTED_FAR(crt_memcpy) /* void *memcpy(void *dst, const void *src, size_t n) */
 {
     uint16_t dst = arg_far(0);
     copy_bytes(dst, arg_far(1), arg_far(2));
     AX = dst;
 }
 
-LIFTED_FAR(res_0d1d_0dae) /* void *memset(void *dst, int c, size_t n) */
+LIFTED_FAR(crt_memset) /* void *memset(void *dst, int c, size_t n) */
 {
     uint16_t dst = arg_far(0), n = arg_far(2);
     uint8_t c = (uint8_t)arg_far(1);
@@ -155,13 +155,13 @@ LIFTED_FAR(res_0d1d_0dae) /* void *memset(void *dst, int c, size_t n) */
 
 #define RAND_STATE 0x28EE   /* the 32-bit state in the data segment */
 
-LIFTED_FAR(res_0d1d_0df2) /* void srand(unsigned seed) */
+LIFTED_FAR(crt_srand) /* void srand(unsigned seed) */
 {
     set_data_word(RAND_STATE, arg_far(0));
     set_data_word(RAND_STATE + 2, 0);
 }
 
-LIFTED_FAR(res_0d1d_0e04) /* int rand(void) */
+LIFTED_FAR(crt_rand) /* int rand(void) */
 {
     uint32_t state = data_word(RAND_STATE) | (uint32_t)data_word(RAND_STATE + 2) << 16;
     state = state * 214013u + 2531011u;

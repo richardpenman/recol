@@ -2,13 +2,13 @@
  *
  * A file in src/game declares a replacement with
  *
- *     LIFTED_FAR(res_0d1d_0842)            // strlen
+ *     LIFTED_FAR(crt_strlen)            // res_0d1d_0842, named in re/names.txt
  *     {
- *         AX = c_strlen(arg_far(0));
+ *         AX = string_length(arg_far(0));
  *     }
  *
- * The recompiler then generates the original as orig_res_0d1d_0842 instead, and the macro
- * defines res_0d1d_0842 as the entry the rest of the program calls: the body runs with the
+ * The recompiler then generates the original as orig_crt_strlen instead, and the macro
+ * defines crt_strlen as the entry the rest of the program calls: the body runs with the
  * machine state of the call (arguments on the emulated stack, Microsoft C's conventions: cdecl,
  * medium model, results in AX or DX:AX), and the macro returns as the original did.
  *
@@ -33,6 +33,49 @@ static inline uint8_t data_byte(uint16_t off) { return RB(DS, off); }
 static inline void set_data_byte(uint16_t off, uint8_t v) { WB(DS, off, v); }
 static inline uint16_t data_word(uint16_t off) { return RW(DS, off); }
 static inline void set_data_word(uint16_t off, uint16_t v) { WW(DS, off, v); }
+
+/* A far pointer (segment:offset) into the emulated memory. */
+typedef struct {
+    uint16_t segment, offset;
+} FarPointer;
+
+static inline FarPointer far_pointer(uint16_t segment, uint16_t offset)
+{
+    FarPointer pointer = {segment, offset};
+    return pointer;
+}
+/* A near pointer: an offset in the data segment. */
+static inline FarPointer data_pointer(uint16_t offset) { return far_pointer(DS, offset); }
+/* A far pointer argument: offset, then segment. */
+static inline FarPointer arg_far_pointer(int n) { return far_pointer(arg_far(n + 1), arg_far(n)); }
+static inline FarPointer far_pointer_add(FarPointer pointer, uint16_t n)
+{
+    return far_pointer(pointer.segment, (uint16_t)(pointer.offset + n));
+}
+static inline uint8_t far_byte(FarPointer pointer, uint16_t index)
+{
+    return RB(pointer.segment, (uint16_t)(pointer.offset + index));
+}
+static inline void set_far_byte(FarPointer pointer, uint16_t index, uint8_t value)
+{
+    WB(pointer.segment, (uint16_t)(pointer.offset + index), value);
+}
+/* A far pointer stored in memory (offset, then segment). */
+static inline FarPointer data_far_pointer(uint16_t offset)
+{
+    return far_pointer(data_word((uint16_t)(offset + 2)), data_word(offset));
+}
+
+/* NUL-terminated strings in the emulated memory (lift.c). */
+uint16_t far_string_length(FarPointer string);
+void far_string_copy(FarPointer destination, FarPointer source);
+void far_string_append(FarPointer destination, FarPointer source);
+void far_string_append_text(FarPointer destination, const char *text);
+
+/* Call a function of the program (recompiled or lifted) as its callers do: with `count` 16-bit
+ * arguments on the stack (Microsoft C's cdecl: the first argument pushed last) and a far or
+ * near return address. The result is in AX (DX:AX for 32-bit results). */
+uint16_t call_far_function(RecompFn function, int count, ...);
 
 void lift_verify_call(const char *name, RecompFn original, RecompFn replacement, int far);
 

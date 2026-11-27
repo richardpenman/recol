@@ -30,7 +30,7 @@ build: build/recol build/recol-viewer
 RECOMP_DIR := build/recomp
 RECOMP_STAMP := $(RECOMP_DIR)/.stamp
 RECOMP_CFLAGS ?= -O1 -g0 -w
-$(RECOMP_STAMP): $(GAME)/VICEROY.EXE $(wildcard tools/recomp/*.py) tools/rtlink.py $(wildcard re/entry_points.txt) $(GAME_SRC)
+$(RECOMP_STAMP): $(GAME)/VICEROY.EXE $(wildcard tools/recomp/*.py) tools/rtlink.py $(wildcard re/entry_points.txt re/names.txt) $(GAME_SRC)
 	@mkdir -p $(RECOMP_DIR)
 	$(PYTHON) tools/recomp/recomp.py $< $(RECOMP_DIR)
 	touch $@

@@ -1,6 +1,7 @@
 /* Verification of the hand-written replacements against the recompiled originals (lift.h). */
 #include "lift.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,12 +20,89 @@ int lift_verifying(const char *name)
     return 0;
 }
 
+uint16_t far_string_length(FarPointer string)
+{
+    uint16_t length = 0;
+    while (far_byte(string, length))
+        length++;
+    return length;
+}
+
+void far_string_copy(FarPointer destination, FarPointer source)
+{
+    uint16_t index = 0;
+    uint8_t byte;
+    do {
+        byte = far_byte(source, index);
+        set_far_byte(destination, index++, byte);
+    } while (byte);
+}
+
+void far_string_append(FarPointer destination, FarPointer source)
+{
+    far_string_copy(far_pointer_add(destination, far_string_length(destination)), source);
+}
+
+void far_string_append_text(FarPointer destination, const char *text)
+{
+    FarPointer end = far_pointer_add(destination, far_string_length(destination));
+    uint16_t index = 0;
+    do
+        set_far_byte(end, index, (uint8_t)text[index]);
+    while (text[index++]);
+}
+
+uint16_t call_far_function(RecompFn function, int count, ...)
+{
+    uint16_t arguments[16];
+    va_list list;
+    va_start(list, count);
+    for (int i = 0; i < count && i < 16; i++)
+        arguments[i] = (uint16_t)va_arg(list, int);
+    va_end(list);
+    for (int i = count - 1; i >= 0; i--)
+        PUSH(arguments[i]);
+    PUSH(0);    /* the return address: nothing looks at it */
+    PUSH(0);
+    function();
+    SP = (uint16_t)(SP + 2 * count);
+    return AX;
+}
+
 static uint8_t *snapshot, *after_original;
 int lift_result_long;
+
+/* How often each replacement was verified, for the summary at exit. */
+static struct {
+    const char *name;
+    long calls, failures;
+} verified[256];
+static int verified_count;
+
+static void print_verify_summary(void)
+{
+    for (int i = 0; i < verified_count; i++)
+        fprintf(stderr, "verified %s: %ld calls, %ld differing\n", verified[i].name, verified[i].calls,
+                verified[i].failures);
+}
+
+static int verified_index(const char *name)
+{
+    for (int i = 0; i < verified_count; i++)
+        if (verified[i].name == name)
+            return i;
+    if (verified_count == 0)
+        atexit(print_verify_summary);
+    if (verified_count == 256)
+        return 255;
+    verified[verified_count].name = name;
+    return verified_count++;
+}
 
 void lift_verify_call(const char *name, RecompFn original, RecompFn replacement, int far)
 {
     static long calls, failures;
+    int index = verified_index(name);
     (void)far;
     if (!snapshot) {
         snapshot = malloc(MEM_SIZE);
@@ -48,6 +126,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     replacement();
     cpu_irq_hold--;
     calls++;
+    verified[index].calls++;
     char diffs[512] = "";
     size_t len = 0;
 #define CHECK(reg)                                                                       \
@@ -67,6 +146,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
         }
     if (len) {
         failures++;
+        verified[index].failures++;
         fprintf(stderr, "verify %s (call %ld, %ld differing):%s\n", name, calls, failures, diffs);
         /* go on with the original's results */
         memcpy(mem, after_original, MEM_SIZE);
