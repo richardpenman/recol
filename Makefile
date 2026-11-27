@@ -43,6 +43,7 @@ ref-game:
 	@mkdir -p run/ref-game
 	cp -r $(GAME)/. run/ref-game/
 	@if [ -f $(GAME)/COLONIZE.GOG ]; then rm -f run/ref-game/COLONIZE.GOG; ln -s $(abspath $(GAME))/COLONIZE.GOG run/ref-game/COLONIZE.GOG; fi
+	$(PYTHON) harness/patch_seed.py run/ref-game/VICEROY.EXE $(or $(SEED),1)
 
 # ---- Browser build (Emscripten, in toolchain/emsdk or on PATH) ----
 EMSDK ?= toolchain/emsdk

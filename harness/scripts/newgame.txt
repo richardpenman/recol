@@ -1,0 +1,26 @@
+# A new game in the New World with every default (England, "Walter Raleigh"), to the map.
+wait 6
+key space          # Start a Game in NEW WORLD
+wait 4
+key Return         # difficulty: the default
+wait 4
+key Return         # European power: England
+wait 4
+key Return         # name: Walter Raleigh
+wait 4
+key Return         # England
+wait 6
+key Return         # England's advantage
+wait 6
+shot king
+key Return         # the King's audience
+wait 6
+key Return         # the King's audience
+wait 6
+wait 50           # the voyage from Europe, to the map
+shot start
+key Return         # the captain's advice
+wait 3
+key Left Left Left Left Left
+wait 6
+shot west

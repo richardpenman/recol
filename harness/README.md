@@ -10,7 +10,8 @@ python harness/refrun.py harness/scripts/start.txt run/ref-start [--game DIR] [-
 ```
 
 - `--game` is a copy of the game folder the run may write to (default `run/ref-game`; GOG's
-  `COLONIZE.GOG` CD image can be a symbolic link). `make ref-game` makes it.
+  `COLONIZE.GOG` CD image can be a symbolic link). `make ref-game GAME=...` makes it, with the
+  fixed random seed below.
 - Scripts: `wait SECONDS`, `key NAME...` (X keysyms, combinations as `Control_L+F5`), `type TEXT`,
   `click X Y [right]`, `move X Y` (the game's 320x200 coordinates), `shot NAME` (320x200 PNG).
 - `--trace` keeps DOSBox-X's log of the program's DOS calls and file I/O in the output folder.
@@ -22,4 +23,13 @@ Notes:
   General MIDI on an MPU-401 at 0x330, effects on a Sound Blaster at 0x220, IRQ 7, DMA 1). Without
   the MPU-401 it shows a black screen and keeps reopening `COLDIG.BIN`. The sound is emulated
   but played to SDL's dummy audio device.
-- Not deterministic yet: the game's random seed and DOSBox-X's timing follow the host's clock.
+- **Random seed**: the game seeds `rand()` (Microsoft C's, `0d1d:0e04`; seed at DGROUP:`28ee`)
+  from the BIOS tick count in `09ef:0008`. `patch_seed.py` replaces that with a fixed seed in
+  the harness's copy (`make ref-game` uses `SEED`, default 1). With it, the same script gives the
+  same game: two runs of `scripts/newgame.txt` reach the same map, the same ship and the same
+  panel; seed 2 gives a different one.
+- **Timing**: animations (the ocean's waves, blinking) still follow DOSBox-X's real-time clock, so
+  two runs' screenshots differ where something is animated (the waves near the ship in
+  `newgame.txt`). Compare game logic through saved games (`.SAV`, byte for byte) and screens
+  with animated areas masked, until the clock is virtualised.
+- The opening voyage cannot be skipped: `newgame.txt` waits about 50 s after the King's audience.
