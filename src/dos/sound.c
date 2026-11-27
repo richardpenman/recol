@@ -125,6 +125,8 @@ static void sb_start_block(int len)
     uint32_t page = (uint32_t)dma[ch].page << 16;
     int total = dma[ch].base_count + 1;
     int rate = sb.rate > 0 ? sb.rate : 11025;
+    if (verbose)
+        fprintf(stderr, "sb: block of %d bytes at %d Hz%s\n", len, rate, sb.autoinit ? " (auto-init)" : "");
     if (audio_ok && sb.speaker && !sb.paused) {
         /* resample (nearest) the unsigned 8-bit samples into the mixer */
         int n = (int)((int64_t)len * OUT_RATE / rate);
@@ -247,7 +249,17 @@ void sound_tick(uint32_t now)
     mix_flush(now);
 }
 
+static int sound_port_in_(uint16_t port, uint8_t *v);
+
 int sound_port_in(uint16_t port, uint8_t *v)
+{
+    int r = sound_port_in_(port, v);
+    if (r && verbose > 1 && port >= 0x220 && port < 0x240)
+        fprintf(stderr, "sb: in %03x -> %02x\n", port, *v);
+    return r;
+}
+
+static int sound_port_in_(uint16_t port, uint8_t *v)
 {
     switch (port) {
     case 0x330: *v = mpu_n ? mpu_queue[0] : 0xFE;
@@ -291,6 +303,8 @@ int sound_port_in(uint16_t port, uint8_t *v)
 
 int sound_port_out(uint16_t port, uint8_t v)
 {
+    if (verbose > 1 && port >= 0x220 && port < 0x240)
+        fprintf(stderr, "sb: out %03x <- %02x\n", port, v);
     switch (port) {
     case 0x330: midi_out(v); return 1;
     case 0x331: mpu_n = 0; mpu_push(0xFE); return 1;      /* reset / UART mode: acknowledged */
@@ -339,7 +353,7 @@ int sound_port_out(uint16_t port, uint8_t v)
 
 void sound_init(void)
 {
-    verbose = getenv("RECOL_TRACE_SOUND") != NULL;
+    verbose = getenv("RECOL_TRACE_SOUND") ? atoi(getenv("RECOL_TRACE_SOUND")) : 0;
     memset(&sb, 0, sizeof sb);
     sb.speaker = 1;
     sb.block_len = 2048;

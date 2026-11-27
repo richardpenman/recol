@@ -512,7 +512,7 @@ void cpu_tail_near(uint16_t seg, uint16_t off) { cpu_call_far(seg, off); }
 void cpu_int(uint8_t n)
 {
     uint16_t off = RW(0, n * 4), seg = RW(0, n * 4 + 2);
-    if (seg == BIOS_SEG && off == n) {
+    if ((seg == BIOS_SEG && off == n) || (seg == EMS_DEVICE_SEG && n == 0x67 && off == 0x67)) {
         machine_interrupt(n);
         return;
     }

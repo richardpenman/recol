@@ -468,7 +468,7 @@ void machine_interrupt(uint8_t n)
     case 0x24: AL = 3; break;
     case 0x2F: if (AH == 0x43) AL = 0; break;   /* no XMS */
     case 0x33: int33(); break;
-    case 0x67: AH = 0x80; break;                /* no EMS */
+    case 0x67: ems_int67(); break;
     default:
         fprintf(stderr, "recol: interrupt %02x (ax=%04x) ignored\n", n, AX);
         break;
@@ -536,6 +536,7 @@ int machine_run(void)
     ports_init();
     sound_init();
     dos_init();
+    ems_init();
     script_init();
     cpu_trace = getenv("RECOL_TRACE_CALLS") != NULL;
     if (getenv("RECOL_SEED"))

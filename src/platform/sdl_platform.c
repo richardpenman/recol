@@ -59,6 +59,23 @@ int plat_init(const char *game_dir, int scale)
     return 0;
 }
 
+const char *plat_base_path(void)
+{
+    static char *base;
+    if (!base) {
+        base = SDL_GetBasePath();
+        if (!base)
+            base = SDL_strdup("");
+    }
+    return base;
+}
+
+void plat_message(const char *title, const char *text)
+{
+    fprintf(stderr, "%s: %s\n", title, text);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, title, text, P.window);
+}
+
 int plat_init_files_only(const char *game_dir)
 {
     snprintf(P.game_dir, sizeof P.game_dir, "%s", game_dir);
@@ -136,6 +153,15 @@ void plat_poll(void)
             push_key(KEY_QUIT);
             break;
         case SDL_KEYDOWN: {
+            /* F11 or Alt+Enter: fullscreen on/off (not passed to the game) */
+            if (e.key.keysym.sym == SDLK_F11 ||
+                (e.key.keysym.sym == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT))) {
+                if (!e.key.repeat) {
+                    int full = (SDL_GetWindowFlags(P.window) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
+                    SDL_SetWindowFullscreen(P.window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+                }
+                break;
+            }
             int k = translate_key(&e.key);
             if (k)
                 push_key(k);
@@ -143,6 +169,8 @@ void plat_poll(void)
             break;
         }
         case SDL_KEYUP:
+            if (e.key.keysym.sym == SDLK_F11 || (e.key.keysym.sym == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT)))
+                break;
             push_scancode(pc_scancode(e.key.keysym.scancode), 0);
             break;
         case SDL_MOUSEMOTION:

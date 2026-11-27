@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all build recomp run build/recol windows insn-test test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: all build recomp run build/recol windows macos insn-test test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -146,3 +146,33 @@ build/windows-$(WINARCH)/recol.exe: $(WIN_RECOMP_OBJS) src/game_main.c $(DOS_SRC
 	$(WINCC) $(WIN_CFLAGS) -I src -I $(RECOMP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) \
 	  $(WIN_RECOMP_OBJS) $(SDL_MINGW)/lib/libSDL2main.a $(SDL_MINGW)/lib/libSDL2.dll.a
 	cp $(SDL_MINGW)/bin/SDL2.dll build/windows-$(WINARCH)/
+
+# ---- macOS build, cross-compiled with Zig and SDL2's macOS framework (toolchain/sdl2-macos,
+# from SDL2's .dmg): build/macos-$(MACARCH)/reCol.app (MACARCH aarch64 or x86_64) ----
+MACARCH ?= aarch64
+SDL_MACOS ?= toolchain/sdl2-macos/SDL2
+MACCC = $(ZIG) cc -target $(MACARCH)-macos
+MAC_CFLAGS = -O2 -std=c11 -D_DEFAULT_SOURCE -I $(SDL_MACOS)/SDL2.framework/Headers
+MAC_RECOMP_OBJS = $(patsubst %.c,%.$(MACARCH).maco,$(wildcard $(RECOMP_DIR)/*.c))
+MAC_APP = build/macos-$(MACARCH)/reCol.app
+
+$(RECOMP_DIR)/%.$(MACARCH).maco: $(RECOMP_DIR)/%.c src/dos/cpu.h
+	$(MACCC) -O1 -w -I src -I $(RECOMP_DIR) -c -o $@ $<
+
+macos: $(RECOMP_STAMP)
+	$(MAKE) $(MAC_APP)/Contents/MacOS/recol
+$(MAC_APP)/Contents/MacOS/recol: $(MAC_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	@mkdir -p $(MAC_APP)/Contents/MacOS $(MAC_APP)/Contents/Frameworks
+	cp -R $(SDL_MACOS)/SDL2.framework $(MAC_APP)/Contents/Frameworks/
+	$(MACCC) $(MAC_CFLAGS) -I src -I $(RECOMP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) \
+	  $(MAC_RECOMP_OBJS) -F $(SDL_MACOS) -framework SDL2 -Wl,-rpath,@executable_path/../Frameworks
+	printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+	  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+	  '<plist version="1.0"><dict>' \
+	  '<key>CFBundleExecutable</key><string>recol</string>' \
+	  '<key>CFBundleIdentifier</key><string>org.recol.reCol</string>' \
+	  '<key>CFBundleName</key><string>reCol</string>' \
+	  '<key>CFBundlePackageType</key><string>APPL</string>' \
+	  '<key>CFBundleShortVersionString</key><string>0.1</string>' \
+	  '<key>NSHighResolutionCapable</key><true/>' \
+	  '</dict></plist>' > $(MAC_APP)/Contents/Info.plist

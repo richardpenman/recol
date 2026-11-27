@@ -11,10 +11,11 @@
 #include "machine.h"
 
 #define MAX_FILES 40
-#define MEM_TOP 0xA000
+#define MEM_TOP EMS_FRAME_SEG   /* conventional memory ends at the EMS page frame */
 
 static FILE *files[MAX_FILES];
-static int is_config[MAX_FILES];   /* the handle is CONFIG.COL (see config_patch) */
+static int is_config[MAX_FILES];
+static int is_ems[MAX_FILES];      /* the EMMXXXX0 device (EMS detection) */   /* the handle is CONFIG.COL (see config_patch) */
 
 /* CONFIG.COL, byte 2: the music driver (0x10 AdLib ASOUND.COL, 0x20 PSOUND.COL, 0x30 Roland
  * RSOUND.COL, 0x38 General MIDI GSOUND.COL, other: none). The music is played through the
@@ -46,7 +47,7 @@ static void mcb_write(uint16_t seg, char type, uint16_t owner, uint16_t size)
 static void mcb_init(void)
 {
     /* The program owns everything from its PSP to the top of conventional memory. */
-    mcb_write(PSP_SEG - 1, 'Z', PSP_SEG, (uint16_t)(MEM_TOP - PSP_SEG));
+    mcb_write(PSP_SEG - 1, 'Z', PSP_SEG, (uint16_t)(MEM_TOP - 1 - PSP_SEG));
 }
 
 static void mcb_coalesce(void)
@@ -312,6 +313,15 @@ void dos_int21(void)
         dos_name(DS, DX, name, sizeof name);
         int h = new_handle();
         if (h < 0) { fail(4); break; }
+        if (ah == 0x3D && strcmp(name, "EMMXXXX0") == 0) {
+            static FILE *placeholder;
+            if (!placeholder) placeholder = tmpfile();
+            files[h] = placeholder;
+            is_ems[h] = 1;
+            AX = (uint16_t)h;
+            set_cf(0);
+            break;
+        }
         FILE *f;
         if (ah == 0x3D) {
             int mode = AL & 3;
@@ -331,7 +341,11 @@ void dos_int21(void)
         break;
     }
     case 0x3E:
-        if (BX < MAX_FILES && files[BX]) {
+        if (BX < MAX_FILES && files[BX] && is_ems[BX]) {
+            files[BX] = NULL;
+            is_ems[BX] = 0;
+            set_cf(0);
+        } else if (BX < MAX_FILES && files[BX]) {
             fclose(files[BX]);
             files[BX] = NULL;
             set_cf(0);
@@ -421,9 +435,10 @@ void dos_int21(void)
     case 0x44:
         switch (AL) {
         case 0x00:
-            DX = BX < 5 ? (BX == 0 ? 0x80 | 0x01 : 0x80 | 0x02) : 0x0002;
+            DX = BX < 5 ? (BX == 0 ? 0x80 | 0x01 : 0x80 | 0x02) : (BX < MAX_FILES && is_ems[BX]) ? 0x80 : 0x0002;
             set_cf(0);
             break;
+        case 0x07: AL = 0xFF; set_cf(0); break;   /* output status: ready */
         case 0x08: AX = 1; set_cf(0); break;   /* not removable */
         case 0x09: DX = 0; set_cf(0); break;   /* local */
         default: set_cf(0); break;
@@ -516,7 +531,7 @@ void dos_init(void)
     mcb_init();
     /* PSP */
     WW(PSP_SEG, 0, 0x20CD);
-    WW(PSP_SEG, 2, MEM_TOP);
+    WW(PSP_SEG, 2, MEM_TOP - 1);
     WW(PSP_SEG, 0x2C, ENV_SEG);
     WB(PSP_SEG, 0x80, 0);
     WB(PSP_SEG, 0x81, 0x0D);

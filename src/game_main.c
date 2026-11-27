@@ -3,25 +3,55 @@
  *
  *   recol [GAME_DIR]
  *
- * GAME_DIR is the folder with VICEROY.EXE (default: $RECOL_GAME, else "game").
+ * GAME_DIR is the folder with VICEROY.EXE. Without it: $RECOL_GAME, else a folder named
+ * "game" next to the program (or next to reCol.app on macOS), else "game" in the current one.
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "dos/machine.h"
 #include "platform/platform.h"
 
+static int has_game(const char *dir)
+{
+    char path[2100];
+    snprintf(path, sizeof path, "%s/VICEROY.EXE", dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        snprintf(path, sizeof path, "%s/viceroy.exe", dir);
+        f = fopen(path, "rb");
+    }
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
 int main(int argc, char **argv)
 {
-    const char *game = getenv("RECOL_GAME");
-    if (argc > 1)
-        game = argv[1];
-    if (!game)
+    static char found[2000];
+    const char *game = argc > 1 ? argv[1] : getenv("RECOL_GAME");
+    if (!game) {
+        const char *base = plat_base_path();
+        const char *candidates[] = {"game", "../../../game", "../../game", NULL};
         game = "game";
+        for (int i = 0; candidates[i]; i++) {
+            snprintf(found, sizeof found, "%s%s", base, candidates[i]);
+            if (has_game(found)) {
+                game = found;
+                break;
+            }
+        }
+    }
     if (plat_init(game, 3) != 0)
         return 1;
     if (machine_load("VICEROY.EXE") != 0) {
-        fprintf(stderr, "Colonization's files were not found in '%s' (the folder with VICEROY.EXE).\n", game);
+        char msg[2600];
+        snprintf(msg, sizeof msg,
+                 "Colonization's files were not found in '%s'.\n\nreCol needs your own copy of Sid Meier's "
+                 "Colonization (DOS): put its folder (the one with VICEROY.EXE; in GOG's version MPS/COLONIZE) "
+                 "next to reCol, named \"game\", or give the folder as the first argument.", game);
+        plat_message("reCol", msg);
         plat_shutdown();
         return 1;
     }

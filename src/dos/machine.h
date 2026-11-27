@@ -9,6 +9,9 @@
 #define BIOS_SEG 0xF000
 #define PSP_SEG 0x0100
 #define ENV_SEG 0x00E0
+/* EMS: the page frame (64 KB at the top of conventional memory) and the device int 67h points to */
+#define EMS_FRAME_SEG 0x9000
+#define EMS_DEVICE_SEG 0x0070
 
 /* Load VICEROY.EXE from the game folder into memory as the recompiled code expects. 0 on success. */
 int machine_load(const char *exe_name);
@@ -29,6 +32,9 @@ int machine_foreign_call(uint16_t seg, uint16_t off); /* code loaded at run time
 void machine_fatal(void);
 void machine_exit(int code);
 
+/* ems.c */
+void ems_init(void);
+void ems_int67(void);
 /* dos.c */
 void dos_init(void);
 void dos_int21(void);

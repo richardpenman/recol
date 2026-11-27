@@ -11,6 +11,11 @@
 
 /* Start up: open the window, find the game's files in game_dir. 0 on success. */
 int plat_init(const char *game_dir, int scale);
+/* The folder the program is in (ends with a separator), or "" if unknown. */
+const char *plat_base_path(void);
+/* Show a message to the player (a dialog box where there is a desktop). */
+void plat_message(const char *title, const char *text);
+
 /* Only set the game folder (tools and tests: no window). */
 int plat_init_files_only(const char *game_dir);
 void plat_shutdown(void);
