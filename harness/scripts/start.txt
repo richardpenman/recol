@@ -1,0 +1,6 @@
+# The main menu, then "Start a Game in NEW WORLD" (the first choice) to the difficulty screen.
+wait 6
+shot menu
+key space
+wait 4
+shot difficulty
