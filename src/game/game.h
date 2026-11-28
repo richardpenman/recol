@@ -16,7 +16,12 @@ int has_rumour(int16_t x, int16_t y);           /* a Lost City Rumour on the til
 enum {
     HEADER_FLAGS = 0x5382,      /* word */
     HEADER_FLAG_INDEPENDENCE = 0x01,    /* (judging by its use: the rebels and tories get names) */
+    YEAR = 0x538a,              /* word: the game's year (compared with 1600, 1790 ...) */
     PLAYING_NATION = 0x5394,    /* byte: the nation whose turn it is */
+    REVEAL_MAP = 0x53a2,        /* word: the whole map drawn, as no nation sees it (cheat mode) */
+    DIFFICULTY = 0x53a6,        /* byte: the difficulty level (@DIFFICULTY in NAMES.TXT) */
+    DIFFICULTY_NAMES = 0x8394,  /* a word per level: string table indices */
+    CURRENT_FORM = 0x896,       /* far pointer: the form being built or shown (form_set_item_text) */
     VIEWING_NATION = 0x5396,    /* byte: the nation whose turn is shown */
     PLAYER_NATION = 0x5398,     /* word: the human player's nation (its people become the Rebels) */
     VILLAGE_COUNT = 0x539a,     /* word */
