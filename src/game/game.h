@@ -298,6 +298,96 @@ enum {
     TIMER_TICKS = 0x8338,           /* long: counted by the game's timer interrupt (timer_ticks) */
 };
 
+/* The colony and Europe screens' input state, the C library's files and vectors, the game's
+   folder, the string table and others. */
+enum {
+    /* word: colony_screen_area_at_mouse's result kept at a press (0 population, 1 land, 2 buildings,
+       3 tabs, 4 information, 5 goods, 6 a dragged colonist, 7 dragged goods, 8 port, 9 exit, 10
+       name); DS:8d56 a copy */
+    COLONY_SCREEN_MOUSE_AREA = 0x8d54,
+    /* word: set by colony_screen_drag_colonist/_goods (pointer image changed), cleared by
+       colony_screen_end_drag */
+    COLONY_SCREEN_DRAGGING = 0x0344,
+    /* word: colony_screen_run loops while set (1 at entry); colony_screen_click_exit and the Escape
+       key clear it */
+    COLONY_SCREEN_RUNNING = 0x0346,
+    /* word: tested after colony_screen_run's loop: colony_delete(SELECTED_COLONY) (an abandoned
+       colony) (less certain) */
+    COLONY_SCREEN_DELETE_COLONY = 0x0348,
+    /* word: the land panel's cursor tile offset (selected_colony_colonist_tile's x, DS:0332 the y)
+       used by colony_screen_put_colonist_on_tile and the key handler */
+    COLONY_SCREEN_LAND_CURSOR_X = 0x0330,
+    /* word: see DS:0330 */
+    COLONY_SCREEN_LAND_CURSOR_Y = 0x0332,
+    /* word: europe_screen_area_at_mouse's result at a press (8 a dragged ship, 9 a ship at sea, 10
+       dragged goods, 0xf none); DS:9e3c a copy */
+    EUROPE_SCREEN_MOUSE_AREA = 0x9e3a,
+    /* word: set by europe_screen_drag_goods/_ship (pointer image changed) */
+    EUROPE_SCREEN_DRAGGING = 0x9e3e,
+    /* word: unit_find_nearest_of_nation stores the distance (map_distance) to the unit found (9999
+       none) */
+    NEAREST_UNIT_DISTANCE = 0x8cf8,
+    /* byte: unit_defence_strength ORs 8 (village), 0x10 (tribe level > 1), 0x20 (village flag 4) ...
+       for combat_show_analysis (less certain) */
+    DEFENCE_BONUS_FLAGS = 0x8d02,
+    /* bytes: indexed by selected_colony_town_hall_level: the number of COLONY_TILE_DX/DY tiles a
+       colony covers (selected_colony_covers_tile, ai code) (less certain) */
+    TOWN_HALL_TILE_COUNTS = 0x0329,
+    /* records: Microsoft C _iob: 8-byte FILE records (ptr, count, base, flags +6, handle +7) to
+       DS:2a4e; DS:2916 stdout (crt_putchar), DS:291e stderr, DS:292e stdprn (crt_stbuf); per-handle
+       extra at DS:29ae + (FILE - DS:290e) */
+    CRT_IOB = 0x290e,
+    /* bytes: Microsoft C _osfile: a byte per DOS handle (0x40 device, 2 ...) tested by crt_ftbuf,
+       cleared by crt_rewind */
+    CRT_HANDLE_FLAGS = 0x27bb,
+    /* word: crt_fseek sets 0x16 (EINVAL) for a bad origin */
+    CRT_ERRNO = 0x27ac,
+    /* chars: "$MPOP.$" copied by surface_area_write_temp_file / surface_area_read_temp_file before
+       the digit (DS:263e: a byte per slot 0-9 in use) */
+    TEMP_FILE_NAME = 0x2634,
+    /* word: palette_write_range writes at most this many colours per vertical retrace (less certain) */
+    PALETTE_COLORS_PER_RETRACE = 0x0806,
+    /* word: european_nations_init random_reseed(DS:83a6) before choosing the prices (less certain) */
+    GAME_RANDOM_SEED = 0x83a6,
+    /* chars: the game's folder: program_run_opening / program_run_closing append " -p:" and it when
+       DS:036c is set (also the file paths' prefix, per re/names.txt's header) */
+    GAME_FOLDER = 0x84fe,
+    /* word: tested before appending GAME_FOLDER to the chained programs' command lines and to file
+       names */
+    GAME_FOLDER_SET = 0x036c,
+    /* word: the colonist under the mouse at the press (colony_screen_click_population), set with
+       COLONY_SCREEN_SELECTED_COLONIST by colony_screen_drag_colonist */
+    COLONY_SCREEN_PRESSED_COLONIST = 0x8d7e,
+    /* long: colony_screen_run: clock_ticks + 8 at a press; colony_screen_click_population starts
+       dragging once the clock passes it */
+    COLONY_SCREEN_DRAG_TIME = 0x8d5e,
+    /* byte: colony_screen_update: when set after the mouse handling, colony_screen_draw_buildings */
+    COLONY_SCREEN_REDRAW_BUILDINGS = 0x0b9b,
+    /* byte: colony_screen_update: colony_screen_draw_goods */
+    COLONY_SCREEN_REDRAW_GOODS = 0x0b9d,
+    /* byte: colony_screen_update: colony_screen_draw_land */
+    COLONY_SCREEN_REDRAW_LAND = 0x0b9f,
+    /* word: europe_screen_click_ships_at_sea: the ship picked up (with DS:9e44 the area it came
+       from), moved by unit_move_to / unit_stack_move_to on the drop (less certain) */
+    EUROPE_SCREEN_DRAGGED_UNIT = 0x9e42,
+    /* word: the mouse area (DS:9e3a) a ship was dragged from (less certain) */
+    EUROPE_SCREEN_DRAG_SOURCE = 0x9e44,
+    /* struct: string_table_create: arena_create of the string table's block into this record;
+       DS:2d52 its used size reset to 0 (less certain) */
+    STRING_TABLE_ARENA = 0x2d40,
+    /* word: set to 0 by string_table_create (less certain) */
+    STRING_TABLE_USED = 0x2d52,
+    /* word: passed by crt_execv as the environment to the exec code (Microsoft C environ) (less
+       certain) */
+    CRT_ENVIRON = 0x27d3,
+    /* far pointer: crt_restore_vectors: INT 21h AX=2500h with DS:DX from it (the divide-error vector
+       saved at start-up) */
+    CRT_SAVED_INT0 = 0x279e,
+    /* far pointer: crt_restore_vectors calls it (BX=2) when DS:2b28 (its segment) is nonzero (less
+       certain) */
+    CRT_TERMINATE_HOOK = 0x2b26,
+};
+
 /* Start-up, the map file, the world options, icon rows, ship lifts, the mouse driver, the timer,
    palette cycling, the sound driver, XMS and the stack. */
 enum {
@@ -611,6 +701,7 @@ enum {
     COLONY_SIZE = 0xca,
     COLONY_X = 0x00,            /* byte */
     COLONY_Y = 0x01,            /* byte */
+    COLONY_NAME = 0x02,         /* 24 chars (colony_screen_rename_colony: up to 0x17 and the 0) */
     COLONY_NATION = 0x1a,       /* byte */
     COLONY_POPULATION = 0x1f,   /* signed byte: the colonists working in it */
     COLONY_EXPERIENCE = 0x60,   /* 4 bits per colonist (0 to 15), the low ones first: probably the
@@ -836,6 +927,7 @@ enum {
     SELECTED_TRIBE = 0x8d52,        /* word: the index tribe_select was given */
     SELECTED_TRIBE_NATION = 0x8d50, /* word */
     SELECTED_TRIBE_RECORD = 0x8d4e, /* word */
+    EUROPEAN_NATION_TAX_RATE = 0x01,    /* byte: percent (the king raises it, compared with 60) */
     EUROPEAN_NATION_FATHERS = 0x07,     /* a bit per founding father */
     EUROPEAN_NATION_BELLS_TOWARD_FATHER = 0x0c, /* word: liberty bells toward the next founding father */
     EUROPEAN_NATION_BELLS = 0x0e,       /* word */
