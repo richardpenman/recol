@@ -255,3 +255,13 @@ res_029f_0300 music_set_next_mood
 res_029f_030c music_set_mood_after
 res_029f_0318 music_change_mood
 res_029f_034c music_event_mood
+res_0262_0002 keyboard_shift_state
+res_0262_0012 screen_clear
+res_0262_003c wait_for_key
+res_0262_00da keyboard_flush
+res_0262_00f6 mouse_in_rectangle
+res_0262_0128 wrap_index
+res_0ae7_0002 key_available
+res_0ae7_0016 key_read
+res_029f_00f6 music_update
+res_0b8d_0004 surface_fill

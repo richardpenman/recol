@@ -71,6 +71,12 @@ enum {
     MUSIC_PLAY_ONCE = 0x9e,         /* word: event music without the background music: once */
 };
 
+/* Input. */
+enum {
+    MOUSE_X = 0x7e8,                /* word: the mouse position (judging by its uses) */
+    MOUSE_Y = 0x7ea,
+};
+
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
 enum {
     GAME_TEXT_FILE = 0x87c,         /* "GAME": GAME.TXT */
