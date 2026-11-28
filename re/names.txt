@@ -246,3 +246,12 @@ res_0009_01b8 status_append_number
 res_0009_01d8 status_append_long
 res_0009_01fc status_append_gold
 res_0009_0222 status_remove_last_character
+res_02d8_000e sound_command
+res_1059_000a sound_driver_command
+res_1059_0031 sound_driver_hold
+res_1059_0037 sound_driver_release
+res_029f_02cc music_play_track
+res_029f_0300 music_set_next_mood
+res_029f_030c music_set_mood_after
+res_029f_0318 music_change_mood
+res_029f_034c music_event_mood

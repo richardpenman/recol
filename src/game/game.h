@@ -54,6 +54,23 @@ enum {
     STATUS_SEPARATOR = 0x4d,        /* " " */
 };
 
+/* Sound: the options (GAME.TXT's SOUNDOPTIONS, kept in the header's byte 0x5386) and the music,
+ * which plays tracks of a mood (1 to 7) chosen at random. */
+enum {
+    EVENT_MUSIC_ON = 0xa0,          /* word */
+    BACKGROUND_MUSIC_ON = 0xa2,     /* word */
+    SOUND_EFFECTS_ON = 0xa4,        /* word */
+    SOUND_EVENT_MUSIC = 0x20,       /* sound commands needing the event music on */
+    SOUND_EFFECT = 0x40,            /* sound commands needing the sound effects on */
+    SOUND_NEXT_TRACK = 1,           /* the command that ends the track (the next one starts) */
+    MUSIC_REQUESTED_TRACK = 0x94,   /* word */
+    MUSIC_TRACK = 0x96,             /* word: the track playing */
+    MUSIC_MOOD_AFTER = 0x98,        /* word: the mood after the next track */
+    MUSIC_NEXT_MOOD = 0x9a,         /* word */
+    MUSIC_MOOD = 0x9c,              /* word: the mood playing */
+    MUSIC_PLAY_ONCE = 0x9e,         /* word: event music without the background music: once */
+};
+
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
 enum {
     GAME_TEXT_FILE = 0x87c,         /* "GAME": GAME.TXT */
