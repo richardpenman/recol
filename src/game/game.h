@@ -85,7 +85,8 @@ enum {
     VIEW_UNKNOWN_15A = 0x15a,        /* word: when 0, the drawn area is the whole map */
     VIEW_SPRITE_SCALE = 0x186,       /* word: 100 >> zoom, the sprites' size in percent
                                         (sprite_draw_scaled below 100) */
-    VIEW_UNKNOWN_188 = 0x188,        /* word: (5 << zoom) + 5 */
+    VIEW_SCROLL_STEP = 0x188,        /* word: (5 << zoom) + 5, the tiles the view moves by when
+                                        scrolled with the keys (map_handle_key) */
     RUMOUR_SEED = 0x0190,            /* word: where the Lost City Rumours are (0: none) */
 };
 
@@ -222,6 +223,23 @@ int wide_whole_screen_begin(void);
 void wide_whole_screen_end(int begun);
 void wide_panel_begin(void);
 void wide_panel_end(void);
+
+/* ---- zoom in the map mode (zoom.c) ----
+ * The map's tiles can be drawn at sizes between the original 16, 8, 4 and 2 pixels (zoom 0 to
+ * 3): 14, 12, 10 and 6 pixels, reduced from the same tiles and sprites drawn at full size. The
+ * game's VIEW_ZOOM then holds a nearby original level (what is drawn on the tiles and how far the
+ * view scrolls follow it); VIEW_TILE_PIXELS and VIEW_SPRITE_SCALE the real size. */
+int zoom_tile_pixels(void);             /* the map mode's tile size (16 >> VIEW_ZOOM unless zoomed finer) */
+int zoom_is_fine(void);                 /* the map mode at a tile size of no original zoom level */
+int zoom_full_size(void);               /* the terrain is being drawn at full size, to be reduced */
+uint16_t zoom_sprite_scale(int tile);   /* VIEW_SPRITE_SCALE for a tile size */
+/* The terrain of the tiles x, y, width x height drawn at full size, then reduced onto the
+ * background surface (terrain.c's draw_terrain, which it calls back). */
+void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width, int16_t nation, int16_t height),
+                               int16_t x, int16_t y, int16_t width, int16_t nation, int16_t height);
+uint8_t *zoom_surface_pixels(uint16_t handle, int32_t *stride);    /* its host surfaces, or NULL */
+void zoom_mouse_restore(void);          /* the mouse's real place, if map_view_handle_click changed it */
+void zoom_cursor_blink(void);           /* map_cursor_blink at a fine tile size */
 
 /* The status line (segment 0009): text gathered word by word, then shown at the top. */
 enum {

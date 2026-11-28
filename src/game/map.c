@@ -348,15 +348,17 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     /* the resizable screen's map mode: as many tiles as fill the view's area (the last row
      * partly shown) */
     int wide = wide_map_mode() && !word_at(VIEW_SMALL);
+    int tile = 16 >> zoom;
     if (wide) {
-        int tile = 16 >> zoom;
-        if (tile < 1)
-            tile = 1;
+        /* (zoomed between the original levels, zoom.c: tiles of other sizes; the pixels left
+         * between the view and the panel stay empty) */
+        tile = zoom_tile_pixels();
         width = (int16_t)(wide_view_pixel_width() / tile);
         height = (int16_t)((wide_view_pixel_height() + tile - 1) / tile);
-        set_word(VIEW_PIXEL_WIDTH, (int16_t)wide_view_pixel_width());
+        set_word(VIEW_PIXEL_WIDTH, (int16_t)(width * tile));
         set_word(VIEW_PIXEL_HEIGHT, (int16_t)wide_view_pixel_height());
     }
+    int fine = wide && zoom_is_fine();
     int16_t full_width = width, full_height = height;
     if (word_at(VIEW_SMALL)) {
         width = height = 5;
@@ -365,8 +367,10 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     zoom = data_byte(VIEW_ZOOM) & 31;
     set_word(VIEW_WIDTH, width);
     set_word(VIEW_HEIGHT, height);
-    set_word(VIEW_TILE_PIXELS, (int16_t)(16 >> zoom));
-    set_word(VIEW_TILE_PIXELS_COPY, (int16_t)(16 >> zoom));
+    /* (the terrain drawn at full size to be reduced: 16-pixel tiles) */
+    int16_t tile_pixels = (int16_t)(!fine ? 16 >> zoom : zoom_full_size() ? 16 : tile);
+    set_word(VIEW_TILE_PIXELS, tile_pixels);
+    set_word(VIEW_TILE_PIXELS_COPY, tile_pixels);
     int16_t map_width = word_at(MAP_WIDTH), map_height = word_at(MAP_HEIGHT);
     int16_t left = (int16_t)(word_at(VIEW_CENTRE_X) - (width >> 1));
     int16_t top = (int16_t)(word_at(VIEW_CENTRE_Y) - (height >> 1));
@@ -417,8 +421,13 @@ LIFTED_FAR(map_view_layout) /* void (void) */
         set_word(VIEW_DRAW_WIDTH, (int16_t)(right - draw_left + 1));
         set_word(VIEW_DRAW_HEIGHT, (int16_t)(bottom - draw_top + 1));
     }
-    set_word(VIEW_SPRITE_SCALE, (int16_t)(100 >> zoom));
-    set_word(VIEW_UNKNOWN_188, (int16_t)((5 << zoom) + 5));
+    if (!fine) {
+        set_word(VIEW_SPRITE_SCALE, (int16_t)(100 >> zoom));
+        set_word(VIEW_SCROLL_STEP, (int16_t)((5 << zoom) + 5));
+    } else {
+        set_word(VIEW_SPRITE_SCALE, (int16_t)(zoom_full_size() ? 100 : zoom_sprite_scale(tile)));
+        set_word(VIEW_SCROLL_STEP, (int16_t)(5 * 16 / tile + 5));
+    }
     set_word(VIEW_RIGHT, (int16_t)(width + left - 1));
     set_word(VIEW_BOTTOM, (int16_t)(height + top - 1));
     AX = data_word(VIEW_BOTTOM);

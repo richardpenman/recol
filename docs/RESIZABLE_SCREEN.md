@@ -52,7 +52,7 @@ the tile under the pointer from the view's layout, as it does now.
 - Message boxes and pull-down menus centre and clamp on 320 x 200 (`message_layout`,
   `form_item_dropdown_rectangle`).
 
-## Where it stands (step 3: the map fills the window)
+## Where it stands (steps 3 and 6: the map fills the window, at any zoom)
 
 On by default (`RECOL_RESIZABLE=0` keeps the 320 x 200 screen at 4:3, which is also the default
 while the replacements are verified, `RECOL_VERIFY`, since the checks compare the emulated memory
@@ -91,6 +91,32 @@ scale (3 window pixels per game pixel, as wide as today's pixels), at least 320 
   (`press X Y`, `move X Y`, `release X Y`); their mouse positions are the screen's (the map mode's,
   or the 320 x 200 one's). `RECOL_WIDE_DEBUG` logs the map mode's starts and ends.
 
-Not done yet: zoom with other tile sizes (step 6), the minimap larger than 56 x 39; messages with
+**Zoom** (step 6, `src/game/zoom.c`): in the map mode, Zoom In and Zoom Out (View menu, Z and X)
+step through tiles of 16, 14, 12, 10, 8, 6, 4 and 2 pixels; the menu's Zoom Level items go to
+the original 16, 8, 4 and 2. Outside the map mode (and so while verifying) zoom is the original's.
+- The tile size lives in C; `VIEW_ZOOM` keeps an original level near it (0 for 14, 1 for 12, 10
+  and 6), which decides what is drawn on the tiles and is what the game saves per nation. A
+  `VIEW_ZOOM` set by the game itself (the zoom levels, a nation's view restored, the 5 x 5 view
+  when founding a colony) brings the tile back to its 16 >> zoom.
+- `map_view_layout` makes the view a whole number of tiles of that size wide
+  (`VIEW_PIXEL_WIDTH`), the last row partly shown; the pixels left before the panel (less than a
+  tile) are black. `VIEW_TILE_PIXELS` and `VIEW_SPRITE_SCALE` (tile x 100 / 16) are the size, so
+  the copies between the surfaces, the units' places and the minimap's outline follow it;
+  `VIEW_SCROLL_STEP` is 5 x 16 / tile + 5.
+- At the sizes of no original level everything is drawn at full size and reduced: the terrain is
+  drawn on a full-size picture of the view (zoom 0's details: blended edges, coasts, rivers,
+  roads, forests, hills) and each of its pixels at the tile size shows one of it (in each tile its
+  first and last rows and columns, those between spread evenly: no seams); `unit_draw`,
+  `village_draw`, `colony_draw` and the cursor are drawn on a small full-size surface twice, on
+  colours 0 and 255, and what they cover reduced the same way (the flags too; a colony's name at
+  14 pixels only, as zoom 1 has none).
+- The original functions that count in 16 >> `VIEW_ZOOM` pixels run in C at those sizes:
+  `unit_animate_move` (a tile's size of one-pixel steps, in the original's time),
+  `map_cursor_blink` (the cursor reduced); `map_view_handle_click` is given the mouse at the same
+  place of the tile at the original size (the real place restored after it, or at the next
+  `mouse_poll`).
+- Not done: `map_tile_draw_number` (overlay 30) still places its numbers for 16 >> zoom.
+
+Not done yet: the minimap larger than 56 x 39; messages with
 a fixed place (near a unit, the captain's first advice) are where the 320 x 200 screen had them;
 the menu bar's titles stay at the left (COLONIZOPEDIA where it was).

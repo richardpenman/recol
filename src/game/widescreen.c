@@ -74,6 +74,9 @@ uint8_t *host_surface_pixels(uint16_t handle, int32_t *stride, int *origin_x, in
 {
     *stride = W.width;
     *origin_x = *origin_y = 0;
+    uint8_t *zoom_pixels = zoom_surface_pixels(handle, stride);    /* (zoom.c's) */
+    if (zoom_pixels)
+        return zoom_pixels;
     if (!W.map_mode)
         return NULL;
     switch (handle) {
@@ -516,6 +519,10 @@ LIFTED_FAR(map_cursor_blink) /* void (void) */
 {
     if (wide_redraw_if_resized())
         return;
+    if (zoom_is_fine()) {   /* (the cursor's sprite reduced to the tile size) */
+        zoom_cursor_blink();
+        return;
+    }
     RUN_ORIGINAL(map_cursor_blink, 0);
 }
 

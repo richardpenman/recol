@@ -591,6 +591,27 @@ static void draw_area(TileArea *area, int show)
         show_area(*area);
 }
 
+/* In the map mode, zoomed between the original levels (zoom.c): the pixels left between the
+ * view's last whole column of tiles and the panel, black. */
+static void clear_beside_view(int show)
+{
+    int16_t left = (int16_t)(word_at(VIEW_PIXEL_WIDTH) + 1), right = (int16_t)wide_view_pixel_width();
+    if (!wide_map_mode() || left >= right)
+        return;
+    AX = (uint16_t)left;
+    DX = VIEW_SCREEN_TOP;
+    BX = (uint16_t)(right - left);
+    call_far_function_popping(fill_rectangle, 6, 0, data_word(VIEW_PIXEL_HEIGHT), surface_word(SCREEN_SURFACE, 0),
+                              surface_word(SCREEN_SURFACE, 1), surface_word(SCREEN_SURFACE, 2),
+                              surface_word(SCREEN_SURFACE, 3));
+    if (show) {
+        AX = BX = (uint16_t)left;
+        DX = VIEW_SCREEN_TOP;
+        call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_PIXEL_HEIGHT), (uint16_t)(right - left),
+                                  VIEW_SCREEN_TOP);
+    }
+}
+
 /* map_view_redraw: the whole view (its frame, the terrain, villages, colonies and units; at
  * the widest zoom the viewing nation's country name over it) and the minimap; if `show` on the
  * display. */
@@ -603,6 +624,7 @@ static void redraw(int show)
                               surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
                               surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3));
     draw_view(nation_drawn_for());
+    clear_beside_view(show);
     TileArea view = whole_view();
     TileRect rect = tile_rect(view.x, view.y, view.width, view.height);
     draw_villages(&rect);

@@ -83,6 +83,7 @@ LIFTED_FAR(mouse_reset_events) /* void (void) */
 /* Reads the mouse and works out what happened since the last poll. */
 LIFTED_FAR(mouse_poll) /* void (void) */
 {
+    zoom_mouse_restore();   /* (zoom.c: given as at an original zoom level to map_view_handle_click) */
     set_data_word(MOUSE_PREVIOUS_X, data_word(MOUSE_X));
     set_data_word(MOUSE_PREVIOUS_Y, data_word(MOUSE_Y));
     uint16_t buttons = read_mouse();

@@ -4,7 +4,8 @@
  * mountains, rivers, roads, coasts), the plowing, special resources and Lost City Rumours.
  *
  * A tile is drawn with its centre at DRAW_TILE_PIXEL_X and its bottom row at DRAW_TILE_PIXEL_Y,
- * 16 pixels square at zoom 0 and half the size per zoom level (most details only at zoom 0). Its
+ * 16 pixels square at zoom 0 and half the size per zoom level (most details only at zoom 0; at the
+ * map mode's sizes between the levels, zoom.c, drawn at zoom 0 on a full-size picture and reduced). Its
  * neighbours are read through the DRAW_TILE_* pointers into the map's layers, a row being
  * VIEW_DRAW_WIDTH bytes long. */
 #include "game.h"
@@ -69,7 +70,9 @@ enum {
 };
 
 static int16_t word_at(uint16_t offset) { return (int16_t)data_word(offset); }
-static int16_t zoom(void) { return word_at(VIEW_ZOOM); }
+/* (drawn at full size to be reduced to a tile size between the original levels, zoom.c: all of
+ * zoom 0's details) */
+static int16_t zoom(void) { return zoom_full_size() ? 0 : word_at(VIEW_ZOOM); }
 static int16_t row_length(void) { return word_at(VIEW_DRAW_WIDTH); }
 static int8_t table_byte(uint16_t table, int i) { return (int8_t)data_byte((uint16_t)(table + i)); }
 static int16_t absolute(int16_t value) { return (int16_t)(value > 0 ? value : -value); }
@@ -518,7 +521,11 @@ static void draw_terrain(int16_t x, int16_t y, int16_t width, int16_t nation, in
 
 LIFTED_FAR_POPPING(map_view_draw_terrain, 4) /* void (int x: AX, int y: DX, int width: BX, int nation, int height) */
 {
-    draw_terrain((int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0), (int16_t)arg_far(1));
+    if (zoom_is_fine() && !zoom_full_size())
+        zoom_draw_terrain_reduced(draw_terrain, (int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0),
+                                  (int16_t)arg_far(1));
+    else
+        draw_terrain((int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0), (int16_t)arg_far(1));
     /* (the functions called may have set these) */
     lift_result_byte = 0;
     lift_result_long = 0;
