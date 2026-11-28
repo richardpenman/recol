@@ -21,7 +21,7 @@ enum {
     REVEAL_MAP = 0x53a2,        /* word: the whole map drawn, as no nation sees it (cheat mode) */
     DIFFICULTY = 0x53a6,        /* byte: the difficulty level (@DIFFICULTY in NAMES.TXT) */
     DIFFICULTY_NAMES = 0x8394,  /* a word per level: string table indices */
-    CURRENT_FORM = 0x896,       /* far pointer: the form being built or shown (form_set_item_text) */
+    CURRENT_FORM = 0x896,       /* far pointer: the form being built or shown (form_add_option) */
     VIEWING_NATION = 0x5396,    /* byte: the nation whose turn is shown */
     PLAYER_NATION = 0x5398,     /* word: the human player's nation (its people become the Rebels) */
     VILLAGE_COUNT = 0x539a,     /* word */
@@ -121,6 +121,54 @@ enum {
     VOYAGE_FRAME_TIME = 0x90,       /* long: the clock when it was shown (negative: not yet) */
     VOYAGE_FRAMES = 10,
     VOYAGE_FRAME_TICKS = 570,       /* how long each is shown */
+};
+
+/* The text files (overlay 24): the one open, the line read and the field being read from it. */
+enum {
+    TEXT_FILE = 0x2014,             /* word: the FILE of the open text file, or 0 (text_file_close) */
+    TEXT_FILE_LINE = 0x833c,        /* 80 chars: the last line read */
+    TEXT_FILE_CURSOR = 0xa608,      /* word: where text_file_read_field continues in the line */
+    TEXT_FILE_FIELD = 0xa5b8,       /* chars: the field text_file_read_field copied (up to ',') */
+};
+
+/* Sprite sheets (overlay 27): the sprite arena (0x13880 bytes) and the sheets kept loaded. */
+enum {
+    SPRITE_ARENA = 0x23c6,          /* far pointer: the block (sprite_arena_create) */
+    SPRITE_ARENA_NEXT = 0xa616,     /* far pointer: where the next sheet goes */
+    SPRITE_ARENA_FREE = 0x23ca,     /* long: bytes left */
+    SPRITE_ARENA_COUNT = 0x23ce,    /* word: the sheets in it */
+    SPRITE_ARENA_SIZE = 0x13880,
+    PHYS0_SPRITES = 0x174,          /* far pointers to sprite sheets: PHYS0.SS */
+    ICON_SPRITES = 0x83e,           /* ICONS.SS */
+    BUILDING_SPRITES = 0x842,       /* BUILDING.SS */
+    SPRITE_LOAD_ERROR = 0x23f0,     /* word: -1 not opened, -2 not read, -4 no memory (sprite_sheet_load) */
+    SPRITE_PALETTE_DESTINATION = 0x23f2,    /* far pointer: where sprite_sheet_load puts the palette */
+    MADSPACK_COMPRESSION = 0x26ca,  /* word: the current entry's compression (0: stored) */
+    PRESERVED_SURFACE = 0x2d28,     /* surface record: the screen under a pull-down menu or a message
+                                       ("$preserv", surface_save_area) */
+};
+
+/* The colours of the menu bar (MENUCOLR.SS, form_load_colors) and of the messages (TEXTCOLR.SS,
+ * message_load_colors): a word per sprite 1 to 7. */
+enum {
+    MENU_COLORS = 0x149c,
+    MESSAGE_COLORS = 0x1f3c,
+};
+
+/* How the next message is made (overlay 23), and the text and number typed into one. */
+enum {
+    MESSAGE_NEXT_FLAGS = 0x1f56,    /* word, reset when used: 4 check boxes, 8 the screen not saved,
+                                       0x10 transparent, 0x20 shown later */
+    MESSAGE_NEXT_X = 0x1f58,        /* words: where the next box goes (-1: centred) */
+    MESSAGE_NEXT_Y = 0x1f5a,
+    MESSAGE_HIGHLIGHT = 0x1f62,     /* word: text drawn in the highlight colour ('{' to '}') */
+    MESSAGE_TRANSPARENT = 0x1f8a,   /* word: no box: what is under it is BACKGROUND_SURFACE */
+    MESSAGE_FONT = 0x1f9e,          /* far pointer: the font of message_load's messages */
+    MESSAGE_ARENA_SIZE = 0x1fa2,    /* word */
+    MESSAGE_INPUT_MODE = 0x2008,    /* word: 1 while message_show_text_input runs */
+    MESSAGE_INPUT_DEFAULT = 0xa5b4, /* word: near pointer to the text first shown */
+    MESSAGE_INPUT_LENGTH = 0xa5b6,  /* word: the most characters */
+    MESSAGE_INPUT_NUMBER = 0x9cc8,  /* word: the number typed (message_show_number_input) */
 };
 
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
