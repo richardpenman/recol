@@ -167,8 +167,14 @@ void STR_INSB(int mode, uint16_t seg);
 
 typedef void (*RecompFn)(void);
 typedef struct { uint16_t seg, off; RecompFn fn; } RecompFunc;
+#ifdef RECOL_INDEPENDENT
+/* The independent build: the replacements of src/game, placed at load time (tools/lift_table.py). */
+extern RecompFunc recomp_table[];
+extern int recomp_table_count;
+#else
 extern const RecompFunc recomp_table[];
 extern const int recomp_table_count;
+#endif
 /* .RTLink thunks (linear address -> the overlay function they lead to), for calls through pointers. */
 typedef struct { uint32_t lin; RecompFn fn; } RecompThunk;
 extern const RecompThunk recomp_thunks[];

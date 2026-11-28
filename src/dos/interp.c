@@ -189,6 +189,15 @@ static int call_native(uint16_t seg, uint16_t off)
         SP = (uint16_t)(SP + 4);
         return 1;
     }
+    /* The fixed random seed (RECOL_SEED): the program seeds its random numbers from the BIOS timer
+     * (09EF:0008 calls 0C0C:0012); with a fixed seed that call gives the seed instead, as the
+     * recompiler's hook does (HOOKS in tools/recomp/recomp.py). */
+    if (machine_seed >= 0 && seg == LOAD_SEG + 0x0C0C && off == 0x0012 && RW(SS, SP) == 0x000D &&
+        RW(SS, (uint16_t)(SP + 2)) == LOAD_SEG + 0x09EF) {
+        AX = (uint16_t)machine_seed;
+        SP = (uint16_t)(SP + 4);
+        return 1;
+    }
     RecompFn fn = recomp_find(seg, off);
     if (!fn)
         return 0;

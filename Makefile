@@ -48,6 +48,16 @@ build/recol-link: $(RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFO
 	  $(RECOMP_OBJS) $(SDL_LIBS) -lm
 	touch $@
 
+# The independent build: no game files needed to build it. The program's own code, loaded from
+# the player's VICEROY.EXE at run time, runs in the interpreter, with the replacements of src/game
+# at their addresses (tools/lift_table.py makes the glue from re/names.txt and src/game).
+INDEP_DIR := build/independent
+$(INDEP_DIR)/lift_table.c: re/names.txt $(GAME_SRC) tools/lift_table.py
+	$(PYTHON) tools/lift_table.py $(INDEP_DIR)
+build/recol-independent: $(INDEP_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	$(CC) $(CFLAGS) -DRECOL_INDEPENDENT $(SDL_CFLAGS) -I src -I $(INDEP_DIR) -o $@ src/game_main.c $(DOS_SRC) \
+	  $(GAME_SRC) $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c $(SDL_LIBS) -lm
+
 # The asset viewer (pictures, sprite sets) from the reconstructed MADS engine code.
 build/recol-viewer: src/viewer.c $(ENGINE_SRC) $(HDR)
 	@mkdir -p build

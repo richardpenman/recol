@@ -10,7 +10,11 @@
 #include "../platform/platform.h"
 #include "cpu.h"
 #include "machine.h"
+#ifdef RECOL_INDEPENDENT
+#include "recomp.h"
+#else
 #include "recomp_layout.h"
+#endif
 #include "sound.h"
 
 #define BDA 0x0040
@@ -560,11 +564,18 @@ int machine_run(void)
     cpu.fexpl = 0x0202;
     cpu.irq_countdown = 2000;
     timer_due = machine_ms();
+#ifdef RECOL_INDEPENDENT
+    /* No recompiled code: the program's own code in the interpreter, with the replacements of
+     * src/game at their addresses. */
+    lift_table_resolve();
+    interp_run(entry_seg, entry_off);
+#else
     cpu_interpret_only = getenv("RECOL_INTERPRET") != NULL;
-    if (cpu_interpret_only)   /* (experiment: everything through the interpreter) */
+    if (cpu_interpret_only)   /* everything through the interpreter, the replacements too */
         interp_run(entry_seg, entry_off);
     else
         RECOMP_ENTRY();
+#endif
     fprintf(stderr, "recol: the program returned from its entry point\n");
     return 0;
 }

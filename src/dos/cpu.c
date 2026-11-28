@@ -463,15 +463,54 @@ static RecompFn find_exact(uint16_t seg, uint16_t off)
     return NULL;
 }
 
+/* The native functions and the thunks by linear address (the same code is reached through
+ * different segment:offset spellings), sorted for a binary search; made on first use, and again
+ * if the table changes (the independent build fills it at load time). */
+typedef struct { uint32_t lin; RecompFn fn; } LinearEntry;
+static LinearEntry *linear_index;
+static int linear_count, linear_made_for = -1;
+
+static int by_linear(const void *a, const void *b)
+{
+    uint32_t x = ((const LinearEntry *)a)->lin, y = ((const LinearEntry *)b)->lin;
+    return x < y ? -1 : x > y;
+}
+
+static void make_linear_index(void)
+{
+    free(linear_index);
+    linear_index = malloc(sizeof *linear_index * (size_t)(recomp_thunk_count + recomp_table_count + 1));
+    linear_count = 0;
+    for (int i = 0; i < recomp_thunk_count; i++)     /* the thunks first: they win a tie */
+        linear_index[linear_count++] = (LinearEntry){recomp_thunks[i].lin, recomp_thunks[i].fn};
+    for (int i = 0; i < recomp_table_count; i++)
+        linear_index[linear_count++] = (LinearEntry){LIN(recomp_table[i].seg, recomp_table[i].off), recomp_table[i].fn};
+    /* (a stable order for equal keys: insertion sort, the table being mostly sorted already) */
+    for (int i = 1; i < linear_count; i++) {
+        LinearEntry e = linear_index[i];
+        int j = i - 1;
+        while (j >= 0 && by_linear(&linear_index[j], &e) > 0) {
+            linear_index[j + 1] = linear_index[j];
+            j--;
+        }
+        linear_index[j + 1] = e;
+    }
+    linear_made_for = recomp_table_count;
+}
+
 static RecompFn find_linear(uint32_t lin)
 {
-    for (int i = 0; i < recomp_thunk_count; i++)
-        if (recomp_thunks[i].lin == lin)
-            return recomp_thunks[i].fn;
-    for (int i = 0; i < recomp_table_count; i++)
-        if (LIN(recomp_table[i].seg, recomp_table[i].off) == lin)
-            return recomp_table[i].fn;
-    return NULL;
+    if (linear_made_for != recomp_table_count)
+        make_linear_index();
+    int lo = 0, hi = linear_count - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        if (linear_index[mid].lin < lin)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    return lo < linear_count && linear_index[lo].lin == lin ? linear_index[lo].fn : NULL;
 }
 
 int cpu_interpret_only;
