@@ -19,6 +19,11 @@ enum {
     VIEW_ZOOM = 0x184,               /* word */
     VIEW_CENTRE_X = 0x17c,           /* words: the tile the view is centred on */
     VIEW_CENTRE_Y = 0x17e,
+    VIEW_MODE = 0x5390,              /* word: 1 in view mode, where the cursor moves freely
+                                        (otherwise it is on the selected unit) */
+    CURSOR_X = 0x8540,               /* words: the cursor's tile */
+    CURSOR_Y = 0x853e,
+    CURSOR_SHOWN = 0x929c,           /* word: the cursor blinks (map_cursor_blink) */
     VIEW_WIDTH = 0x8544,             /* words: in tiles */
     VIEW_HEIGHT = 0x8546,
     VIEW_TILE_PIXELS = 0x8326,       /* word: 16 >> zoom (copied at DS:5ad4) */

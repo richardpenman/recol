@@ -434,3 +434,25 @@ ovl21_0083_00ea map_view_draw_all_villages
 ovl21_0083_0248 map_view_draw_all_colonies
 res_012b_0790 village_draw
 res_0427_1330 unit_can_move
+
+# The map view's cursor (segment 0984): DS:8540/853e the cursor's tile, DS:929c shown or not
+# (it blinks), DS:5390 the view mode (the cursor moves freely; otherwise it is on the unit)
+res_0984_00e8 map_cursor_set
+res_0984_010a map_cursor_blink
+res_0984_029e map_view_centre_on
+ovl21_00df_00c0 map_view_redraw
+res_024c_007c map_distance_between
+res_0427_04d6 unit_stack_sort
+
+# Drawing: a sprite scaled (AX the sprite, its top bit mirrors it; DX the centre, BX the surface),
+# a picture repeated over an area
+res_0c56_0004 sprite_draw_scaled
+res_0bf5_0000 surface_blit_tiled
+
+# The game's files: a name to a path (a leading "*" dropped; joined to the folder at DS:84fe
+# when DS:036c is set), and opened
+res_09f6_00b0 game_file_path
+res_09f6_00fa game_file_open
+
+# Sorting AX 16-bit keys (far) in ascending order, with a byte (far) moved along with each
+res_0cf8_000a sort_keys_with_bytes
