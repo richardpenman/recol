@@ -34,3 +34,20 @@ per game pixel) cannot be drawn by the original code.
 
 Mouse positions are given to the game in the screen's coordinates, so the game's own code finds
 the tile under the pointer from the view's layout, as it does now.
+
+## What has to change (found so far)
+
+- `draw.c`: surface records whose pixels are on the host (a marker in the record), with their
+  real size; the screen and background surfaces become such surfaces in the map's mode.
+- `video_present` and the platform: show the host screen surface at its size (the window's
+  size over a whole number of window pixels per game pixel); in the other screens' mode, the
+  320 x 200 screen centred.
+- `map_view_layout`: the view's tiles (15 x 12 at zoom 0 today) and `VIEW_PIXEL_WIDTH/HEIGHT`
+  (DS:8550/8552, set to 240 x 192 once at start, overlay 25) from the screen's size.
+- The status panel (overlay 09) and the minimap (x 0xfc) against the right edge; the menu bar
+  (`form_draw_bar`, 320 wide) across the whole width.
+- Input: `mouse_screen_area` tells the map, the minimap, the panel and the menu bar apart by
+  fixed x values (0xfc, 0x134); `minimap_handle_click` takes the minimap's x as fixed. Map
+  clicks become tiles through the view's variables, so they follow the layout.
+- Message boxes and pull-down menus centre and clamp on 320 x 200 (`message_layout`,
+  `form_item_dropdown_rectangle`).
