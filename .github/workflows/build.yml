@@ -24,7 +24,7 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - run: make build/recol-independent
       - name: Package
@@ -33,15 +33,17 @@ jobs:
           cp build/recol-independent dist/recol-linux-x86_64/recol
           cp README.md dist/recol-linux-x86_64/
           tar -C dist -czf recol-linux-x86_64.tar.gz recol-linux-x86_64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: release-linux, path: recol-linux-x86_64.tar.gz }
 
   windows:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: mlugg/setup-zig@v1
-        with: { version: '${{ env.ZIG_VERSION }}' }
+      - uses: actions/checkout@v7
+      - name: Zig
+        run: |
+          curl -sSLf https://ziglang.org/download/$ZIG_VERSION/zig-linux-x86_64-$ZIG_VERSION.tar.xz | tar -xJ
+          echo "$PWD/zig-linux-x86_64-$ZIG_VERSION" >> "$GITHUB_PATH"
       - name: SDL2 (MinGW development release)
         run: |
           curl -sSLf https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-devel-$SDL_VERSION-mingw.tar.gz | tar -xz
@@ -54,15 +56,17 @@ jobs:
             cp build/windows-independent-$arch/recol.exe build/windows-independent-$arch/SDL2.dll README.md dist/recol-windows-$arch/
             (cd dist && zip -qr ../recol-windows-$arch.zip recol-windows-$arch)
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: release-windows, path: 'recol-windows-*.zip' }
 
   macos:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: mlugg/setup-zig@v1
-        with: { version: '${{ env.ZIG_VERSION }}' }
+      - uses: actions/checkout@v7
+      - name: Zig
+        run: |
+          curl -sSLf https://ziglang.org/download/$ZIG_VERSION/zig-linux-x86_64-$ZIG_VERSION.tar.xz | tar -xJ
+          echo "$PWD/zig-linux-x86_64-$ZIG_VERSION" >> "$GITHUB_PATH"
       - name: SDL2 (macOS framework)
         run: |
           curl -sSLfo sdl2.dmg https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-$SDL_VERSION.dmg
@@ -76,20 +80,20 @@ jobs:
             cp -R build/macos-independent-$arch/reCol.app README.md dist/recol-macos-$arch/
             (cd dist && zip -qry ../recol-macos-$arch.zip recol-macos-$arch)
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: release-macos, path: 'recol-macos-*.zip' }
 
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Emscripten
         run: |
           git clone --depth 1 https://github.com/emscripten-core/emsdk toolchain/emsdk
           toolchain/emsdk/emsdk install latest
           toolchain/emsdk/emsdk activate latest
       - run: make web-independent
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with: { path: build/web-independent }
 
   pages:
@@ -104,7 +108,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   release:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -113,7 +117,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { path: dist, pattern: 'release-*', merge-multiple: true }
       - name: Replace the rolling "latest" release
         env:
