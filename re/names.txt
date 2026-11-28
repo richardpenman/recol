@@ -456,3 +456,19 @@ res_09f6_00fa game_file_open
 
 # Sorting AX 16-bit keys (far) in ascending order, with a byte (far) moved along with each
 res_0cf8_000a sort_keys_with_bytes
+
+# The timer (segment 0a29): the game's own interrupt counts ticks in the long at DS:8338
+res_0a29_0004 timer_interrupt
+res_0c0c_0022 timer_ticks
+
+# The mouse pointer shown or hidden, nesting (the level at DS:a899): INT 33h, or the game's drawn
+# pointer when DS:92f8 is set
+res_0a58_000d mouse_pointer_unhide
+res_0a58_0054 mouse_pointer_hide
+
+# The game's "firsts" (segment 02fd): events shown with their picture and music once a game (a
+# bit each at DS:540a, numbered from 1)
+res_02fd_000e first_event_set
+res_02fd_0048 first_event_seen
+res_02fd_006c first_event_show
+res_0427_03a0 unit_move_to_bottom_of_stack

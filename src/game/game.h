@@ -26,6 +26,7 @@ enum {
     PLAYER_NATION = 0x5398,     /* word: the human player's nation (its people become the Rebels) */
     VILLAGE_COUNT = 0x539a,     /* word */
     TORY_NATION = 0x53d2,       /* word */
+    FIRST_EVENTS = 0x540a,      /* 32 bits: the game's "firsts" already shown (first_event_show) */
     PLAYERS = 0x540e,           /* the 4 European players: 52-byte records */
     PLAYER_SIZE = 0x34,
     PLAYER_COUNTRY_NAME = 0x18, /* a string */
@@ -108,6 +109,9 @@ enum {
     MOUSE_PREVIOUS_X = 0x7f8,       /* word: before the last poll (-1: none) */
     MOUSE_PREVIOUS_Y = 0x7fa,
     MOUSE_POLL_TIME = 0x7fc,        /* long: the clock at the last poll */
+    MOUSE_POINTER_LEVEL = 0xa899,   /* signed byte: shown at 0, hidden below (mouse_pointer_hide) */
+    MOUSE_POINTER_DRAWN = 0x92f8,   /* word: the game draws the pointer itself, not the driver */
+    TIMER_TICKS = 0x8338,           /* long: counted by the game's timer interrupt (timer_ticks) */
 };
 
 /* The voyage from Europe at the start of a game: the pictures LEVN0001 to LEVN0010. */
