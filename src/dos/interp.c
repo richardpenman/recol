@@ -205,6 +205,16 @@ static int call_native(uint16_t seg, uint16_t off)
     return 1;
 }
 
+/* A far jump to a known function from a frame entered by a far call (the overlay thunks end
+ * with one): the stack is as at a call of it, so it runs natively and returns, popping the
+ * frame's return address, where the interpreter goes on (the frame ends there). */
+#define tail_call_native(fn) do {                                   \
+        uint16_t return_ip = RW(SS, SP), return_cs = RW(SS, (uint16_t)(SP + 2)); \
+        (fn)();                                                     \
+        cs = return_cs;                                             \
+        ip = return_ip;                                             \
+    } while (0)
+
 /* Run from seg:off until the code returns from the frame it started in (the caller has pushed
  * the return address, as for a call). */
 void interp_run(uint16_t seg, uint16_t off)
@@ -484,6 +494,7 @@ void interp_run(uint16_t seg, uint16_t off)
             uint16_t to = fetch16(), ts = fetch16();
             RecompFn fn = recomp_find(ts, to);
             if (fn && depth == 0) { fn(); goto done; }
+            if (fn && frames[depth - 1] == 1) { tail_call_native(fn); depth--; break; }
             cs = ts;
             ip = to;
             break;
@@ -570,6 +581,7 @@ void interp_run(uint16_t seg, uint16_t off)
                 if (ts == BIOS_SEG && depth == 0) { machine_builtin_vector(to); goto done; }
                 RecompFn fn = recomp_find(ts, to);
                 if (fn && depth == 0) { fn(); goto done; }
+                if (fn && frames[depth - 1] == 1) { tail_call_native(fn); depth--; break; }
                 cs = ts;
                 ip = to;
                 break;
