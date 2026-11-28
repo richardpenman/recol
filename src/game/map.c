@@ -471,3 +471,19 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     set_word(VIEW_BOTTOM, (int16_t)(height + top - 1));
     AX = data_word(VIEW_BOTTOM);
 }
+
+/* Clips a rectangle (pointers to its edges, inclusive) to the tiles in view. */
+LIFTED_FAR(map_view_clip) /* void (int *left, int *top, int *right, int *bottom) */
+{
+    static const struct { uint16_t bound; int is_maximum; } edges[] = {
+        {VIEW_LEFT, 0}, {VIEW_TOP, 0}, {VIEW_RIGHT, 1}, {VIEW_BOTTOM, 1},
+    };
+    for (int i = 0; i < 4; i++) {
+        uint16_t edge = arg_far(i);
+        int16_t value = (int16_t)data_word(edge), bound = (int16_t)data_word(edges[i].bound);
+        if (edges[i].is_maximum ? value > bound : value < bound)
+            value = bound;
+        set_data_word(edge, (uint16_t)value);
+    }
+    return_nothing();
+}
