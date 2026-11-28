@@ -198,3 +198,82 @@ LIFTED_FAR(selected_colony_town_hall_level) /* int (void) */
     int16_t level = building_level((int16_t)data_word(SELECTED_COLONY), TOWN_HALL_2);
     AX = (uint16_t)((level > 2 ? 2 : level) + 2);
 }
+
+static int8_t unit_job_of(int16_t unit)
+{
+    int type = data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE));
+    return (int8_t)data_byte((uint16_t)(UNIT_TYPE_JOBS + type));
+}
+
+LIFTED_FAR(unit_can_join_colony) /* int (int unit) */
+{
+    AX = unit_job_of((int16_t)arg_far(0)) >= 0;
+}
+
+LIFTED_FAR(unit_job) /* int (int unit): the job of a unit standing in a colony, or -1 */
+{
+    AX = (uint16_t)(int16_t)unit_job_of((int16_t)arg_far(0));
+}
+
+LIFTED_FAR(job_unit_type) /* int (int job) */
+{
+    AX = (uint16_t)(int16_t)(int8_t)data_byte((uint16_t)(JOB_UNIT_TYPES + (int16_t)arg_far(0)));
+}
+
+static int16_t next_unit_on_tile(int16_t unit)
+{
+    AX = (uint16_t)unit;
+    return (int16_t)call_far_function(unit_next_on_tile, 0);
+}
+
+/* The n-th unit (from 0) standing on the selected colony's tile that could join it, or -1. */
+static int16_t tile_colonist(int16_t n)
+{
+    int16_t count = -1;
+    for (int16_t unit = (int16_t)data_word(SELECTED_COLONY_TILE_UNITS); unit >= 0; unit = next_unit_on_tile(unit))
+        if (unit_job_of(unit) >= 0 && ++count == n)
+            return unit;
+    return -1;
+}
+
+LIFTED_FAR(selected_colony_tile_colonist) /* int (int n) */
+{
+    AX = (uint16_t)tile_colonist((int16_t)arg_far(0));
+}
+
+/* The colonist number of a unit standing on the selected colony's tile: they come after the
+ * colonists working in it. -1 if it is not there. */
+LIFTED_FAR(selected_colony_tile_colonist_number) /* int (int unit) */
+{
+    int16_t wanted = (int16_t)arg_far(0), count = -1, number = -1;
+    for (int16_t unit = (int16_t)data_word(SELECTED_COLONY_TILE_UNITS); unit >= 0 && number < 0;
+         unit = next_unit_on_tile(unit))
+        if (unit_job_of(unit) >= 0) {
+            count++;
+            if (unit == wanted)
+                number = (int16_t)((int8_t)data_byte((uint16_t)(selected_colony() + COLONY_POPULATION)) + count);
+        }
+    AX = (uint16_t)number;
+}
+
+/* The job of the selected colony's colonist: those working in it, then those on its tile. */
+LIFTED_FAR(selected_colony_colonist_job) /* int (int colonist) */
+{
+    int16_t colonist = (int16_t)arg_far(0);
+    int16_t population = (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_POPULATION));
+    if (colonist < population)
+        AX = data_byte((uint16_t)(selected_colony() + COLONY_JOBS + colonist));
+    else
+        AX = (uint16_t)(int16_t)unit_job_of(tile_colonist((int16_t)(colonist - population)));
+}
+
+LIFTED_FAR(selected_colony_colonist_specialty) /* int (int colonist) */
+{
+    int16_t colonist = (int16_t)arg_far(0);
+    int16_t population = (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_POPULATION));
+    if (colonist < population)
+        AX = data_byte((uint16_t)(selected_colony() + COLONY_SPECIALTIES + colonist));
+    else
+        AX = (uint16_t)(int16_t)(int8_t)data_byte(
+            (uint16_t)(UNITS + tile_colonist((int16_t)(colonist - population)) * UNIT_SIZE + UNIT_SPECIALTY));
+}

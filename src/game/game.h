@@ -55,6 +55,9 @@ enum {
     COLONY_X = 0x00,            /* byte */
     COLONY_Y = 0x01,            /* byte */
     COLONY_NATION = 0x1a,       /* byte */
+    COLONY_POPULATION = 0x1f,   /* signed byte: the colonists working in it */
+    COLONY_JOBS = 0x20,         /* a byte per colonist: its job (@JOB) */
+    COLONY_SPECIALTIES = 0x40,  /* a byte per colonist: its specialty (enum Specialty) */
     COLONY_BUILDINGS = 0x84,    /* a bit per building */
     COLONY_CUSTOM_HOUSE_EXPORTS = 0x8a, /* a bit per cargo (enum Cargo) the custom house sells */
     COLONY_LIBERTY_NUMERATOR = 0xc2,    /* long: the liberty percentage is 100 * this / ... */
@@ -63,6 +66,11 @@ enum {
     SELECTED_COLONY = 0x8dc6,   /* word: the index colony_select was given */
     SELECTED_COLONY_RECORD = 0x8542,    /* word: its record */
     SELECTED_COLONY_IS_PLAYERS = 0xa897,    /* byte: it is the human player's */
+    SELECTED_COLONY_TILE_UNITS = 0x8d78,    /* word: the first unit on its tile, or -1 */
+    UNIT_TYPE_JOBS = 0x30e,     /* a signed byte per unit type: the job of such a unit standing
+                                   in a colony (Colonist, Soldier...), -1 if it cannot join one */
+    JOB_UNIT_TYPES = 0x2f5,     /* a signed byte per job: for the jobs Colonist to Missionary, the
+                                   unit type */
 };
 
 /* ---- units (units.c): 28-byte records in the data segment ---- */
