@@ -578,13 +578,14 @@ enum {
     SELECTED_COLONY_TILE_REACH = 0x8df0,
     /* word: selected_colony_count_carriers (set by selected_colony_check_tiles) */
     SELECTED_COLONY_CARRIER_COUNT = 0x033c,
-    /* words: reset to 0 with the carrier count (colony_screen_ship_options reads them: probably the
-       colony screen's port selection) (less certain) */
-    COLONY_SCREEN_PORT_SCROLL = 0x033e,
-    COLONY_SCREEN_PORT_SELECTION = 0x0340,
-    /* word: the colony screen's units outside the colony: reset when it reaches their count
-       (selected_colony_count_tile_units) (less certain: the first shown) */
-    COLONY_SCREEN_UNIT_SCROLL = 0x8d7a,
+    /* words: reset to 0 with the carrier count: the ship in port whose holds the colony screen
+       shows, and the one the port panel's keyboard cursor is on (colony_screen_draw_port) */
+    COLONY_SCREEN_SELECTED_SHIP = 0x033e,
+    COLONY_SCREEN_SHIP_CURSOR = 0x0340,
+    /* word: the unit selected among the units on the colony's tile (not ships) shown in the
+       information panel (colony_screen_draw_units_present); reset when it reaches their count
+       (selected_colony_count_tile_units) */
+    COLONY_SCREEN_SELECTED_UNIT = 0x8d7a,
     /* long: saved with the game; with a colony's position it seeds the random numbers
        (selected_colony_seed_random); DS:917a the value random_reseed gets first */
     WORLD_RANDOM_SEED = 0x8d80,
@@ -881,6 +882,11 @@ enum {
     COLONY_HAMMERS = 0x92,              /* word */
     COLONY_FLAGS = 0x1c,                /* byte: COLONY_FLAG_* */
     COLONY_FLAG_COASTAL = 0x40,
+    COLONY_FLAG_CHOOSE_PRODUCTION = 0x80,   /* the colony screen's CHANGE button blinks (cleared when
+                                               the production is chosen) (less certain) */
+    COLONY_HAMMERS_BOUGHT = 0x98,       /* word: hammers paid for (selected_colony_buy_production)
+                                           (less certain) */
+    COLONY_UNKNOWN_96 = 0x96,           /* byte: a level drawn on building 30 (the capitol) */
     COLONY_POPULATION_SEEN = 0xba,      /* a byte per nation: the population it last saw */
     COLONY_STOCKADE_SEEN = 0xbe,        /* a byte per nation: the stockade level it last saw */
     COLONY_LIBERTY_NUMERATOR = 0xc2,    /* long: the liberty percentage is 100 * this / ... */
@@ -899,6 +905,146 @@ enum {
                                    (Distiller: Rum Distiller's House ...), -1 outdoors */
     JOB_UNIT_TYPES = 0x2f5,     /* a signed byte per job: for the jobs Colonist to Missionary, the
                                    unit type */
+};
+
+/* ---- the colony screen (colony_screen.c, overlay 02) ---- */
+enum ColonyScreenArea {     /* colony_screen_area_at_mouse (COLONY_SCREEN_MOUSE_AREA) */
+    AREA_POPULATION, AREA_LAND, AREA_BUILDINGS, AREA_TABS, AREA_INFORMATION, AREA_GOODS,
+    AREA_DRAGGED_COLONIST, AREA_DRAGGED_GOODS, AREA_PORT, AREA_EXIT, AREA_NAME
+};
+enum ColonyScreenFocus {    /* COLONY_SCREEN_FOCUS: the panel that blinks */
+    FOCUS_LAND, FOCUS_POPULATION, FOCUS_PORT, FOCUS_INFORMATION, FOCUS_GOODS
+};
+enum ColonyScreenInfoMode { /* COLONY_SCREEN_INFO_MODE: the information panel shows */
+    INFO_SUMMARY, INFO_UNITS, INFO_BUILDING
+};
+enum {
+    COLONY_SCREEN_PICTURE_NAME = 0xba0,     /* chars: "COLONY" (COLONY.PIK) */
+    COLONY_SCREEN_VIEW_ONLY = 0xb98,        /* word: a foreign colony looked at (unit_scout_colony):
+                                               no selection, cursor or tabs */
+    COLONY_SCREEN_INFO_TAB_PRESSED = 0x339, /* byte: the tab shown pressed (draw_info_tabs) */
+    COLONY_SCREEN_MOUSE_AREA_COPY = 0x8d56, /* word */
+    LAND_PANEL_PATTERN = 0x835,             /* byte: the pattern behind the land panel (less certain) */
+    MOUSE_ARROW_SPRITES = 0x83a,            /* far pointer: the sheet whose sprite 1 is the pointer */
+    MESSAGE_INPUT_TEXT = 0x9820,            /* chars: what message_show_text_input returns */
+    COLONY_NAME_SECTION = 0xd30,            /* "RENAMECOLONY" (GAME.TXT) */
+    COLONY_SHORTAGE_SECTION = 0xbad,        /* "TUTORIAL16" (GAME.TXT): goods running short */
+    CUSTOM_HOUSE_SECTION = 0xcb9,           /* "CUSTOM" (GAME.TXT) */
+    /* GAME.TXT sections of selected_colony_approve_job_change */
+    KEEP_STOCKADE_SECTION = 0xbba, MORE_THAN_THREE_SECTION = 0xbc7, ONE_ENTER_SECTION = 0xbd5,
+    ONE_LEAVE_SECTION = 0xbdf, FULL_SECTION = 0xbe9, ABANDON_SECTION = 0xbee,
+    ABANDON_SECTION_SUFFIX = 0xbf6,         /* "2": ABANDON2, the nation's last colonies early on */
+    GRADUATE_SECTION = 0xbf8, DROPOUT_SECTION = 0xc01, NO_MATCH_SECTION = 0xc09,
+    NO_SCHOOL_SECTION = 0xc11, UNIVERSITY_FULL_SECTION = 0xc1a, COLLEGE_FULL_SECTION = 0xc20,
+    SCHOOLHOUSE_FULL_SECTION = 0xc29, NOT_A_TEACHER_SECTION = 0xc31, NEEDS_COLLEGE_SECTION = 0xc3b,
+    NEEDS_UNIVERSITY_SECTION = 0xc47, ASSEMBLY_SECTION = 0xc56, TOWN_HALL_SECTION = 0xc5f,
+    MEETING_HALL_SECTION = 0xc68, NO_DOCKS_SECTION = 0xc74, SIEGE_SECTION = 0xc7c,
+    INDIAN_LAND_SECTION = 0xc82, INDIAN_BRIBE_SECTION = 0xc8d, STOCKADE_TUTORIAL_SECTION = 0xc99,
+    HEADER_TUTORIAL_SHOWN_2 = 0x5387,       /* byte: more tutorial hints given */
+    TUTORIAL_STOCKADE = 0x04,               /* TUTORIAL7 */
+    TUTORIAL_SHIP_IN_PORT = 0x80,           /* TUTORIAL12 */
+    HEADER_TUTORIAL_SHOWN_3 = 0x5386,       /* byte (with the sound options): bit 0x80 */
+    TUTORIAL_COLONY_SCREEN = 0x80,          /* TUTORIAL4 */
+    COLONY_TUTORIAL_SECTION = 0xd3d,        /* "TUTORIAL4" */
+    SHIP_TUTORIAL_SECTION = 0xd47,          /* "TUTORIAL12" */
+    COLONY_SCREEN_NEW_BUILDING = 0x34a,     /* word: a building just completed, shown appearing when
+                                               the colony screen opens (-1: none) */
+    DEMONSTRATION_RUNNING = 0x53c2,         /* word: cleared when a key or click ends the
+                                               demonstration (QUIT_REQUESTED's byte set) (less certain) */
+    COLONY_SCREEN_JOINED_COLONIST = 0x34e,  /* word: the colonist a unit on the tile became when it
+                                               joined (-1 when one left) (less certain) */
+    PRODUCTION_MENU_SEPARATOR = 0xd1d,      /* "|   " (a tab stop in a message line) */
+    PRODUCTION_MENU_SEPARATOR_2 = 0xca3,    /* "|   " again (the job menu's) */
+    JOB_MENU_EQUALS = 0xca8,                /* " = " */
+    JOB_MENU_SLASH = 0xcac,                 /* "/" */
+    DEMOTE_SECTION = 0xcae,                 /* "LOBOTOMIZE" (GAME.TXT): an expert no longer one */
+    LABEL_JOB_MENU_TITLE = 0x93ae,          /* word: @CTITLE: the job menu's title */
+    LABEL_DEMOTE = 0x2e12,                  /* word: LABELS.TXT: the job menu's demotion line */
+    BUY_SECTION = 0xd22,                    /* "BUYME1" (GAME.TXT) */
+    BUY_UNAFFORDABLE_SECTION = 0xd29,       /* "BUYME0" */
+    LABEL_PRODUCTION_TITLE = 0x93a6,        /* words: @CTITLE: the production menu's title */
+    LABEL_PRODUCE_NOTHING = 0x93a8,         /* its "nothing" line */
+    LABEL_MORE = 0x93aa,                    /* its previous/more page lines */
+    LABEL_ALREADY_BUILT = 0x2eb8,           /* word: LABELS.TXT (less certain) */
+    MESSAGE_HELP_REQUESTED = 0x1f68,        /* word: message_run ended with F1 (less certain) */
+    EXCLAMATION_MARK = 0xcc0,               /* "!" */
+    EXCLAMATION_MARK_2 = 0xcc2,             /* "!" again */
+    LOAD_AMOUNT_SECTION = 0xcc4,            /* "HOWMUCH1" (GAME.TXT): goods to load */
+    UNLOAD_AMOUNT_SECTION = 0xccd,          /* "HOWMUCH2": to unload */
+    WAREHOUSE_FULL_SECTION = 0xcd6,         /* "WAREHOUSEFULL" */
+    TRANSFER_AMOUNT_SECTION = 0xce4,        /* "HOWMUCH3": to move between ships */
+    COLONY_UNIT_SECTION = 0xced,            /* "COLONYUNIT" (GAME.TXT): a unit's orders menu */
+    SHIP_OPTIONS_SECTION = 0xcf8,           /* "SHIPOPTIONS" */
+    COLONY_UNIT_SECTION_2 = 0xd06,          /* "COLONYUNIT" again */
+    UNIT_OPTIONS_SECTION = 0xd11,           /* "UNITOPTIONS" */
+    DESCRIPTION_SEPARATOR_RIVER = 0xba7,    /* "/" (colony_screen_describe_tile) */
+    DESCRIPTION_SEPARATOR_ROAD = 0xba9,     /* "/" */
+    DESCRIPTION_SEPARATOR_PLOWED = 0xbab,   /* "/" */
+    HEADER_FLAG_TUTORIAL = 0x80,            /* HEADER_FLAGS' low byte: the tutorial's hints are on */
+    HEADER_TUTORIAL_SHOWN = 0x5380,         /* byte: tutorial hints already given */
+    TUTORIAL_SHORTAGE = 0x10,               /* TUTORIAL16 */
+    SEASON_NAMES = 0x9800,                  /* words: string table indices */
+    LABEL_AI_PLAN = 0x2e38,                 /* word: a LABELS.TXT word in the computer colonies' title */
+    LABEL_TREASURY = 0x93a0,                /* word: @CTITLE's first label (the treasury's) */
+    AI_REGION_VALUES = 0x9870,              /* bytes: per European nation 16, one per land region
+                                               (shown in the title of the computer's colonies) */
+    LABEL_LOADING = 15,                     /* COLONY_MESSAGE_LABELS */
+    LABEL_UNLOADING = 16,
+    /* What a building makes beyond the cargo (PRODUCTION's words after the goods). */
+    PRODUCTION_HAMMERS = 16,
+    PRODUCTION_CROSSES = 17,
+    PRODUCTION_BELLS = 18,
+    /* The buildings' places: BUILDING_SLOTS slots, each with its x and y (words), a layout (a size:
+     * 5 kinds, with 6-byte tables of the positions of what is drawn in a building) and the
+     * building shown there (-1: an empty lot). colony_screen_place_buildings deals out the slots
+     * of each layout to the buildings' families. */
+    COLONY_SCREEN_PRESSED_BUTTON = 0x342,   /* word: the production button under the mouse (0 BUY,
+                                               1 CHANGE) */
+    COLONY_SCREEN_SELECTED_GOODS = 0x33a,   /* byte: the cargo framed in the goods row */
+    /* bytes: what was described while hovering (0xfe: nothing), each before its REDRAW flag */
+    COLONY_SCREEN_DESCRIBED_BUILDING = 0xb9a,
+    COLONY_SCREEN_DESCRIBED_GOODS = 0xb9c,
+    COLONY_SCREEN_DESCRIBED_TILE = 0xb9e,   /* y * 8 + x */
+    LABEL_NO_SPECIALTY = 0x2dc0,            /* word: LABELS.TXT: a colonist without specialty */
+    COLONY_SCREEN_DRAG_ARMED = 0x8d58,      /* word: a press on a colonist may become a drag */
+    COLONY_SCREEN_TABS_PRESS = 0xa88a,      /* signed byte: the press was on the tabs (0) or not (-1) */
+    COLONY_SCREEN_PREVIOUS_INFO_MODE = 0x338,   /* byte: shown again by a click on the tab shown */
+    COLONY_SCREEN_DRAG_FROM_COLONY = 0xa88c,    /* byte: the goods dragged come from the colony (not
+                                                   from a ship's hold) */
+    COLONY_SCREEN_DRAGGED_CARGO = 0xa88d,   /* byte */
+    COLONY_SCREEN_DRAGGED_AMOUNT = 0xa88e,  /* byte */
+    COLONY_SCREEN_DRAGGED_HOLD = 0xa88f,    /* byte: the hold they come from */
+    COLONY_SCREEN_SHIP_AT_PRESS = 0xd04,    /* word: the selected ship when the button went down */
+    LABEL_EMPTY_LOT = 0x2eae,               /* word: LABELS.TXT: an empty building lot (less certain) */
+    LABEL_BUILDING_LOT = 0x2eb0,            /* word: LABELS.TXT: after the name in layout 3 (less certain) */
+    LABEL_GOODS_UNITS = 0x2e2e,             /* word: LABELS.TXT: after the goods' amount */
+    LABEL_ROAD = 0x2df8,                    /* word: LABELS.TXT */
+    LABEL_PLOWED = 0x2e60,                  /* word: LABELS.TXT */
+    LABEL_PORT_EMPTY = 0x2dd0,              /* word: LABELS.TXT: the port panel's title without ships */
+    LABEL_PORT_SHIP = 0x2de8,               /* word: LABELS.TXT: before the selected ship's type */
+    COLONY_SCREEN_PORT_CARGO_PRESSED = 0xa88b,  /* byte: the press on the port was on a hold
+                                                   (colony_screen_click_port) (less certain) */
+    POPULATION_ICON_SPACING = 0xa890,       /* signed byte: between the population's icons */
+    LABEL_NEEDS = 0x2e10,                   /* word: LABELS.TXT, before the tools needed (less certain) */
+    LABEL_UNITS_PRESENT = 0x939a,           /* word: @CTITLE: the units panel's title (less certain) */
+    LABEL_COLONY_EXIT = 0x2f5e,             /* word: LABELS.TXT: the word at the goods row's right end */
+    BUILDING_SLOTS = 15,
+    BUILDING_SLOT_POSITIONS = 0x266,
+    BUILDING_SLOT_LAYOUTS = 0x8d62,         /* bytes */
+    BUILDING_SLOT_BUILDINGS = 0x8e82,       /* signed bytes */
+    BUILDING_PLACE_SLOTS = 0x8e92,          /* signed bytes: per place (layout's first slot + n)
+                                               the slot that got it */
+    BUILDING_LAYOUT_SLOT_COUNTS = 0x224,    /* bytes per layout */
+    BUILDING_LAYOUT_FIRST_SLOTS = 0x22a,
+    BUILDING_LAYOUT_WIDTH = 0x230,          /* signed bytes per layout: the building's size */
+    BUILDING_LAYOUT_HEIGHT = 0x236,
+    BUILDING_LAYOUT_WORKERS_X = 0x23c,      /* where its workers are drawn */
+    BUILDING_LAYOUT_WORKERS_Y = 0x242,
+    BUILDING_LAYOUT_ROW_WIDTH = 0x248,      /* the workers' row's width */
+    BUILDING_LAYOUT_OUTPUT_X = 0x24e,       /* where what it makes is drawn */
+    BUILDING_LAYOUT_OUTPUT_Y = 0x254,
+    BUILDING_LAYOUT_OUTPUT_WIDTH = 0x25a,
+    BUILDING_LAYOUT_EMPTY_SPRITE = 0x260,   /* BUILDING.SS sprite of an empty lot (0: none) */
 };
 
 /* What selected_colony_tile_in_reach says of a tile around the selected colony (bits; 0: it can
@@ -1064,6 +1210,25 @@ enum Specialty {
     EXPERT_TEACHER, FREE_COLONIST, HARDY_PIONEER, VETERAN_SOLDIER, SEASONED_SCOUT,
     VETERAN_DRAGOON, JESUIT_MISSIONARY, INDENTURED_SERVANT, PETTY_CRIMINAL, INDIAN_CONVERT,
     NO_SPECIALTY      /* past the list: what new units other than colonists get */
+};
+
+/* The jobs (@JOB, numbered as enum Specialty) of the units on a colony's tile: from FREE_COLONIST
+ * (0x13) up, the jobs that are not in the colony. */
+enum {
+    JOB_SOLDIER = VETERAN_SOLDIER,
+    JOB_DRAGOON = VETERAN_DRAGOON,
+    JOB_MISSIONARY = JESUIT_MISSIONARY,
+};
+/* What selected_colony_job_change_kind says of a job change (less certain). */
+enum { JOB_CHANGE_LEAVING = 2, JOB_CHANGE_JOINING = 3 };
+/* Why a colonist cannot take a job (selected_colony_job_change_problem); each its GAME.TXT section. */
+enum JobChangeProblem {
+    PROBLEM_NONE, PROBLEM_LEAVING_ONE, PROBLEM_ENTERING_ONE, PROBLEM_ABANDON, PROBLEM_FULL,
+    PROBLEM_GRADUATE, PROBLEM_DROPOUT, PROBLEM_UNIVERSITY_FULL, PROBLEM_COLLEGE_FULL,
+    PROBLEM_SCHOOLHOUSE_FULL, PROBLEM_MEETING_HALL, PROBLEM_TOWN_HALL, PROBLEM_ASSEMBLY,
+    PROBLEM_NO_DOCKS, PROBLEM_NO_MATCH, PROBLEM_NO_SCHOOL, PROBLEM_NOT_A_TEACHER,
+    PROBLEM_NEEDS_COLLEGE, PROBLEM_NEEDS_UNIVERSITY, PROBLEM_UNUSED_19, PROBLEM_SIEGE,
+    PROBLEM_KEEP_STOCKADE, PROBLEM_MORE_THAN_THREE
 };
 
 /* ---- native villages: 18-byte records ---- */

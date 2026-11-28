@@ -171,6 +171,11 @@ int lift_verifying(const char *name);
     void name(void) { lifted_##name(); RET_FAR(bytes); }   \
     static void lifted_##name(void)
 #define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
+/* A near replacement that is never checked (as LIFTED_FAR_UNCHECKED). */
+#define LIFTED_NEAR_UNCHECKED(name)                        \
+    static void lifted_##name(void);                       \
+    void name(void) { lifted_##name(); RET_NEAR(0); }      \
+    static void lifted_##name(void)
 /* A near function that removes its `bytes` of stack arguments itself (ret n). */
 #define LIFTED_NEAR_POPPING(name, bytes) LIFTED_(name, 0, RET_NEAR(bytes))
 

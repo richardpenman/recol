@@ -736,8 +736,8 @@ LIFTED_FAR(selected_colony_count_tile_units) /* void (void) */
     AX = (uint16_t)colonists;
     if (non_carriers) {
         AX = (uint16_t)non_carriers;
-        if ((int16_t)data_word(COLONY_SCREEN_UNIT_SCROLL) >= non_carriers)
-            set_data_word(COLONY_SCREEN_UNIT_SCROLL, 0);
+        if ((int16_t)data_word(COLONY_SCREEN_SELECTED_UNIT) >= non_carriers)
+            set_data_word(COLONY_SCREEN_SELECTED_UNIT, 0);
     }
     return_nothing();
 }
@@ -878,8 +878,8 @@ LIFTED_FAR(selected_colony_check_tiles) /* void (void) */
     call_far_function(selected_colony_place_field_workers, 0);
     set_data_word(SELECTED_COLONY_CARRIER_COUNT, call_far_function(selected_colony_count_carriers, 0));
     AX = 0;
-    set_data_word(COLONY_SCREEN_PORT_SCROLL, 0);
-    set_data_word(COLONY_SCREEN_PORT_SELECTION, 0);
+    set_data_word(COLONY_SCREEN_SELECTED_SHIP, 0);
+    set_data_word(COLONY_SCREEN_SHIP_CURSOR, 0);
 }
 
 LIFTED_FAR(selected_colony_recompute) /* void (void) */
