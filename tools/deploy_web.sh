@@ -33,7 +33,7 @@ mkdir -p "$DIR/site" "$HOME/web-routes"
 if [ ! -f "$DIR/config" ]; then
 	PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(12))')
 	HASH=$(docker_ run --rm "$IMAGE" caddy hash-password --plaintext "$PASSWORD")
-	(umask 077; printf 'USER=recol\nPASSWORD=%s\nHASH=%s\n' "$PASSWORD" "$HASH" > "$DIR/config")
+	(umask 077; printf "USER='recol'\nPASSWORD='%s'\nHASH='%s'\n" "$PASSWORD" "$HASH" > "$DIR/config")     # (quoted: the hash has $)
 fi
 # shellcheck disable=SC1091
 . "$DIR/config"
