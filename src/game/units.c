@@ -78,11 +78,12 @@ LIFTED_FAR(unit_movement_points) /* char (int unit) */
     return_byte(moves);
 }
 
-LIFTED_FAR(unit_restore_moves) /* void (int unit) */
+/* Spends all of the unit's movement points for this turn. */
+LIFTED_FAR(unit_use_up_moves) /* void (int unit) */
 {
     int16_t unit = (int16_t)arg_far(0);
     uint8_t moves = (uint8_t)call_far_function(unit_movement_points, 1, (uint16_t)unit);
-    set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_MOVES_LEFT), moves);
+    set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_MOVES_USED), moves);
     return_byte(moves);
 }
 
@@ -262,7 +263,7 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
     uint16_t record = unit_record(unit);
     set_data_byte((uint16_t)(record + UNIT_TYPE), (uint8_t)type);
     set_data_byte((uint16_t)(record + UNIT_NATION), (uint8_t)nation);
-    set_data_byte((uint16_t)(record + UNIT_MOVES_LEFT), 0);
+    set_data_byte((uint16_t)(record + UNIT_MOVES_USED), 0);
     set_data_byte((uint16_t)(record + UNIT_UNKNOWN_07), 0x58);
     static const uint8_t cleared[] = {UNIT_STATUS, UNIT_ORDERS, UNIT_CARGO_COUNT, UNIT_UNKNOWN_16,
                                       UNIT_CARGO_AMOUNTS, UNIT_CARGO_AMOUNTS + 1};
@@ -609,4 +610,25 @@ LIFTED_FAR(unit_stack_mark_seen_by_neighbours) /* void (int unit) */
                               data_byte((uint16_t)(record + UNIT_Y)), nation))
             call_far_function(unit_stack_set_seen_by, 2, (uint16_t)unit, nation);
     return_nothing();
+}
+
+/* Whether the unit can still move this turn: on the map, the playing nation's, not sentried or
+ * fortified, not damaged (artillery excepted), with movement points left. */
+LIFTED_FAR(unit_can_move) /* int (int unit in AX) */
+{
+    int16_t unit = (int16_t)AX;
+    int can = 0;
+    if (unit >= 0 && unit < (int16_t)data_word(UNIT_COUNT)) {
+        uint16_t record = unit_record(unit);
+        int16_t x = data_byte((uint16_t)(record + UNIT_X)), y = data_byte((uint16_t)(record + UNIT_Y));
+        uint8_t orders = data_byte((uint16_t)(record + UNIT_ORDERS));
+        if (is_inner_tile(x, y) && (data_byte((uint16_t)(record + UNIT_NATION)) & 0x0f) == data_byte(PLAYING_NATION) &&
+            orders != ORDERS_SENTRY && orders != ORDERS_FORTIFIED &&
+            (!(data_byte((uint16_t)(record + UNIT_STATUS)) & UNIT_STATUS_DAMAGED) ||
+             data_byte((uint16_t)(record + UNIT_TYPE)) == ARTILLERY)) {
+            uint8_t points = (uint8_t)call_far_function(unit_movement_points, 1, (uint16_t)unit);
+            can = data_byte((uint16_t)(record + UNIT_MOVES_USED)) < points;
+        }
+    }
+    AX = (uint16_t)can;
 }

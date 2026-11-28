@@ -16,6 +16,7 @@ int has_rumour(int16_t x, int16_t y);           /* a Lost City Rumour on the til
 enum {
     HEADER_FLAGS = 0x5382,      /* word */
     HEADER_FLAG_INDEPENDENCE = 0x01,    /* (judging by its use: the rebels and tories get names) */
+    PLAYING_NATION = 0x5394,    /* byte: the nation whose turn it is */
     VIEWING_NATION = 0x5396,    /* byte: the nation whose turn is shown */
     PLAYER_NATION = 0x5398,     /* word: the human player's nation (its people become the Rebels) */
     VILLAGE_COUNT = 0x539a,     /* word */
@@ -208,11 +209,14 @@ enum {
                                    that has seen the unit (judging by its use) */
     UNIT_STATUS = 0x04,         /* byte: flags, 0 when created */
     UNIT_STATUS_DAMAGED = 0x80, /* damaged artillery (2 less strength); ships: not counted as holds */
-    UNIT_MOVES_LEFT = 0x05,     /* byte */
+    UNIT_MOVES_USED = 0x05,     /* byte: the movement points spent this turn (a unit can move while
+                                   this is below unit_movement_points) */
     UNIT_HOME_VILLAGE = 0x06,   /* signed byte: a native unit's village, or -1 (when created: the
                                    colony on its tile, or -1) */
     UNIT_UNKNOWN_07 = 0x07,     /* byte: 0x58 when created */
     UNIT_ORDERS = 0x08,         /* byte: the order of @ORDERS in NAMES.TXT (0: none) */
+    ORDERS_SENTRY = 1,
+    ORDERS_FORTIFIED = 6,
     UNIT_CARGO_COUNT = 0x0c,    /* byte: the holds in use */
     UNIT_CARGO_TYPES = 0x0d,    /* 4 bits per hold (enum Cargo): the low ones first */
     UNIT_CARGO_AMOUNTS = 0x10,  /* a byte per hold (6), up to 100 */

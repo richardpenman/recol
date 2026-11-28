@@ -166,7 +166,7 @@ res_05eb_035e colony_has_building
 res_05eb_038e current_colony_has_building
 res_05eb_0a76 colony_at
 res_0427_065a unit_movement_points
-res_0427_155e unit_restore_moves
+res_0427_155e unit_use_up_moves
 res_0427_06b4 unit_create
 ovl23_0000_3744 message_show_game_text
 res_024c_000c clamp
@@ -433,3 +433,4 @@ ovl21_0083_0002 map_view_draw_villages
 ovl21_0083_00ea map_view_draw_all_villages
 ovl21_0083_0248 map_view_draw_all_colonies
 res_012b_0790 village_draw
+res_0427_1330 unit_can_move
