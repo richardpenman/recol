@@ -553,14 +553,18 @@ int machine_run(void)
         trace_after = machine_ms() + (uint32_t)atoi(getenv("RECOL_TRACE_AFTER"));
     memset(&cpu, 0, sizeof cpu);
     cpu.ds = cpu.es = PSP_SEG;
-    cpu.ss = RECOMP_SS;
-    cpu.sp = RECOMP_SP;
+    uint16_t entry_seg, entry_off;
+    machine_entry(&entry_seg, &entry_off, &cpu.ss, &cpu.sp);
     cpu.iflag = 1;
     cpu.fop = F_EXPL;
     cpu.fexpl = 0x0202;
     cpu.irq_countdown = 2000;
     timer_due = machine_ms();
-    RECOMP_ENTRY();
+    cpu_interpret_only = getenv("RECOL_INTERPRET") != NULL;
+    if (cpu_interpret_only)   /* (experiment: everything through the interpreter) */
+        interp_run(entry_seg, entry_off);
+    else
+        RECOMP_ENTRY();
     fprintf(stderr, "recol: the program returned from its entry point\n");
     return 0;
 }

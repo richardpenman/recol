@@ -8,6 +8,7 @@
 /* Interrupt vectors not taken over by the program point at BIOS_SEG:n. */
 #define BIOS_SEG 0xF000
 #define PSP_SEG 0x0100
+#define LOAD_SEG 0x0110   /* VICEROY.EXE's image: after the PSP */
 #define ENV_SEG 0x00E0
 /* EMS: the page frame (64 KB at the top of conventional memory) and the device int 67h points to */
 #define EMS_FRAME_SEG 0x9000
@@ -15,6 +16,11 @@
 
 /* Load VICEROY.EXE from the game folder into memory as the recompiled code expects. 0 on success. */
 int machine_load(const char *exe_name);
+/* What machine_load found: the segment of overlay `index` (from 1; 0 if none), their count, and
+ * the program's entry point and stack (relocated). */
+uint16_t machine_overlay_seg(int index);
+int machine_overlay_count(void);
+void machine_entry(uint16_t *seg, uint16_t *off, uint16_t *ss, uint16_t *sp);
 /* Set up DOS, the BIOS data area and the hardware, then run the program. Returns its exit code. */
 int machine_run(void);
 

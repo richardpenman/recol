@@ -183,6 +183,12 @@ RecompFn recomp_find(uint16_t seg, uint16_t off);
 /* Call a known function, or keep interpreting: returns 1 if the call was made natively. */
 static int call_native(uint16_t seg, uint16_t off)
 {
+    /* The .RTLink overlay loader, called by the thunks: every overlay is already in place (the
+     * thunks' jumps point at it), so it only returns, to the jump. */
+    if (seg == LOAD_SEG + 0x110D && (off == 0x0DAB || off == 0x0D91)) {
+        SP = (uint16_t)(SP + 4);
+        return 1;
+    }
     RecompFn fn = recomp_find(seg, off);
     if (!fn)
         return 0;

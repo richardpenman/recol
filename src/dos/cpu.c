@@ -474,10 +474,12 @@ static RecompFn find_linear(uint32_t lin)
     return NULL;
 }
 
-void interp_run(uint16_t seg, uint16_t off);
+int cpu_interpret_only;
 
 RecompFn recomp_find(uint16_t seg, uint16_t off)
 {
+    if (cpu_interpret_only)
+        return NULL;
     RecompFn fn = find_exact(seg, off);
     if (!fn && seg != BIOS_SEG)
         fn = find_linear(LIN(seg, off));
@@ -486,7 +488,7 @@ RecompFn recomp_find(uint16_t seg, uint16_t off)
 
 void cpu_call_far(uint16_t seg, uint16_t off)
 {
-    RecompFn fn = find_exact(seg, off);
+    RecompFn fn = cpu_interpret_only ? NULL : find_exact(seg, off);
     if (!fn && seg == BIOS_SEG) {
         /* a chained-to original interrupt vector: iret frame (flags) is on the stack */
         machine_builtin_vector(off);
@@ -494,7 +496,7 @@ void cpu_call_far(uint16_t seg, uint16_t off)
     }
     if (!fn && machine_foreign_call(seg, off))
         return;
-    if (!fn)
+    if (!fn && !cpu_interpret_only)
         fn = find_linear(LIN(seg, off));
     if (!fn && unwind_to_return(seg, off))
         return;

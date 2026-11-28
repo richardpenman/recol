@@ -205,6 +205,10 @@ void cpu_call_near(uint16_t seg, uint16_t off);
 /* An indirect jump leaving the current function: continue at seg:off, as a tail call. */
 void cpu_tail_near(uint16_t seg, uint16_t off);
 void cpu_int(uint8_t n);
+/* Interpret the program's code from seg:off until it returns (src/dos/interp.c). */
+void interp_run(uint16_t seg, uint16_t off);
+/* Everything through the interpreter, none of the recompiled code (RECOL_INTERPRET). */
+extern int cpu_interpret_only;
 void cpu_bad_code(uint16_t seg, uint16_t off);
 void cpu_unsupported(uint16_t seg, uint16_t off);
 void cpu_halt(void);
