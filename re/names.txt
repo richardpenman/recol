@@ -151,3 +151,16 @@ res_0981_0000 nation_has_founding_father
 res_03e4_000e terrain_type_of
 res_03e4_003a map_terrain_type
 res_03e4_00a2 map_is_forested
+res_024c_0040 map_distance
+
+# Colonies (segment 05eb): 202-byte records at DS:5d46; +0 x, +1 y, +0x1a nation, +0x84 the
+# buildings (a bit each)
+res_05eb_002c colony_select
+res_05eb_00a2 tile_next_to_water
+res_05eb_0142 colony_find_nearest
+res_05eb_0258 colony_land_region
+res_05eb_0274 selected_colony_liberty_percent
+res_05eb_0302 selected_colony_building_bit
+res_05eb_0326 selected_colony_set_building
+res_05eb_035e colony_has_building
+res_05eb_038e current_colony_has_building

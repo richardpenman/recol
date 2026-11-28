@@ -127,10 +127,14 @@ LIFTED_FAR(map_occupant_nation) /* char (int x, int y): the nation on the tile, 
     return_byte((uint8_t)occupant_nation((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+int16_t land_region(int16_t x, int16_t y)
+{
+    return (int16_t)(is_inner_tile(x, y) && !is_water(x, y) ? tile_byte(MAP_OCCUPATION_LAYER, x, y) & 0x0f : -1);
+}
+
 LIFTED_FAR(map_land_region) /* int (int x, int y): the region of a land tile, or -1 */
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
-    AX = (uint16_t)(is_inner_tile(x, y) && !is_water(x, y) ? tile_byte(MAP_OCCUPATION_LAYER, x, y) & 0x0f : -1);
+    AX = (uint16_t)land_region((int16_t)arg_far(0), (int16_t)arg_far(1));
 }
 
 int16_t unit_nation_at(int16_t x, int16_t y)
@@ -184,4 +188,15 @@ LIFTED_FAR(map_is_forested) /* int (int x, int y) */
 {
     int type = tile_byte(MAP_TERRAIN_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1)) & TERRAIN_TYPE_MASK;
     AX = type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC;
+}
+
+/* The distance the game uses: the longer side and half the shorter. */
+LIFTED_FAR(map_distance) /* int (int dx, int dy) */
+{
+    int16_t dx = (int16_t)arg_far(0), dy = (int16_t)arg_far(1);
+    if (dx <= 0)
+        dx = (int16_t)-dx;
+    if (dy <= 0)
+        dy = (int16_t)-dy;
+    AX = (uint16_t)(dy < dx ? dx + (dy >> 1) : dy + (dx >> 1));
 }

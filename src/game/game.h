@@ -9,6 +9,29 @@ int is_inner_tile(int16_t x, int16_t y);        /* on the map, not on its edge *
 int is_water(int16_t x, int16_t y);             /* ocean or sea lane */
 int16_t occupant_nation(int16_t x, int16_t y);  /* the nation on the tile, or -1 */
 int16_t unit_nation_at(int16_t x, int16_t y);   /* the nation whose units are on the tile, or -1 */
+int16_t land_region(int16_t x, int16_t y);      /* the region of a land tile, or -1 */
+
+/* ---- the game header and the players (read from the save file) ---- */
+enum {
+    VIEWING_NATION = 0x5396,    /* byte: the nation whose turn is shown */
+    PLAYERS = 0x540e,           /* the 4 European players: 52-byte records */
+    PLAYER_SIZE = 0x34,
+    PLAYER_CONTROL = 0x31,      /* byte: 0 for a human player */
+};
+
+/* ---- colonies (colonies.c): 202-byte records ---- */
+enum {
+    COLONIES = 0x5d46,
+    COLONY_SIZE = 0xca,
+    COLONY_X = 0x00,            /* byte */
+    COLONY_Y = 0x01,            /* byte */
+    COLONY_NATION = 0x1a,       /* byte */
+    COLONY_BUILDINGS = 0x84,    /* a bit per building */
+    COLONY_COUNT = 0x539e,      /* word, in the game header */
+    SELECTED_COLONY = 0x8dc6,   /* word: the index colony_select was given */
+    SELECTED_COLONY_RECORD = 0x8542,    /* word: its record */
+    SELECTED_COLONY_IS_PLAYERS = 0xa897,    /* byte: it is the human player's */
+};
 
 /* ---- units (units.c): 28-byte records in the data segment ---- */
 enum {

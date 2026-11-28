@@ -26,6 +26,8 @@
 
 /* The 16-bit argument n of a far / near call, at the function's entry. */
 static inline uint16_t arg_far(int n) { return RW(SS, (uint16_t)(SP + 4 + 2 * n)); }
+/* Change argument n in place, as some functions do (the caller's stack sees it). */
+static inline void set_arg_far(int n, uint16_t v) { WW(SS, (uint16_t)(SP + 4 + 2 * n), v); }
 static inline uint16_t arg_near(int n) { return RW(SS, (uint16_t)(SP + 2 + 2 * n)); }
 
 /* Bytes of the data segment (DGROUP, where near pointers point). */
