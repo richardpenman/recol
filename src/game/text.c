@@ -119,3 +119,114 @@ LIFTED_FAR(text_append_gold) /* (char far *buffer, long amount): the amount and 
     far_string_append_text(buffer, digits);
     return_far_pointer(buffer);
 }
+
+/* ---- drawing text on the screen in the two fonts ---- */
+
+enum {
+    TINY_FONT = 0x089e,         /* far pointers to the fonts: FONTTINY */
+    LARGE_FONT = 0x268a,        /* FONTINTR */
+    SCREEN_SURFACE = 0x2da8,    /* what font_draw_text draws on */
+    DEFAULT_TEXT_COLOR = 0x830,     /* bytes */
+    DEFAULT_SHADOW_COLOR = 0x833,
+};
+
+/* font_set_colors(AX, DX, BX, one argument on the stack) */
+static void set_colors(uint16_t a, uint16_t d, uint16_t b, uint16_t stacked)
+{
+    AX = a;
+    DX = d;
+    BX = b;
+    call_far_function_popping(font_set_colors, 1, stacked);
+}
+
+/* The width of the string in the font, with no spacing between the letters. */
+static int16_t text_width(FarPointer string, uint16_t font)
+{
+    FarPointer font_pointer = data_far_pointer(font);
+    AX = 0;
+    return (int16_t)call_far_function_popping(font_text_width, 4, string.offset, string.segment, font_pointer.offset,
+                                              font_pointer.segment);
+}
+
+static uint16_t draw(FarPointer string, uint16_t font, int16_t x, int16_t y)
+{
+    FarPointer font_pointer = data_far_pointer(font);
+    AX = (uint16_t)x;
+    DX = (uint16_t)y;
+    BX = SCREEN_SURFACE;
+    return call_far_function_popping(font_draw_text, 5, 0, string.offset, string.segment, font_pointer.offset,
+                                     font_pointer.segment);
+}
+
+LIFTED_FAR(tiny_text_width) /* int (char far *string) */
+{
+    AX = (uint16_t)(text_width(arg_far_pointer(0), TINY_FONT) - 1);
+}
+
+LIFTED_FAR(large_text_width) /* int (char far *string) */
+{
+    AX = (uint16_t)(text_width(arg_far_pointer(0), LARGE_FONT) - 1);
+}
+
+LIFTED_FAR(tiny_text_draw) /* (char far *string, int x, int y) in the default colour */
+{
+    set_colors(0xffff, data_byte(DEFAULT_TEXT_COLOR), 0, 0);
+    draw(arg_far_pointer(0), TINY_FONT, (int16_t)arg_far(2), (int16_t)arg_far(3));
+}
+
+LIFTED_FAR(tiny_text_draw_colored) /* (char far *string, int x, int y, int color) */
+{
+    uint16_t color = arg_far(4);
+    set_colors(0xffff, color, color, color);
+    draw(arg_far_pointer(0), TINY_FONT, (int16_t)arg_far(2), (int16_t)arg_far(3));
+}
+
+LIFTED_FAR(tiny_text_draw_right_aligned) /* int (char far *string, int right, int y, int color): x */
+{
+    uint16_t color = arg_far(4);
+    set_colors(0xffff, color, color, color);
+    int16_t x = (int16_t)(arg_far(2) - text_width(arg_far_pointer(0), TINY_FONT));
+    draw(arg_far_pointer(0), TINY_FONT, x, (int16_t)arg_far(3));
+    AX = (uint16_t)x;
+}
+
+LIFTED_FAR(tiny_text_draw_centered) /* (char far *string, int left, int width, int y, int color) */
+{
+    FarPointer string = arg_far_pointer(0);
+    int16_t text = (int16_t)call_far_function(tiny_text_width, 2, string.offset, string.segment);
+    int16_t x = (int16_t)(((int16_t)arg_far(3) >> 1) - (text >> 1) + (int16_t)arg_far(2));
+    if (x < 0)
+        x = 0;
+    call_far_function(tiny_text_draw_colored, 5, string.offset, string.segment, (uint16_t)x, arg_far(4), arg_far(5));
+}
+
+LIFTED_FAR(large_text_draw) /* (char far *string, int x, int y) in the default colours */
+{
+    set_colors(0xffff, data_byte(DEFAULT_TEXT_COLOR), data_byte(DEFAULT_SHADOW_COLOR), 0);
+    draw(arg_far_pointer(0), LARGE_FONT, (int16_t)arg_far(2), (int16_t)arg_far(3));
+}
+
+LIFTED_FAR(large_text_draw_colored) /* (char far *string, int x, int y, int color, int shadow) */
+{
+    set_colors(0xffff, arg_far(4), arg_far(5), 0);
+    draw(arg_far_pointer(0), LARGE_FONT, (int16_t)arg_far(2), (int16_t)arg_far(3));
+}
+
+LIFTED_FAR(large_text_draw_right_aligned) /* int (char far *string, int right, int y, int color, int shadow): x */
+{
+    set_colors(0xffff, arg_far(4), arg_far(5), 0);
+    int16_t x = (int16_t)(arg_far(2) - text_width(arg_far_pointer(0), LARGE_FONT));
+    draw(arg_far_pointer(0), LARGE_FONT, x, (int16_t)arg_far(3));
+    AX = (uint16_t)x;
+}
+
+LIFTED_FAR(large_text_draw_centered) /* (char far *string, int left, int width, int y, int color, int shadow) */
+{
+    FarPointer string = arg_far_pointer(0);
+    int16_t text = (int16_t)call_far_function(large_text_width, 2, string.offset, string.segment);
+    int16_t x = (int16_t)(((int16_t)arg_far(3) >> 1) - (text >> 1) + (int16_t)arg_far(2));
+    if (x < 0)
+        x = 0;
+    call_far_function(large_text_draw_colored, 6, string.offset, string.segment, (uint16_t)x, arg_far(4), arg_far(5),
+                      arg_far(6));
+}

@@ -76,6 +76,9 @@ void far_string_append_text(FarPointer destination, const char *text);
  * arguments on the stack (Microsoft C's cdecl: the first argument pushed last) and a far or
  * near return address. The result is in AX (DX:AX for 32-bit results). */
 uint16_t call_far_function(RecompFn function, int count, ...);
+/* The same for a function that removes its arguments itself (ret n), as the program's assembly
+ * routines do; they take more arguments in registers, set before the call. */
+uint16_t call_far_function_popping(RecompFn function, int count, ...);
 
 void lift_verify_call(const char *name, RecompFn original, RecompFn replacement, int far);
 

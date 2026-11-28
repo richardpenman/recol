@@ -52,21 +52,37 @@ void far_string_append_text(FarPointer destination, const char *text)
     while (text[index++]);
 }
 
-uint16_t call_far_function(RecompFn function, int count, ...)
+static uint16_t call_with_arguments(RecompFn function, int caller_pops, int count, va_list list)
 {
     uint16_t arguments[16];
-    va_list list;
-    va_start(list, count);
     for (int i = 0; i < count && i < 16; i++)
         arguments[i] = (uint16_t)va_arg(list, int);
-    va_end(list);
     for (int i = count - 1; i >= 0; i--)
         PUSH(arguments[i]);
     PUSH(0);    /* the return address: nothing looks at it */
     PUSH(0);
     function();
-    SP = (uint16_t)(SP + 2 * count);
+    if (caller_pops)
+        SP = (uint16_t)(SP + 2 * count);
     return AX;
+}
+
+uint16_t call_far_function(RecompFn function, int count, ...)
+{
+    va_list list;
+    va_start(list, count);
+    uint16_t result = call_with_arguments(function, 1, count, list);
+    va_end(list);
+    return result;
+}
+
+uint16_t call_far_function_popping(RecompFn function, int count, ...)
+{
+    va_list list;
+    va_start(list, count);
+    uint16_t result = call_with_arguments(function, 0, count, list);
+    va_end(list);
+    return result;
 }
 
 static uint8_t *snapshot, *after_original;

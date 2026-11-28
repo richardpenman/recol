@@ -134,3 +134,16 @@ res_0a58_02ce mouse_pointer_hold
 res_0a58_02e0 mouse_pointer_release
 res_0a58_05be mouse_pointer_hide_if_in_area
 res_0a58_06fd mouse_pointer_show
+
+# Drawing text (segment 004b) in the two fonts: FONTTINY (far pointer at DS:089e) and FONTINTR
+# (DS:268a); x, y, colours
+res_004b_0216 tiny_text_width
+res_004b_0232 large_text_width
+res_004b_024e tiny_text_draw
+res_004b_0288 tiny_text_draw_colored
+res_004b_02c2 tiny_text_draw_right_aligned
+res_004b_0318 tiny_text_draw_centered
+res_004b_035c large_text_draw
+res_004b_039a large_text_draw_colored
+res_004b_03d2 large_text_draw_right_aligned
+res_004b_0430 large_text_draw_centered
