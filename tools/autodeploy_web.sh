@@ -25,9 +25,11 @@ exec flock "$D/deploy.lock" sh -c '
     [ -e "$D/src/.venv" ] || ln -s "$REPO/.venv" "$D/src/.venv"
     # (and Ghidra'"'"'s function list, which the recompiler uses: without it some functions are not
     # found, and the hand-written replacements of those do not link)
-    if [ -f "$REPO/build/decomp/functions.tsv" ] && ! cmp -s "$REPO/build/decomp/functions.tsv" "$D/src/build/decomp/functions.tsv"; then
-      mkdir -p "$D/src/build/decomp" && cp "$REPO/build/decomp/functions.tsv" "$D/src/build/decomp/" && rm -f "$D/src/build/recomp/.stamp"
-    fi
+    for f in decomp/functions.tsv viceroy_map.json; do      # (the list, and the map of its addresses)
+      if [ -f "$REPO/build/$f" ] && ! cmp -s "$REPO/build/$f" "$D/src/build/$f"; then
+        mkdir -p "$(dirname "$D/src/build/$f")" && cp "$REPO/build/$f" "$D/src/build/$f" && rm -f "$D/src/build/recomp/.stamp"
+      fi
+    done
     cd "$D/src" && GAME="$REPO/run/game" bash tools/deploy_web.sh && echo "$sha" > "$D/deployed-sha" && echo "=== $(date -Is) done $sha" || echo "=== $(date -Is) FAILED $sha (site unchanged)"
   } >> "$D/deploy.log" 2>&1
 '
