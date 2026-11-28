@@ -164,3 +164,8 @@ res_05eb_0302 selected_colony_building_bit
 res_05eb_0326 selected_colony_set_building
 res_05eb_035e colony_has_building
 res_05eb_038e current_colony_has_building
+res_05eb_0a76 colony_at
+res_0427_065a unit_movement_points
+res_0427_155e unit_restore_moves
+res_0427_06b4 unit_create
+ovl23_0000_3744 message_show_game_text

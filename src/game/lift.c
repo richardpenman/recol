@@ -118,8 +118,15 @@ static int verified_index(const char *name)
 void lift_verify_call(const char *name, RecompFn original, RecompFn replacement, int far)
 {
     static long calls, failures;
+    static int depth;
     int index = verified_index(name);
     (void)far;
+    /* a replacement called while one is verified: the memory snapshots are in use, and it is
+     * checked on its own calls */
+    if (depth) {
+        replacement();
+        return;
+    }
     /* every call at first, then one in 32 (comparing all the memory takes a while) */
     if (++verified[index].seen > 2000 && verified[index].seen % 32) {
         replacement();
@@ -137,6 +144,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     Cpu before = cpu;
     int ret_before = ret_sp;
     memcpy(snapshot, mem, MEM_SIZE);
+    depth++;
     original();
     Cpu orig = cpu;
     memcpy(after_original, mem, MEM_SIZE);
@@ -147,6 +155,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     lift_result_byte = 0;
     lift_result_void = 0;
     replacement();
+    depth--;
     cpu_irq_hold--;
     calls++;
     verified[index].calls++;

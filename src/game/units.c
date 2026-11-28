@@ -64,3 +64,24 @@ LIFTED_FAR(unit_stack_at) /* int (int x in AX, int y in DX): the first unit on t
     }
     AX = (uint16_t)found;
 }
+
+/* The unit's movement points: its type's, and 3 more for ships with Ferdinand Magellan. */
+LIFTED_FAR(unit_movement_points) /* char (int unit) */
+{
+    uint16_t record = (uint16_t)(UNITS + (int16_t)arg_far(0) * UNIT_SIZE);
+    uint8_t type = data_byte((uint16_t)(record + UNIT_TYPE));
+    uint8_t moves = data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_MOVES));
+    uint16_t nation = data_byte((uint16_t)(record + UNIT_NATION)) & 0x0f;
+    if (call_far_function(nation_has_founding_father, 2, nation, FERDINAND_MAGELLAN) && type >= UNIT_TYPE_CARAVEL &&
+        type <= UNIT_TYPE_MAN_O_WAR)
+        moves = (uint8_t)(moves + 3);
+    return_byte(moves);
+}
+
+LIFTED_FAR(unit_restore_moves) /* void (int unit) */
+{
+    int16_t unit = (int16_t)arg_far(0);
+    uint8_t moves = (uint8_t)call_far_function(unit_movement_points, 1, (uint16_t)unit);
+    set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_MOVES_LEFT), moves);
+    return_byte(moves);
+}

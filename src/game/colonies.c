@@ -49,3 +49,23 @@ LIFTED_FAR(current_colony_has_building) /* int (int building) */
 {
     AX = has_building((int16_t)data_word(SELECTED_COLONY), (int16_t)arg_far(0));
 }
+
+/* The colony on the tile, or -1 (with a message if the map says there is one). */
+LIFTED_FAR(colony_at) /* int (int x, int y) */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
+    int16_t found = -1;
+    if (is_inner_tile(x, y) && (int16_t)call_far_function(map_colony_nation, 2, (uint16_t)x, (uint16_t)y) >= 0) {
+        for (int16_t colony = 0; found < 0 && colony < (int16_t)data_word(COLONY_COUNT); colony++) {
+            uint16_t record = colony_record(colony);
+            if (data_byte((uint16_t)(record + COLONY_X)) == (uint8_t)x &&
+                data_byte((uint16_t)(record + COLONY_Y)) == (uint8_t)y)
+                found = colony;
+        }
+        if (found < 0) {
+            BX = 0x350;     /* "COLONYFLAG" in GAME.TXT */
+            call_far_function(message_show_game_text, 0);
+        }
+    }
+    AX = (uint16_t)found;
+}

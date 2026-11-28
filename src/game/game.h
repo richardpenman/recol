@@ -39,9 +39,21 @@ enum {
     UNIT_SIZE = 0x1c,
     UNIT_X = 0x00,              /* byte */
     UNIT_Y = 0x01,              /* byte */
+    UNIT_TYPE = 0x02,           /* byte: the order of @UNIT in NAMES.TXT */
+    UNIT_NATION = 0x03,         /* low 4 bits */
+    UNIT_MOVES_LEFT = 0x05,     /* byte */
     UNIT_PREVIOUS_ON_TILE = 0x18,   /* word: unit index, or -1 */
     UNIT_NEXT_ON_TILE = 0x1a,       /* word: unit index, or -1 */
     UNIT_COUNT = 0x539c,        /* word, in the game header */
+};
+
+/* Unit types: 14-byte records, in the order of @UNIT in NAMES.TXT. */
+enum {
+    UNIT_TYPES = 0x5230,
+    UNIT_TYPE_SIZE = 14,
+    UNIT_TYPE_MOVES = 0x04,     /* byte */
+    UNIT_TYPE_CARAVEL = 13,     /* the ships: caravel to man-o-war */
+    UNIT_TYPE_MAN_O_WAR = 18,
 };
 
 /* ---- nations (nations.c) ---- */
