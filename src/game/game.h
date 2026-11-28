@@ -42,9 +42,19 @@ enum {
     UNIT_TYPE = 0x02,           /* byte: the order of @UNIT in NAMES.TXT */
     UNIT_NATION = 0x03,         /* low 4 bits */
     UNIT_MOVES_LEFT = 0x05,     /* byte */
+    UNIT_HOME_VILLAGE = 0x06,   /* signed byte: a native unit's village, or -1 */
     UNIT_PREVIOUS_ON_TILE = 0x18,   /* word: unit index, or -1 */
     UNIT_NEXT_ON_TILE = 0x1a,       /* word: unit index, or -1 */
     UNIT_COUNT = 0x539c,        /* word, in the game header */
+    HEADER_UNIT_INDEX = 0x5392,  /* word: a unit index the header keeps (kept up to date on deletion) */
+    EUROPEAN_UNIT_COUNTERS = 0x8cfc,    /* a byte per European nation, decremented on deletion */
+};
+
+/* ---- native villages: 18-byte records ---- */
+enum {
+    VILLAGES = 0x54ec,
+    VILLAGE_SIZE = 0x12,
+    VILLAGE_FLAGS = 0x03,       /* byte */
 };
 
 /* Unit types: 14-byte records, in the order of @UNIT in NAMES.TXT. */

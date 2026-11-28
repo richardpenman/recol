@@ -85,3 +85,70 @@ LIFTED_FAR(unit_restore_moves) /* void (int unit) */
     set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_MOVES_LEFT), moves);
     return_byte(moves);
 }
+
+static uint16_t unit_record(int16_t unit) { return (uint16_t)(UNITS + unit * UNIT_SIZE); }
+
+/* Takes the unit off its tile: out of the tile's list (the map's flag cleared if it was the
+ * only one), its position set to (-1, -1). */
+LIFTED_FAR(unit_take_off_tile) /* void (int unit in AX) */
+{
+    uint16_t record = unit_record((int16_t)AX);
+    int16_t previous = (int16_t)data_word((uint16_t)(record + UNIT_PREVIOUS_ON_TILE));
+    int16_t next = (int16_t)data_word((uint16_t)(record + UNIT_NEXT_ON_TILE));
+    int linked = 0;
+    if (previous >= 0) {
+        set_data_word((uint16_t)(unit_record(previous) + UNIT_NEXT_ON_TILE), (uint16_t)next);
+        linked = 1;
+    }
+    /* (the previous unit's link may have been this one's: read it again) */
+    next = (int16_t)data_word((uint16_t)(record + UNIT_NEXT_ON_TILE));
+    if (next >= 0) {
+        set_data_word((uint16_t)(unit_record(next) + UNIT_PREVIOUS_ON_TILE),
+                      data_word((uint16_t)(record + UNIT_PREVIOUS_ON_TILE)));
+        linked = 1;
+    }
+    uint8_t x = data_byte((uint16_t)(record + UNIT_X)), y = data_byte((uint16_t)(record + UNIT_Y));
+    if (!linked && is_inner_tile(x, y))
+        call_far_function(map_set_flags, 4, x, y, 1, 0);    /* no more units there */
+    set_data_byte((uint16_t)(record + UNIT_X), 0xff);
+    set_data_byte((uint16_t)(record + UNIT_Y), 0xff);
+    return_nothing();
+}
+
+/* Deletes the unit: the later units move down a place, and the unit indices kept in the units
+ * and the header follow. */
+LIFTED_FAR(unit_delete) /* void (int unit) */
+{
+    int16_t unit = (int16_t)arg_far(0);
+    return_nothing();
+    if (unit < 0)
+        return;
+    uint16_t record = unit_record(unit);
+    int nation = data_byte((uint16_t)(record + UNIT_NATION)) & 0x0f;
+    if (nation < EUROPEAN_NATION_COUNT && data_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation)))
+        set_data_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation),
+                      (uint8_t)(data_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation)) - 1));
+    int8_t village = (int8_t)data_byte((uint16_t)(record + UNIT_HOME_VILLAGE));
+    if (nation >= EUROPEAN_NATION_COUNT && village >= 0) {
+        uint16_t flags = (uint16_t)(VILLAGES + village * VILLAGE_SIZE + VILLAGE_FLAGS);
+        set_data_byte(flags, data_byte(flags) | 1);
+    }
+    AX = (uint16_t)unit;
+    call_far_function(unit_take_off_tile, 0);
+    int16_t count = (int16_t)data_word(UNIT_COUNT);
+    for (int16_t moved = unit; moved < count - 1; moved++)
+        for (uint16_t i = 0; i < UNIT_SIZE; i++)
+            set_data_byte((uint16_t)(unit_record(moved) + i), data_byte((uint16_t)(unit_record(moved + 1) + i)));
+    count--;
+    set_data_word(UNIT_COUNT, (uint16_t)count);
+    for (int16_t other = 0; other < count; other++) {
+        uint16_t links = (uint16_t)(unit_record(other) + UNIT_PREVIOUS_ON_TILE);
+        if ((int16_t)data_word(links) > unit)
+            set_data_word(links, (uint16_t)(data_word(links) - 1));
+        if ((int16_t)data_word((uint16_t)(links + 2)) > unit)
+            set_data_word((uint16_t)(links + 2), (uint16_t)(data_word((uint16_t)(links + 2)) - 1));
+    }
+    int16_t kept = (int16_t)data_word(HEADER_UNIT_INDEX);
+    if (kept != 0 && unit <= kept)
+        set_data_word(HEADER_UNIT_INDEX, (uint16_t)(kept - 1));
+}

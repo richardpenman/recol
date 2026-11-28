@@ -175,3 +175,5 @@ res_024c_000c clamp
 res_0b9e_000a fill_rectangle
 res_0bca_0002 draw_rectangle_outline
 res_0c0c_0006 clock_ticks
+res_0427_023a unit_take_off_tile
+res_0427_0824 unit_delete
