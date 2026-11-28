@@ -5,6 +5,9 @@ Linux, macOS and Windows, and in web browsers.
 
 **[▶ Play reCol in your browser](https://richardpenman.github.io/recol/)** (you need your own
 copy of the game: the page asks for its folder and keeps the files in your browser).
+**[⬇ Download for Linux, macOS or Windows](https://github.com/richardpenman/recol/releases/tag/latest)**
+(the latest build of every commit; start it with the game's folder as its argument, or put the
+game in a folder named `game` next to it).
 
 <p>
 <img src="docs/screenshots/title.png" width="320" alt="The title screen">
@@ -56,6 +59,21 @@ checked against the recompiled original call by call: `tests/verify_lifted.py GA
 scripted game (to the coast, founding a colony, turns and reports) with `RECOL_VERIFY=all`.
 
 ## Building and running
+
+There are two builds. The **independent build** needs no game files to build: it runs the
+program's code from your `VICEROY.EXE`, loaded at start, in the interpreter (with the
+hand-written C of `src/game` taking over the functions it replaces). The downloads and the
+browser version are this build, made by `.github/workflows/build.yml` after every commit:
+
+```sh
+make build/recol-independent                # Linux or macOS; then: build/recol-independent GAME_DIR
+make windows-independent                    # build/windows-independent-x86_64 (see Windows from Linux)
+make macos-independent                      # build/macos-independent-aarch64/reCol.app
+make web-independent                        # build/web-independent
+```
+
+The **recompiled build** (below) turns your `VICEROY.EXE` into C at build time, so it needs the
+game to build. It is faster, and it is what the verification of the hand-written C runs against.
 
 What to install first:
 

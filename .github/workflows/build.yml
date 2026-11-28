@@ -1,0 +1,135 @@
+# The independent builds (no game files needed: each loads VICEROY.EXE and the game's pictures and
+# sounds from the player's own copy at run time) for Linux, Windows, macOS and the browser. On main:
+# the browser version on GitHub Pages and a rolling "latest" release with the desktop builds.
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.13.0
+  SDL_VERSION: 2.30.9
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - run: make build/recol-independent
+      - name: Package
+        run: |
+          mkdir -p dist/recol-linux-x86_64
+          cp build/recol-independent dist/recol-linux-x86_64/recol
+          cp README.md dist/recol-linux-x86_64/
+          tar -C dist -czf recol-linux-x86_64.tar.gz recol-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: recol-linux-x86_64.tar.gz }
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v1
+        with: { version: '${{ env.ZIG_VERSION }}' }
+      - name: SDL2 (MinGW development release)
+        run: |
+          curl -sSLf https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-devel-$SDL_VERSION-mingw.tar.gz | tar -xz
+          mv SDL2-$SDL_VERSION sdl2-mingw
+      - name: Build
+        run: |
+          for arch in x86_64 x86; do
+            make windows-independent ZIG=zig WINARCH=$arch SDL_MINGW=sdl2-mingw/$([ $arch = x86 ] && echo i686 || echo x86_64)-w64-mingw32
+            mkdir -p dist/recol-windows-$arch
+            cp build/windows-independent-$arch/recol.exe build/windows-independent-$arch/SDL2.dll README.md dist/recol-windows-$arch/
+            (cd dist && zip -qr ../recol-windows-$arch.zip recol-windows-$arch)
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: 'recol-windows-*.zip' }
+
+  macos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v1
+        with: { version: '${{ env.ZIG_VERSION }}' }
+      - name: SDL2 (macOS framework)
+        run: |
+          curl -sSLfo sdl2.dmg https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-$SDL_VERSION.dmg
+          7z x -y -osdl2-macos sdl2.dmg >/dev/null
+          ln -sfn A sdl2-macos/SDL2/SDL2.framework/Versions/Current
+      - name: Build
+        run: |
+          for arch in aarch64 x86_64; do
+            make macos-independent ZIG=zig MACARCH=$arch SDL_MACOS=sdl2-macos/SDL2
+            mkdir -p dist/recol-macos-$arch
+            cp -R build/macos-independent-$arch/reCol.app README.md dist/recol-macos-$arch/
+            (cd dist && zip -qry ../recol-macos-$arch.zip recol-macos-$arch)
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: 'recol-macos-*.zip' }
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk toolchain/emsdk
+          toolchain/emsdk/emsdk install latest
+          toolchain/emsdk/emsdk activate latest
+      - run: make web-independent
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: build/web-independent }
+
+  pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Replace the rolling "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<EOF
+          The latest build, from ${GITHUB_SHA::7}. reCol needs your own copy of Sid Meier's
+          Colonization (DOS): start it with the game's folder (the one with VICEROY.EXE) as its
+          argument, or put the game in a folder named \`game\` next to it.
+
+          - Linux: needs SDL2 (\`sudo apt install libsdl2-2.0-0\`).
+          - macOS: \`aarch64\` for Apple silicon, \`x86_64\` for Intel. The app is not notarized:
+            after unzipping, run \`xattr -dr com.apple.quarantine reCol.app\` once.
+          - Windows: \`x86_64\` for 64-bit Windows, \`x86\` for 32-bit.
+          - Browser: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/
+          EOF
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest dist/* --target "$GITHUB_SHA" --title "Latest build" --notes-file notes.md --latest
