@@ -280,6 +280,94 @@ enum {
     TIMER_TICKS = 0x8338,           /* long: counted by the game's timer interrupt (timer_ticks) */
 };
 
+/* Start-up, the map file, the world options, icon rows, ship lifts, the mouse driver, the timer,
+   palette cycling, the sound driver, XMS and the stack. */
+enum {
+    /* word: program_run/tile_sheet_load set it to the start-up step being done (0x13-0x1e, 0x321,
+       0x322); program_main prints it as "Exit value: %d" */
+    STARTUP_ERROR = 0x0822,
+    /* chars: "viceroy" (program_main) or the command line's; map_load/map_save put ".MP" on it
+       (file_name_set_extension), new_game_create copies "AMER2.MP" */
+    MAP_FILE_NAME = 0x8554,
+    /* long: the size of each map layer map_allocate_layers allocates and game_save_file writes */
+    MAP_LAYER_BYTES = 0x0180,
+    /* records: 16-byte records per terrain type from NAMES.TXT (names_read_terrain_type): +0 the
+       name (string table), +2 the movement cost byte (read by ovl07's move code)... */
+    TERRAIN_TYPES = 0x2f74,
+    /* words: a string table index per European nation (NAMES.TXT HOMEPORT): status_show_unit_sailing
+       "Sailing For <port>" */
+    HOME_PORT_NAMES = 0x838c,
+    /* words: the CUSTOMIZE NEW WORLD choice (0-2) per option (Land Mass, Land Form, Temperature,
+       Climate); world_options_choose, opening_menu randomises them */
+    WORLD_OPTIONS = 0x1e7e,
+    /* words: string table indices of "Land Mass" ... "Climate" (LABELS.TXT), drawn by
+       world_options_draw_choice */
+    WORLD_OPTION_NAMES = 0x2eda,
+    /* words: 3 per option: "Small", "Moderate", "Large", "Archipelago" ... (index option*3+choice) */
+    WORLD_OPTION_CHOICE_NAMES = 0x2ee2,
+    /* word: the entries icon_rows_add put in the three arrays below (icon_rows_clear: 0) */
+    ICON_ROWS_COUNT = 0x2ce0,
+    /* words: per entry the number of icons (icon_rows_add's BX) */
+    ICON_ROWS_AMOUNTS = 0x2cce,
+    /* words: per entry the icons shown crossed (icon_rows_add's DX) */
+    ICON_ROWS_DEFICITS = 0x2ce2,
+    /* words: per entry the ICONS.SS sprite (low 12 bits) and flags 0x4000/0x8000 */
+    ICON_ROWS_ICONS = 0x2cf4,
+    /* word: set while ship_lift_with_passengers runs (against recursion) */
+    SHIP_LIFT_ACTIVE = 0x0200,
+    /* byte: set once selected_colony_cache_tiles_in_reach filled DS:8df0 */
+    SELECTED_COLONY_REACH_CACHED = 0x034c,
+    /* bytes: 5x5 bytes: selected_colony_tile_in_reach of each tile around the selected colony */
+    SELECTED_COLONY_TILE_REACH = 0x8df0,
+    /* word: selected_colony_count_carriers (set by selected_colony_check_tiles) */
+    SELECTED_COLONY_CARRIER_COUNT = 0x033c,
+    /* word: the mode video_set_mode was last given; program_run passes it to mouse_initialize when
+       shutting down */
+    VIDEO_MODE = 0x83aa,
+    /* word: mouse_initialize: -1 when the INT 33h driver answered and the mouse is enabled, else 0 */
+    MOUSE_PRESENT = 0x83ac,
+    /* record: surface record 16x16 (pixels at 1c6a:06d4) the pointer image is drawn into
+       (mouse_pointer_set_image) */
+    MOUSE_POINTER_SURFACE = 0x9300,
+    /* word: mouse_pointer_set_hot_spot (0-15); DS:0592 the y */
+    MOUSE_HOT_SPOT_X = 0x0590,
+    /* word: the pointer position the event handler stores (DS:92fe the y) */
+    MOUSE_POINTER_X = 0x92fc,
+    /* far pointer: the function the timer interrupt calls (timer_set_callback; palette_cycle_step) */
+    TIMER_CALLBACK = 0x92e4,
+    /* word: -1 after timer_install, 0 after timer_uninstall */
+    TIMER_INSTALLED = 0x0379,
+    /* word: palette_cycle_reset's argument: palette_cycle_step rotates colours while set */
+    PALETTE_CYCLING = 0x0372,
+    /* far pointer: the palette palette_cycle_step rotates and writes */
+    PALETTE_CYCLE_PALETTE = 0x036e,
+    /* struct: CYCLE.DAT (0x22 bytes, palette_cycles_load): a word count, then 4-byte cycles (first
+       colour, length, ...) at DS:92a0 */
+    PALETTE_CYCLES = 0x929e,
+    /* word: the loaded sound driver's segment (sound_driver_load), 0 when none */
+    SOUND_DRIVER_SEGMENT = 0x2604,
+    /* far pointers: 5 far pointers into the sound driver (sound_driver_link): init, command,
+       shutdown, ... */
+    SOUND_DRIVER_ENTRIES = 0xa654,
+    /* byte: replaces '#' in "#SOUND.COL" (sound_initialize); set by a command line option */
+    SOUND_DRIVER_LETTER = 0x2608,
+    /* word: nonzero when the XMS driver's entry (far pointer DS:26e8) can be called */
+    XMS_AVAILABLE = 0x26e4,
+    /* far pointer: the XMS driver's entry point (called with AH = function) */
+    XMS_ENTRY = 0x26e8,
+    /* word: the UMB segments kept at DS:a66a (16 at most) */
+    XMS_UPPER_BLOCK_COUNT = 0x2770,
+    /* word: the stack's lowest address: stack_clear_unused / stack_measure_unused work from it to SP */
+    STACK_LIMIT = 0x27e6,
+    /* word: PIT ticks per vertical retrace, measured by palette_measure_speed */
+    RETRACE_TICKS = 0x0802,
+    /* word: 1 while palette_read_vga reads the DAC (palette_cycle_step waits) */
+    PALETTE_READING = 0x0808,
+    /* word: 1 when COLONIZE=MULTI in the environment or the command line option says so
+       (program_main) */
+    MULTI_ENVIRONMENT = 0x201e,
+};
+
 /* The voyage from Europe at the start of a game: the pictures LEVN0001 to LEVN0010. */
 enum {
     VOYAGE_DONE = 0x8a,             /* word: the last picture, a key or a click */
@@ -566,7 +654,8 @@ enum {
     UNIT_UNKNOWN_12 = 0x12,     /* byte 0xff when created (a native unit: the TURN it was made) */
     UNIT_TOOLS = 0x15,          /* byte: a pioneer's tools (100 when created; the last hold's amount) */
     UNIT_UNKNOWN_16 = 0x16,     /* byte: 0 when created */
-    UNIT_SPECIALTY = 0x17,      /* byte: the order of @JOB in NAMES.TXT (enum Specialty) */
+    UNIT_SPECIALTY = 0x17,      /* byte: the order of @JOB in NAMES.TXT (enum Specialty); a ship's
+                                   trade route (low nibble) and next stop (high nibble) */
     UNIT_PREVIOUS_ON_TILE = 0x18,   /* word: unit index, or -1 */
     UNIT_NEXT_ON_TILE = 0x1a,       /* word: unit index, or -1 */
     UNIT_COUNT = 0x539c,        /* word, in the game header */
