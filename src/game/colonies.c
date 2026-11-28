@@ -500,3 +500,102 @@ LIFTED_FAR(selected_colony_colonist_experience_level) /* int (int colonist) */
     }
     AX = experience >= 15 ? 3 : experience >= 8 ? 2 : experience >= 4 ? 1 : 0;
 }
+
+static int8_t tile_worker(int16_t dx_plus_2, int16_t dy_plus_2)
+{
+    int16_t tile = tile_number(dx_plus_2, dy_plus_2);
+    return tile < 0 ? -1 : (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_TILE_WORKERS + tile));
+}
+
+/* The tile (offset plus 2) the colonist works: the last one found, in *dx_plus_2 and *dy_plus_2.
+ * Returns whether there is one. */
+LIFTED_FAR(selected_colony_colonist_tile) /* int (int colonist, int *dx_plus_2, int *dy_plus_2) */
+{
+    int found = 0;
+    for (int16_t dy = 0; dy < 5; dy++)
+        for (int16_t dx = 0; dx < 5; dx++)
+            if ((uint8_t)tile_worker(dx, dy) == (uint8_t)arg_far(0)) {
+                set_data_word(arg_far(1), (uint16_t)dx);
+                set_data_word(arg_far(2), (uint16_t)dy);
+                found = 1;
+            }
+    AX = (uint16_t)found;
+}
+
+/* Takes the colonist off the tile it works. */
+LIFTED_FAR(selected_colony_free_colonist_tile) /* void (int colonist) */
+{
+    uint16_t colonist = arg_far(0);
+    SP = (uint16_t)(SP - 4);        /* the tile's offset, on the stack as in the original */
+    uint16_t dx = SP, dy = (uint16_t)(SP + 2);
+    if (call_far_function(selected_colony_colonist_tile, 3, colonist, dx, dy))
+        call_far_function(selected_colony_set_tile_worker, 3, data_word(dx), data_word(dy), 0xffff);
+    SP = (uint16_t)(SP + 4);
+    return_nothing();
+}
+
+/* The job of the colonist working the tile (its specialty in *specialty), or -1. */
+LIFTED_FAR(selected_colony_tile_worker_job) /* int (int dx_plus_2, int dy_plus_2, int *specialty) */
+{
+    int8_t worker = tile_worker((int16_t)arg_far(0), (int16_t)arg_far(1));
+    if (worker < 0) {
+        AX = 0xffff;
+        return;
+    }
+    AX = call_far_function(selected_colony_colonist_job, 1, (uint16_t)(int16_t)worker);
+    uint16_t job = AX;
+    set_data_word(arg_far(2), call_far_function(selected_colony_colonist_specialty, 1, (uint16_t)(int16_t)worker));
+    AX = job;
+}
+
+/* The map position of a tile around the selected colony; the original adds it to its arguments. */
+static void tile_position(int16_t *x, int16_t *y)
+{
+    uint16_t record = selected_colony();
+    *x = (int16_t)((int16_t)arg_far(0) + data_byte((uint16_t)(record + COLONY_X)) - 2);
+    *y = (int16_t)((int16_t)arg_far(1) + data_byte((uint16_t)(record + COLONY_Y)) - 2);
+    set_arg_far(0, (uint16_t)*x);
+    set_arg_far(1, (uint16_t)*y);
+}
+
+LIFTED_FAR(selected_colony_tile_worked) /* int (int dx_plus_2, int dy_plus_2) */
+{
+    if (tile_number((int16_t)arg_far(0), (int16_t)arg_far(1)) < 0) {
+        AX = 0;
+        return;
+    }
+    int16_t x, y;
+    tile_position(&x, &y);
+    AX = call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & 0x10;
+}
+
+LIFTED_FAR(selected_colony_set_tile_worked) /* void (int dx_plus_2, int dy_plus_2, int worked) */
+{
+    if (tile_number((int16_t)arg_far(0), (int16_t)arg_far(1)) < 0) {
+        AX = 0xffff;
+        return_nothing();
+        return;
+    }
+    int16_t x, y;
+    tile_position(&x, &y);
+    call_far_function(map_set_flags, 4, (uint16_t)x, (uint16_t)y, 0x10, arg_far(2));
+    return_nothing();
+}
+
+/* The n-th unit (from 0) with cargo holds on the selected colony's tile, or -1. */
+LIFTED_FAR(selected_colony_nth_carrier) /* int (int n) */
+{
+    int16_t found = -1, count = -1;
+    uint16_t record = selected_colony();
+    AX = data_byte((uint16_t)(record + COLONY_X));
+    DX = data_byte((uint16_t)(record + COLONY_Y));
+    for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0;) {
+        int type = data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE));
+        if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_CARGO)) &&
+            ++count == (int16_t)arg_far(0))
+            found = unit;
+        AX = (uint16_t)unit;
+        unit = (int16_t)call_far_function(unit_next_on_tile, 0);
+    }
+    AX = (uint16_t)found;
+}

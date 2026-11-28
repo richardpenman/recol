@@ -380,7 +380,10 @@ enum {
     EUROPEAN_NATION_FATHERS = 0x07,     /* a bit per founding father */
     EUROPEAN_NATION_GOLD = 0x2a,        /* long: 0 to MAXIMUM_GOLD */
     EUROPEAN_NATION_BOYCOTTS = 0x20,    /* word: a bit per cargo (probably the boycotted goods) */
-    EUROPE_POSITION = -20,              /* a nation's units in Europe are at x = y = this + nation */
+    EUROPE_POSITION = -20,
+    MARKET_SPREADS = 0x9700,            /* 9-byte records per cargo; the first: a signed byte, the
+                                           buying price above the selling price (judging by its use) */
+    MARKET_RECORD_SIZE = 9,              /* a nation's units in Europe are at x = y = this + nation */
     EUROPEAN_NATION_PRICES = 0x4c,      /* a signed byte per cargo: the price in its market (the
                                            selling price is one less; buying adds the spread) */
     MAXIMUM_GOLD = 999999,
