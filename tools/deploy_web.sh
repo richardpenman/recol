@@ -22,6 +22,7 @@ NAME=recol-web
 PORT=${PORT:-8010}
 IMAGE=caddy:2.8.4-alpine
 GAME=${GAME:-$HOME/code/recol/run/game}
+MAIN_SERVER=${MAIN_SERVER:-civ2-review}    # the main Caddy server's container (it kept the OpenCiv2 name)
 
 # docker, or through `sg docker` in a session started before joining the docker group
 docker_() {
@@ -74,7 +75,7 @@ EOF
 if [ "$(cat "$ROUTE" 2>/dev/null)" != "$NEW" ]; then
 	printf '%s\n' "$NEW" > "$ROUTE"
 	# The main server reads its routes when it starts: MAIN_SERVER names its container, restarted
-	# when the route changes (none given: restart it yourself).
+	# when the route changes (if it is not running: restart the main server yourself).
 	if [ -n "${MAIN_SERVER:-}" ] && docker_ inspect "$MAIN_SERVER" >/dev/null 2>&1; then
 		docker_ restart "$MAIN_SERVER" >/dev/null
 	else
