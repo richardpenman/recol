@@ -175,6 +175,7 @@ enum {
     COLONY_BUILDINGS = 0x84,    /* a bit per building */
     COLONY_CUSTOM_HOUSE_EXPORTS = 0x8a, /* a bit per cargo (enum Cargo) the custom house sells */
     COLONY_GOODS = 0x9a,                /* a word per cargo (enum Cargo): the goods stored */
+    COLONY_PRODUCING = 0x94,            /* byte: what it builds (a production number) */
     COLONY_STORAGE_LEVEL = 0x95,        /* byte: the goods kept are 100 * (this + 1) (warehouses) */
     COLONY_LIBERTY_NUMERATOR = 0xc2,    /* long: the liberty percentage is 100 * this / ... */
     COLONY_LIBERTY_DENOMINATOR = 0xc6,  /* long (100 in a new colony) */

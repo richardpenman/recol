@@ -278,3 +278,44 @@ LIFTED_FAR(map_nation_at_peace_on_tile) /* int (int x, int y, int nation) */
     }
     AX = (uint16_t)found;
 }
+
+LIFTED_FAR(map_has_flags) /* int (int x, int y, int flags) */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
+    AX = is_inner_tile(x, y) && (tile_byte(MAP_FLAGS_LAYER, x, y) & (uint8_t)arg_far(2));
+}
+
+static int terrain_between(int16_t x, int16_t y, uint8_t low, uint8_t high)
+{
+    if (!is_inner_tile(x, y))
+        return 0;
+    uint8_t terrain = tile_byte(MAP_TERRAIN_LAYER, x, y) & 0x1f;
+    return terrain >= low && terrain <= high;
+}
+
+LIFTED_FAR(map_terrain_between) /* int (int x, int y, int low, int high): the terrain's low 5 bits */
+{
+    AX = (uint16_t)terrain_between((int16_t)arg_far(0), (int16_t)arg_far(1), (uint8_t)arg_far(2), (uint8_t)arg_far(3));
+}
+
+static int8_t direction(uint16_t table, int i) { return (int8_t)data_byte((uint16_t)(table + i)); }
+
+LIFTED_FAR(map_count_neighbours_with_terrain_between) /* int (int x, int y, int low, int high) */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), count = 0;
+    for (int i = 0; i < DIRECTION_COUNT; i++)
+        count = (int16_t)(count + terrain_between((int16_t)(x + direction(DIRECTION_DX, i)),
+                                                  (int16_t)(y + direction(DIRECTION_DY, i)),
+                                                  (uint8_t)arg_far(2), (uint8_t)arg_far(3)));
+    AX = (uint16_t)count;
+}
+
+LIFTED_FAR(map_count_neighbours_with_flags) /* int (int x, int y, int flags) */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), count = 0;
+    for (int i = 0; i < DIRECTION_COUNT; i++) {
+        int16_t nx = (int16_t)(x + direction(DIRECTION_DX, i)), ny = (int16_t)(y + direction(DIRECTION_DY, i));
+        count = (int16_t)(count + (is_inner_tile(nx, ny) && (tile_byte(MAP_FLAGS_LAYER, nx, ny) & (uint8_t)arg_far(2))));
+    }
+    AX = (uint16_t)count;
+}

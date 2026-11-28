@@ -373,3 +373,130 @@ LIFTED_FAR(selected_colony_tile_worker) /* char (int dx_plus_2, int dy_plus_2) *
     int16_t tile = tile_number((int16_t)arg_far(0), (int16_t)arg_far(1));
     return_byte(tile < 0 ? 0xff : data_byte((uint16_t)(selected_colony() + COLONY_TILE_WORKERS + tile)));
 }
+
+static int16_t population(void) { return (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_POPULATION)); }
+static uint8_t colonist_job(int16_t colonist) { return data_byte((uint16_t)(selected_colony() + COLONY_JOBS + colonist)); }
+static uint8_t colonist_specialty(int16_t colonist)
+{
+    return data_byte((uint16_t)(selected_colony() + COLONY_SPECIALTIES + colonist));
+}
+
+LIFTED_FAR(selected_colony_count_job) /* int (int job) */
+{
+    int16_t count = 0;
+    for (int16_t colonist = 0; colonist < population(); colonist++)
+        count = (int16_t)(count + (colonist_job(colonist) == arg_far(0)));
+    AX = (uint16_t)count;
+}
+
+LIFTED_FAR(selected_colony_count_specialty) /* int (int specialty) */
+{
+    int16_t count = 0;
+    for (int16_t colonist = 0; colonist < population(); colonist++)
+        count = (int16_t)(count + (colonist_specialty(colonist) == arg_far(0)));
+    AX = (uint16_t)count;
+}
+
+/* The experts working at their own job (a specialty below 19 that is the colonist's job). */
+LIFTED_FAR(selected_colony_count_experts_at_their_job) /* int (void) */
+{
+    int16_t count = 0;
+    for (int16_t colonist = 0; colonist < population(); colonist++)
+        count = (int16_t)(count + (colonist_specialty(colonist) < FREE_COLONIST &&
+                                   colonist_specialty(colonist) == colonist_job(colonist)));
+    AX = (uint16_t)count;
+}
+
+/* The n-th colonist (from 0) doing the job, or -1. */
+LIFTED_FAR(selected_colony_nth_colonist_with_job) /* int (int job, int n) */
+{
+    int16_t found = -1, count = -1;
+    for (int16_t colonist = 0; found < 0 && colonist < population(); colonist++)
+        if (colonist_job(colonist) == (uint8_t)arg_far(0) && ++count == (int16_t)arg_far(1))
+            found = colonist;
+    AX = (uint16_t)found;
+}
+
+LIFTED_FAR(building_job) /* int (int building): the job done in it, or -1 */
+{
+    AX = (uint16_t)(int16_t)(int8_t)data_byte((uint16_t)(BUILDING_JOBS + (int16_t)arg_far(0)));
+}
+
+/* The building's first level (left in the argument too); -1 stays -1. */
+LIFTED_FAR(building_base_level) /* int (int building) */
+{
+    int16_t building = (int16_t)arg_far(0);
+    if (building >= 0)
+        for (int8_t previous; (previous = (int8_t)data_byte((uint16_t)(BUILDINGS + building * BUILDING_SIZE +
+                                                                       BUILDING_PREVIOUS_LEVEL))) >= 0;)
+            building = previous;
+    set_arg_far(0, (uint16_t)building);
+    AX = (uint16_t)building;
+}
+
+LIFTED_FAR(job_building) /* int (int job): the building it is done in, or -1 */
+{
+    int16_t job = (int16_t)arg_far(0);
+    AX = job < FREE_COLONIST ? (uint16_t)(int16_t)(int8_t)data_byte((uint16_t)(JOB_BUILDINGS + job)) : 0xffff;
+}
+
+/* The goods the selected colony can keep: 100, and 100 more per storage level. */
+LIFTED_FAR(selected_colony_storage_capacity) /* int (void) */
+{
+    uint8_t level = data_byte((uint16_t)(selected_colony() + COLONY_STORAGE_LEVEL));
+    AX = level ? (uint16_t)((level + 1) * 100) : 100;
+}
+
+/* Whether the selected colony's stock and production of the goods exceed their demand. */
+LIFTED_FAR(selected_colony_meets_demand) /* int (int cargo) */
+{
+    int16_t cargo = (int16_t)arg_far(0);
+    int16_t stock = (int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + cargo * 2));
+    AX = (int16_t)(stock + (int16_t)data_word((uint16_t)(PRODUCTION + cargo * 2))) >
+         (int16_t)data_word((uint16_t)(DEMAND + cargo * 2));
+}
+
+LIFTED_FAR(selected_colony_colonist_experience) /* int (int colonist): 0 to 15 */
+{
+    int16_t colonist = (int16_t)arg_far(0);
+    if (colonist >= population()) {
+        AX = 0;
+        return;
+    }
+    uint8_t pair = data_byte((uint16_t)(selected_colony() + COLONY_EXPERIENCE + (colonist >> 1)));
+    AX = (colonist & 1 ? pair >> 4 : pair) & 0x0f;
+}
+
+/* (The value is kept at most 15, in the argument, as the original does.) */
+LIFTED_FAR(selected_colony_set_colonist_experience) /* void (int colonist, int experience) */
+{
+    int16_t colonist = (int16_t)arg_far(0);
+    if (colonist >= population()) {
+        AX = (uint16_t)population();
+        return_nothing();
+        return;
+    }
+    int16_t value = (int16_t)arg_far(1);
+    if (value > 15)
+        value = 15;
+    uint8_t kept = 0xf0;
+    if (colonist & 1) {
+        kept = 0x0f;
+        value = (int16_t)(value << 4);
+    }
+    set_arg_far(1, (uint16_t)value);
+    uint16_t pair = (uint16_t)(selected_colony() + COLONY_EXPERIENCE + (colonist >> 1));
+    set_data_byte(pair, (uint8_t)((data_byte(pair) & kept) | (uint8_t)value));
+    return_nothing();
+}
+
+/* 0 below 4, 1 from 4, 2 from 8, 3 at 15. */
+LIFTED_FAR(selected_colony_colonist_experience_level) /* int (int colonist) */
+{
+    int16_t colonist = (int16_t)arg_far(0), experience = 0;
+    if (colonist < population()) {
+        uint8_t pair = data_byte((uint16_t)(selected_colony() + COLONY_EXPERIENCE + (colonist >> 1)));
+        experience = (colonist & 1 ? pair >> 4 : pair) & 0x0f;
+    }
+    AX = experience >= 15 ? 3 : experience >= 8 ? 2 : experience >= 4 ? 1 : 0;
+}

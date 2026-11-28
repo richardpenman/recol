@@ -402,3 +402,5 @@ ovl04_0000_0666 europe_nth_ship
 ovl04_0000_05e8 european_market_boycotted
 ovl04_0000_05fc europe_count_ships
 ovl04_0000_19f8 status_append_cargo_name
+res_05eb_3650 selected_colony_can_build
+ovl26_011e_1418 cargo_set_attributes
