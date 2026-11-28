@@ -41,6 +41,9 @@ for cycle in range(cycles):
     if cycle % 5 == 4:
         for f in range(1, 11):
             lines += keys('F%d' % f, wait=1) + keys('Escape', wait=0.5) + keys('Return', wait=0.3)
+# Last, Europe (the market's prices, the docks): E opens it (leaving it is unreliable once a ship
+# is in port, so it comes at the end).
+lines += keys('e', wait=3) + keys('Escape', wait=2) + keys('e', wait=3)
 lines.append('quit\n')
 
 os.makedirs(os.path.join(REPO, 'build'), exist_ok=True)
