@@ -43,6 +43,11 @@ enum {
     LABEL_TORIES = 0x2e68,
 };
 
+/* The screen: the game draws on a 320x200 surface in memory, then copies parts to the VGA. */
+enum {
+    SCREEN_SURFACE = 0x2da8,        /* the surface record (its width at +2, pixels at +4) */
+};
+
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
 enum {
     GAME_TEXT_FILE = 0x87c,         /* "GAME": GAME.TXT */

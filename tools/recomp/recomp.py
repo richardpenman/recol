@@ -569,13 +569,13 @@ def read_names():
 
 
 def lifted_names():
-    """Functions replaced by hand-written C (LIFTED_FAR/LIFTED_NEAR/LIFTED_FAR_UNCHECKED in src/game): generated as orig_NAME."""
+    """Functions replaced by hand-written C (the LIFTED_ macros in src/game): generated as orig_NAME."""
     names = set()
     gdir = os.path.join(REPO, 'src', 'game')
     if os.path.isdir(gdir):
         for fn in sorted(os.listdir(gdir)):
             if fn.endswith('.c'):
-                names |= set(re.findall(r'^LIFTED_(?:FAR|NEAR|FAR_UNCHECKED)\((\w+)\)', open(os.path.join(gdir, fn)).read(), re.M))
+                names |= set(re.findall(r'^LIFTED_(?:FAR|NEAR|FAR_UNCHECKED|FAR_POPPING)\((\w+)[,)]', open(os.path.join(gdir, fn)).read(), re.M))
     return names
 
 

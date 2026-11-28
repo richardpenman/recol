@@ -118,6 +118,8 @@ int lift_verifying(const char *name);
     static void lifted_##name(void)
 
 #define LIFTED_FAR(name) LIFTED_(name, 1, RET_FAR(0))
+/* A far function that removes its `bytes` of stack arguments itself (retf n). */
+#define LIFTED_FAR_POPPING(name, bytes) LIFTED_(name, 1, RET_FAR(bytes))
 /* A replacement that is never checked against the original: for functions that wait for the
  * player (running both would show a message twice and take the next key). */
 #define LIFTED_FAR_UNCHECKED(name)                         \

@@ -235,3 +235,5 @@ ovl23_0000_3760 message_show_with_tribe_leader
 ovl23_0000_378a message_show_with_king
 ovl23_0000_37a2 message_show_with_advisor
 ovl23_0000_37cc message_show_with_european
+res_0b70_003a screen_show_rectangle
+res_0d11_001c surface_copy_to_vga
