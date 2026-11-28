@@ -1,0 +1,1411 @@
+/* The message boxes (overlay 23): a message's record, its elements (the choices, check boxes and
+ * text fields it lists), its portrait, and the pieces its drawing is made of. A message is one
+ * block: the record, then an arena its elements and texts are taken from. */
+#include "game.h"
+#include "lift.h"
+
+/* A message's record. */
+enum {
+    MESSAGE_WIDTH = 0x28,               /* word */
+    MESSAGE_SELECTED_ELEMENT = 0x4c,    /* far pointer */
+    MESSAGE_FIRST_ELEMENT = 0x54,       /* far pointer */
+    MESSAGE_PORTRAIT_NAME = 0x6c,       /* far pointer: the portrait's sprite sheet ("MSS0", ...) */
+    MESSAGE_ARENA = 0x84,               /* an arena record (memory.c) */
+};
+
+/* An element: a line the player can choose, tick or type into. */
+enum {
+    ELEMENT_FLAGS = 0x00,       /* byte: ELEMENT_DISABLED, ELEMENT_HIGHLIGHTED */
+    ELEMENT_ID = 0x04,          /* word */
+    ELEMENT_VALUE = 0x06,       /* word: a check box's state, ... */
+    ELEMENT_NEXT = 0x10,        /* far pointer */
+    ELEMENT_DISABLED = 0x01,
+    ELEMENT_HIGHLIGHTED = 0x02,
+};
+
+/* A text style: 6 colour words (+0 the letter spacing font_text_width takes), then the font. */
+enum {
+    STYLE_SPACING = 0x00,
+    STYLE_COLOR = 0x02,             /* normal */
+    STYLE_COLOR_DISABLED = 0x04,
+    STYLE_COLOR_HIGHLIGHTED = 0x06,
+    STYLE_SHADOW = 0x08,
+    STYLE_COLOR_3 = 0x0a,
+    STYLE_FONT = 0x0c,
+};
+
+enum {
+    MESSAGE_PORTRAIT_KING = 0x1f72,     /* the portraits' sheet names: the king's */
+    MESSAGE_PORTRAIT_TRIBE = 0x1f77,    /* a tribe leader's: its 4th letter + the tribe, its 6th + the mood */
+    MESSAGE_PORTRAIT_ADVISOR = 0x1f7e,  /* "MSS0": the 4th letter + the advisor */
+    MESSAGE_PORTRAIT_EUROPEAN = 0x1f83, /* the 4th letter + the nation */
+    MESSAGE_KING_SHOWN = 0x1f6e,        /* words: set when the king's portrait is chosen */
+    MESSAGE_PORTRAIT_IN_ARENA = 0x1f70, /* word: a portrait sheet was loaded into the sprite arena (1, the
+                                           animation: 2) */
+    MESSAGE_KING_ANIMATION_SUFFIX = 0x1f88, /* added to the king's sheet name for his animation */
+    MESSAGE_KING_ANIMATED = 0xa5ae,
+    MESSAGE_KING_ANIMATION_TIME = 0xa5b0,   /* long: the clock 240 ticks later */
+    MESSAGE_BACKGROUND = 0x1f6c,        /* word: a surface record under the box, or 0 */
+    MESSAGE_IGNORED_CHARACTERS = 0x1f8c,/* the characters message_text_width leaves out */
+    MESSAGE_COLORS_SHEET_NAME = 0x200a, /* "TEXTCOLR" */
+};
+
+
+/* More of a message's record. */
+enum {
+    MESSAGE_FLAGS_FIELD = 0x0a,     /* byte: MESSAGE_NEXT_FLAGS when made, and those below */
+    MESSAGE_CHECK_BOXES = 0x04,     /*   its elements have check boxes */
+    MESSAGE_NO_BOX = 0x10,          /*   no frame (transparent) */
+    MESSAGE_LATER = 0x20,           /*   shown on the screen later */
+    MESSAGE_NO_PORTRAIT = 0x40,
+    MESSAGE_NO_MOUSE = 0x80,        /*   there is no mouse */
+    MESSAGE_ASKED_X = 0x0c,         /* words: MESSAGE_NEXT_X / _Y (-1: centred) */
+    MESSAGE_ASKED_Y = 0x0e,
+    MESSAGE_BOX_X = 0x10,           /* words: the box */
+    MESSAGE_BOX_Y = 0x12,
+    MESSAGE_BOX_WIDTH = 0x14,
+    MESSAGE_BOX_HEIGHT = 0x16,
+    MESSAGE_SCREEN_X = 0x18,        /* words: the rectangle copied to the screen */
+    MESSAGE_SCREEN_Y = 0x1a,
+    MESSAGE_SCREEN_WIDTH = 0x1c,
+    MESSAGE_SCREEN_HEIGHT = 0x1e,
+    MESSAGE_ELEMENT_COUNT = 0x02,   /* word */
+    MESSAGE_LINE_COUNT = 0x04,      /* word */
+    MESSAGE_LINE_INDENT = 0x2a,     /* word: added to the lines' x */
+    MESSAGE_FIRST_LINE = 0x58,      /* far pointer: the lines of text (Line below) */
+    MESSAGE_FIRST_ICON = 0x5c,      /* far pointer: the icons (Icon below) */
+    MESSAGE_FIRST_FIELD = 0x60,     /* far pointer: the text fields (TextField below) */
+    MESSAGE_SELECTED_ICON = 0x50,   /* far pointer */
+    MESSAGE_ICON_COUNT = 0x06,      /* words */
+    MESSAGE_FIELD_COUNT = 0x08,
+    MESSAGE_ICONS_WIDTH = 0x2e,     /* word: the widest icon */
+    MESSAGE_ICON_TEXTS_WIDTH = 0x30,/* word: the widest icon text */
+    MESSAGE_FIELDS_WIDTH = 0x34,    /* word: the widest text field */
+    MESSAGE_ICONS_LEFT = 0x4a,      /* word */
+    MESSAGE_SMALL_ICONS = 0x02,     /* (a MESSAGE_FLAGS_FIELD flag) icons 16 x 16 */
+    MESSAGE_ELEMENTS_WIDTH = 0x20,  /* word: the widest element */
+    MESSAGE_ELEMENTS_X = 0x24,      /* words: where the elements (and text fields) start */
+    MESSAGE_ELEMENTS_Y = 0x26,
+    MESSAGE_LINES_Y = 0x2c,         /* word: where the lines of text start */
+    MESSAGE_PADDING = 0x22,         /* word: 4 */
+    MESSAGE_BOX_COLORS = 0x3c,      /* 5 words: MESSAGE_COLORS copied */
+    MESSAGE_FRAME_WIDTH = 0x46,     /* word: 3, 0 without a box */
+    MESSAGE_ELEMENT_INDENT = 0x48,  /* word: 2, 0 without a box */
+    MESSAGE_PICTURE = 0x64,         /* far pointers: a picture (message_set_picture), */
+    MESSAGE_PORTRAIT = 0x68,        /*   the portrait */
+    MESSAGE_LAST_ELEMENT = 0x70,    /* far pointer */
+    MESSAGE_TEXT_STYLE = 0x74,      /* the text style (TextStyle above) */
+    MESSAGE_SIZE = 0x96,            /* the arena's space follows */
+    MESSAGE_ARENA_ID = 0x29,
+};
+
+/* More of an element. */
+enum {
+    ELEMENT_HOTKEY = 0x02,      /* word */
+    ELEMENT_TEXT = 0x08,        /* far pointer */
+    ELEMENT_PREVIOUS = 0x14,    /* far pointer */
+    ELEMENT_SIZE = 0x18,
+};
+
+/* A text field. */
+enum {
+    FIELD_FLAGS = 0x00,         /* byte: FIELD_FILLED */
+    FIELD_LABEL_WIDTH = 0x02,   /* words */
+    FIELD_WIDTH = 0x04,
+    FIELD_LENGTH = 0x06,        /* word: the most characters */
+    FIELD_LABEL = 0x08,         /* far pointers */
+    FIELD_VALUE = 0x0c,
+    FIELD_NEXT = 0x10,
+    FIELD_SIZE = 0x14,
+    FIELD_FILLED = 0x80,        /* it has a default text */
+    MESSAGE_FIELD_LABEL_END = 0x1f95,   /* put after a label */
+    MESSAGE_FIELD_CHARACTER = 0x1f97,   /* a field is this wide per character */
+    MESSAGE_FIELD_CURSOR = 0x1f9b,      /* shown after the text typed while there is room */
+    MESSAGE_WORD_SPACE = 0x1f99,        /* " " between words */
+};
+
+/* An icon. */
+enum {
+    ICON_TOP = 0x00,            /* words: its top and bottom (icons are one under the other) */
+    ICON_BOTTOM = 0x02,
+    ICON_SPRITE = 0x04,
+    ICON_VALUE = 0x06,
+    ICON_TEXT = 0x08,           /* far pointers */
+    ICON_SHEET = 0x0c,
+    ICON_NEXT = 0x10,
+    ICON_SIZE = 0x14,
+};
+
+/* A line of text. */
+enum {
+    LINE_FLAGS = 0x00,          /* word: 1 ("^^"), 2 ("^": centred) */
+    LINE_TEXT = 0x02,           /* far pointer */
+    LINE_NEXT = 0x06,           /* far pointer */
+    LINE_SIZE = 0x0a,
+};
+
+/* A picture shown in a message (a portrait is one too). */
+enum {
+    PICTURE_Y = 0x00,           /* words */
+    PICTURE_X = 0x04,
+    PICTURE_SHEET = 0x0c,       /* far pointer: the sprite sheet (sprite 1 drawn) */
+    PICTURE_NEXT = 0x10,        /* far pointer: (the king's) an animation's picture */
+    PICTURE_SIZE = 0x14,
+};
+
+enum {
+    MESSAGE_TEXT_COLORS = 0x1f4a,   /* 5 words: the text style's colours */
+    MESSAGE_SHOW_LATER = 0x1f6a,    /* word: boxes flagged MESSAGE_LATER are not shown at once */
+    MESSAGE_CHECK_BOX_TEXT = 0x1f91,/* the check box put before an element's text (3 characters) */
+    MESSAGE_HINT_COLOR = 0x831,     /* byte */
+};
+static FarPointer near_far_argument(int n) { return far_pointer(arg_near(n + 1), arg_near(n)); }
+static FarPointer arena_piece(FarPointer message, uint16_t size);
+static void set_data_long(uint16_t at, uint32_t v)
+{
+    set_data_word(at, (uint16_t)v);
+    set_data_word((uint16_t)(at + 2), (uint16_t)(v >> 16));
+}
+
+/* ---- elements ---- */
+
+static FarPointer find_element(FarPointer message, uint16_t id)
+{
+    for (FarPointer element = far_pointer_at(message, MESSAGE_FIRST_ELEMENT); !far_pointer_is_null(element);
+         element = far_pointer_at(element, ELEMENT_NEXT))
+        if (far_word(element, ELEMENT_ID) == id)
+            return element;
+    return far_pointer(0, 0);
+}
+
+LIFTED_FAR_POPPING(message_find_element, 4) /* Element far *(int id in AX, Message far *message) */
+{
+    return_far(find_element(arg_far_pointer(0), AX));
+}
+
+/* (An element not found: the byte at 0000:0000 is changed, as in the original.) */
+static void set_element_flag(uint8_t flag)
+{
+    FarPointer element = find_element(arg_far_pointer(0), arg_far(2));
+    uint8_t flags = far_byte(element, ELEMENT_FLAGS);
+    set_far_byte(element, ELEMENT_FLAGS, arg_far(3) ? (uint8_t)(flags | flag) : (uint8_t)(flags & ~flag));
+    AX = element.offset;
+    DX = element.segment;
+}
+
+LIFTED_FAR(message_element_set_disabled) /* void (Message far *message, int id, int disabled) */
+{
+    set_element_flag(ELEMENT_DISABLED);
+}
+
+LIFTED_FAR(message_element_set_highlighted) /* void (Message far *message, int id, int highlighted) */
+{
+    set_element_flag(ELEMENT_HIGHLIGHTED);
+}
+
+LIFTED_FAR(message_enable_all_elements) /* void (Message far *message) */
+{
+    for (FarPointer element = far_pointer_at(arg_far_pointer(0), MESSAGE_FIRST_ELEMENT);
+         !far_pointer_is_null(element); element = far_pointer_at(element, ELEMENT_NEXT))
+        set_far_byte(element, ELEMENT_FLAGS, (uint8_t)(far_byte(element, ELEMENT_FLAGS) & ~ELEMENT_DISABLED));
+    AX = 0;
+}
+
+LIFTED_FAR(message_element_value) /* int (Message far *message, int id): 0 if there is no such element */
+{
+    FarPointer element = find_element(arg_far_pointer(0), arg_far(2));
+    AX = far_pointer_is_null(element) ? 0 : far_word(element, ELEMENT_VALUE);
+}
+
+LIFTED_FAR(message_element_set_value) /* void (Message far *message, int id, int value) */
+{
+    FarPointer element = find_element(arg_far_pointer(0), arg_far(2));
+    AX = element.offset;
+    if (!far_pointer_is_null(element)) {
+        AX = arg_far(3);
+        set_far_word(element, ELEMENT_VALUE, AX);
+    }
+}
+
+/* The element the box opens with chosen (none if there is no such element). */
+LIFTED_FAR(message_select_element) /* void (Message far *message, int id) */
+{
+    FarPointer element = find_element(arg_far_pointer(0), arg_far(2));
+    set_far_pointer_at(arg_far_pointer(0), MESSAGE_SELECTED_ELEMENT, element);
+    AX = element.offset;
+    DX = element.segment;
+}
+
+LIFTED_FAR(message_set_width) /* void (Message far *message, int width) */
+{
+    AX = arg_far(2);
+    set_far_word(arg_far_pointer(0), MESSAGE_WIDTH, AX);
+}
+
+/* The font and arena size of the messages message_load makes. */
+LIFTED_FAR(message_set_font) /* void (Font far *font, int arena_size) */
+{
+    set_data_word(MESSAGE_FONT, arg_far(0));
+    set_data_word(MESSAGE_FONT + 2, arg_far(1));
+    set_data_word(MESSAGE_ARENA_SIZE, arg_far(2));
+    AX = arg_far(2);
+    DX = arg_far(1);
+}
+
+/* The next message is shown without its box (and without saving the screen under it). */
+LIFTED_FAR(message_next_without_box) /* void (void) */
+{
+    set_data_word(MESSAGE_NEXT_FLAGS, (uint16_t)(data_word(MESSAGE_NEXT_FLAGS) | 0x18));
+}
+
+/* ---- portraits ---- */
+
+/* The portrait's sprite sheet name (at BX) copied into the message's arena. */
+static void set_portrait_name(FarPointer message, uint16_t name)
+{
+    AX = (uint16_t)(far_string_length(data_pointer(name)) + 1);
+    DX = 0;
+    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    set_far_word(message, MESSAGE_PORTRAIT_NAME, AX);
+    set_far_word(message, MESSAGE_PORTRAIT_NAME + 2, DX);
+    call_far_function(crt_far_strcpy, 4, AX, DX, name, DS);
+}
+
+LIFTED_NEAR_POPPING(message_set_portrait_name, 4) /* void (char *name in BX, Message far *message) */
+{
+    set_portrait_name(near_far_argument(0), BX);
+}
+
+/* The portraits' names are made in a buffer on the stack, where the originals have theirs. */
+enum { PORTRAIT_FRAME = 0x18, PORTRAIT_BUFFER = 0x16 };
+
+static uint16_t portrait_name_begin(uint16_t template_name)
+{
+    uint16_t buffer = (uint16_t)(SP - PORTRAIT_BUFFER);
+    SP = (uint16_t)(SP - PORTRAIT_FRAME);
+    far_string_copy(data_pointer(buffer), data_pointer(template_name));
+    return buffer;
+}
+
+static void add_to_name(uint16_t buffer, int index, uint8_t amount)
+{
+    set_data_byte((uint16_t)(buffer + index), (uint8_t)(data_byte((uint16_t)(buffer + index)) + amount));
+}
+
+/* The tribe's leader (MESSAGE_TRIBE), in the mood of its alarm at the player; above 7 the king. */
+LIFTED_NEAR_POPPING(message_set_tribe_leader_portrait, 4) /* void (Message far *message) */
+{
+    FarPointer message = near_far_argument(0);
+    uint16_t entry = SP;
+    uint16_t buffer;
+    if ((int16_t)data_word(MESSAGE_TRIBE) > 7) {
+        buffer = portrait_name_begin(MESSAGE_PORTRAIT_KING);
+        set_data_word(MESSAGE_KING_SHOWN, 1);
+        set_data_word(MESSAGE_KING_ANIMATED, 1);
+        call_far_function(clock_ticks, 0);
+        uint32_t time = (AX | (uint32_t)DX << 16) + 0xf0;
+        set_data_word(MESSAGE_KING_ANIMATION_TIME, (uint16_t)time);
+        set_data_word(MESSAGE_KING_ANIMATION_TIME + 2, (uint16_t)(time >> 16));
+    } else {
+        SP = (uint16_t)(entry - PORTRAIT_FRAME);
+        uint16_t alarm = call_far_function(tribe_alarm, 2, data_word(MESSAGE_TRIBE), data_word(PLAYER_NATION));
+        uint16_t mood = call_far_function(percent_quarter, 1, alarm);
+        SP = entry;
+        buffer = portrait_name_begin(MESSAGE_PORTRAIT_TRIBE);
+        add_to_name(buffer, 3, data_byte(MESSAGE_TRIBE));
+        add_to_name(buffer, 5, (uint8_t)mood);
+    }
+    set_portrait_name(message, buffer);
+    SP = entry;
+}
+
+static void numbered_portrait(uint16_t template_name, uint16_t number)
+{
+    FarPointer message = near_far_argument(0);
+    uint16_t entry = SP;
+    uint16_t buffer = portrait_name_begin(template_name);
+    add_to_name(buffer, 3, (uint8_t)data_word(number));
+    set_portrait_name(message, buffer);
+    SP = entry;
+}
+
+LIFTED_NEAR_POPPING(message_set_advisor_portrait, 4) /* void (Message far *message) */
+{
+    numbered_portrait(MESSAGE_PORTRAIT_ADVISOR, MESSAGE_ADVISOR);
+}
+
+LIFTED_NEAR_POPPING(message_set_european_portrait, 4) /* void (Message far *message) */
+{
+    numbered_portrait(MESSAGE_PORTRAIT_EUROPEAN, MESSAGE_EUROPEAN);
+}
+
+/* A portrait's sprite sheet (its name at SS:name) loaded on its own, or into the emptied sprite
+ * arena when there is no memory for it (MESSAGE_PORTRAIT_IN_ARENA says which: 1 the portrait, 2
+ * the king's animation). */
+static FarPointer load_portrait_sheet(uint16_t name)
+{
+    AX = 0;
+    BX = name;
+    call_far_function(sprite_sheet_load, 0);
+    return far_pointer_result();
+}
+
+static FarPointer load_into_arena(uint16_t name)
+{
+    AX = 0;
+    BX = name;
+    call_far_function(sprite_arena_load_sheet, 0);
+    return far_pointer_result();
+}
+
+/* The portrait whose sheet message_set_*_portrait named (and the king's animation, its name with
+ * a letter added), its palette into the palette's scratch area, the palette set. The sprite
+ * cycling is held meanwhile. */
+LIFTED_NEAR_POPPING(message_load_portrait, 4) /* int (Message far *message) */
+{
+    enum { SCRATCH_SEGMENT = 0xa000, SCRATCH_OFFSET = 0xfc00, SCRATCH_SIZE = 0x30 };
+    FarPointer message = near_far_argument(0);
+    FarPointer name_pointer = far_pointer_at(message, MESSAGE_PORTRAIT_NAME);
+    AX = (uint16_t)(name_pointer.segment | name_pointer.offset);
+    if (far_pointer_is_null(name_pointer))
+        return;
+    uint16_t entry = SP;
+    uint16_t frame = (uint16_t)(entry - 2);         /* the original's BP */
+    uint16_t name = (uint16_t)(frame - 0x80), saved_palette = (uint16_t)(frame - 0x30);
+    SP = (uint16_t)(frame - 0x8c - 4);
+    int king = (int16_t)data_word(MESSAGE_TRIBE) > 7;
+    FarPointer portrait = arena_piece(message, PICTURE_SIZE);
+    set_far_pointer_at(message, MESSAGE_PORTRAIT, portrait);
+    set_far_long(portrait, PICTURE_NEXT, 0);
+    FarPointer animation = far_pointer(0, 0);
+    if (king) {
+        animation = arena_piece(message, PICTURE_SIZE);
+        set_far_pointer_at(portrait, PICTURE_NEXT, animation);
+    }
+    far_string_copy(far_pointer(SS, name), name_pointer);
+    uint16_t cycling = data_word(PALETTE_CYCLING);
+    set_data_word(PALETTE_CYCLING, 0);
+    call_far_function(palette_area_save, 1, 1);
+    call_far_function(crt_far_memcpy, 5, saved_palette, SS, SCRATCH_OFFSET, SCRATCH_SEGMENT, SCRATCH_SIZE);
+    set_data_word(SPRITE_PALETTE_DESTINATION, SCRATCH_OFFSET);
+    set_data_word(SPRITE_PALETTE_DESTINATION + 2, SCRATCH_SEGMENT);
+    FarPointer sheet = load_portrait_sheet(name);
+    if (far_pointer_is_null(sheet)) {
+        call_far_function(sprite_arena_reset, 0);
+        set_data_word(MESSAGE_PORTRAIT_IN_ARENA, 1);
+        sheet = load_into_arena(name);
+    }
+    set_far_pointer_at(portrait, PICTURE_SHEET, sheet);
+    call_far_function(crt_far_memcpy, 5, SCRATCH_OFFSET, SCRATCH_SEGMENT, saved_palette, SS, SCRATCH_SIZE);
+    set_data_long(SPRITE_PALETTE_DESTINATION, 0);
+    if (far_pointer_is_null(far_pointer_at(portrait, PICTURE_SHEET))) {
+        set_far_long(message, MESSAGE_PORTRAIT, 0);
+    } else {
+        if (king) {
+            far_string_append(far_pointer(SS, name), data_pointer(MESSAGE_KING_ANIMATION_SUFFIX));
+            if (!data_word(MESSAGE_PORTRAIT_IN_ARENA))
+                set_far_pointer_at(animation, PICTURE_SHEET, load_portrait_sheet(name));
+            if (far_pointer_is_null(far_pointer_at(animation, PICTURE_SHEET)) && !data_word(MESSAGE_PORTRAIT_IN_ARENA)) {
+                set_data_word(MESSAGE_PORTRAIT_IN_ARENA, 2);
+                call_far_function(sprite_arena_reset, 0);
+            }
+            if (data_word(MESSAGE_PORTRAIT_IN_ARENA))
+                set_far_pointer_at(animation, PICTURE_SHEET, load_into_arena(name));
+        }
+        call_far_function(palette_area_save, 1, 0);
+        if (king && far_pointer_is_null(far_pointer_at(animation, PICTURE_SHEET))) {
+            if (data_word(MESSAGE_PORTRAIT_IN_ARENA) != 1) {
+                FarPointer portrait_sheet = far_pointer_at(portrait, PICTURE_SHEET);
+                call_far_function_popping(memory_free, 2, portrait_sheet.offset, portrait_sheet.segment);
+            }
+            set_far_long(message, MESSAGE_PORTRAIT, 0);
+        }
+        call_far_function_popping(palette_set, 2, SCRATCH_OFFSET, SCRATCH_SEGMENT);
+    }
+    set_data_long(SPRITE_PALETTE_DESTINATION, 0);
+    set_data_word(PALETTE_CYCLING, cycling);
+    SP = entry;
+    AX = cycling;
+}
+
+/* ---- text ---- */
+
+LIFTED_FAR(message_text_style_init) /* Font far *(TextStyle far *style, Font far *font, int colours[6]) */
+{
+    FarPointer style = arg_far_pointer(0), font = arg_far_pointer(2);
+    for (int i = 0; i < 6; i++)
+        set_far_word(style, (uint16_t)(2 * i), arg_far(4 + i));
+    set_far_pointer_at(style, STYLE_FONT, font);
+    return_far(font);
+}
+
+/* The font's height (its first byte; 6 counted as 5 in a box). */
+static uint16_t font_height(FarPointer font)
+{
+    uint16_t height = far_byte(font, 0);
+    if (height == 6 && !data_word(MESSAGE_TRANSPARENT))
+        height = 5;
+    return height;
+}
+
+LIFTED_NEAR(message_font_height) /* int (Font far *font) */
+{
+    AX = font_height(near_far_argument(0));
+}
+
+
+/* The text's width in the style's font, without the characters that are not drawn (copied into
+ * a buffer on the stack, where the original has it). */
+static uint16_t text_width(FarPointer text, FarPointer style)
+{
+    uint16_t entry = SP;
+    uint16_t buffer = (uint16_t)(entry - 2 - 0x50);
+    SP = (uint16_t)(entry - 2 - 0x54);
+    far_string_copy(far_pointer(SS, buffer), text);
+    uint16_t at = buffer;
+    while (RB(SS, at)) {
+        if (call_far_function(crt_strchr, 2, MESSAGE_IGNORED_CHARACTERS, RB(SS, at)))
+            far_string_copy(far_pointer(SS, at), far_pointer(SS, (uint16_t)(at + 1)));
+        else
+            at++;
+    }
+    FarPointer font = far_pointer_at(style, STYLE_FONT);
+    AX = far_word(style, STYLE_SPACING);
+    uint16_t width = call_far_function_popping(font_text_width, 4, buffer, SS, font.offset, font.segment);
+    SP = entry;
+    return width;
+}
+
+LIFTED_NEAR_POPPING(message_text_width, 8) /* int (char far *text, TextStyle far *style) */
+{
+    text_width(near_far_argument(0), near_far_argument(2));
+}
+
+/* The font's colours for an element: disabled (AX), highlighted (DX) or normal. */
+static void set_font_colors(uint16_t disabled, uint16_t highlighted, FarPointer style)
+{
+    uint16_t color = disabled ? STYLE_COLOR_DISABLED : highlighted ? STYLE_COLOR_HIGHLIGHTED : STYLE_COLOR;
+    DX = far_word(style, color);
+    BX = far_word(style, STYLE_SHADOW);
+    AX = 0xffff;
+    call_far_function_popping(font_set_colors, 1, far_word(style, STYLE_COLOR_3));
+}
+
+LIFTED_NEAR_POPPING(message_set_font_colors, 4) /* void (int disabled in AX, int highlighted in DX,
+                                                   TextStyle far *style) */
+{
+    set_font_colors(AX, DX, near_far_argument(0));
+}
+
+/* Draws the text on the screen surface from x, y up to its end or a '|': '{' to '}' in the
+ * highlight colour (MESSAGE_HIGHLIGHT, which stays set across texts), a '~' marking a hotkey
+ * (drawn in the other colour); AX bit 0 of the flags: disabled. The x after it. */
+static uint16_t draw_text(uint16_t x, uint16_t y, uint16_t flags, FarPointer text, FarPointer style)
+{
+    uint16_t entry = SP;
+    uint16_t character = (uint16_t)(entry - 4);    /* a one-letter string where the original has it */
+    SP = (uint16_t)(entry - 0x10);
+    WB(SS, (uint16_t)(character + 1), 0);
+    uint16_t disabled = flags & 1;
+    set_font_colors(disabled, data_word(MESSAGE_HIGHLIGHT), style);
+    FarPointer font = far_pointer_at(style, STYLE_FONT);
+    for (;; text = far_pointer_add(text, 1)) {
+        uint8_t c = far_byte(text, 0);
+        if (!c || c == '|')
+            break;
+        if (c == '{' || c == '}') {
+            set_data_word(MESSAGE_HIGHLIGHT, c == '{');
+            set_font_colors(disabled, data_word(MESSAGE_HIGHLIGHT), style);
+            continue;
+        }
+        int hotkey = c == '~';
+        if (hotkey) {
+            set_font_colors(disabled, data_word(MESSAGE_HIGHLIGHT) == 0, style);
+            text = far_pointer_add(text, 1);
+            c = far_byte(text, 0);
+        }
+        WB(SS, character, c);
+        AX = x;
+        DX = y;
+        BX = SCREEN_SURFACE;
+        x = (uint16_t)(call_far_function_popping(font_draw_text, 5, far_word(style, STYLE_SPACING), character, SS,
+                                                 font.offset, font.segment) +
+                       far_word(style, STYLE_SPACING));
+        if (hotkey)
+            set_font_colors(disabled, data_word(MESSAGE_HIGHLIGHT), style);
+    }
+    SP = entry;
+    return x;
+}
+
+LIFTED_NEAR_POPPING(message_draw_text, 8) /* int (int x in AX, int y in DX, int flags in BX, char far *text,
+                                             TextStyle far *style) */
+{
+    AX = draw_text(AX, DX, BX, near_far_argument(0), near_far_argument(2));
+}
+
+/* One of the message's lines of text (message_add_line), indented by the frame. */
+LIFTED_NEAR_POPPING(message_draw_line, 8) /* int (int x in AX, int y in DX, char far *text,
+                                             Message far *message) */
+{
+    FarPointer message = near_far_argument(2);
+    uint16_t x = (uint16_t)(AX + far_word(message, MESSAGE_ELEMENT_INDENT) + far_word(message, MESSAGE_LINE_INDENT));
+    AX = draw_text(x, DX, 0, near_far_argument(0), far_pointer_add(message, MESSAGE_TEXT_STYLE));
+}
+
+/* A line of text added to the message: a leading "^" centres it, "^^" ... (flag 1). */
+LIFTED_FAR(message_add_line) /* Line far *(Message far *message, char far *text) */
+{
+    FarPointer message = arg_far_pointer(0);
+    FarPointer last = far_pointer(0, 0);
+    for (FarPointer line = far_pointer_at(message, MESSAGE_FIRST_LINE); !far_pointer_is_null(line);
+         line = far_pointer_at(line, LINE_NEXT))
+        last = line;
+    AX = LINE_SIZE;
+    DX = 0;
+    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    FarPointer line = far_pointer_result();
+    set_far_pointer_at(far_pointer_is_null(last) ? message : last,
+                       far_pointer_is_null(last) ? MESSAGE_FIRST_LINE : LINE_NEXT, line);
+    set_far_long(line, LINE_NEXT, 0);
+    set_far_word(line, LINE_FLAGS, 0);
+    /* (the text argument is moved past the marks in place, as the original does) */
+    if (far_byte(arg_far_pointer(2), 0) == '^') {
+        set_arg_far(2, (uint16_t)(arg_far(2) + 1));
+        if (far_byte(arg_far_pointer(2), 0) == '^') {
+            set_far_word(line, LINE_FLAGS, 1);
+            set_arg_far(2, (uint16_t)(arg_far(2) + 1));
+        } else {
+            set_far_byte(line, LINE_FLAGS, (uint8_t)(far_byte(line, LINE_FLAGS) | 2));
+        }
+    }
+    FarPointer text = arg_far_pointer(2);
+    AX = (uint16_t)(far_string_length(text) + 1);
+    DX = 0;
+    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    FarPointer copy = far_pointer_result();
+    set_far_pointer_at(line, LINE_TEXT, copy);
+    far_string_copy(copy, text);
+    set_far_word(message, MESSAGE_LINE_COUNT, (uint16_t)(far_word(message, MESSAGE_LINE_COUNT) + 1));
+    return_far(line);
+}
+
+/* The key that chooses the text: the letter after its last '~' (upper case), or F1 to F9 when the
+ * first '~' marks an F and the last a digit; 0 without a '~'. */
+static uint16_t text_hotkey(FarPointer text)
+{
+    FarPointer first = far_pointer(0, 0), last = far_pointer(0, 0);
+    for (uint16_t i = 0;; i++) {
+        uint8_t c = far_byte(text, i);
+        if (c == '~') {
+            if (far_pointer_is_null(first))
+                first = far_pointer_add(text, i);
+            last = far_pointer_add(text, i);
+        }
+        if (!c)
+            break;
+    }
+    uint8_t after_last = far_byte(last, 1);
+    if ((first.offset != last.offset || first.segment != last.segment) && far_byte(first, 1) == 'F' &&
+        (data_byte((uint16_t)(CTYPE_CLASSES + after_last)) & CTYPE_NUMERAL))
+        return (uint16_t)(after_last + 0x10a);
+    if (far_pointer_is_null(last))
+        return 0;
+    return (data_byte((uint16_t)(CTYPE_CLASSES + after_last)) & CTYPE_LOWER) ? (uint16_t)(after_last - 0x20)
+                                                                             : after_last;
+}
+
+LIFTED_NEAR_POPPING(message_text_hotkey, 4) /* int (char far *text) */
+{
+    AX = text_hotkey(near_far_argument(0));
+}
+
+/* ---- making a message ---- */
+
+/* A new message with room for `size` bytes of elements and texts, placed and flagged as the
+ * MESSAGE_NEXT_* say (which are reset). */
+LIFTED_FAR(message_create) /* Message far *(int size, Font far *font) */
+{
+    uint16_t size = arg_far(0);
+    FarPointer font = arg_far_pointer(1);
+    set_data_word(MESSAGE_KING_SHOWN, 0);
+    set_data_word(MESSAGE_PORTRAIT_IN_ARENA, 0);
+    AX = (uint16_t)(size + MESSAGE_SIZE);
+    DX = 0;
+    call_far_function(memory_allocate, 0);
+    FarPointer message = far_pointer_result();
+    if (far_pointer_is_null(message)) {
+        return_far(message);
+        return;
+    }
+    AX = MESSAGE_ARENA_ID;
+    call_far_function_popping(arena_init, 6, size, (uint16_t)((int16_t)size >> 15),
+                              (uint16_t)(message.offset + MESSAGE_SIZE), message.segment,
+                              (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    uint16_t colors[5];
+    for (int i = 0; i < 5; i++)
+        colors[i] = data_word((uint16_t)(MESSAGE_TEXT_COLORS + 2 * i));
+    set_far_long(message, MESSAGE_SELECTED_ELEMENT, 0);
+    set_far_long(message, MESSAGE_SELECTED_ICON, 0);
+    set_far_word(message, MESSAGE_FLAGS_FIELD, data_word(MESSAGE_NEXT_FLAGS));
+    set_far_word(message, MESSAGE_ASKED_X, data_word(MESSAGE_NEXT_X));
+    set_far_word(message, MESSAGE_ASKED_Y, data_word(MESSAGE_NEXT_Y));
+    set_data_word(MESSAGE_NEXT_X, 0xffff);
+    set_data_word(MESSAGE_NEXT_Y, 0xffff);
+    set_far_word(message, MESSAGE_WIDTH, 0x50);
+    set_far_word(message, MESSAGE_PADDING, 4);
+    set_far_word(message, 0x32, 4);
+    for (int i = 0; i < 5; i++)
+        set_far_word(message, (uint16_t)(MESSAGE_BOX_COLORS + 2 * i), data_word((uint16_t)(MESSAGE_COLORS + 2 * i)));
+    int boxed = !(far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_NO_BOX);
+    set_far_word(message, MESSAGE_FRAME_WIDTH, boxed ? 3 : 0);
+    set_far_word(message, MESSAGE_ELEMENT_INDENT, boxed ? 2 : 0);
+    static const uint16_t cleared_longs[] = {MESSAGE_FIRST_ELEMENT, MESSAGE_FIRST_LINE, MESSAGE_FIRST_ICON,
+                                             MESSAGE_FIRST_FIELD,   MESSAGE_LAST_ELEMENT, MESSAGE_PICTURE,
+                                             MESSAGE_PORTRAIT,      MESSAGE_PORTRAIT_NAME};
+    for (unsigned i = 0; i < sizeof cleared_longs / sizeof *cleared_longs; i++)
+        set_far_long(message, cleared_longs[i], 0);
+    static const uint16_t cleared_words[] = {
+        0x00, MESSAGE_ELEMENT_COUNT, MESSAGE_LINE_COUNT, MESSAGE_ICON_COUNT, MESSAGE_FIELD_COUNT, MESSAGE_ELEMENTS_WIDTH,
+        MESSAGE_ELEMENTS_X, MESSAGE_ELEMENTS_Y, MESSAGE_LINE_INDENT, MESSAGE_LINES_Y, MESSAGE_ICONS_WIDTH,
+        MESSAGE_ICON_TEXTS_WIDTH, MESSAGE_FIELDS_WIDTH, 0x36, 0x38, MESSAGE_ICONS_LEFT};
+    for (unsigned i = 0; i < sizeof cleared_words / sizeof *cleared_words; i++)
+        set_far_word(message, cleared_words[i], 0);
+    set_data_word(MESSAGE_NEXT_FLAGS, 0);
+    call_far_function(message_text_style_init, 10, (uint16_t)(message.offset + MESSAGE_TEXT_STYLE), message.segment,
+                      font.offset, font.segment, 0, colors[0], colors[1], colors[2], colors[3], colors[4]);
+    if (!data_word(MOUSE_PRESENT))
+        set_far_byte(message, MESSAGE_FLAGS_FIELD, (uint8_t)(far_byte(message, MESSAGE_FLAGS_FIELD) | MESSAGE_NO_MOUSE));
+    return_far(message);
+}
+
+/* An element (a choice) added at the end of the message's list, with its text (behind a check
+ * box's "[ ]" when the message has check boxes): the element. */
+LIFTED_FAR(message_add_element) /* Element far *(Message far *message, char far *text, int id) */
+{
+    FarPointer message = arg_far_pointer(0), text = arg_far_pointer(2);
+    uint16_t id = arg_far(4);
+    FarPointer last = far_pointer(0, 0);
+    for (FarPointer element = far_pointer_at(message, MESSAGE_FIRST_ELEMENT); !far_pointer_is_null(element);
+         element = far_pointer_at(element, ELEMENT_NEXT))
+        last = element;
+    AX = ELEMENT_SIZE;
+    DX = 0;
+    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    FarPointer element = far_pointer_result();
+    if (!far_pointer_is_null(last)) {
+        set_far_pointer_at(last, ELEMENT_NEXT, element);
+        set_far_pointer_at(element, ELEMENT_PREVIOUS, last);
+    } else {
+        set_far_pointer_at(message, MESSAGE_FIRST_ELEMENT, element);
+        set_far_pointer_at(message, MESSAGE_SELECTED_ELEMENT, element);
+        set_far_long(element, ELEMENT_PREVIOUS, 0);
+    }
+    set_far_pointer_at(message, MESSAGE_LAST_ELEMENT, element);
+    uint16_t prefix = (uint16_t)(SP - 2 - 0x16), prefix_length = 0;    /* (where the original has it) */
+    SP = (uint16_t)(SP - 0x24);
+    if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_CHECK_BOXES) {
+        prefix_length = 3;
+        far_string_copy(far_pointer(SS, prefix), data_pointer(MESSAGE_CHECK_BOX_TEXT));
+    } else {
+        WB(SS, prefix, 0);
+    }
+    set_far_long(element, ELEMENT_NEXT, 0);
+    set_far_word(element, ELEMENT_FLAGS, 0);
+    set_far_word(element, ELEMENT_VALUE, 0);
+    AX = (uint16_t)(far_string_length(text) + prefix_length + 1);
+    DX = 0;
+    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    FarPointer copy = far_pointer_result();
+    set_far_pointer_at(element, ELEMENT_TEXT, copy);
+    far_string_copy(copy, far_pointer(SS, prefix));
+    far_string_append(copy, text);
+    if (!far_byte(text, 0))
+        set_far_byte(element, ELEMENT_FLAGS, (uint8_t)(far_byte(element, ELEMENT_FLAGS) | ELEMENT_DISABLED));
+    set_far_word(element, ELEMENT_ID, id);
+    set_far_word(element, ELEMENT_HOTKEY, text_hotkey(text));
+    int16_t width = (int16_t)(text_width(copy, far_pointer_add(message, MESSAGE_TEXT_STYLE)) +
+                              2 * far_word(message, MESSAGE_ELEMENT_INDENT) + far_word(message, MESSAGE_PADDING));
+    for (uint16_t i = 0; far_byte(copy, i); i++)
+        if (far_byte(copy, i) == '|') {
+            width = (int16_t)(width + far_word(message, MESSAGE_PADDING));
+            break;
+        }
+    if (width < (int16_t)far_word(message, MESSAGE_ELEMENTS_WIDTH))
+        width = (int16_t)far_word(message, MESSAGE_ELEMENTS_WIDTH);
+    set_far_word(message, MESSAGE_ELEMENTS_WIDTH, (uint16_t)width);
+    set_far_word(message, MESSAGE_ELEMENT_COUNT, (uint16_t)(far_word(message, MESSAGE_ELEMENT_COUNT) + 1));
+    SP = (uint16_t)(SP + 0x24);
+    return_far(element);
+}
+
+/* An element with a check box (the message then has check boxes), ticked or not. */
+LIFTED_FAR(message_add_checkbox) /* Element far *(Message far *message, char far *text, int id, int value) */
+{
+    FarPointer message = arg_far_pointer(0);
+    set_far_byte(message, MESSAGE_FLAGS_FIELD,
+                 (uint8_t)(far_byte(message, MESSAGE_FLAGS_FIELD) | MESSAGE_CHECK_BOXES | 1));
+    call_far_function(message_add_element, 5, message.offset, message.segment, arg_far(2), arg_far(3), arg_far(4));
+    FarPointer element = far_pointer_result();
+    if (!far_pointer_is_null(element))
+        set_far_word(element, ELEMENT_VALUE, arg_far(5));
+    return_far(element);
+}
+
+static FarPointer arena_piece(FarPointer message, uint16_t size)
+{
+    AX = size;
+    DX = 0;
+    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    return far_pointer_result();
+}
+
+/* A text field (a label, then room for `length` characters, the default text in it) added at the
+ * end of the message's fields. */
+LIFTED_FAR(message_add_text_field) /* TextField far *(Message far *message, char far *label,
+                                      char far *default_text, int length) */
+{
+    FarPointer message = arg_far_pointer(0), label = arg_far_pointer(2), default_text = arg_far_pointer(4);
+    uint16_t length = arg_far(6);
+    FarPointer style = far_pointer_add(message, MESSAGE_TEXT_STYLE);
+    FarPointer last = far_pointer(0, 0);
+    for (FarPointer field = far_pointer_at(message, MESSAGE_FIRST_FIELD); !far_pointer_is_null(field);
+         field = far_pointer_at(field, FIELD_NEXT))
+        last = field;
+    FarPointer field = arena_piece(message, FIELD_SIZE);
+    set_far_pointer_at(far_pointer_is_null(last) ? message : last,
+                       far_pointer_is_null(last) ? MESSAGE_FIRST_FIELD : FIELD_NEXT, field);
+    set_far_long(field, FIELD_NEXT, 0);
+    set_far_word(field, FIELD_FLAGS, 0);
+    FarPointer text = arena_piece(message, (uint16_t)(far_string_length(label) + 2));
+    set_far_pointer_at(field, FIELD_LABEL, text);
+    far_string_copy(text, label);
+    far_string_append(text, data_pointer(MESSAGE_FIELD_LABEL_END));
+    set_far_word(field, FIELD_LABEL_WIDTH, text_width(text, style));
+    set_far_word(field, FIELD_LENGTH, length);
+    int32_t value_size = (int16_t)(length + 1);
+    AX = (uint16_t)value_size;
+    DX = (uint16_t)((uint32_t)value_size >> 16);
+    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    FarPointer value = far_pointer_result();
+    set_far_pointer_at(field, FIELD_VALUE, value);
+    set_far_word(field, FIELD_WIDTH,
+                 (uint16_t)(text_width(data_pointer(MESSAGE_FIELD_CHARACTER), style) * length));
+    int16_t width = (int16_t)(far_word(field, FIELD_LABEL_WIDTH) + far_word(field, FIELD_WIDTH) + 0xa);
+    if (width < (int16_t)far_word(message, MESSAGE_FIELDS_WIDTH))
+        width = (int16_t)far_word(message, MESSAGE_FIELDS_WIDTH);
+    set_far_word(message, MESSAGE_FIELDS_WIDTH, (uint16_t)width);
+    if (far_pointer_is_null(default_text)) {
+        set_far_byte(value, 0, 0);
+    } else {
+        call_far_function(crt_far_strncpy, 5, value.offset, value.segment, default_text.offset, default_text.segment,
+                          length);
+        set_far_byte(value, length, 0);
+        if (far_string_length(value))
+            set_far_byte(field, FIELD_FLAGS, (uint8_t)(far_byte(field, FIELD_FLAGS) | FIELD_FILLED));
+    }
+    set_far_word(message, MESSAGE_FIELD_COUNT, (uint16_t)(far_word(message, MESSAGE_FIELD_COUNT) + 1));
+    return_far(field);
+}
+
+/* An icon (a sprite of the sheet, with a text below it or none) added at the end of the
+ * message's row of icons. */
+LIFTED_FAR(message_add_icon) /* Icon far *(Message far *message, SpriteSheet far *sheet, int sprite,
+                                char far *text, int value) */
+{
+    FarPointer message = arg_far_pointer(0), sheet = arg_far_pointer(2), text = arg_far_pointer(5);
+    uint16_t sprite = arg_far(4);
+    FarPointer last = far_pointer(0, 0);
+    for (FarPointer icon = far_pointer_at(message, MESSAGE_FIRST_ICON); !far_pointer_is_null(icon);
+         icon = far_pointer_at(icon, ICON_NEXT))
+        last = icon;
+    FarPointer icon = arena_piece(message, ICON_SIZE);
+    if (!far_pointer_is_null(last)) {
+        uint16_t x = far_word(last, ICON_BOTTOM);
+        set_far_pointer_at(last, ICON_NEXT, icon);
+        set_far_word(icon, ICON_TOP, x);
+    } else {
+        set_far_pointer_at(message, MESSAGE_FIRST_ICON, icon);
+        set_far_pointer_at(message, MESSAGE_SELECTED_ICON, icon);
+        set_far_word(icon, ICON_TOP,
+                     (uint16_t)(far_word(message, MESSAGE_FRAME_WIDTH) + far_word(message, MESSAGE_ICONS_LEFT)));
+    }
+    set_far_long(icon, ICON_NEXT, 0);
+    set_far_pointer_at(icon, ICON_SHEET, sheet);
+    set_far_word(icon, ICON_SPRITE, sprite);
+    set_far_word(icon, ICON_VALUE, arg_far(7));
+    uint16_t text_width_used = 0, text_line_height = 0;
+    if (!far_pointer_is_null(text)) {
+        if (far_pointer_is_null(far_pointer_at(message, MESSAGE_FIRST_ELEMENT)))
+            set_far_word(message, MESSAGE_WIDTH, 0);
+        FarPointer copy = arena_piece(message, (uint16_t)(far_string_length(text) + 1));
+        set_far_pointer_at(icon, ICON_TEXT, copy);
+        far_string_copy(copy, text);
+        text_width_used = (uint16_t)(text_width(text, far_pointer_add(message, MESSAGE_TEXT_STYLE)) +
+                                     far_word(message, MESSAGE_FRAME_WIDTH) + far_word(message, 0x32));
+        text_line_height = font_height(far_pointer_at(message, MESSAGE_TEXT_STYLE + STYLE_FONT));
+    } else {
+        set_far_long(icon, ICON_TEXT, 0);
+    }
+    int16_t width, height;
+    if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_SMALL_ICONS) {
+        width = height = 0x10;
+    } else {
+        uint16_t record = (uint16_t)(sprite * 12);
+        width = (int16_t)far_word(sheet, (uint16_t)(record + 0x3e));
+        height = (int16_t)far_word(sheet, (uint16_t)(record + 0x40));
+    }
+    if (height < (int16_t)text_line_height)
+        height = (int16_t)text_line_height;
+    set_far_word(icon, ICON_BOTTOM,
+                 (uint16_t)(height + far_word(message, MESSAGE_FRAME_WIDTH) + far_word(icon, ICON_TOP)));
+    if ((int16_t)far_word(message, MESSAGE_ICONS_WIDTH) < width)
+        set_far_word(message, MESSAGE_ICONS_WIDTH, (uint16_t)width);
+    if ((int16_t)far_word(message, MESSAGE_ICON_TEXTS_WIDTH) < (int16_t)text_width_used)
+        set_far_word(message, MESSAGE_ICON_TEXTS_WIDTH, text_width_used);
+    set_far_word(message, MESSAGE_ICON_COUNT, (uint16_t)(far_word(message, MESSAGE_ICON_COUNT) + 1));
+    return_far(icon);
+}
+
+/* A picture (a sprite of the sheet) shown in the message, `x` its place: its record. */
+LIFTED_FAR(message_set_picture) /* Picture far *(Message far *message, SpriteSheet far *sheet, int x) */
+{
+    FarPointer message = arg_far_pointer(0);
+    AX = PICTURE_SIZE;
+    DX = 0;
+    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    FarPointer picture = far_pointer_result();
+    set_far_pointer_at(message, MESSAGE_PICTURE, picture);
+    set_far_pointer_at(picture, PICTURE_SHEET, arg_far_pointer(2));
+    set_far_word(picture, PICTURE_X, arg_far(4));
+    return_far(picture);
+}
+
+/* "(F1 for Help)" at the box's bottom right when help is available. */
+LIFTED_FAR(message_draw_help_hint) /* void (Message far *message) */
+{
+    if (!data_word(MESSAGE_HELP_AVAILABLE))
+        return;
+    FarPointer message = arg_far_pointer(0);
+    uint16_t entry = SP;
+    uint16_t buffer = (uint16_t)(entry - 2 - 0x52);
+    SP = (uint16_t)(entry - 2 - 0x54);
+    int16_t right = (int16_t)(far_word(message, MESSAGE_BOX_X) + far_word(message, MESSAGE_BOX_WIDTH) - 2);
+    int16_t y = (int16_t)(far_word(message, MESSAGE_BOX_Y) + far_word(message, MESSAGE_BOX_HEIGHT) - 7);
+    FarPointer font = far_pointer_at(message, MESSAGE_TEXT_STYLE + STYLE_FONT);
+    if (font.offset == data_word(TINY_FONT) && font.segment == data_word(TINY_FONT + 2))
+        y = (int16_t)(y - 2);
+    WB(SS, buffer, 0);
+    call_far_function(text_append_table_string, 2, buffer, data_word(LABEL_F1_FOR_HELP));
+    call_far_function(tiny_text_draw_right_aligned, 5, buffer, SS, (uint16_t)right, (uint16_t)y,
+                      data_byte(MESSAGE_HINT_COLOR));
+    SP = entry;
+}
+
+/* The box copied to the screen (unless it is to be shown later). */
+LIFTED_NEAR_POPPING(message_show_on_screen, 4) /* void (Message far *message) */
+{
+    FarPointer message = near_far_argument(0);
+    if (data_word(MESSAGE_SHOW_LATER) && (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_LATER))
+        return;
+    AX = far_word(message, MESSAGE_SCREEN_X);
+    BX = AX;
+    DX = far_word(message, MESSAGE_SCREEN_Y);
+    call_far_function_popping(screen_show_rectangle, 3, far_word(message, MESSAGE_SCREEN_HEIGHT),
+                              far_word(message, MESSAGE_SCREEN_WIDTH), far_word(message, MESSAGE_SCREEN_Y));
+}
+
+/* The portrait (and the king's animation over it). */
+LIFTED_FAR(message_draw_portrait) /* void (Message far *message) */
+{
+    FarPointer message = arg_far_pointer(0);
+    int king = (int16_t)data_word(MESSAGE_TRIBE) > 7;
+    FarPointer portrait = far_pointer_at(message, MESSAGE_PORTRAIT);
+    AX = (uint16_t)(portrait.segment | portrait.offset);
+    if (far_pointer_is_null(portrait) || (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_NO_PORTRAIT))
+        return;
+    FarPointer sheet = far_pointer_at(portrait, PICTURE_SHEET);
+    AX = 1;
+    DX = far_word(portrait, PICTURE_X);
+    BX = SCREEN_SURFACE;
+    call_far_function_popping(sprite_draw, 3, far_word(portrait, PICTURE_Y), sheet.offset, sheet.segment);
+    if (king && data_word(MESSAGE_KING_SHOWN) && (int16_t)data_word(MESSAGE_KING_ANIMATED) > 0) {
+        FarPointer animation = far_pointer_at(far_pointer_at(portrait, PICTURE_NEXT), PICTURE_SHEET);
+        AX = data_word(MESSAGE_KING_ANIMATED);
+        DX = far_word(portrait, PICTURE_X);
+        BX = SCREEN_SURFACE;
+        call_far_function_popping(sprite_draw, 3, far_word(portrait, PICTURE_Y), animation.offset, animation.segment);
+    }
+}
+
+/* ---- drawing ---- */
+
+/* A rectangle filled with a colour; colour 7 with a background (MESSAGE_BACKGROUND): what is under
+ * a transparent box, or the background's pattern. */
+LIFTED_NEAR_POPPING(message_fill_rectangle, 0x18) /* int (int x in AX, int y in DX, int width in BX, ...,
+                                                     char colour (3), int origin_y (5), int origin_x (6),
+                                                     int height (7), Surface (8)) */
+{
+    uint16_t x = AX, y = DX, width = BX;
+    uint16_t background = data_word(MESSAGE_BACKGROUND);
+    if (background && (uint8_t)arg_near(3) == 7) {
+        if (data_word(MESSAGE_TRANSPARENT)) {
+            call_far_function_popping(surface_copy_rectangle, 9, arg_near(7), arg_near(8), arg_near(9), arg_near(10),
+                                      arg_near(11), data_word(BACKGROUND_SURFACE), data_word(BACKGROUND_SURFACE + 2),
+                                      data_word(BACKGROUND_SURFACE + 4), data_word(BACKGROUND_SURFACE + 6));
+            return;
+        }
+        call_far_function(surface_blit_tiled, 14, arg_near(8), arg_near(9), arg_near(10), arg_near(11),
+                          data_word(background), data_word((uint16_t)(background + 2)),
+                          data_word((uint16_t)(background + 4)), data_word((uint16_t)(background + 6)), x, y, width,
+                          arg_near(7), arg_near(6), arg_near(5));
+        return;
+    }
+    AX = x;
+    call_far_function_popping(fill_rectangle, 6, (uint16_t)((x & 0xff00) | (uint8_t)arg_near(3)), arg_near(7),
+                              arg_near(8), arg_near(9), arg_near(10), arg_near(11));
+}
+
+/* MESSAGE_COLORS from the pixels of the sprites 1 to 7 of TEXTCOLR.SS (drawn onto a surface of one
+ * pixel on the stack, as the original; a transparent pixel keeps the one before), then the
+ * palette set. */
+LIFTED_FAR(message_load_colors) /* void (void) */
+{
+    static const uint16_t colors[7] = {0x00, 0x02, 0x04, 0x06, 0x0e, 0x12, 0x10};
+    uint16_t entry = SP;
+    uint16_t frame = (uint16_t)(entry - 2);         /* the original's BP */
+    SP = (uint16_t)(entry - 0x10);
+    uint16_t surface = (uint16_t)(frame - 0xe), pixel = (uint16_t)(frame - 6);
+    WW(SS, surface, 1);
+    WW(SS, (uint16_t)(surface + 2), 1);
+    WW(SS, (uint16_t)(surface + 4), pixel);
+    WW(SS, (uint16_t)(surface + 6), SS);
+    AX = 0;
+    BX = MESSAGE_COLORS_SHEET_NAME;
+    call_far_function(sprite_sheet_load, 0);
+    FarPointer sheet = far_pointer_result();
+    if (!far_pointer_is_null(sheet)) {
+        for (int i = 0; i < 7; i++) {
+            AX = (uint16_t)(i + 1);
+            BX = surface;
+            DX = 0;
+            call_far_function_popping(sprite_draw, 3, 0, sheet.offset, sheet.segment);
+            set_data_word((uint16_t)(MESSAGE_COLORS + colors[i]), RB(SS, pixel));
+        }
+        call_far_function_popping(palette_set, 2, 0xfc00, 0xa000);
+        call_far_function_popping(memory_free, 2, sheet.offset, sheet.segment);
+    }
+    SP = entry;
+    return_nothing();
+}
+
+/* ---- the box ---- */
+
+static void screen_surface_arguments(uint16_t *words)
+{
+    for (int i = 0; i < 4; i++)
+        words[i] = data_word((uint16_t)(SCREEN_SURFACE + 2 * i));
+}
+
+static void outline(uint16_t left, uint16_t top, uint16_t right, uint16_t bottom, uint8_t colour)
+{
+    uint16_t s[4];
+    screen_surface_arguments(s);
+    AX = left;
+    DX = top;
+    BX = right;
+    call_far_function_popping(draw_rectangle_outline, 6, colour, bottom, s[0], s[1], s[2], s[3]);
+}
+
+static void line(RecompFn function, uint16_t ax, uint16_t dx, uint16_t bx, uint8_t colour)
+{
+    uint16_t s[4];
+    screen_surface_arguments(s);
+    AX = ax;
+    DX = dx;
+    BX = bx;
+    call_far_function_popping(function, 5, colour, s[0], s[1], s[2], s[3]);
+}
+
+/* The box's frame (a black outline, a coloured one, a bevel) unless the message has no box, and
+ * its inside filled (the pattern placed from the message's box, or from x, y without a message). */
+LIFTED_FAR(message_draw_frame) /* int (Message far *message, int x, int y, int width, int height) */
+{
+    FarPointer message = arg_far_pointer(0);
+    int16_t x = (int16_t)arg_far(2), y = (int16_t)arg_far(3), width = (int16_t)arg_far(4), height = (int16_t)arg_far(5);
+    int has_message = !far_pointer_is_null(message);
+    uint16_t origin_x = (uint16_t)x, origin_y = (uint16_t)y, origin_width = (uint16_t)width;
+    if (has_message) {
+        origin_x = far_word(message, MESSAGE_BOX_X);
+        origin_y = far_word(message, MESSAGE_BOX_Y);
+        origin_width = far_word(message, MESSAGE_BOX_WIDTH);
+    }
+    int boxed = !(has_message && (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_NO_BOX));
+    if (boxed) {
+        int16_t right = (int16_t)(x + width), bottom = (int16_t)(y + height);
+        outline((uint16_t)x, (uint16_t)y, (uint16_t)(right - 1), (uint16_t)(bottom - 1), 0);
+        outline((uint16_t)(x + 1), (uint16_t)(y + 1), (uint16_t)(right - 2), (uint16_t)(bottom - 2),
+                data_byte(MESSAGE_COLORS + 8));
+        line(surface_draw_vertical_line, (uint16_t)(x + 2), (uint16_t)(y + 2), (uint16_t)(bottom - 3),
+             data_byte(MESSAGE_COLORS + 0xc));
+        line(surface_draw_vertical_line, (uint16_t)(right - 3), (uint16_t)(y + 2), (uint16_t)(bottom - 3),
+             data_byte(MESSAGE_COLORS + 0xa));
+        line(surface_draw_horizontal_line, (uint16_t)(x + 2), (uint16_t)(right - 3), (uint16_t)(y + 2),
+             data_byte(MESSAGE_COLORS + 0xa));
+        line(surface_draw_horizontal_line, (uint16_t)(x + 2), (uint16_t)(right - 3), (uint16_t)(bottom - 3),
+             data_byte(MESSAGE_COLORS + 0xc));
+    }
+    int16_t inset = 3;
+    if (has_message)
+        inset = (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_NO_BOX) ? 0 : 3;
+    uint16_t s[4];
+    screen_surface_arguments(s);
+    AX = (uint16_t)(x + inset);
+    DX = (uint16_t)(y + inset);
+    BX = (uint16_t)(width - 2 * inset);
+    call_near_function_popping(message_fill_rectangle, 12, 0, 0, data_byte(MESSAGE_COLORS + 2),
+                               data_byte(MESSAGE_COLORS + 0), origin_width, origin_y, origin_x,
+                               (uint16_t)(height - 2 * inset), s[0], s[1], s[2], s[3]);
+}
+
+/* The message's icons, one under the other: AX also their texts, DX the area cleared first (and
+ * the box shown on the screen after), BX the chosen one framed (without a mouse). */
+static void draw_icons(FarPointer message, uint16_t texts, uint16_t clear, uint16_t show_choice)
+{
+    set_data_word(MESSAGE_HIGHLIGHT, 0);
+    FarPointer first = far_pointer_at(message, MESSAGE_FIRST_ICON);
+    AX = (uint16_t)(first.segment | first.offset);
+    if (far_pointer_is_null(first))
+        return;
+    FarPointer last = first;
+    while (!far_pointer_is_null(far_pointer_at(last, ICON_NEXT)))
+        last = far_pointer_at(last, ICON_NEXT);
+    uint16_t flags = far_word(message, MESSAGE_FLAGS_FIELD);
+    uint16_t inset = (flags & MESSAGE_NO_BOX) ? 0 : 3;
+    uint16_t top = (uint16_t)(inset + far_word(message, MESSAGE_BOX_Y));
+    uint16_t left = (uint16_t)(inset + far_word(message, MESSAGE_BOX_X) + far_word(message, MESSAGE_ELEMENT_INDENT));
+    uint16_t width;
+    if (flags & MESSAGE_SMALL_ICONS)
+        width = 0x10;
+    else
+        width = far_word(far_pointer_at(first, ICON_SHEET), (uint16_t)(far_word(first, ICON_SPRITE) * 12 + 0x3e));
+    uint16_t height = (uint16_t)(far_word(last, ICON_BOTTOM) - far_word(first, ICON_TOP) + 1);
+    uint16_t s[4];
+    screen_surface_arguments(s);
+    if (clear) {
+        AX = (uint16_t)(left - 1);
+        DX = (uint16_t)(far_word(first, ICON_TOP) + top - 1);
+        BX = (uint16_t)(width + 2);
+        call_near_function_popping(message_fill_rectangle, 12, 0, 0, far_byte(message, MESSAGE_BOX_COLORS + 2),
+                                   far_byte(message, MESSAGE_BOX_COLORS), far_word(message, MESSAGE_BOX_WIDTH),
+                                   far_word(message, MESSAGE_BOX_Y), far_word(message, MESSAGE_BOX_X),
+                                   (uint16_t)(height + 2), s[0], s[1], s[2], s[3]);
+    }
+    for (FarPointer icon = first; !far_pointer_is_null(icon); icon = far_pointer_at(icon, ICON_NEXT)) {
+        uint16_t y = (uint16_t)(far_word(icon, ICON_TOP) + top);
+        if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_SMALL_ICONS) {
+            AX = far_word(icon, ICON_SPRITE);
+            DX = 0;
+            BX = left;
+            call_far_function_popping(unit_draw, 3, 0x64, 0x10, y);
+        } else {
+            FarPointer sheet = far_pointer_at(icon, ICON_SHEET);
+            AX = far_word(icon, ICON_SPRITE);
+            BX = SCREEN_SURFACE;
+            DX = left;
+            call_far_function_popping(sprite_draw, 3, y, sheet.offset, sheet.segment);
+        }
+        FarPointer chosen = far_pointer_at(message, MESSAGE_SELECTED_ICON);
+        if (chosen.offset == icon.offset && chosen.segment == icon.segment && show_choice &&
+            (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_NO_MOUSE) &&
+            !far_pointer_is_null(far_pointer_at(message, MESSAGE_PICTURE))) {
+            AX = (uint16_t)(left - 1);
+            DX = (uint16_t)(y - 1);
+            BX = (uint16_t)(left + 0x10);
+            call_far_function_popping(draw_rectangle_outline, 6, 0xf, (uint16_t)(y + 0x10), s[0], s[1], s[2], s[3]);
+        }
+        FarPointer text = far_pointer_at(icon, ICON_TEXT);
+        if (texts && !far_pointer_is_null(text)) {
+            uint16_t x = (uint16_t)(far_word(message, MESSAGE_FRAME_WIDTH) + far_word(message, MESSAGE_ICONS_WIDTH) +
+                                    far_word(message, 0x32) + left);
+            int16_t half_font = (int16_t)font_height(far_pointer_at(message, MESSAGE_TEXT_STYLE + STYLE_FONT)) >> 1;
+            int16_t half_icon = (int16_t)(far_word(icon, ICON_BOTTOM) - far_word(icon, ICON_TOP)) >> 1;
+            uint16_t text_y = (uint16_t)(half_icon - half_font + far_word(icon, ICON_TOP) + top);
+            AX = draw_text(x, text_y, 0, text, far_pointer_add(message, MESSAGE_TEXT_STYLE));
+        }
+    }
+    if (clear) {
+        call_far_function(message_draw_help_hint, 2, message.offset, message.segment);
+        call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+    }
+}
+
+LIFTED_NEAR_POPPING(message_draw_icons, 4) /* void (int texts in AX, int clear in DX, int show_choice in BX,
+                                              Message far *message) */
+{
+    draw_icons(near_far_argument(0), AX, DX, BX);
+}
+
+/* The icon chosen (framed when there is no mouse), the icons redrawn. */
+LIFTED_FAR(message_select_icon) /* void (Message far *message, Icon far *icon) */
+{
+    FarPointer message = arg_far_pointer(0);
+    set_far_pointer_at(message, MESSAGE_SELECTED_ICON, arg_far_pointer(2));
+    draw_icons(message, 0, 1, 1);
+}
+
+/* The message's rectangle filled with the box's pattern (colours `colors` + 0 and + 2 of its
+ * own), placed from its box. */
+static void fill_in_box(FarPointer message, uint16_t x, uint16_t y, uint16_t width, uint16_t height,
+                        uint16_t colors)
+{
+    uint16_t s[4];
+    screen_surface_arguments(s);
+    AX = x;
+    DX = y;
+    BX = width;
+    call_near_function_popping(message_fill_rectangle, 12, 0, 0, far_byte(message, (uint16_t)(colors + 2)),
+                               far_byte(message, colors), far_word(message, MESSAGE_BOX_WIDTH),
+                               far_word(message, MESSAGE_BOX_Y), far_word(message, MESSAGE_BOX_X), height, s[0], s[1],
+                               s[2], s[3]);
+}
+
+static uint16_t message_font_height_of(FarPointer message)
+{
+    return font_height(far_pointer_at(message, MESSAGE_TEXT_STYLE + STYLE_FONT));
+}
+
+/* The message's elements, one per line: the chosen one on its own background, a separator (an
+ * empty text) as a line, a check box's mark, a second column after a '|' aligned right. AX:
+ * the whole list (cleared first, the box shown on the screen after). */
+LIFTED_NEAR_POPPING(message_draw_elements, 4) /* void (int whole in AX, Message far *message) */
+{
+    uint16_t whole = AX;
+    FarPointer message = near_far_argument(0);
+    FarPointer style = far_pointer_add(message, MESSAGE_TEXT_STYLE);
+    uint16_t padding = far_word(message, MESSAGE_PADDING), indent = far_word(message, MESSAGE_ELEMENT_INDENT);
+    uint16_t x = (uint16_t)(far_word(message, MESSAGE_ELEMENTS_X) + indent + padding);
+    uint16_t y = far_word(message, MESSAGE_ELEMENTS_Y);
+    uint16_t line_width = (uint16_t)(2 * (1 - indent) + far_word(message, MESSAGE_ELEMENTS_WIDTH));
+    if (whole)
+        fill_in_box(message, (uint16_t)(x - padding - 1), y, line_width,
+                    (uint16_t)((message_font_height_of(message) + far_word(message, MESSAGE_FRAME_WIDTH)) *
+                               far_word(message, MESSAGE_ELEMENT_COUNT)),
+                    MESSAGE_BOX_COLORS);
+    for (FarPointer element = far_pointer_at(message, MESSAGE_FIRST_ELEMENT); !far_pointer_is_null(element);
+         element = far_pointer_at(element, ELEMENT_NEXT)) {
+        set_data_word(MESSAGE_HIGHLIGHT, far_byte(element, ELEMENT_FLAGS) & ELEMENT_HIGHLIGHTED);
+        FarPointer chosen = far_pointer_at(message, MESSAGE_SELECTED_ELEMENT);
+        if (chosen.offset == element.offset && chosen.segment == element.segment)
+            fill_in_box(message, (uint16_t)(x - padding - 1), y, line_width,
+                        (uint16_t)(message_font_height_of(message) + 2), MESSAGE_BOX_COLORS + 4);
+        FarPointer text = far_pointer_at(element, ELEMENT_TEXT);
+        if (!far_byte(text, 0)) {
+            uint16_t s[4];
+            screen_surface_arguments(s);
+            AX = (uint16_t)(x - padding);
+            DX = (uint16_t)(((int16_t)message_font_height_of(message) >> 1) + y);
+            BX = (uint16_t)(far_word(message, MESSAGE_ELEMENTS_WIDTH) - 2 * indent);
+            call_far_function_popping(fill_rectangle, 6, far_byte(message, MESSAGE_TEXT_STYLE + STYLE_COLOR), 1, s[0],
+                                      s[1], s[2], s[3]);
+        } else {
+            if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_CHECK_BOXES)
+                set_far_byte(text, 1, far_word(element, ELEMENT_VALUE) ? ']' : '[');
+            uint16_t flags = far_word(element, ELEMENT_FLAGS);
+            draw_text(x, (uint16_t)(y + 1), flags, text, style);
+            for (uint16_t i = 0; far_byte(text, i); i++)
+                if (far_byte(text, i) == '|') {
+                    FarPointer column = far_pointer_add(text, (uint16_t)(i + 1));
+                    uint16_t width = text_width(column, style);
+                    AX = draw_text((uint16_t)(far_word(message, MESSAGE_ELEMENTS_WIDTH) - 2 * (indent + padding) -
+                                              width + x),
+                                   (uint16_t)(y + 1), flags, column, style);
+                    break;
+                }
+        }
+        y = (uint16_t)(y + message_font_height_of(message) + far_word(message, MESSAGE_FRAME_WIDTH));
+    }
+    AX = 0;     /* (as the original leaves it) */
+    if (whole) {
+        if ((int16_t)data_word(MESSAGE_TRIBE) < 0)
+            call_far_function(message_draw_portrait, 2, message.offset, message.segment);
+        call_far_function(message_draw_help_hint, 2, message.offset, message.segment);
+        call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+    }
+}
+
+/* The message's text fields: the label, a framed field with the text typed (and the cursor, while
+ * there is room), the default text on its own background. AX: the box shown on the screen after. */
+LIFTED_NEAR_POPPING(message_draw_text_fields, 4) /* void (int show in AX, Message far *message) */
+{
+    uint16_t show = AX;
+    FarPointer message = near_far_argument(0);
+    FarPointer style = far_pointer_add(message, MESSAGE_TEXT_STYLE);
+    uint16_t entry = SP;
+    uint16_t buffer = (uint16_t)(entry - 2 - 0x5c);     /* where the original has it */
+    SP = (uint16_t)(entry - 2 - 0x6c - 6);
+    set_data_word(MESSAGE_HIGHLIGHT, 0);
+    uint16_t x = (uint16_t)(far_word(message, MESSAGE_ELEMENTS_X) + far_word(message, MESSAGE_ELEMENT_INDENT));
+    uint16_t y = far_word(message, MESSAGE_ELEMENTS_Y);
+    for (FarPointer field = far_pointer_at(message, MESSAGE_FIRST_FIELD); !far_pointer_is_null(field);
+         field = far_pointer_at(field, FIELD_NEXT)) {
+        far_string_copy(far_pointer(SS, buffer), far_pointer_at(field, FIELD_VALUE));
+        if ((int16_t)far_string_length(far_pointer(SS, buffer)) < (int16_t)far_word(field, FIELD_LENGTH))
+            far_string_append(far_pointer(SS, buffer), data_pointer(MESSAGE_FIELD_CURSOR));
+        draw_text(x, (uint16_t)(y + 3), 0, far_pointer_at(field, FIELD_LABEL), style);
+        uint16_t left = (uint16_t)(far_word(field, FIELD_LABEL_WIDTH) + x);
+        uint16_t width = (uint16_t)(far_word(field, FIELD_WIDTH) + 6);
+        uint16_t height = (uint16_t)(message_font_height_of(message) + 5);
+        uint16_t s[4];
+        screen_surface_arguments(s);
+        AX = left;
+        DX = y;
+        BX = (uint16_t)(left + width - 1);
+        call_far_function_popping(draw_rectangle_outline, 6, far_byte(message, MESSAGE_TEXT_STYLE + STYLE_COLOR),
+                                  (uint16_t)(height + y - 1), s[0], s[1], s[2], s[3]);
+        fill_in_box(message, (uint16_t)(left + 2), (uint16_t)(y + 2), (uint16_t)(width - 4), (uint16_t)(height - 4),
+                    MESSAGE_BOX_COLORS);
+        if (far_byte(field, FIELD_FLAGS) & FIELD_FILLED)
+            fill_in_box(message, (uint16_t)(left + 2), (uint16_t)(y + 2),
+                        (uint16_t)(text_width(far_pointer_at(field, FIELD_VALUE), style) + 2), (uint16_t)(height - 4),
+                        MESSAGE_BOX_COLORS + 4);
+        draw_text((uint16_t)(left + 3), (uint16_t)(y + 3), 0, far_pointer(SS, buffer), style);
+    }
+    AX = 0;
+    SP = entry;
+    if (show) {
+        call_far_function(message_draw_help_hint, 2, message.offset, message.segment);
+        call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+    }
+}
+
+/* The message's lines of text, their words wrapped to the box's width (a line marked "^" or
+ * "^^" stands alone, "^^" centred), drawn when AX is set: the height they take. */
+LIFTED_NEAR_POPPING(message_wrap_lines, 4) /* int (int draw in AX, Message far *message) */
+{
+    uint16_t draw = AX;
+    FarPointer message = near_far_argument(0);
+    FarPointer style = far_pointer_add(message, MESSAGE_TEXT_STYLE);
+    uint16_t entry = SP;
+    uint16_t frame = (uint16_t)(entry - 2);         /* the original's BP: its buffers are there */
+    FarPointer pending = far_pointer(SS, (uint16_t)(frame - 0x106)), word = far_pointer(SS, (uint16_t)(frame - 0x15e));
+    SP = (uint16_t)(frame - 0x16a - 6);
+    int16_t width = (int16_t)(far_word(message, MESSAGE_WIDTH) - 2 * far_word(message, MESSAGE_ELEMENT_INDENT));
+    uint16_t y = far_word(message, MESSAGE_LINES_Y);
+    uint16_t total = 0, used = 0;
+    set_far_byte(pending, 0, 0);
+#define NEXT_LINE()                                                                        \
+    do {                                                                                   \
+        uint16_t step = (uint16_t)(message_font_height_of(message) + 1);                   \
+        total = (uint16_t)(total + step);                                                  \
+        y = (uint16_t)(y + step);                                                          \
+    } while (0)
+#define DRAW_LINE(x, text)                                                                  \
+    do {                                                                                    \
+        AX = (x);                                                                           \
+        DX = y;                                                                             \
+        call_near_function_popping(message_draw_line, 4, (text).offset, (text).segment, message.offset, \
+                                   message.segment);                                        \
+    } while (0)
+    for (FarPointer line = far_pointer_at(message, MESSAGE_FIRST_LINE); !far_pointer_is_null(line);
+         line = far_pointer_at(line, LINE_NEXT)) {
+        FarPointer text = far_pointer_at(line, LINE_TEXT);
+        if (far_byte(line, LINE_FLAGS) & 3) {
+            if (far_byte(pending, 0)) {
+                if (draw)
+                    DRAW_LINE(0, pending);
+                NEXT_LINE();
+                set_far_byte(pending, 0, 0);
+                used = 0;
+            }
+            if (draw) {
+                uint16_t x = 0;
+                if (far_byte(line, LINE_FLAGS) & 1)
+                    x = (uint16_t)((width >> 1) - ((int16_t)text_width(text, style) >> 1));
+                DRAW_LINE(x, text);
+            }
+            text = far_pointer_add(text, far_string_length(text));
+            NEXT_LINE();
+        }
+        while (far_string_length(text)) {
+            while (far_byte(text, 0) == ' ')
+                text = far_pointer_add(text, 1);
+            FarPointer space = far_pointer(0, 0);
+            for (uint16_t i = 0; far_byte(text, i); i++)
+                if (far_byte(text, i) == ' ') {
+                    space = far_pointer_add(text, i);
+                    break;
+                }
+            if (!far_pointer_is_null(space))
+                set_far_byte(space, 0, 0);
+            uint16_t length = far_string_length(text);
+            set_far_byte(word, 0, 0);
+            if (far_byte(pending, 0))
+                far_string_append(word, data_pointer(MESSAGE_WORD_SPACE));
+            far_string_append(word, text);
+            uint16_t word_width = text_width(word, style);
+            if ((int16_t)(far_word(style, STYLE_SPACING) + word_width + used) > width) {
+                if (draw)
+                    DRAW_LINE(0, pending);
+                NEXT_LINE();
+                while (far_byte(word, 0) == ' ')
+                    far_string_copy(word, far_pointer_add(word, 1));
+                set_far_byte(pending, 0, 0);
+                used = 0;
+            }
+            far_string_append(pending, word);
+            used = (uint16_t)(used + far_word(style, STYLE_SPACING) + word_width);
+            if (!far_pointer_is_null(space))
+                set_far_byte(space, 0, ' ');
+            text = far_pointer_add(text, length);
+        }
+    }
+    if (far_byte(pending, 0)) {
+        if (draw)
+            DRAW_LINE(0, pending);
+        NEXT_LINE();
+        set_far_byte(pending, 0, 0);
+    }
+#undef NEXT_LINE
+#undef DRAW_LINE
+    SP = entry;
+    AX = total;
+}
+
+/* The whole message drawn on the screen surface and shown: laid out, its portrait (behind, or in
+ * front for a negative MESSAGE_TRIBE), frame, icons, lines, elements, text fields and help hint.
+ * 0, or 1 when it could not be laid out. */
+LIFTED_FAR(message_draw) /* int (Message far *message) */
+{
+    FarPointer message = arg_far_pointer(0);
+    uint16_t entry = SP;
+    SP = (uint16_t)(entry - 2 - 0x5e);
+    uint16_t failed = 1;
+    AX = call_near_function_popping(message_layout, 2, message.offset, message.segment);
+    if (!AX) {
+        set_data_word(MESSAGE_HIGHLIGHT, 0);
+        uint16_t x = far_word(message, MESSAGE_BOX_X), y = far_word(message, MESSAGE_BOX_Y);
+        uint16_t width = far_word(message, MESSAGE_BOX_WIDTH), height = far_word(message, MESSAGE_BOX_HEIGHT);
+        if ((int16_t)data_word(MESSAGE_TRIBE) >= 0)
+            call_far_function(message_draw_portrait, 2, message.offset, message.segment);
+        call_far_function(message_draw_frame, 6, message.offset, message.segment, x, y, width, height);
+        AX = 1;
+        DX = 0;
+        BX = 1;
+        call_near_function_popping(message_draw_icons, 2, message.offset, message.segment);
+        set_data_word(MESSAGE_HIGHLIGHT, 0);
+        AX = 1;
+        call_near_function_popping(message_wrap_lines, 2, message.offset, message.segment);
+        AX = 0;
+        call_near_function_popping(message_draw_elements, 2, message.offset, message.segment);
+        AX = 0;
+        call_near_function_popping(message_draw_text_fields, 2, message.offset, message.segment);
+        if ((int16_t)data_word(MESSAGE_TRIBE) < 0)
+            call_far_function(message_draw_portrait, 2, message.offset, message.segment);
+        call_far_function(message_draw_help_hint, 2, message.offset, message.segment);
+        call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+        failed = 0;
+    }
+    SP = entry;
+    AX = failed;
+}

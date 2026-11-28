@@ -1067,6 +1067,7 @@ res_0c10_0008 timer_set_divisor
 res_0262_0142 palette_cycle_install
 res_0a0a_0004 palette_cycle_reset
 res_0a0a_007a palette_cycle_step
+res_0a0a_01a6 palette_area_save
 res_0ae3_0006 stack_clear_unused
 res_0ae3_0021 stack_measure_unused
 res_1088_000c console_write_line

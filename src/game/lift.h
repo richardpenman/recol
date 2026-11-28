@@ -67,6 +67,37 @@ static inline FarPointer data_far_pointer(uint16_t offset)
 {
     return far_pointer(data_word((uint16_t)(offset + 2)), data_word(offset));
 }
+/* Words, longs and far pointers in records reached by a far pointer. */
+static inline uint16_t far_word(FarPointer pointer, uint16_t index)
+{
+    return RW(pointer.segment, (uint16_t)(pointer.offset + index));
+}
+static inline void set_far_word(FarPointer pointer, uint16_t index, uint16_t value)
+{
+    WW(pointer.segment, (uint16_t)(pointer.offset + index), value);
+}
+static inline uint32_t far_long(FarPointer pointer, uint16_t index)
+{
+    return far_word(pointer, index) | (uint32_t)far_word(pointer, (uint16_t)(index + 2)) << 16;
+}
+static inline void set_far_long(FarPointer pointer, uint16_t index, uint32_t value)
+{
+    set_far_word(pointer, index, (uint16_t)value);
+    set_far_word(pointer, (uint16_t)(index + 2), (uint16_t)(value >> 16));
+}
+static inline FarPointer far_pointer_at(FarPointer pointer, uint16_t index)
+{
+    return far_pointer(far_word(pointer, (uint16_t)(index + 2)), far_word(pointer, index));
+}
+static inline void set_far_pointer_at(FarPointer pointer, uint16_t index, FarPointer value)
+{
+    set_far_word(pointer, index, value.offset);
+    set_far_word(pointer, (uint16_t)(index + 2), value.segment);
+}
+static inline int far_pointer_is_null(FarPointer pointer) { return !(pointer.segment | pointer.offset); }
+static inline FarPointer far_pointer_from_long(uint32_t value) { return far_pointer((uint16_t)(value >> 16), (uint16_t)value); }
+/* The far pointer a function returned in DX:AX. */
+static inline FarPointer far_pointer_result(void) { return far_pointer(DX, AX); }
 
 /* NUL-terminated strings in the emulated memory (lift.c). */
 uint16_t far_string_length(FarPointer string);
@@ -83,6 +114,9 @@ uint16_t call_far_function(RecompFn function, int count, ...);
 /* The same for a function that removes its arguments itself (ret n), as the program's assembly
  * routines do; they take more arguments in registers, set before the call. */
 uint16_t call_far_function_popping(RecompFn function, int count, ...);
+/* The same for a near function of the same segment (a near return address). */
+uint16_t call_near_function(RecompFn function, int count, ...);
+uint16_t call_near_function_popping(RecompFn function, int count, ...);
 
 void lift_verify_call(const char *name, RecompFn original, RecompFn replacement, int far);
 
@@ -105,6 +139,8 @@ static inline void return_byte(uint8_t v)
 /* Set by a replacement of a function without a result (void): AX is not compared. */
 extern int lift_result_void;
 static inline void return_nothing(void) { lift_result_void = 1; }
+/* A far pointer result (DX:AX). */
+static inline void return_far(FarPointer pointer) { return_long((uint32_t)pointer.segment << 16 | pointer.offset); }
 int lift_verifying(const char *name);
 
 #define LIFTED_(name, far, ret)                                                  \
@@ -128,6 +164,11 @@ int lift_verifying(const char *name);
 #define LIFTED_FAR_UNCHECKED(name)                         \
     static void lifted_##name(void);                       \
     void name(void) { lifted_##name(); RET_FAR(0); }       \
+    static void lifted_##name(void)
+/* The same for one that removes its `bytes` of stack arguments itself (retf n). */
+#define LIFTED_FAR_UNCHECKED_POPPING(name, bytes)          \
+    static void lifted_##name(void);                       \
+    void name(void) { lifted_##name(); RET_FAR(bytes); }   \
     static void lifted_##name(void)
 #define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
 /* A near function that removes its `bytes` of stack arguments itself (ret n). */

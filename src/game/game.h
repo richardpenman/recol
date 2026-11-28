@@ -681,6 +681,7 @@ enum {
     MESSAGE_INPUT_DEFAULT = 0xa5b4, /* word: near pointer to the text first shown */
     MESSAGE_INPUT_LENGTH = 0xa5b6,  /* word: the most characters */
     MESSAGE_INPUT_NUMBER = 0x9cc8,  /* word: the number typed (message_show_number_input) */
+    MESSAGE_INPUT_TEXT = 0x9820,    /* chars: the text typed (message_show_text_input) */
 };
 
 /* The colony and Europe screens: the panel with the keyboard focus, which blinks; what is shown. */
@@ -843,6 +844,7 @@ enum {
 enum {
     CTYPE_CLASSES = 0x27ed,
     CTYPE_UPPER = 0x01,
+    CTYPE_NUMERAL = 0x04,
     CTYPE_LOWER = 0x02,
 };
 
