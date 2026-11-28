@@ -234,3 +234,24 @@ LIFTED_FAR(map_has_rumour) /* int (int x, int y) */
 {
     AX = (uint16_t)has_rumour((int16_t)arg_far(0), (int16_t)arg_far(1));
 }
+
+/* The nation whose settlement (colony or village) is on the tile, or -1. */
+static int16_t settlement_nation_at(int16_t x, int16_t y)
+{
+    if (is_inner_tile(x, y) && (tile_byte(MAP_FLAGS_LAYER, x, y) & TILE_HAS_SETTLEMENT))
+        return (int8_t)occupant_nation(x, y);
+    return -1;
+}
+
+LIFTED_FAR(map_settlement_nation) /* int (int x, int y) */
+{
+    AX = (uint16_t)settlement_nation_at((int16_t)arg_far(0), (int16_t)arg_far(1));
+}
+
+/* The nation whose settlement is on the tile, else whose units are, or -1. */
+LIFTED_FAR(map_owner_nation) /* int (int x, int y) */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
+    int16_t nation = settlement_nation_at(x, y);
+    AX = (uint16_t)(nation >= 0 ? nation : unit_nation_at(x, y));
+}

@@ -226,3 +226,5 @@ res_05eb_32a0 unit_find_cargo
 res_05eb_32f8 production_decode
 res_05eb_334a production_name
 res_05eb_33aa production_cost
+res_037f_03e4 map_settlement_nation
+res_037f_0428 map_owner_nation
