@@ -494,3 +494,61 @@ LIFTED_FAR(map_view_show_area) /* void (int x, int y, int width, int height) */
     call_far_function_popping(screen_show_rectangle, 3, (uint16_t)height, (uint16_t)width, (uint16_t)y);
     return_nothing();
 }
+
+/* Sets the nation whose units or settlement are on the tile (the occupation layer's high 4 bits).
+ * A European nation on a native village's tile is a bug the original reports (DEBUG.TXT, a save,
+ * an error): left to it. */
+LIFTED_FAR(map_set_occupant_nation) /* void (int x, int y, int nation) */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), nation = (int16_t)arg_far(2);
+    if (nation < EUROPEAN_NATION_COUNT && (int16_t)call_far_function(map_village_nation, 2, (uint16_t)x, (uint16_t)y) >= 0) {
+        RUN_ORIGINAL(map_set_occupant_nation, 0);
+        return;
+    }
+    call_far_function(map_occupation_pointer, 2, (uint16_t)x, (uint16_t)y);
+    FarPointer tile = far_pointer(DX, AX);
+    uint8_t value = (uint8_t)((far_byte(tile, 0) & 0x0f) | (uint8_t)(nation << 4));
+    set_far_byte(tile, 0, value);
+    AX = (uint16_t)((AX & 0xff00) | value);
+    return_nothing();
+}
+
+/* The special resource on the tile (enum Resource), or -1: like the Lost City Rumours, they
+ * follow from the position and the seed at RUMOUR_SEED, two tiles of each 4x4 block (forest
+ * types shifted by one); the resource is the terrain type's (TERRAIN_RESOURCES, 0: minerals).
+ * None on a village. A used-up silver deposit is a depleted mine; other used-up resources are
+ * gone. */
+LIFTED_FAR(map_special_resource) /* int (int x, int y) */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), resource = -1;
+    if (data_word(RUMOUR_SEED) && (int16_t)call_far_function(map_village_nation, 2, (uint16_t)x, (uint16_t)y) < 0) {
+        uint16_t terrain = (uint8_t)call_far_function(map_terrain, 2, (uint16_t)x, (uint16_t)y) & 0x3f;
+        int forested = terrain >= TERRAIN_FIRST_FORESTED && terrain < TERRAIN_ARCTIC;
+        uint16_t place = (uint16_t)(((x & 3) << 2) + (y & 3));
+        uint16_t pattern = (uint8_t)((y >> 2) * 3 + (x >> 2) - forested + data_word(RUMOUR_SEED)) & 0x0f;
+        if (pattern == place || (pattern ^ 0x0a) == place) {
+            uint16_t type = call_far_function(map_terrain_type, 2, (uint16_t)x, (uint16_t)y);
+            resource = (int16_t)data_word((uint16_t)(TERRAIN_RESOURCES + type * 2));
+            if (resource == 0)
+                resource = MINERALS;
+            if (call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_RESOURCE_USED_UP)
+                resource = resource == SILVER_DEPOSIT ? DEPLETED_MINE : -1;
+        }
+    }
+    AX = (uint16_t)resource;
+}
+
+/* The terrain type drawn (the low 5 bits of the terrain layer's byte) while
+ * map_view_show_hidden_terrain steps (VIEW_HIDDEN_TERRAIN): at step 2 the forests as forest types
+ * 8 to 15, at step 3 without them. The argument becomes the type (and AH what the original's
+ * switch left in it). */
+LIFTED_FAR(terrain_type_shown) /* char (int terrain) */
+{
+    uint16_t type = arg_far(0) & TERRAIN_TYPE_MASK, step = data_word(VIEW_HIDDEN_TERRAIN);
+    if (step == 2 && type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC)
+        type = (type & 7) | TERRAIN_FIRST_FORESTED;
+    else if (step == 3 && type < TERRAIN_ARCTIC)
+        type &= 7;
+    set_arg_far(0, type);
+    AX = (uint16_t)((step == 2 || step == 3 ? 0 : (uint16_t)(step - 3) & 0xff00) | type);
+}

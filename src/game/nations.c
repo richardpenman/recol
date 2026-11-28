@@ -216,3 +216,44 @@ LIFTED_FAR(nation_spend_gold) /* long (int nation, long amount) */
 {
     add_gold((int16_t)arg_far(0), -(int32_t)(arg_far(1) | (uint32_t)arg_far(2) << 16));
 }
+
+/* Adds relation flags between two nations, both ways; a difference between the two ways in those
+ * flags is reported (DEBUG.TXT). Returns the first nation's relation. */
+LIFTED_FAR(nations_add_relation_flags) /* int (int nation, int other, int flags) */
+{
+    uint16_t nation = arg_far(0), other = arg_far(1), flags = arg_far(2);
+    uint16_t forward = call_far_function(nation_set_relation, 3, nation, other,
+                                         call_far_function(nation_relation, 2, nation, other) | flags);
+    uint16_t backward = call_far_function(nation_set_relation, 3, other, nation,
+                                          call_far_function(nation_relation, 2, other, nation) | flags);
+    if ((backward & flags) != (flags & forward))
+        call_far_function(debug_warning, 4, 0x202, forward, backward, flags);
+    AX = forward;
+}
+
+/* Removes relation flags between two nations, both ways (the same report). */
+LIFTED_FAR(nations_remove_relation_flags) /* int (int nation, int other, int flags) */
+{
+    uint16_t nation = arg_far(0), other = arg_far(1), flags = arg_far(2);
+    uint16_t forward = call_far_function(nation_set_relation, 3, nation, other,
+                                         call_far_function(nation_relation, 2, nation, other) & ~flags);
+    uint16_t backward = call_far_function(nation_set_relation, 3, other, nation,
+                                          call_far_function(nation_relation, 2, other, nation) & ~flags);
+    if ((backward & flags) != (forward & flags))
+        call_far_function(debug_warning, 4, 0x212, forward, backward, flags);
+    AX = forward;
+}
+
+/* Appends the nation's gold (text_append_gold) to a text in the data segment. */
+LIFTED_FAR(text_append_nation_gold) /* char far *(int nation, char *text) */
+{
+    call_far_function(nation_gold, 1, arg_far(0));
+    call_far_function(text_append_gold, 4, arg_far(1), DS, AX, DX);
+}
+
+/* The same on the status line (status_append_gold). */
+LIFTED_FAR(status_append_nation_gold) /* char far *(int nation) */
+{
+    call_far_function(nation_gold, 1, arg_far(0));
+    call_far_function(status_append_gold, 2, AX, DX);
+}

@@ -57,6 +57,46 @@ static void return_far_pointer(FarPointer pointer)
     lift_result_long = 1;
 }
 
+/* Makes the string table: an arena ("$STRING", 9) on the block given, into STRING_TABLE_ARENA. */
+LIFTED_FAR(string_table_create) /* (void far *block) */
+{
+    AX = 9;
+    call_far_function_popping(arena_create, 6, 0x42, DS, arg_far(0), arg_far(1), STRING_TABLE_ARENA, DS);
+    set_data_word(STRING_TABLE_USED, 0);
+}
+
+/* Adds a copy of a string to the table; returns its index. */
+LIFTED_FAR(string_table_add) /* int (char far *string) */
+{
+    uint16_t offset = arg_far(0), segment = arg_far(1);
+    uint16_t size = (uint16_t)(call_far_function(crt_far_strlen, 2, offset, segment) + 1);
+    AX = size;
+    DX = (int16_t)size < 0 ? 0xffff : 0;
+    call_far_function_popping(arena_allocate, 2, STRING_TABLE_ARENA, DS);
+    call_far_function(crt_far_strcpy, 4, AX, DX, offset, segment);
+    AX = data_word(STRING_TABLE_USED);
+    set_data_word(STRING_TABLE_USED, (uint16_t)(AX + 1));
+}
+
+/* Appends `count` spaces. */
+LIFTED_FAR(text_append_spaces) /* char *(char *buffer, int count) */
+{
+    for (int16_t count = (int16_t)arg_far(1); count > 0; count--)
+        call_far_function(text_append_space, 1, arg_far(0));
+}
+
+/* Appends the terrain type's name (-1: "Lake"), with "Forest" after a forest type. */
+LIFTED_FAR(text_append_terrain_name) /* char far *(char *buffer, int terrain_type) */
+{
+    int16_t type = (int16_t)arg_far(1);
+    uint16_t name = type >= 0 ? data_word((uint16_t)(TERRAIN_TYPES + type * 16)) : data_word(LABEL_LAKE);
+    call_far_function(text_append_table_string, 2, arg_far(0), name);
+    if (type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC) {
+        call_far_function(text_append_space, 1, arg_far(0));
+        call_far_function(text_append_table_string, 2, arg_far(0), data_word(OTHER_NAMES));
+    }
+}
+
 LIFTED_FAR(text_append_table_string) /* (char *buffer, int string_index) */
 {
     FarPointer buffer = data_pointer(arg_far(0));

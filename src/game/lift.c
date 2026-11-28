@@ -93,7 +93,7 @@ int lift_result_long, lift_result_byte, lift_result_void;
 static struct {
     const char *name;
     long seen, calls, failures;
-} verified[256];
+} verified[1024];
 static int verified_count;
 
 static void print_verify_summary(void)
@@ -110,8 +110,8 @@ static int verified_index(const char *name)
             return i;
     if (verified_count == 0)
         atexit(print_verify_summary);
-    if (verified_count == 256)
-        return 255;
+    if (verified_count == 1024)
+        return 1023;
     verified[verified_count].name = name;
     return verified_count++;
 }
@@ -125,7 +125,13 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     /* a replacement called while one is verified: the memory snapshots are in use, and it is
      * checked on its own calls */
     if (depth) {
+        /* (what it says of its result is its own: the caller's result is checked as the caller
+         * says) */
+        int result_long = lift_result_long, result_byte = lift_result_byte, result_void = lift_result_void;
         replacement();
+        lift_result_long = result_long;
+        lift_result_byte = result_byte;
+        lift_result_void = result_void;
         return;
     }
     /* every call at first, then one in 32 (comparing all the memory takes a while) */
@@ -172,7 +178,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     if (orig.reg != cpu.reg)                                                             \
         len += (size_t)snprintf(diffs + len, sizeof diffs - len, " " #reg " %04x != %04x", \
                                 (unsigned)orig.reg, (unsigned)cpu.reg);
-    if (lift_result_byte) { CHECK(a.b.l) } else if (!lift_result_void) { CHECK(a.w) }
+    if (lift_result_void) { } else if (lift_result_byte) { CHECK(a.b.l) } else { CHECK(a.w) }
     if (lift_result_long) { CHECK(d.w) } CHECK(si) CHECK(di) CHECK(bp) CHECK(sp) CHECK(ds) CHECK(ss)
 #undef CHECK
     /* the stack below the caller's frame is the callee's scratch space: not compared */

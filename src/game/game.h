@@ -111,10 +111,13 @@ enum {
 enum {
     TILE_HAS_UNITS = 0x01,
     TILE_HAS_SETTLEMENT = 0x02,      /* a colony or a native village */
+    TILE_RESOURCE_USED_UP = 0x04,    /* the special resource is gone (a silver deposit becomes a
+                                        depleted mine: map_special_resource) */
     TILE_ROAD = 0x08,                /* a road (drawn joining others and settlements; path finding
                                         costs it 1) */
     TILE_WORKED = 0x10,              /* a colonist works it (selected_colony_tile_worked) */
-    TILE_UNKNOWN_40 = 0x40,          /* drawn with PHYS0 sprite 0x96 (plowed?) */
+    TILE_UNKNOWN_40 = 0x40,          /* drawn with PHYS0 sprite 0x96; adds to the crops (0 to 3) a
+                                        tile makes (selected_colony_tile_production): plowed */
 };
 
 /* Occupation layer: the low 4 bits are the land region (water: 0), the high 4 bits the nation
@@ -318,10 +321,31 @@ enum {
     COLONY_SCREEN_JOB_TILE_X = 0x9cce,
     /* word: the y of COLONY_SCREEN_JOB_TILE_X */
     COLONY_SCREEN_JOB_TILE_Y = 0x9cd0,
-    /* byte[25]: 5x5 around the colony (x + 5*y): the tribe claiming the tile or -1; written by
+    /* byte[25]: 5x5 around the colony (5 * x + y, from the top left): the tribe claiming the tile
+       or -1; written by
        selected_colony_compute_native_claims, cleared to 0xff when the land is bought
        (approve_job_change), read by colony_screen_draw_land and the tile placement */
     SELECTED_COLONY_NATIVE_CLAIMS = 0x8d9e,
+    /* byte[25]: a copy selected_colony_compute_native_claims makes (kept when the land is bought) */
+    SELECTED_COLONY_NATIVE_CLAIMS_FOUND = 0x8d84,
+    /* word: set while colony_screen_colonist_job_menu runs: a colonist joining then does not get
+       Sieur de La Salle's free stockade (selected_colony_set_colonist_job) */
+    COLONY_SCREEN_JOB_MENU_OPEN = 0x035c,
+    /* byte: selected_colony_tile_production counts the mining of minerals and silver deposits in
+       it (selected_colony_compute_production sets it first; colony_process_turn counts it down:
+       probably the resources' depletion) (less certain) */
+    RESOURCE_MINING = 0xa896,
+    /* selected_colony_compute_production: what the colony's own tile makes (shown by
+       colony_screen_draw_land): bytes, its food, its other goods (signed: a cargo, -1 none) and
+       their amount */
+    COLONY_TILE_FOOD = 0xa891,
+    COLONY_TILE_OTHER_CARGO = 0xa893,
+    COLONY_TILE_OTHER_AMOUNT = 0xa894,
+    /* byte: the food the fishermen make (colony_screen_draw_population) */
+    FISHERMEN_FOOD = 0xa895,
+    /* byte: liberty bells added to the production (selected_colony_building_output; cleared by
+       selected_colony_compute_production) (less certain) */
+    EXTRA_BELLS = 0xa892,
     /* word: selected_colony_place_colonist_on_best_tile's result: the chosen tile's production;
        ai_colony_plan and colony_screen_colonist_job_menu read it */
     BEST_TILE_PRODUCTION = 0x8dbe,
@@ -516,6 +540,7 @@ enum {
     /* records: 16-byte records per terrain type from NAMES.TXT (names_read_terrain_type): +0 the
        name (string table), +2 the movement cost byte (read by ovl07's move code)... */
     TERRAIN_TYPES = 0x2f74,
+    TERRAIN_TYPE_YIELDS = 0x07,     /* bytes: what a colonist makes there, by outdoor job (0 to 8) */
     /* words: a string table index per European nation (NAMES.TXT HOMEPORT): status_show_unit_sailing
        "Sailing For <port>" */
     HOME_PORT_NAMES = 0x838c,
@@ -543,6 +568,17 @@ enum {
     SELECTED_COLONY_TILE_REACH = 0x8df0,
     /* word: selected_colony_count_carriers (set by selected_colony_check_tiles) */
     SELECTED_COLONY_CARRIER_COUNT = 0x033c,
+    /* words: reset to 0 with the carrier count (colony_screen_ship_options reads them: probably the
+       colony screen's port selection) (less certain) */
+    COLONY_SCREEN_PORT_SCROLL = 0x033e,
+    COLONY_SCREEN_PORT_SELECTION = 0x0340,
+    /* word: the colony screen's units outside the colony: reset when it reaches their count
+       (selected_colony_count_tile_units) (less certain: the first shown) */
+    COLONY_SCREEN_UNIT_SCROLL = 0x8d7a,
+    /* long: saved with the game; with a colony's position it seeds the random numbers
+       (selected_colony_seed_random); DS:917a the value random_reseed gets first */
+    WORLD_RANDOM_SEED = 0x8d80,
+    RANDOM_RESEED_VALUE = 0x917a,
     /* word: the mode video_set_mode was last given; program_run passes it to mouse_initialize when
        shutting down */
     VIDEO_MODE = 0x83aa,
@@ -853,6 +889,18 @@ enum {
                                    unit type */
 };
 
+/* What selected_colony_tile_in_reach says of a tile around the selected colony (bits; 0: it can
+ * be worked). */
+enum TileReach {
+    REACH_RUMOUR = 0x02,                /* a Lost City Rumour */
+    REACH_VILLAGE = 0x04,               /* a native village */
+    REACH_COLONY_TILE = 0x08,           /* the colony's own tile */
+    REACH_OUT_OF_REACH = 0x10,          /* off the map, beyond the town hall's radius or unseen */
+    REACH_COLONY = 0x20,                /* another colony */
+    REACH_WORKED_BY_OTHER_COLONY = 0x40,
+    REACH_FORTIFIED_FOREIGNERS = 0x80,  /* another European nation's fortified units */
+};
+
 /* ---- units (units.c): 28-byte records in the data segment ---- */
 enum {
     UNITS = 0x3144,
@@ -870,7 +918,11 @@ enum {
                                    colony on its tile, or -1) */
     UNIT_UNKNOWN_07 = 0x07,     /* byte: 0x58 when created */
     UNIT_ORDERS = 0x08,         /* byte: the order of @ORDERS in NAMES.TXT (0: none) */
+    ORDERS_NONE = 0,
     ORDERS_SENTRY = 1,
+    ORDERS_TRADE_ROUTE = 2,
+    ORDERS_GO_TO = 3,
+    ORDERS_FORTIFY = 5,
     ORDERS_FORTIFIED = 6,
     UNIT_CARGO_COUNT = 0x0c,    /* byte: the holds in use */
     UNIT_CARGO_TYPES = 0x0d,    /* 4 bits per hold (enum Cargo): the low ones first */
@@ -883,6 +935,11 @@ enum {
     UNIT_PREVIOUS_ON_TILE = 0x18,   /* word: unit index, or -1 */
     UNIT_NEXT_ON_TILE = 0x1a,       /* word: unit index, or -1 */
     UNIT_COUNT = 0x539c,        /* word, in the game header */
+    /* Places off the map where units are put aside (x = y = these) while a stack is rearranged:
+     * unit_stack_sort's, a ship and its passengers being lifted, a ship's stack being searched. */
+    ASIDE_SORTING = -3,
+    ASIDE_LIFTED = -2,
+    ASIDE_SEARCHING = -4,
     HEADER_UNIT_INDEX = 0x5392,  /* word: a unit index the header keeps (kept up to date on deletion) */
     EUROPEAN_UNIT_COUNTERS = 0x8cfc,    /* a byte per European nation, decremented on deletion;
                                            no new units above 200 */
