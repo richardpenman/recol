@@ -237,3 +237,6 @@ ovl23_0000_37a2 message_show_with_advisor
 ovl23_0000_37cc message_show_with_european
 res_0b70_003a screen_show_rectangle
 res_0d11_001c surface_copy_to_vga
+res_0c36_000a sprite_draw
+res_110d_0dab rtlink_load_overlay
+res_110d_0d91 rtlink_resident_thunk
