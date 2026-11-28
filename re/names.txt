@@ -169,3 +169,9 @@ res_0427_065a unit_movement_points
 res_0427_155e unit_restore_moves
 res_0427_06b4 unit_create
 ovl23_0000_3744 message_show_game_text
+res_024c_000c clamp
+
+# Drawing (segments 0b9e, 0bca, ...): AX, DX, BX and the stack
+res_0b9e_000a fill_rectangle
+res_0bca_0002 draw_rectangle_outline
+res_0c0c_0006 clock_ticks
