@@ -63,6 +63,11 @@ enum {
     CURSOR_X = 0x8540,               /* words: the cursor's tile */
     CURSOR_Y = 0x853e,
     CURSOR_SHOWN = 0x929c,           /* word: the cursor blinks (map_cursor_blink) */
+    SELECTED_UNIT_BLINKS = 0x1ea2,   /* word: the selected unit is drawn blinking (off while
+                                        unit_select_next redraws around it: drawn as any unit) */
+    TINY_FONT = 0x89e,               /* far pointers to the fonts (their first byte the height):
+                                        FONTTINY */
+    LARGE_FONT = 0x268a,             /* FONTINTR */
     VIEW_WIDTH = 0x8544,             /* words: in tiles */
     VIEW_HEIGHT = 0x8546,
     VIEW_TILE_PIXELS = 0x8326,       /* word: 16 >> zoom (copied at DS:5ad4) */
@@ -170,6 +175,14 @@ enum {
     BACKGROUND_SURFACE = 0x839e,    /* a second one: what is under the map view, pictures shown in
                                        steps (the voyage) */
 };
+
+/* A surface (draw.c): a rectangle of 8-bit pixels, as the game's surface record describes it:
+ * +0 its height, +2 its width (the bytes per row), +4 a far pointer to its pixels. */
+typedef struct {
+    int16_t height, width;
+    uint16_t segment, offset;       /* the pixels */
+} Surface;
+Surface surface_record(uint16_t segment, uint16_t offset);     /* a record in the emulated memory */
 
 /* The status line (segment 0009): text gathered word by word, then shown at the top. */
 enum {
@@ -287,6 +300,8 @@ enum {
 
 /* The colony and Europe screens: the panel with the keyboard focus, which blinks; what is shown. */
 enum {
+    COLONY_SCREEN_OPEN = 0x890,     /* word: while colony_screen_run runs (the map in its land
+                                       panel: colonies drawn without their labels) */
     COLONY_SCREEN_FOCUS = 0x32e,    /* word: 0 land, 1 population, 2 port, 3 information, 4 goods */
     COLONY_SCREEN_BLINK = 0x334,    /* word: the focused panel's blink phase */
     COLONY_SCREEN_INFO_MODE = 0x337,    /* byte: the information panel: 0 production, 1 the units

@@ -4,6 +4,7 @@
  * highlighting colour on and off, and "$" is the gold coin. */
 #include <stdio.h>
 
+#include "game.h"
 #include "lift.h"
 
 enum {
@@ -123,9 +124,6 @@ LIFTED_FAR(text_append_gold) /* (char far *buffer, long amount): the amount and 
 /* ---- drawing text on the screen in the two fonts ---- */
 
 enum {
-    TINY_FONT = 0x089e,         /* far pointers to the fonts: FONTTINY */
-    LARGE_FONT = 0x268a,        /* FONTINTR */
-    SCREEN_SURFACE = 0x2da8,    /* what font_draw_text draws on */
     DEFAULT_TEXT_COLOR = 0x830,     /* bytes */
     DEFAULT_SHADOW_COLOR = 0x833,
 };
