@@ -160,8 +160,8 @@ res_05eb_00a2 tile_next_to_water
 res_05eb_0142 colony_find_nearest
 res_05eb_0258 colony_land_region
 res_05eb_0274 selected_colony_liberty_percent
-res_05eb_0302 selected_colony_building_bit
-res_05eb_0326 selected_colony_set_building
+res_05eb_0302 selected_colony_exports
+res_05eb_0326 selected_colony_set_export
 res_05eb_035e colony_has_building
 res_05eb_038e current_colony_has_building
 res_05eb_0a76 colony_at
@@ -198,3 +198,11 @@ res_05dc_006a tribe_settlement_class
 res_05dc_00a2 percent_quarter
 res_05dc_00e0 tribe_unknown_46
 res_05eb_0002 specialty_is_expert
+res_05eb_0218 specialty_or_free_colonist
+res_05eb_022c job_name
+res_05eb_0242 expert_name
+res_05eb_039e selected_colony_building_level
+res_05eb_03d6 colony_building_level
+res_05eb_0410 building_top_level
+res_05eb_0434 selected_colony_highest_level
+res_05eb_0470 selected_colony_town_hall_level

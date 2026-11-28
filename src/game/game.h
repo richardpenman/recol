@@ -56,6 +56,9 @@ enum {
     COLONY_Y = 0x01,            /* byte */
     COLONY_NATION = 0x1a,       /* byte */
     COLONY_BUILDINGS = 0x84,    /* a bit per building */
+    COLONY_CUSTOM_HOUSE_EXPORTS = 0x8a, /* a bit per cargo (enum Cargo) the custom house sells */
+    COLONY_LIBERTY_NUMERATOR = 0xc2,    /* long: the liberty percentage is 100 * this / ... */
+    COLONY_LIBERTY_DENOMINATOR = 0xc6,  /* long (100 in a new colony) */
     COLONY_COUNT = 0x539e,      /* word, in the game header */
     SELECTED_COLONY = 0x8dc6,   /* word: the index colony_select was given */
     SELECTED_COLONY_RECORD = 0x8542,    /* word: its record */
@@ -100,6 +103,50 @@ enum UnitType {
     CAVALRY, CONTINENTAL_ARMY, TREASURE, ARTILLERY, WAGON_TRAIN, CARAVEL, MERCHANTMAN, GALLEON,
     PRIVATEER, FRIGATE, MAN_O_WAR, BRAVE, ARMED_BRAVE, MOUNTED_BRAVE, MOUNTED_WARRIOR,
     UNIT_TYPE_COUNT
+};
+
+/* The goods, in the order of @CARGO in NAMES.TXT. */
+enum Cargo {
+    FOOD, SUGAR, TOBACCO, COTTON, FURS, LUMBER, ORE, SILVER, HORSES, RUM, CIGARS, CLOTH, COATS,
+    TRADE_GOODS, TOOLS, MUSKETS, CARGO_COUNT
+};
+
+/* The buildings, in the order of @BUILDING in NAMES.TXT (a colony has a bit for each). */
+enum Building {
+    STOCKADE, FORT, FORTRESS, ARMORY, MAGAZINE, ARSENAL, DOCKS, DRYDOCK, SHIPYARD,
+    TOWN_HALL, TOWN_HALL_2, TOWN_HALL_3, SCHOOLHOUSE, COLLEGE, UNIVERSITY, WAREHOUSE,
+    WAREHOUSE_EXPANSION, STABLE, CUSTOM_HOUSE, PRINTING_PRESS, NEWSPAPER, WEAVERS_HOUSE,
+    WEAVERS_SHOP, TEXTILE_MILL, TOBACCONISTS_HOUSE, TOBACCONISTS_SHOP, CIGAR_FACTORY,
+    RUM_DISTILLERS_HOUSE, RUM_DISTILLERY, RUM_FACTORY, CAPITOL, CAPITOL_EXPANSION,
+    FUR_TRADERS_HOUSE, FUR_TRADING_POST, FUR_FACTORY, CARPENTERS_SHOP, LUMBER_MILL, CHURCH,
+    CATHEDRAL, BLACKSMITHS_HOUSE, BLACKSMITHS_SHOP, IRON_WORKS, BUILDING_COUNT
+};
+
+/* The buildings' records (12 bytes, from @BUILDING); the levels of a building (stockade, fort,
+ * fortress) are linked both ways. */
+enum {
+    BUILDINGS = 0x8f82,
+    BUILDING_SIZE = 12,
+    BUILDING_NAME = 0x00,           /* word: string table index */
+    BUILDING_UNKNOWN_02 = 0x02,     /* byte: 0xff */
+    BUILDING_PREVIOUS_LEVEL = 0x03, /* signed byte: a building, or -1 */
+    BUILDING_NEXT_LEVEL = 0x04,     /* signed byte: a building, or -1 */
+    BUILDING_SIZE_CLASS = 0x05,     /* byte: the "size" column */
+    BUILDING_FAMILY = 0x06,         /* byte: the same for all the levels of a building */
+    BUILDING_TOOLS = 0x07,          /* byte: the tools it costs, in tens */
+    BUILDING_MINIMUM_POPULATION = 0x08, /* byte: the colony size it needs */
+    BUILDING_UPKEEP = 0x09,         /* byte */
+    BUILDING_COST = 0x0a,           /* word: hammers */
+};
+
+/* The jobs of @JOB in NAMES.TXT: 8-byte records (by specialty). */
+enum {
+    JOBS = 0x8ea2,
+    JOB_SIZE = 8,
+    JOB_NAME = 0x00,            /* word: string table index ("Farmer") */
+    JOB_EXPERT_NAME = 0x02,     /* word: string table index ("Expert Farmers") */
+    JOB_SKILL = 0x04,           /* word */
+    JOB_EXPERT_PRICE = 0x06,    /* word */
 };
 
 /* A colonist's specialty, in the order of @JOB in NAMES.TXT (the expert of each job). */

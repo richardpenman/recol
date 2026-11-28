@@ -69,3 +69,132 @@ LIFTED_FAR(colony_at) /* int (int x, int y) */
     }
     AX = (uint16_t)found;
 }
+
+/* The specialty, with "none" counted as a free colonist (the argument is changed in place). */
+static int16_t specialty_or_free_colonist_argument(void)
+{
+    if ((int16_t)arg_far(0) == NO_SPECIALTY)
+        set_arg_far(0, FREE_COLONIST);
+    return (int16_t)arg_far(0);
+}
+
+LIFTED_FAR(specialty_or_free_colonist) /* int (int specialty) */
+{
+    AX = (uint16_t)specialty_or_free_colonist_argument();
+}
+
+static uint16_t job_field(uint16_t field)
+{
+    /* the original calls specialty_or_free_colonist, which changes its own copy of the argument */
+    int16_t specialty = (int16_t)arg_far(0);
+    if (specialty == NO_SPECIALTY)
+        specialty = FREE_COLONIST;
+    return data_word((uint16_t)(JOBS + specialty * JOB_SIZE + field));
+}
+
+LIFTED_FAR(job_name) /* int (int specialty): a string table index */
+{
+    AX = job_field(JOB_NAME);
+}
+
+LIFTED_FAR(expert_name) /* int (int specialty): a string table index */
+{
+    AX = job_field(JOB_EXPERT_NAME);
+}
+
+static uint16_t selected_colony(void) { return data_word(SELECTED_COLONY_RECORD); }
+
+static int32_t data_long(uint16_t offset)
+{
+    return (int32_t)(data_word(offset) | (uint32_t)data_word((uint16_t)(offset + 2)) << 16);
+}
+
+/* The selected colony's sons of liberty, in percent: 20 more with Simon Bolivar (for a human
+ * player), at most 100. */
+LIFTED_FAR(selected_colony_liberty_percent) /* int (void) */
+{
+    uint16_t record = selected_colony();
+    int32_t numerator = data_long((uint16_t)(record + COLONY_LIBERTY_NUMERATOR));
+    int32_t denominator = data_long((uint16_t)(record + COLONY_LIBERTY_DENOMINATOR));
+    int16_t percent = denominator > 0 ? (int16_t)((int32_t)((uint32_t)numerator * 100u) / denominator) : 0;
+    int nation = data_byte((uint16_t)(record + COLONY_NATION));
+    if (call_far_function(nation_has_founding_father, 2, nation, SIMON_BOLIVAR) && nation < EUROPEAN_NATION_COUNT &&
+        data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0)
+        percent = (int16_t)(percent + 20);
+    AX = (uint16_t)(percent > 100 ? 100 : percent);
+}
+
+/* Whether the selected colony's custom house sells the cargo: its bit, not 0 or 1. */
+LIFTED_FAR(selected_colony_exports) /* int (int cargo) */
+{
+    int16_t cargo = (int16_t)arg_far(0);
+    AX = data_byte((uint16_t)(selected_colony() + COLONY_CUSTOM_HOUSE_EXPORTS + (cargo >> 3))) & (1 << (cargo & 7));
+}
+
+LIFTED_FAR(selected_colony_set_export) /* void (int cargo, int export) */
+{
+    int16_t cargo = (int16_t)arg_far(0);
+    uint16_t flags = (uint16_t)(selected_colony() + COLONY_CUSTOM_HOUSE_EXPORTS + (cargo >> 3));
+    uint8_t bit = (uint8_t)(1 << (cargo & 7));
+    set_data_byte(flags, arg_far(1) ? data_byte(flags) | bit : data_byte(flags) & (uint8_t)~bit);
+    return_nothing();
+}
+
+static int16_t next_level(int16_t building)
+{
+    return (int8_t)data_byte((uint16_t)(BUILDINGS + building * BUILDING_SIZE + BUILDING_NEXT_LEVEL));
+}
+
+/* How many of the building's levels from this one up the colony has. The originals walk the
+ * levels in their argument, which they leave at -1. */
+static int16_t building_level(int16_t colony, int16_t building)
+{
+    int16_t count = 0;
+    for (; building >= 0; building = next_level(building))
+        if (has_building(colony, building))
+            count++;
+    return count;
+}
+
+LIFTED_FAR(selected_colony_building_level) /* int (int building) */
+{
+    AX = (uint16_t)building_level((int16_t)data_word(SELECTED_COLONY), (int16_t)arg_far(0));
+    set_arg_far(0, 0xffff);
+}
+
+LIFTED_FAR(colony_building_level) /* int (int colony, int building) */
+{
+    AX = (uint16_t)building_level((int16_t)arg_far(0), (int16_t)arg_far(1));
+    set_arg_far(1, 0xffff);
+}
+
+/* The building's highest level (left in the argument too). */
+LIFTED_FAR(building_top_level) /* int (int building) */
+{
+    int16_t building = (int16_t)arg_far(0);
+    while (next_level(building) >= 0)
+        building = next_level(building);
+    set_arg_far(0, (uint16_t)building);
+    AX = (uint16_t)building;
+}
+
+/* The highest level the selected colony has, going up from the building without a gap; -1 if it
+ * does not have this one. */
+LIFTED_FAR(selected_colony_highest_level) /* int (int building) */
+{
+    int16_t highest = -1, colony = (int16_t)data_word(SELECTED_COLONY);
+    for (int16_t building = (int16_t)arg_far(0); building >= 0; building = next_level(building)) {
+        if (!has_building(colony, building))
+            break;
+        highest = building;
+        set_arg_far(0, (uint16_t)next_level(building));
+    }
+    AX = (uint16_t)highest;
+}
+
+/* 2, plus the selected colony's upper town hall levels: 2 to 4. */
+LIFTED_FAR(selected_colony_town_hall_level) /* int (void) */
+{
+    int16_t level = building_level((int16_t)data_word(SELECTED_COLONY), TOWN_HALL_2);
+    AX = (uint16_t)((level > 2 ? 2 : level) + 2);
+}
