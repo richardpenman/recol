@@ -27,7 +27,8 @@ for cycle in range(cycles):
             lines += ['key F%d\n' % f, 'wait 1\n', 'key Escape\n', 'wait 0.5\n', 'key Return\n', 'wait 0.3\n']
 lines.append('quit\n')
 
-with tempfile.TemporaryDirectory() as work:
+os.makedirs(os.path.join(REPO, 'build'), exist_ok=True)
+with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # not /tmp: often small
     copy = os.path.join(work, 'game')      # the game saves (autosaves) into its folder
     shutil.copytree(game, copy)
     script = os.path.join(work, 'script.txt')

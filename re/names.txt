@@ -183,3 +183,6 @@ res_0427_02ca unit_put_on_tile
 res_0427_012e unit_nth_on_tile
 res_0427_0164 unit_place_on_tile
 res_0427_01dc unit_count_on_tile
+res_03f1_0158 map_reveal_around
+res_03f1_02b4 unit_reveal_map_around
+res_03f1_02f8 unit_reveal_surroundings

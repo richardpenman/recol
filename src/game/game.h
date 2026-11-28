@@ -42,13 +42,47 @@ enum {
     UNIT_Y = 0x01,              /* byte */
     UNIT_TYPE = 0x02,           /* byte: the order of @UNIT in NAMES.TXT */
     UNIT_NATION = 0x03,         /* low 4 bits */
+    UNIT_UNKNOWN_04 = 0x04,     /* byte: 0 when created */
     UNIT_MOVES_LEFT = 0x05,     /* byte */
-    UNIT_HOME_VILLAGE = 0x06,   /* signed byte: a native unit's village, or -1 */
+    UNIT_HOME_VILLAGE = 0x06,   /* signed byte: a native unit's village, or -1 (when created: the
+                                   colony on its tile, or -1) */
+    UNIT_UNKNOWN_07 = 0x07,     /* byte: 0x58 when created */
+    UNIT_ORDERS = 0x08,         /* byte: the order of @ORDERS in NAMES.TXT (0: none) */
+    UNIT_CARGO_COUNT = 0x0c,    /* byte */
+    UNIT_UNKNOWN_10 = 0x10,     /* bytes 0x10, 0x11, 0x14: 0 when created */
+    UNIT_UNKNOWN_11 = 0x11,
+    UNIT_UNKNOWN_12 = 0x12,     /* byte 0xff when created (a native unit: the word HEADER_UNKNOWN_538E) */
+    UNIT_UNKNOWN_14 = 0x14,
+    UNIT_TOOLS = 0x15,          /* byte: a pioneer's tools (100 when created) */
+    UNIT_UNKNOWN_16 = 0x16,     /* byte: 0 when created */
+    UNIT_SPECIALTY = 0x17,      /* byte: the order of @JOB in NAMES.TXT (enum Specialty) */
     UNIT_PREVIOUS_ON_TILE = 0x18,   /* word: unit index, or -1 */
     UNIT_NEXT_ON_TILE = 0x1a,       /* word: unit index, or -1 */
     UNIT_COUNT = 0x539c,        /* word, in the game header */
     HEADER_UNIT_INDEX = 0x5392,  /* word: a unit index the header keeps (kept up to date on deletion) */
-    EUROPEAN_UNIT_COUNTERS = 0x8cfc,    /* a byte per European nation, decremented on deletion */
+    EUROPEAN_UNIT_COUNTERS = 0x8cfc,    /* a byte per European nation, decremented on deletion;
+                                           no new units above 200 */
+    MAXIMUM_UNIT_COUNT = 300,   /* the size of the table; computer players stop at 292 */
+    HEADER_UNKNOWN_538E = 0x538e,       /* word */
+};
+
+/* The unit types, in the order of @UNIT in NAMES.TXT. */
+enum UnitType {
+    COLONIST, SOLDIER, PIONEER, MISSIONARY, DRAGOON, SCOUT, REGULAR, CONTINENTAL_CAVALRY,
+    CAVALRY, CONTINENTAL_ARMY, TREASURE, ARTILLERY, WAGON_TRAIN, CARAVEL, MERCHANTMAN, GALLEON,
+    PRIVATEER, FRIGATE, MAN_O_WAR, BRAVE, ARMED_BRAVE, MOUNTED_BRAVE, MOUNTED_WARRIOR,
+    UNIT_TYPE_COUNT
+};
+
+/* A colonist's specialty, in the order of @JOB in NAMES.TXT (the expert of each job). */
+enum Specialty {
+    EXPERT_FARMER, MASTER_SUGAR_PLANTER, MASTER_TOBACCO_PLANTER, MASTER_COTTON_PLANTER,
+    EXPERT_FUR_TRAPPER, EXPERT_LUMBERJACK, EXPERT_ORE_MINER, EXPERT_SILVER_MINER,
+    EXPERT_FISHERMAN, MASTER_DISTILLER, MASTER_TOBACCONIST, MASTER_WEAVER, MASTER_FUR_TRADER,
+    MASTER_CARPENTER, MASTER_BLACKSMITH, MASTER_GUNSMITH, FIREBRAND_PREACHER, ELDER_STATESMAN,
+    EXPERT_TEACHER, FREE_COLONIST, HARDY_PIONEER, VETERAN_SOLDIER, SEASONED_SCOUT,
+    VETERAN_DRAGOON, JESUIT_MISSIONARY, INDENTURED_SERVANT, PETTY_CRIMINAL, INDIAN_CONVERT,
+    NO_SPECIALTY      /* past the list: what new units other than colonists get */
 };
 
 /* ---- native villages: 18-byte records ---- */
@@ -62,9 +96,18 @@ enum {
 enum {
     UNIT_TYPES = 0x5230,
     UNIT_TYPE_SIZE = 14,
+    UNIT_TYPE_NAME = 0x00,      /* word: string table index */
+    UNIT_TYPE_ICON = 0x02,      /* byte */
     UNIT_TYPE_MOVES = 0x04,     /* byte */
-    UNIT_TYPE_CARAVEL = 13,     /* the ships: caravel to man-o-war */
-    UNIT_TYPE_MAN_O_WAR = 18,
+    UNIT_TYPE_COMBAT = 0x05,    /* byte */
+    UNIT_TYPE_ATTACK = 0x06,    /* byte */
+    UNIT_TYPE_CARGO = 0x07,     /* byte: cargo holds */
+    UNIT_TYPE_TRANSPORT_SIZE = 0x08,    /* byte: holds it takes on a ship (99: none) */
+    UNIT_TYPE_COST = 0x09,      /* byte: the "cost" column */
+    UNIT_TYPE_TOOLS = 0x0a,     /* byte */
+    UNIT_TYPE_GUNS = 0x0b,      /* byte */
+    UNIT_TYPE_HULL = 0x0c,      /* byte */
+    UNIT_TYPE_AI_ROLES = 0x0d,  /* byte: a bit per role (NAMES.TXT) */
 };
 
 /* ---- nations (nations.c) ---- */

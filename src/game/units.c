@@ -72,8 +72,8 @@ LIFTED_FAR(unit_movement_points) /* char (int unit) */
     uint8_t type = data_byte((uint16_t)(record + UNIT_TYPE));
     uint8_t moves = data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_MOVES));
     uint16_t nation = data_byte((uint16_t)(record + UNIT_NATION)) & 0x0f;
-    if (call_far_function(nation_has_founding_father, 2, nation, FERDINAND_MAGELLAN) && type >= UNIT_TYPE_CARAVEL &&
-        type <= UNIT_TYPE_MAN_O_WAR)
+    if (call_far_function(nation_has_founding_father, 2, nation, FERDINAND_MAGELLAN) && type >= CARAVEL &&
+        type <= MAN_O_WAR)
         moves = (uint8_t)(moves + 3);
     return_byte(moves);
 }
@@ -207,4 +207,93 @@ LIFTED_FAR(unit_count_on_tile) /* int (int unit): the units on its tile */
     for (int16_t unit = first_on_tile((int16_t)arg_far(0)); unit >= 0; unit = next_on_tile(unit))
         count++;
     AX = (uint16_t)count;
+}
+
+/* How far a unit sees: 1 tile, 2 for galleons, privateers and frigates and (with Hernando De
+ * Soto) for land units, one more for scouts. Reveals the map around the unit. */
+LIFTED_FAR(unit_reveal_surroundings) /* void (int unit in AX) */
+{
+    int16_t unit = (int16_t)AX;
+    uint16_t record = unit_record(unit);
+    int type = data_byte((uint16_t)(record + UNIT_TYPE));
+    int radius = 1;
+    if (type == GALLEON || type == PRIVATEER || type == FRIGATE)
+        radius = 2;
+    int nation = data_byte((uint16_t)(record + UNIT_NATION)) & 0x0f;
+    if (call_far_function(nation_has_founding_father, 2, nation, HERNANDO_DE_SOTO) &&
+        (type < CARAVEL || type > MAN_O_WAR))
+        radius = 2;
+    if (type == SCOUT)
+        radius++;
+    AX = (uint16_t)unit;
+    DX = (uint16_t)radius;
+    call_far_function(unit_reveal_map_around, 0);
+    return_nothing();
+}
+
+static int is_human_player(int nation)
+{
+    return nation < EUROPEAN_NATION_COUNT &&
+           data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0;
+}
+
+/* Creates a unit at the end of the table and puts it on the tile; returns its index, or -1 when
+ * the table is full (a message for the human player). */
+LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
+{
+    int type = (uint8_t)arg_far(0), nation = (int16_t)arg_far(1);
+    int16_t x = (int16_t)arg_far(2), y = (int16_t)arg_far(3);
+    int16_t unit_count = (int16_t)data_word(UNIT_COUNT);
+    if (!is_human_player(nation) && unit_count >= MAXIMUM_UNIT_COUNT - 8) {
+        AX = 0xffff;
+        return;
+    }
+    if (unit_count >= MAXIMUM_UNIT_COUNT ||
+        (nation < EUROPEAN_NATION_COUNT && data_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation)) > 200)) {
+        if (is_human_player(nation)) {
+            BX = 0x1f3;     /* "TOOMANYUNITS" in GAME.TXT */
+            call_far_function(message_show_game_text, 0);
+        }
+        AX = 0xffff;
+        return;
+    }
+    int16_t unit = unit_count;
+    set_data_word(UNIT_COUNT, (uint16_t)(unit_count + 1));
+    uint16_t record = unit_record(unit);
+    set_data_byte((uint16_t)(record + UNIT_TYPE), (uint8_t)type);
+    set_data_byte((uint16_t)(record + UNIT_NATION), (uint8_t)nation);
+    set_data_byte((uint16_t)(record + UNIT_MOVES_LEFT), 0);
+    set_data_byte((uint16_t)(record + UNIT_UNKNOWN_07), 0x58);
+    static const uint8_t cleared[] = {UNIT_UNKNOWN_04, UNIT_ORDERS, UNIT_CARGO_COUNT, UNIT_UNKNOWN_16,
+                                      UNIT_UNKNOWN_10, UNIT_UNKNOWN_11};
+    for (unsigned i = 0; i < sizeof cleared; i++)
+        set_data_byte((uint16_t)(record + cleared[i]), 0);
+    set_data_byte((uint16_t)(record + UNIT_UNKNOWN_12), 0xff);
+    if (nation >= EUROPEAN_NATION_COUNT)
+        set_data_word((uint16_t)(record + UNIT_UNKNOWN_12), data_word(HEADER_UNKNOWN_538E));
+    set_data_byte((uint16_t)(record + UNIT_HOME_VILLAGE), 0xff);
+    int16_t colony = (int16_t)call_far_function(colony_at, 2, (uint16_t)x, (uint16_t)y);
+    if (colony >= 0)
+        set_data_byte((uint16_t)(record + UNIT_HOME_VILLAGE), (uint8_t)colony);
+    if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_CARGO))) {
+        set_data_byte((uint16_t)(record + UNIT_SPECIALTY), 0);
+        if (type == WAGON_TRAIN)
+            set_data_byte((uint16_t)(record + UNIT_UNKNOWN_14), 0);
+    } else {
+        set_data_byte((uint16_t)(record + UNIT_SPECIALTY),
+                      type == CONTINENTAL_CAVALRY || type == CONTINENTAL_ARMY ? VETERAN_SOLDIER : NO_SPECIALTY);
+    }
+    if (type == PIONEER)
+        set_data_byte((uint16_t)(record + UNIT_TOOLS), 100);
+    set_data_word((uint16_t)(record + UNIT_PREVIOUS_ON_TILE), 0xffff);
+    set_data_word((uint16_t)(record + UNIT_NEXT_ON_TILE), 0xffff);
+    set_data_byte((uint16_t)(record + UNIT_X), 0xff);
+    set_data_byte((uint16_t)(record + UNIT_Y), 0xff);
+    AX = (uint16_t)unit;
+    DX = (uint16_t)x;
+    BX = (uint16_t)y;
+    call_far_function(unit_put_on_tile, 0);
+    AX = (uint16_t)unit;
+    call_far_function(unit_reveal_surroundings, 0);
+    AX = (uint16_t)unit;
 }
