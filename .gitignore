@@ -31,3 +31,6 @@ __pycache__/
 
 # Downloaded tools (Ghidra ...)
 /toolchain/
+
+# The README's screenshots (an exception to the rule above, kept small)
+!docs/screenshots/*.png

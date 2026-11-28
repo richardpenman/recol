@@ -1,12 +1,22 @@
 # reCol
 
-A portable *Sid Meier's Colonization* (MicroProse, 1994; DOS version 3.0) whose source was
-lost: it builds and runs natively on Linux, macOS and Windows, and in web browsers
-(WebAssembly).
+A reverse engineered version of *Sid Meier's Colonization* that builds and runs natively on
+Linux, macOS and Windows, and in web browsers.
 
-The repository holds no part of the game. You need your own copy (e.g. GOG's): its folder with
-`VICEROY.EXE`, the pictures, sprites, fonts, texts and sounds. Everything derived from it
-(including the recompiled code) goes into `build/`, which is not committed.
+**[▶ Play reCol in your browser](https://richardpenman.github.io/recol/)** (you need your own
+copy of the game: the page asks for its folder and keeps the files in your browser).
+
+<p>
+<img src="docs/screenshots/title.png" width="320" alt="The title screen">
+<img src="docs/screenshots/map.png" width="320" alt="The map: a new colony on the coast">
+<img src="docs/screenshots/natives.png" width="320" alt="Meeting the Apaches">
+<img src="docs/screenshots/europe.png" width="320" alt="Europe: the docks and the market">
+</p>
+
+The repository holds no part of the game, apart from the four small screenshots above. You need
+your own copy (e.g. GOG's): its folder with `VICEROY.EXE`, the pictures, sprites, fonts, texts
+and sounds. Everything derived from it (including the recompiled code) goes into `build/`, which
+is not committed.
 
 ## Status
 
