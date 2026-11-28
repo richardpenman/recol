@@ -264,7 +264,7 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
     set_data_byte((uint16_t)(record + UNIT_NATION), (uint8_t)nation);
     set_data_byte((uint16_t)(record + UNIT_MOVES_LEFT), 0);
     set_data_byte((uint16_t)(record + UNIT_UNKNOWN_07), 0x58);
-    static const uint8_t cleared[] = {UNIT_UNKNOWN_04, UNIT_ORDERS, UNIT_CARGO_COUNT, UNIT_UNKNOWN_16,
+    static const uint8_t cleared[] = {UNIT_STATUS, UNIT_ORDERS, UNIT_CARGO_COUNT, UNIT_UNKNOWN_16,
                                       UNIT_UNKNOWN_10, UNIT_UNKNOWN_11};
     for (unsigned i = 0; i < sizeof cleared; i++)
         set_data_byte((uint16_t)(record + cleared[i]), 0);
@@ -296,4 +296,69 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
     AX = (uint16_t)unit;
     call_far_function(unit_reveal_surroundings, 0);
     AX = (uint16_t)unit;
+}
+
+static uint8_t unit_type_field(int type, uint16_t field)
+{
+    return data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + field));
+}
+
+static int is_ship(int type) { return type >= CARAVEL && type <= MAN_O_WAR; }
+
+static int is_soldier(int type)
+{
+    return type == SOLDIER || type == DRAGOON || (type >= REGULAR && type <= CONTINENTAL_ARMY);
+}
+
+/* Adds up something (enum StackTotal) over the units on the unit's tile. */
+LIFTED_FAR(unit_stack_total) /* int (int unit, int what) */
+{
+    uint16_t what = arg_far(1);
+    int16_t total = 0;
+    for (int16_t unit = first_on_tile((int16_t)arg_far(0)); unit >= 0; unit = next_on_tile(unit)) {
+        uint16_t record = unit_record(unit);
+        int type = data_byte((uint16_t)(record + UNIT_TYPE));
+        switch (what) {
+        case STACK_VALUE:
+            total = (int16_t)(total + unit_type_field(type, UNIT_TYPE_COST));
+            break;
+        case STACK_UNITS:
+            total++;
+            break;
+        case STACK_PIONEERS:
+            total = (int16_t)(total + (type == PIONEER));
+            break;
+        case STACK_SOLDIERS:
+            total = (int16_t)(total + is_soldier(type));
+            break;
+        case STACK_SCOUTS:
+            total = (int16_t)(total + (type == SCOUT));
+            break;
+        case STACK_SOLDIERS_AND_VETERANS:   /* the continental units, veterans, count twice */
+            total = (int16_t)(total + (type == SOLDIER || type == DRAGOON ||
+                                       data_byte((uint16_t)(record + UNIT_SPECIALTY)) == VETERAN_SOLDIER) +
+                              (type >= REGULAR && type <= CONTINENTAL_ARMY));
+            break;
+        case STACK_ARMED_LAND_UNITS:
+            total = (int16_t)(total + (!is_ship(type) && unit_type_field(type, UNIT_TYPE_ATTACK) > 1));
+            break;
+        case STACK_ATTACK_STRENGTH:
+            if (is_water(data_byte((uint16_t)(record + UNIT_X)), data_byte((uint16_t)(record + UNIT_Y))) == is_ship(type))
+                total = (int16_t)(total + call_far_function(unit_combat_strength, 2, (uint16_t)unit, 1));
+            break;
+        case STACK_ARTILLERY:
+            total = (int16_t)(total + (type == ARTILLERY));
+            break;
+        case STACK_CARGO_HOLDS:
+            if (is_ship(type))
+                total = (int16_t)(total + unit_type_field(type, UNIT_TYPE_CARGO));
+            break;
+        case STACK_LARGEST_HOLDS:
+            if (is_ship(type) && !(data_byte((uint16_t)(record + UNIT_STATUS)) & UNIT_STATUS_DAMAGED) &&
+                unit_type_field(type, UNIT_TYPE_CARGO) > total)
+                total = unit_type_field(type, UNIT_TYPE_CARGO);
+            break;
+        }
+    }
+    AX = (uint16_t)total;
 }

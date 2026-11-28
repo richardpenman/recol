@@ -73,7 +73,8 @@ enum {
     UNIT_Y = 0x01,              /* byte */
     UNIT_TYPE = 0x02,           /* byte: the order of @UNIT in NAMES.TXT */
     UNIT_NATION = 0x03,         /* low 4 bits */
-    UNIT_UNKNOWN_04 = 0x04,     /* byte: 0 when created */
+    UNIT_STATUS = 0x04,         /* byte: flags, 0 when created */
+    UNIT_STATUS_DAMAGED = 0x80, /* damaged artillery (2 less strength); ships: not counted as holds */
     UNIT_MOVES_LEFT = 0x05,     /* byte */
     UNIT_HOME_VILLAGE = 0x06,   /* signed byte: a native unit's village, or -1 (when created: the
                                    colony on its tile, or -1) */
@@ -95,6 +96,21 @@ enum {
                                            no new units above 200 */
     MAXIMUM_UNIT_COUNT = 300,   /* the size of the table; computer players stop at 292 */
     HEADER_UNKNOWN_538E = 0x538e,       /* word */
+};
+
+/* What unit_stack_total adds up over the units on a tile. */
+enum StackTotal {
+    STACK_VALUE = 0,            /* the unit types' "cost" column */
+    STACK_UNITS = 2,
+    STACK_PIONEERS = 3,
+    STACK_SOLDIERS = 4,         /* soldiers, dragoons and the regular and continental units */
+    STACK_SCOUTS = 5,
+    STACK_SOLDIERS_AND_VETERANS = 6,    /* also veteran soldiers in other units */
+    STACK_ARMED_LAND_UNITS = 10,        /* land units with an attack above 1 */
+    STACK_ATTACK_STRENGTH = 11, /* of the units in their element (ships at sea, the others on land) */
+    STACK_ARTILLERY = 12,
+    STACK_CARGO_HOLDS = 13,     /* of the ships */
+    STACK_LARGEST_HOLDS = 14,   /* the most holds of one (undamaged) ship */
 };
 
 /* The unit types, in the order of @UNIT in NAMES.TXT. */

@@ -206,3 +206,5 @@ res_05eb_03d6 colony_building_level
 res_05eb_0410 building_top_level
 res_05eb_0434 selected_colony_highest_level
 res_05eb_0470 selected_colony_town_hall_level
+res_0427_0d38 unit_stack_total
+res_057e_004a unit_combat_strength
