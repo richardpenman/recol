@@ -35,7 +35,8 @@ enum {
     TRIBE_NAME_ADJECTIVE = 0x02,    /* "Inca" */
     TRIBE_NAME_TREASURE = 0x04,     /* "Jewelled Relics" */
     COUNTRY_NAMES = 0x8d42,         /* the 4 Europeans' @COUNTRY ("England") */
-    LABEL_THE = 0x2e02,             /* LABELS.TXT: "The" */
+    LABEL_NOTHING = 0x2dfa,         /* LABELS.TXT: "Nothing" */
+    LABEL_THE = 0x2e02,             /* "The" */
     LABEL_REBEL = 0x2e44,
     LABEL_TORY = 0x2e46,
     LABEL_REBELS = 0x2e66,
@@ -163,6 +164,13 @@ enum {
     BUILDING_COST = 0x0a,           /* word: hammers */
 };
 
+/* What a colony produces is a number: the buildings, then the units a colony can build. */
+enum {
+    PRODUCTION_FIRST_UNIT = 42,     /* artillery; then the wagon train, caravel ... frigate */
+    PRODUCTION_UNIT_COUNT = 7,
+};
+enum ProductionKind { PRODUCING_NOTHING, PRODUCING_BUILDING, PRODUCING_UNIT };
+
 /* The jobs of @JOB in NAMES.TXT: 8-byte records (by specialty). */
 enum {
     JOBS = 0x8ea2,
@@ -205,7 +213,7 @@ enum {
     UNIT_TYPE_ATTACK = 0x06,    /* byte */
     UNIT_TYPE_CARGO = 0x07,     /* byte: cargo holds */
     UNIT_TYPE_TRANSPORT_SIZE = 0x08,    /* byte: holds it takes on a ship (99: none) */
-    UNIT_TYPE_COST = 0x09,      /* byte: the "cost" column */
+    UNIT_TYPE_COST = 0x09,      /* byte: the hammers to build one, in 32s */
     UNIT_TYPE_TOOLS = 0x0a,     /* byte */
     UNIT_TYPE_GUNS = 0x0b,      /* byte */
     UNIT_TYPE_HULL = 0x0c,      /* byte */

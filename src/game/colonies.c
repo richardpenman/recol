@@ -277,3 +277,73 @@ LIFTED_FAR(selected_colony_colonist_specialty) /* int (int colonist) */
         AX = (uint16_t)(int16_t)(int8_t)data_byte(
             (uint16_t)(UNITS + tile_colonist((int16_t)(colonist - population)) * UNIT_SIZE + UNIT_SPECIALTY));
 }
+
+/* What a production number means: a building, a unit type, or nothing (*index, when not NULL,
+ * gets the building or unit type). */
+static int production_kind(int16_t item, int16_t *index)
+{
+    if (item < 0) {
+        *index = 0;
+        return PRODUCING_NOTHING;
+    }
+    if (item < PRODUCTION_FIRST_UNIT) {
+        *index = item;
+        return PRODUCING_BUILDING;
+    }
+    *index = (int16_t)(item - PRODUCTION_FIRST_UNIT);
+    if (*index >= PRODUCTION_UNIT_COUNT)
+        return PRODUCING_NOTHING;
+    *index = (int16_t)(*index + ARTILLERY);
+    return PRODUCING_UNIT;
+}
+
+LIFTED_FAR(production_decode) /* int (int item, int *index): enum ProductionKind */
+{
+    int16_t index;
+    AX = (uint16_t)production_kind((int16_t)arg_far(0), &index);
+    if (arg_far(1))
+        set_data_word(arg_far(1), (uint16_t)index);
+}
+
+LIFTED_FAR(production_name) /* char far *(int item) */
+{
+    int16_t index;
+    uint16_t name;
+    switch (production_kind((int16_t)arg_far(0), &index)) {
+    case PRODUCING_BUILDING:
+        name = data_word((uint16_t)(BUILDINGS + index * BUILDING_SIZE + BUILDING_NAME));
+        break;
+    case PRODUCING_UNIT:
+        name = data_word((uint16_t)(UNIT_TYPES + index * UNIT_TYPE_SIZE + UNIT_TYPE_NAME));
+        break;
+    default:
+        name = data_word(LABEL_NOTHING);
+        break;
+    }
+    uint16_t offset = call_far_function(string_table_entry_far, 1, name);
+    return_long((uint32_t)DX << 16 | offset);
+}
+
+/* The hammers a production number costs (*tools, when not NULL, gets the tools): a building's
+ * from its record; a unit's from its type (32 hammers per point, at least 40, never 40 to 51). */
+LIFTED_FAR(production_cost) /* int (int item, int *tools) */
+{
+    int16_t index, hammers = 0, tools = 0;
+    switch (production_kind((int16_t)arg_far(0), &index)) {
+    case PRODUCING_BUILDING:
+        hammers = (int16_t)data_word((uint16_t)(BUILDINGS + index * BUILDING_SIZE + BUILDING_COST));
+        tools = (int16_t)((int8_t)data_byte((uint16_t)(BUILDINGS + index * BUILDING_SIZE + BUILDING_TOOLS)) * 10);
+        break;
+    case PRODUCING_UNIT:
+        hammers = (int16_t)(data_byte((uint16_t)(UNIT_TYPES + index * UNIT_TYPE_SIZE + UNIT_TYPE_COST)) * 32);
+        if (hammers < 40)
+            hammers = 40;
+        else if (hammers < 52)
+            hammers = 52;
+        tools = (int16_t)((int8_t)data_byte((uint16_t)(UNIT_TYPES + index * UNIT_TYPE_SIZE + UNIT_TYPE_TOOLS)) * 10);
+        break;
+    }
+    if (arg_far(1))
+        set_data_word(arg_far(1), (uint16_t)tools);
+    AX = (uint16_t)hammers;
+}

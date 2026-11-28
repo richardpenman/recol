@@ -223,3 +223,6 @@ res_05eb_30b8 unit_load_cargo
 res_05eb_317c unit_unload_hold
 res_05eb_3208 unit_cargo_room
 res_05eb_32a0 unit_find_cargo
+res_05eb_32f8 production_decode
+res_05eb_334a production_name
+res_05eb_33aa production_cost
