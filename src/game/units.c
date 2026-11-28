@@ -152,3 +152,59 @@ LIFTED_FAR(unit_delete) /* void (int unit) */
     if (kept != 0 && unit <= kept)
         set_data_word(HEADER_UNIT_INDEX, (uint16_t)(kept - 1));
 }
+
+/* Puts the unit on a tile, first in the tile's list; on an empty tile the map gets the units'
+ * flag and nation (not for natives on a Lost City Rumour). */
+LIFTED_FAR(unit_put_on_tile) /* void (int unit in AX, int x in DX, int y in BX) */
+{
+    int16_t unit = (int16_t)AX, x = (int16_t)DX, y = (int16_t)BX;
+    AX = (uint16_t)x;
+    DX = (uint16_t)y;
+    int16_t first = (int16_t)call_far_function(unit_stack_at, 0);
+    uint16_t record = unit_record(unit);
+    set_data_byte((uint16_t)(record + UNIT_X), (uint8_t)x);
+    set_data_byte((uint16_t)(record + UNIT_Y), (uint8_t)y);
+    set_data_word((uint16_t)(record + UNIT_PREVIOUS_ON_TILE), 0xffff);
+    set_data_word((uint16_t)(record + UNIT_NEXT_ON_TILE), (uint16_t)first);
+    return_nothing();
+    if (first >= 0) {
+        set_data_word((uint16_t)(unit_record(first) + UNIT_PREVIOUS_ON_TILE), (uint16_t)unit);
+        return;
+    }
+    if (!is_inner_tile(x, y))
+        return;
+    call_far_function(map_set_flags, 4, (uint16_t)x, (uint16_t)y, 1, 1);
+    int nation = data_byte((uint16_t)(record + UNIT_NATION)) & 0x0f;
+    if (nation < EUROPEAN_NATION_COUNT || !has_rumour(x, y))
+        call_far_function(map_set_occupant_nation, 3, (uint16_t)x, (uint16_t)y, (uint16_t)nation);
+}
+
+static int16_t next_on_tile(int16_t unit)
+{
+    return unit >= 0 ? (int16_t)unit_field(unit, UNIT_NEXT_ON_TILE) : unit;
+}
+
+LIFTED_FAR(unit_nth_on_tile) /* int (int unit in AX, int n in DX): of the unit's tile, or -1 */
+{
+    int16_t n = (int16_t)DX, found = -1, index = -1;
+    for (int16_t unit = first_on_tile((int16_t)AX); unit >= 0 && found < 0; unit = next_on_tile(unit))
+        if (++index == n)
+            found = unit;
+    AX = (uint16_t)found;
+}
+
+LIFTED_FAR(unit_place_on_tile) /* int (int unit in AX): its place in the tile's list, from 0 */
+{
+    int16_t place = -1;
+    for (int16_t unit = (int16_t)AX; unit >= 0; unit = (int16_t)unit_field(unit, UNIT_PREVIOUS_ON_TILE))
+        place++;
+    AX = (uint16_t)place;
+}
+
+LIFTED_FAR(unit_count_on_tile) /* int (int unit): the units on its tile */
+{
+    int16_t count = 0;
+    for (int16_t unit = first_on_tile((int16_t)arg_far(0)); unit >= 0; unit = next_on_tile(unit))
+        count++;
+    AX = (uint16_t)count;
+}

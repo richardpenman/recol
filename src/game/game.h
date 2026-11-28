@@ -10,6 +10,7 @@ int is_water(int16_t x, int16_t y);             /* ocean or sea lane */
 int16_t occupant_nation(int16_t x, int16_t y);  /* the nation on the tile, or -1 */
 int16_t unit_nation_at(int16_t x, int16_t y);   /* the nation whose units are on the tile, or -1 */
 int16_t land_region(int16_t x, int16_t y);      /* the region of a land tile, or -1 */
+int has_rumour(int16_t x, int16_t y);           /* a Lost City Rumour on the tile */
 
 /* ---- the game header and the players (read from the save file) ---- */
 enum {

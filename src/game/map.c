@@ -14,6 +14,7 @@ enum {
     VIEW_TOP = 0x832e,
     VIEW_RIGHT = 0x8804,
     VIEW_BOTTOM = 0x8806,
+    RUMOUR_SEED = 0x0190,            /* word: where the Lost City Rumours are (0: none) */
 };
 
 /* Terrain layer: the low 5 bits are the terrain type (@UNFORESTED, @FORESTED and @OTHER in
@@ -199,4 +200,37 @@ LIFTED_FAR(map_distance) /* int (int dx, int dy) */
     if (dy <= 0)
         dy = (int16_t)-dy;
     AX = (uint16_t)(dy < dx ? dx + (dy >> 1) : dy + (dx >> 1));
+}
+
+LIFTED_FAR(map_village_nation) /* int (int x, int y): the tribe whose village is on the tile, or -1 */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
+    int16_t nation = -1;
+    if (is_inner_tile(x, y) && (tile_byte(MAP_FLAGS_LAYER, x, y) & TILE_HAS_SETTLEMENT)) {
+        nation = (int8_t)occupant_nation(x, y);
+        if (nation < EUROPEAN_NATION_COUNT)
+            nation = -1;
+    }
+    AX = (uint16_t)nation;
+}
+
+/* Whether the tile has a Lost City Rumour: the rumours are not stored but follow from the
+ * position and a seed, on unoccupied land (not arctic). */
+int has_rumour(int16_t x, int16_t y)
+{
+    uint16_t seed = data_word(RUMOUR_SEED);
+    if (!seed)
+        return 0;
+    uint16_t type = is_inner_tile(x, y) ? terrain_type(tile_byte(MAP_TERRAIN_LAYER, x, y)) : TERRAIN_OCEAN;
+    if (type == TERRAIN_OCEAN || type == TERRAIN_SEA_LANE || type == TERRAIN_ARCTIC)
+        return 0;
+    if ((int8_t)occupant_nation(x, y) >= 0)
+        return 0;
+    uint16_t pattern = (uint16_t)((y >> 2) * 0x13 + (x >> 2) * 0x11 + seed + 8) & 0x1f;
+    return (int16_t)(pattern - (x & 3) * 4) == (y & 3);
+}
+
+LIFTED_FAR(map_has_rumour) /* int (int x, int y) */
+{
+    AX = (uint16_t)has_rumour((int16_t)arg_far(0), (int16_t)arg_far(1));
 }
