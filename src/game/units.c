@@ -539,3 +539,74 @@ LIFTED_FAR(unit_stack_move_to) /* void (int unit, int x, int y) */
     }
     return_nothing();
 }
+
+/* The high 4 bits of UNIT_NATION: a bit per European nation that has seen the unit. */
+static void add_seen_by(int16_t unit, uint8_t bits)
+{
+    uint16_t field = (uint16_t)(unit_record(unit) + UNIT_NATION);
+    set_data_byte(field, (uint8_t)(data_byte(field) | bits));
+}
+
+static uint8_t seen_by_bit(uint16_t nation) { return (uint8_t)(0x10u << (nation & 31)); }
+
+LIFTED_FAR(unit_set_seen_by) /* void (int unit, int nation) */
+{
+    int16_t unit = (int16_t)arg_far(0);
+    if (unit >= 0)
+        add_seen_by(unit, seen_by_bit(arg_far(1)));
+    return_nothing();
+}
+
+LIFTED_FAR(unit_clear_seen_by) /* void (int unit) */
+{
+    int16_t unit = (int16_t)arg_far(0);
+    if (unit >= 0) {
+        uint16_t field = (uint16_t)(unit_record(unit) + UNIT_NATION);
+        set_data_byte(field, data_byte(field) & 0x0f);
+    }
+    return_nothing();
+}
+
+LIFTED_FAR(unit_stack_set_seen_by) /* void (int unit, int nation) */
+{
+    for (int16_t unit = first_on_tile((int16_t)arg_far(0)); unit >= 0; unit = next_on_tile(unit))
+        add_seen_by(unit, seen_by_bit(arg_far(1)));
+    return_nothing();
+}
+
+LIFTED_FAR(unit_stack_clear_seen_by) /* void (int unit) */
+{
+    for (int16_t unit = first_on_tile((int16_t)arg_far(0)); unit >= 0; unit = next_on_tile(unit)) {
+        uint16_t field = (uint16_t)(unit_record(unit) + UNIT_NATION);
+        set_data_byte(field, data_byte(field) & 0x0f);
+    }
+    return_nothing();
+}
+
+/* Adds "seen by" bits to the unit and the units after it on its tile. */
+LIFTED_FAR(unit_stack_add_seen_by) /* void (int unit, int bits) */
+{
+    for (int16_t unit = (int16_t)arg_far(0); unit >= 0; unit = next_on_tile(unit))
+        add_seen_by(unit, (uint8_t)arg_far(1));
+    return_nothing();
+}
+
+LIFTED_FAR(unit_stack_has_ship) /* int (int unit) */
+{
+    int found = 0;
+    for (int16_t unit = first_on_tile((int16_t)arg_far(0)); unit >= 0 && !found; unit = next_on_tile(unit))
+        found = is_ship(data_byte((uint16_t)(unit_record(unit) + UNIT_TYPE)));
+    AX = (uint16_t)found;
+}
+
+/* Marks the unit's stack as seen by each European nation with units or a colony next to it. */
+LIFTED_FAR(unit_stack_mark_seen_by_neighbours) /* void (int unit) */
+{
+    int16_t unit = (int16_t)arg_far(0);
+    uint16_t record = unit_record(unit);
+    for (uint16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++)
+        if (call_far_function(map_nation_adjacent, 3, data_byte((uint16_t)(record + UNIT_X)),
+                              data_byte((uint16_t)(record + UNIT_Y)), nation))
+            call_far_function(unit_stack_set_seen_by, 2, (uint16_t)unit, nation);
+    return_nothing();
+}

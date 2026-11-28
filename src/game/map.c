@@ -319,3 +319,60 @@ LIFTED_FAR(map_count_neighbours_with_flags) /* int (int x, int y, int flags) */
     }
     AX = (uint16_t)count;
 }
+
+/* Whether a tile next to (x, y) has units or a colony of the nation. */
+static int nation_adjacent(int16_t x, int16_t y, int16_t nation)
+{
+    if (!is_inner_tile(x, y))
+        return 0;
+    for (int i = 0; i < DIRECTION_COUNT; i++) {
+        int16_t nx = (int16_t)(x + direction(DIRECTION_DX, i)), ny = (int16_t)(y + direction(DIRECTION_DY, i));
+        if (unit_nation_at(nx, ny) == nation ||
+            (int16_t)call_far_function(map_colony_nation, 2, (uint16_t)nx, (uint16_t)ny) == nation)
+            return 1;
+    }
+    return 0;
+}
+
+LIFTED_FAR(map_nation_adjacent) /* int (int x, int y, int nation) */
+{
+    AX = (uint16_t)nation_adjacent((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+}
+
+/* The "seen by" bits (0x10 << nation) for a tile: the nation on it (when `nation` is European)
+ * and each European nation next to it. */
+LIFTED_FAR(map_seen_by_mask) /* int (int x, int y, int nation) */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
+    uint16_t mask = 0;
+    if ((int16_t)arg_far(2) < EUROPEAN_NATION_COUNT)
+        mask = (uint16_t)(0x10u << ((uint8_t)occupant_nation(x, y) & 31));
+    for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++)
+        if (nation_adjacent(x, y, nation))
+            mask |= (uint16_t)(0x10 << nation);
+    AX = mask;
+}
+
+/* Whether an offset is within a radius: 1 the 4 nearest tiles, 2 the 3x3 square, 3 adds the
+ * tiles 2 away in a line, more the 5x5 square without its corners. (The absolute values are left
+ * in the arguments.) */
+LIFTED_FAR(map_offset_within_radius) /* int (int dx, int dy, int radius) */
+{
+    int16_t dx = (int16_t)arg_far(0), dy = (int16_t)arg_far(1), radius = (int16_t)arg_far(2);
+    if (dx <= 0)
+        dx = (int16_t)-dx;
+    if (dy <= 0)
+        dy = (int16_t)-dy;
+    set_arg_far(0, (uint16_t)dx);
+    set_arg_far(1, (uint16_t)dy);
+    int within = dx + dy <= 1;
+    if (radius != 1) {
+        within |= dx < 2 && dy < 2;
+        if (radius != 2) {
+            within |= dx + dy <= 2;
+            if (radius != 3)
+                within |= dx < 2 || dy < 2;
+        }
+    }
+    AX = (uint16_t)within;
+}
