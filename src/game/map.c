@@ -402,7 +402,7 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     set_word(VIEW_HEIGHT, height);
     set_word(VIEW_DRAW_LEFT, (int16_t)(left - 1));
     set_word(VIEW_DRAW_TOP, (int16_t)(top - 1));
-    if (!word_at(VIEW_UNKNOWN_15A)) {
+    if (!word_at(MAP_LARGE)) {
         set_word(VIEW_DRAW_WIDTH, map_width);
         set_word(VIEW_DRAW_HEIGHT, map_height);
     } else if (!word_at(VIEW_SMALL)) {

@@ -462,7 +462,7 @@ static void draw_terrain(int16_t x, int16_t y, int16_t width, int16_t nation, in
     /* the first tile's bytes in the layers, and a row's length */
     FarPointer terrain, flags, visibility;
     uint16_t stride;
-    if (word_at(VIEW_UNKNOWN_15A)) {
+    if (word_at(MAP_LARGE)) {
         /* the layers hold the drawn area only (from VIEW_DRAW_LEFT/TOP) */
         uint16_t first = (uint16_t)((row + 1) * row_length() + column + 1);
         terrain = far_pointer_add(data_far_pointer(MAP_TERRAIN_LAYER), first);

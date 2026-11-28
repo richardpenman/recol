@@ -82,7 +82,8 @@ enum {
     VIEW_SCREEN_TOP = 8,             /* below the top line */
     VIEW_TILE_PIXELS_COPY = 0x5ad4,  /* word: VIEW_TILE_PIXELS again (the horizontal one) */
     VIEW_SMALL = 0x18a,              /* word: a 5 x 5 view (zoom 0) instead */
-    VIEW_UNKNOWN_15A = 0x15a,        /* word: when 0, the drawn area is the whole map */
+    MAP_LARGE = 0x15a,               /* word: the map has more than 12000 tiles (map_update_large_flag);
+                                        when 0, the drawn area is the whole map */
     VIEW_SPRITE_SCALE = 0x186,       /* word: 100 >> zoom, the sprites' size in percent
                                         (sprite_draw_scaled below 100) */
     VIEW_SCROLL_STEP = 0x188,        /* word: (5 << zoom) + 5, the tiles the view moves by when
@@ -296,6 +297,119 @@ enum {
     MOUSE_POINTER_LEVEL = 0xa899,   /* signed byte: shown at 0, hidden below (mouse_pointer_hide) */
     MOUSE_POINTER_DRAWN = 0x92f8,   /* word: the game draws the pointer itself, not the driver */
     TIMER_TICKS = 0x8338,           /* long: counted by the game's timer interrupt (timer_ticks) */
+};
+
+/* Colony report options, screen state, the natives' land claims, labels, the sound card and the
+   timer's hooks, the mouse pointer's procedures, madspack I/O, tribe and nation statistics. */
+enum {
+    /* word: colony_report_options_dialog: a bit per GAME.TXT @COLONYOPTIONS line (set: that report
+       is off), bits 0x3ff */
+    COLONY_REPORT_OPTIONS = 0x5384,
+    /* byte: toggled by colony_screen_toggle_numbers and the key handler; copied into
+       ICON_ROW_SHOW_NUMBERS while the colony screen draws icon rows */
+    COLONY_SCREEN_SHOW_NUMBERS = 0x0336,
+    /* word: icon_row_draw/icon_rows_draw also draw the amounts as numbers when set (colony screen,
+       reports set it around their drawing) */
+    ICON_ROW_SHOW_NUMBERS = 0x0070,
+    /* word: colony_screen_set_job_tile sets it; selected_colony_approve_job_change checks the tile's
+       native claim and clears it */
+    COLONY_SCREEN_JOB_TILE_SET = 0x0bb8,
+    /* word: the tile offset (0..4) around the colony, see DS:0bb8 */
+    COLONY_SCREEN_JOB_TILE_X = 0x9cce,
+    /* word: the y of COLONY_SCREEN_JOB_TILE_X */
+    COLONY_SCREEN_JOB_TILE_Y = 0x9cd0,
+    /* byte[25]: 5x5 around the colony (x + 5*y): the tribe claiming the tile or -1; written by
+       selected_colony_compute_native_claims, cleared to 0xff when the land is bought
+       (approve_job_change), read by colony_screen_draw_land and the tile placement */
+    SELECTED_COLONY_NATIVE_CLAIMS = 0x8d9e,
+    /* word: selected_colony_place_colonist_on_best_tile's result: the chosen tile's production;
+       ai_colony_plan and colony_screen_colonist_job_menu read it */
+    BEST_TILE_PRODUCTION = 0x8dbe,
+    /* word: its best score (ai_colony_plan rescales and compares it) */
+    BEST_TILE_SCORE = 0x8dc0,
+    /* byte: 1 while selected_colony_place_colonist_on_best_tile tries tiles;
+       selected_colony_set_tile_worker tests it (less certain) */
+    COLONY_TRIAL_PLACEMENT = 0x034d,
+    /* word: 1 during ai_colony_plan's placement (set at 17a9, cleared at 2a63); the tile placement
+       scores differently while set (less certain) */
+    AI_COLONY_PLANNING = 0x035e,
+    /* word: cleared by europe_screen_click_exit and when a ship sails (europe_ship_set_sail), set by
+       the key handler (less certain) */
+    EUROPE_SCREEN_RUNNING = 0x9e38,
+    /* word: 0 market, 1 docks, 2 dock units: which europe_screen_blink redraws; set by the click
+       handlers, cycled by the key handler (COLONY_SCREEN_FOCUS's twin) */
+    EUROPE_SCREEN_FOCUS = 0x0f9a,
+    /* word: toggled by europe_screen_blink, tested by the three draw functions */
+    EUROPE_SCREEN_BLINK = 0x9e40,
+    /* word: the y of the next line of the buy/sell receipt (europe_screen_receipt_clear/_next_line) */
+    EUROPE_SCREEN_RECEIPT_Y = 0x0fc8,
+    /* word: set before choice lists (train, recruit, purchase, job and production menus, next
+       father); message_draw_help_hint shows "(F1 for Help)" and message_run handles the key */
+    MESSAGE_HELP_AVAILABLE = 0x1f66,
+    /* word: LABELS.TXT "(F1 for Help)" (calibrated with LABEL_REBELS = 0x2e66: line 15 + (addr -
+       0x2dba)/2) */
+    LABEL_F1_FOR_HELP = 0x2f34,
+    /* word: LABELS.TXT @CTITLE "BUY" (the colony production box's first button) */
+    LABEL_BUY = 0x93a2,
+    /* word: @CTITLE "CHANGE" */
+    LABEL_CHANGE = 0x93a4,
+    /* byte[6][4]: {building, output, input, output}: armory tools->muskets, blacksmith's house
+       ore->tools, fur trader's house furs->coats, distiller sugar->rum, tobacconist tobacco->cigars,
+       weaver cotton->cloth; ai_colony_needs_better_factory */
+    AI_FACTORY_CHAINS = 0x0864,
+    /* byte[29]: nation_count_specialties: the nation's units and colonists per specialty */
+    SPECIALTY_COUNTS = 0x9430,
+    /* byte[8]: tribe_gather_statistics: the sum of the tribe's villages' populations (next to
+       TRIBE_VILLAGE_COUNTS 0x962a) */
+    TRIBE_POPULATIONS = 0x9622,
+    /* byte[16]: tribe_gather_statistics: the tribe's villages per land region */
+    REGION_VILLAGE_COUNTS = 0x947e,
+    /* byte[12]: per nation (tribes at +4): summed unit_combat_strength (byte_add_capped);
+       selected_colony_place_colonist_on_best_tile compares it (less certain) */
+    NATION_STRENGTH = 0x9180,
+    /* byte[12][16]: the same per land region (less certain) */
+    NATION_REGION_STRENGTH = 0x918c,
+    /* byte: set by sound_driver_link, read by sound_driver_linked */
+    SOUND_DRIVER_LINKED = 0x26a2,
+    /* byte[16][8]: {id, port word, irq, dma, ?, driver letter, 0}: 0 none 'N', 1 'I', 0x10.. AdLib
+       'A', 0x20.. 'P', 0x30.. 'R', 0x38 'G'; 0xff ends; sound_card_driver_letter/_index */
+    SOUND_CARDS = 0x26f0,
+    /* word: timer_set_sound_driver: the driver's segment; timer_interrupt calls sound_driver_tick
+       every 5 ticks while set */
+    TIMER_SOUND_DRIVER = 0x92f6,
+    /* word: set by timer_interrupt from sound_driver_tick's result; while set the interrupt calls
+       sound_driver_service */
+    TIMER_SOUND_SERVICE = 0x92f4,
+    /* byte: timer_interrupt counts it down from 5 */
+    TIMER_SOUND_COUNTDOWN = 0x0376,
+    /* word: near procedure set by mouse_initialize (mouse_pointer_erase_vga); also 07dc draw
+       (mouse_pointer_draw_vga), 07de screen_show_merge_pointer, 07e0 screen_show_copy_rows, 07e2 the
+       redraw */
+    MOUSE_POINTER_ERASE_PROC = 0x07da,
+    /* word: see DS:07da */
+    MOUSE_POINTER_DRAW_PROC = 0x07dc,
+    /* byte: mouse_pointer_hold/_release set and clear it; mouse_driver_callback only records the
+       position while set */
+    MOUSE_POINTER_HELD = 0x058a,
+    /* word: with MOUSE_POINTER_X (0x92fc): the pointer's position (mouse_driver_callback) */
+    MOUSE_POINTER_Y = 0x92fe,
+    /* byte[256]: the 16x16 pointer composed by mouse_pointer_compose (0xff transparent) */
+    MOUSE_POINTER_IMAGE = 0x06d4,
+    /* long: bytes written by madspack_write_memory/_file */
+    MADSPACK_OUTPUT_COUNT = 0xa628,
+    /* long: bytes the output may still take (-1: unlimited) */
+    MADSPACK_OUTPUT_LIMIT = 0xa62c,
+    /* long: bytes left to read (-1: unlimited) */
+    MADSPACK_INPUT_LIMIT = 0xa630,
+    /* long: bytes read */
+    MADSPACK_INPUT_COUNT = 0xa634,
+    /* far: madspack_write_memory's destination */
+    MADSPACK_OUTPUT_POINTER = 0xa63e,
+    /* far: madspack_read_memory's source */
+    MADSPACK_INPUT_POINTER = 0xa648,
+    /* far: madspack_set_work_buffer's second argument (the first, the buffer, at DS:245a);
+       madspack_release_work_buffer calls it */
+    MADSPACK_WORK_BUFFER_RELEASE = 0x245e,
 };
 
 /* The colony and Europe screens' input state, the C library's files and vectors, the game's
@@ -841,8 +955,10 @@ enum {
 };
 enum ProductionKind { PRODUCING_NOTHING, PRODUCING_BUILDING, PRODUCING_UNIT };
 
-/* The goods' names: a word per cargo, string table indices (judging by their use). */
-enum { CARGO_NAMES = 0x93b2 };
+/* The goods' names: a word per cargo, string table indices (colony_screen_status_transfer, the
+ * Europe screen). DS:93b2 holds LABELS.TXT's @CMESSAGE labels ("bought for" ... 15 "Loading",
+ * 16 "Unloading"), which status_append_message_label appends. */
+enum { CARGO_NAMES = 0x97c0, COLONY_MESSAGE_LABELS = 0x93b2 };
 
 /* What each kind of goods is made from: a signed byte per cargo (rum: sugar ... muskets: tools;
  * horses: horses), -1 for raw goods. */
@@ -889,6 +1005,7 @@ enum {
     VILLAGE_Y = 0x01,           /* byte */
     VILLAGE_NATION = 0x02,      /* byte: the tribe's nation (4 to 11) */
     VILLAGE_FLAGS = 0x03,       /* byte */
+    VILLAGE_POPULATION = 0x04,  /* byte: village_create sets village_max_population; summed per tribe */
     SELECTED_VILLAGE = 0x8d4c,  /* word: the index village_select was given */
     SELECTED_VILLAGE_RECORD = 0x8d4a,   /* word */
 };
@@ -922,6 +1039,7 @@ enum {
     TRIBES = 0x5ad6,                /* the 8 native tribes: 78-byte records */
     TRIBE_SIZE = 0x4e,
     TRIBE_LEVEL = 0x02,             /* byte: @TRIBES' fourth column (0: nomadic to 3: the Incas) */
+    TRIBE_LAND_SALES = 0x05,        /* byte: land bought from the tribe, added to the price (less certain) */
     TRIBE_RELATIONS = 0x3a,
     TRIBE_ALARM = 0x46,             /* a word per European nation: the alarm, in percent (the
                                        leader's mood in messages is its quarter) */
@@ -942,6 +1060,8 @@ enum {
     MARKET_SPREADS = 0x9700,            /* 9-byte records per cargo; the first: a signed byte, the
                                            buying price above the selling price (judging by its use) */
     MARKET_RECORD_SIZE = 9,              /* a nation's units in Europe are at x = y = this + nation */
+    EUROPEAN_NATION_IMMIGRANT_SEQUENCE = 0x44,  /* byte: a 5-bit LFSR state (europe_random_immigrant) */
+    EUROPEAN_NATION_IMMIGRANT_OFFSET = 0x45,    /* byte: added to it, & 31, retried until below 25 */
     EUROPEAN_NATION_PRICES = 0x4c,      /* a signed byte per cargo: the price in its market (the
                                            selling price is one less; buying adds the spread) */
     MAXIMUM_GOLD = 999999,
