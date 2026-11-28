@@ -17,6 +17,7 @@ enum {
     HEADER_FLAGS = 0x5382,      /* word */
     HEADER_FLAG_INDEPENDENCE = 0x01,    /* (judging by its use: the rebels and tories get names) */
     YEAR = 0x538a,              /* word: the game's year (compared with 1600, 1790 ...) */
+    SEASON = 0x538c,            /* word: the season (its name a string table index at DS:9800) */
     PLAYING_NATION = 0x5394,    /* byte: the nation whose turn it is */
     REVEAL_MAP = 0x53a2,        /* word: the whole map drawn, as no nation sees it (cheat mode) */
     DIFFICULTY = 0x53a6,        /* byte: the difficulty level (@DIFFICULTY in NAMES.TXT) */
@@ -169,6 +170,25 @@ enum {
     MESSAGE_INPUT_DEFAULT = 0xa5b4, /* word: near pointer to the text first shown */
     MESSAGE_INPUT_LENGTH = 0xa5b6,  /* word: the most characters */
     MESSAGE_INPUT_NUMBER = 0x9cc8,  /* word: the number typed (message_show_number_input) */
+};
+
+/* The colony and Europe screens: the panel with the keyboard focus, which blinks; what is shown. */
+enum {
+    COLONY_SCREEN_FOCUS = 0x32e,    /* word: 0 land, 1 population, 2 port, 3 information, 4 goods */
+    COLONY_SCREEN_BLINK = 0x334,    /* word: the focused panel's blink phase */
+    COLONY_SCREEN_INFO_MODE = 0x337,    /* byte: the information panel: 0 production, 1 the units
+                                           there, 2 what is being built */
+    COLONY_SCREEN_BLINK_TIME = 0x8d5a,  /* long: the clock at the next blink */
+    COLONY_SCREEN_SELECTED_COLONIST = 0x8d7c,   /* word */
+    EUROPE_SCREEN_BLINK_TIME = 0x9e30,  /* long */
+    EUROPE_DOCK_UNIT_COUNT = 0x9e2a,    /* word: the units (not ships) on the docks */
+    EUROPE_DOCK_SCROLL = 0x9e2c,    /* word: the first dock unit shown */
+    EUROPE_BUTTON_HIGHLIGHT = 0x9e2e,   /* word: the button under the mouse: 0 recruit, 1 purchase, 2 train */
+    EUROPE_SHIP_COUNT = 0xfa2,      /* word: the nation's ships in Europe */
+    EUROPE_UNIT_COUNTS = 0x945a,    /* a byte per European nation: its units in Europe */
+    NEAREST_DISTANCE = 0x8db8,      /* word: the distance to what colony_find_nearest found */
+    SCORE_ICON_X = 0x2d0e,          /* words: where score_draw_next_icon draws */
+    SCORE_ICON_Y = 0x2d10,
 };
 
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
