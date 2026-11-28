@@ -1282,6 +1282,11 @@ res_0d1d_0750 crt_putchar
 res_0d1d_126a crt_null_check
 res_0d1d_0390 crt_restore_vectors
 res_0d1d_0e2c crt_execv
+res_0d1d_1e46 crt_getstream
+res_0d1d_2746 crt_sopen
+res_0d1d_196e crt_output
+res_0d1d_213e crt_heap_grow
+res_0d1d_2902 crt_stackavail
 res_0c2e_0022 palette_write_range
 res_0a58_03ce mouse_pointer_hold_if_drawn
 res_0a58_036b mouse_store_position

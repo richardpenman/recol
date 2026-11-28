@@ -1,5 +1,6 @@
 /* Verification of the hand-written replacements against the recompiled originals (lift.h). */
 #include "lift.h"
+#include "dos/machine.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -145,6 +146,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     int ret_before = ret_sp;
     memcpy(snapshot, mem, MEM_SIZE);
     depth++;
+    dos_journal_record();
     original();
     Cpu orig = cpu;
     memcpy(after_original, mem, MEM_SIZE);
@@ -154,13 +156,18 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     lift_result_long = 0;
     lift_result_byte = 0;
     lift_result_void = 0;
+    dos_journal_replay();
     replacement();
+    char journal_diff[64] = "";
+    int journal_differs = dos_journal_end(journal_diff, sizeof journal_diff);
     depth--;
     cpu_irq_hold--;
     calls++;
     verified[index].calls++;
     char diffs[512] = "";
     size_t len = 0;
+    if (journal_differs)
+        len += (size_t)snprintf(diffs + len, sizeof diffs - len, "%s", journal_diff);
 #define CHECK(reg)                                                                       \
     if (orig.reg != cpu.reg)                                                             \
         len += (size_t)snprintf(diffs + len, sizeof diffs - len, " " #reg " %04x != %04x", \

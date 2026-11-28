@@ -693,6 +693,7 @@ enum {
 enum {
     CTYPE_CLASSES = 0x27ed,
     CTYPE_UPPER = 0x01,
+    CTYPE_LOWER = 0x02,
 };
 
 /* ---- colonies (colonies.c): 202-byte records ---- */

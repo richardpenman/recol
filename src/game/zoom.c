@@ -67,12 +67,6 @@ static struct {
     uint16_t given_x, given_y, real_x, real_y;
 } Zoom = {.tile = FULL_TILE};
 
-#define RUN_ORIGINAL(name, popped)                                         \
-    do {                                                                   \
-        orig_##name();                                                     \
-        SP = (uint16_t)(SP - 4 - (popped)); /* (popped by the original) */ \
-    } while (0)
-
 static int16_t word_at(uint16_t offset) { return (int16_t)data_word(offset); }
 
 static int16_t view_zoom(void)

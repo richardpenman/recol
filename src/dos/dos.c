@@ -249,7 +249,7 @@ static int load_overlay(const char *name, uint16_t seg, uint16_t reloc)
 }
 
 /* ---- int 21h ---- */
-void dos_int21(void)
+static void dos_int21_run(void)
 {
     char name[64];
     uint8_t ah = AH;
@@ -523,6 +523,153 @@ void dos_int21(void)
         fail(1);
         break;
     }
+}
+
+/* ---- the journal of the replacements' verification (src/game/lift.c) ----
+ * The original of a replaced function runs first and its DOS calls are recorded (the inputs that
+ * matter, the registers and the memory after); the replacement then runs from the same state and
+ * its DOS calls are matched against the record and given the recorded results without running
+ * again (a file read twice would move on, a file written twice...): the files stay as the
+ * original left them, and a replacement making other calls is reported. */
+typedef struct {
+    uint16_t in[6];             /* AX, BX, CX, DX, DS and a checksum of the data read from memory */
+    uint32_t buffer;            /* a read's DS:DX: the data goes to the replay's buffer */
+    Cpu out;
+    uint16_t out_flags;
+    uint32_t changed_count, changed_start;
+} JournalCall;
+static int journal_mode;        /* 0 off, 1 recording, 2 replaying */
+static JournalCall *journal;
+static int journal_count, journal_capacity, journal_next, journal_mismatch;
+static uint32_t *journal_changed;   /* address << 8 | value */
+static uint32_t journal_changed_count, journal_changed_capacity;
+static uint8_t *journal_before;
+
+static uint16_t journal_checksum(uint16_t seg, uint16_t off, uint16_t count, int string)
+{
+    uint16_t sum = 0;
+    for (uint32_t i = 0; string ? i < 128 : i < count; i++) {
+        uint8_t b = RB(seg, (uint16_t)(off + i));
+        sum = (uint16_t)((sum << 3 | sum >> 13) + b);
+        if (string && !b)
+            break;
+    }
+    return sum;
+}
+
+/* The inputs of the call that decide what it does. */
+static void journal_inputs(uint16_t in[6])
+{
+    uint8_t ah = AH;
+    memset(in, 0, 6 * sizeof *in);
+    in[0] = AX;
+    switch (ah) {
+    case 0x3C: case 0x5B: in[2] = CX; /* fall through */
+    case 0x3D: case 0x41: case 0x43: case 0x4B:
+        in[5] = journal_checksum(DS, DX, 0, 1);
+        break;
+    case 0x4E: in[2] = CX; in[5] = journal_checksum(DS, DX, 0, 1); break;
+    case 0x3E: case 0x44: case 0x42: in[1] = BX; in[2] = CX; in[3] = DX; break;
+    case 0x3F: in[1] = BX; in[2] = CX; break;
+    case 0x40: in[1] = BX; in[2] = CX; in[5] = journal_checksum(DS, DX, CX, 0); break;
+    case 0x1A: in[3] = DX; in[4] = DS; break;
+    case 0x2F: case 0x4F: case 0x2A: case 0x2C: case 0x30: case 0x19: break;
+    default: in[1] = BX; in[2] = CX; in[3] = DX; break;
+    }
+    if (ah == 0x3E || ah == 0x44)
+        in[2] = in[3] = 0;
+    if (ah == 0x3E || ah == 0x2F || ah == 0x4F || ah == 0x1A || ah == 0x41 || ah == 0x3F || ah == 0x40 || ah == 0x4E)
+        in[0] = (uint16_t)(ah << 8);
+}
+
+void dos_journal_record(void)
+{
+    journal_mode = 1;
+    journal_count = 0;
+    journal_changed_count = 0;
+}
+
+void dos_journal_replay(void)
+{
+    journal_mode = 2;
+    journal_next = 0;
+    journal_mismatch = 0;
+}
+
+int dos_journal_end(char *buf, size_t size)
+{
+    int mode = journal_mode;
+    journal_mode = 0;
+    if (mode != 2)
+        return 0;
+    if (journal_mismatch) {
+        snprintf(buf, size, " DOS call %d differs", journal_mismatch);
+        return 1;
+    }
+    if (journal_next != journal_count) {
+        snprintf(buf, size, " DOS calls %d != %d", journal_count, journal_next);
+        return 1;
+    }
+    return 0;
+}
+
+void dos_int21(void)
+{
+    if (journal_mode == 1) {
+        if (journal_count == journal_capacity) {
+            journal_capacity = journal_capacity ? 2 * journal_capacity : 16;
+            journal = realloc(journal, (size_t)journal_capacity * sizeof *journal);
+        }
+        if (!journal_before)
+            journal_before = malloc(MEM_SIZE);
+        JournalCall *call = &journal[journal_count++];
+        journal_inputs(call->in);
+        call->buffer = LIN(DS, DX);
+        memcpy(journal_before, mem, MEM_SIZE);
+        dos_int21_run();
+        call->out = cpu;
+        call->out_flags = cpu_get_flags();
+        call->changed_start = journal_changed_count;
+        for (uint32_t a = 0; a < MEM_SIZE; a++)
+            if (mem[a] != journal_before[a]) {
+                if (journal_changed_count == journal_changed_capacity) {
+                    journal_changed_capacity = journal_changed_capacity ? 2 * journal_changed_capacity : 4096;
+                    journal_changed = realloc(journal_changed, journal_changed_capacity * sizeof *journal_changed);
+                }
+                journal_changed[journal_changed_count++] = a << 8 | mem[a];
+            }
+        call->changed_count = journal_changed_count - call->changed_start;
+        return;
+    }
+    if (journal_mode == 2) {
+        uint16_t in[6];
+        journal_inputs(in);
+        if (journal_mismatch || journal_next >= journal_count || memcmp(in, journal[journal_next].in, sizeof in)) {
+            if (!journal_mismatch)
+                journal_mismatch = journal_next + 1;
+            journal_next++;
+            AX = 1;
+            set_cf(1);
+            return;
+        }
+        JournalCall *call = &journal[journal_next++];
+        /* a read's data goes where this call reads to */
+        uint32_t shift = AH == 0x3F ? LIN(DS, DX) - call->buffer : 0;
+        cpu.a = call->out.a;
+        cpu.b = call->out.b;
+        cpu.c = call->out.c;
+        cpu.d = call->out.d;
+        cpu.es = call->out.es;
+        cpu_set_flags(call->out_flags);
+        for (uint32_t i = 0; i < call->changed_count; i++) {
+            uint32_t entry = journal_changed[call->changed_start + i];
+            uint32_t address = (entry >> 8) + shift;
+            if (address < MEM_SIZE)
+                mem[address] = (uint8_t)entry;
+        }
+        return;
+    }
+    dos_int21_run();
 }
 
 void dos_init(void)

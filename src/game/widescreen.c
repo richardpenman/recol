@@ -283,12 +283,6 @@ int wide_mouse_origin(int *x, int *y, int *width, int *height)
  * for the display (a dissolve) are not checked against the original (lift.h). */
 static void extend_panel_background(void);
 
-#define RUN_ORIGINAL(name, popped)                          \
-    do {                                                    \
-        orig_##name();                                      \
-        SP = (uint16_t)(SP - 4 - (popped)); /* (popped by the original) */ \
-    } while (0)
-
 static uint16_t surface_word(uint16_t surface, int i) { return data_word((uint16_t)(surface + 2 * i)); }
 
 /* Tiles the background pattern (as behind the panel) over a rectangle of the (whole) screen

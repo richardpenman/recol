@@ -1,0 +1,1827 @@
+/* The Microsoft C run-time library's files, rewritten in C: the DOS handle level (read, write,
+ * lseek, close with errno), the buffered streams (FILE records, _iob at DS:290e) over it, and
+ * the near heap's malloc and free. All their state stays in the emulated memory where the
+ * original keeps it, and they reach DOS through int 21h as the original does. */
+#include "game.h"
+#include "lift.h"
+#include "dos/machine.h"
+
+#include <stdint.h>
+
+enum {
+    DOS_MAJOR_VERSION = 0x27B4, /* byte: _osmajor */
+    DOS_ERRNO = 0x27B7,         /* byte: _doserrno, the last DOS error code */
+    HANDLE_COUNT = 0x27B9,      /* word: _nfile, the handles there is a CRT_HANDLE_FLAGS byte for */
+    TEMP_DIRECTORY = 0x27E8,    /* "\\": a temporary file's directory (removed by fclose) */
+    TEMP_SEPARATOR = 0x27EA,    /* "\\" */
+    DOS_ERROR_TO_ERRNO = 0x28FA,/* bytes: errno for DOS error codes 0..0x13 */
+    STREAM_EXTRA = 0x29AE,      /* the per-stream record parallel to _iob (StreamExtra) */
+    LAST_STREAM = 0x2A4E,       /* word: the last FILE record */
+    STDIO_BUFFERS = 0x2A50,     /* words: the temporary buffers of stdout, stderr, stdprn */
+    OPEN_STREAM_COUNT = 0x2AC2, /* word: _cflush, counted by fopen and setvbuf */
+    IO_HOOK_SIGNATURE = 0x2B16, /* word: 0xd6d6 if a hook (near pointer at 2b18) runs before I/O */
+    IO_HOOK = 0x2B18,
+    NULL_TEXT = 0x2AAF,         /* "(null)", printf's %s of a null pointer; its length at 2ab5 */
+    NULL_TEXT_LENGTH = 0x2AB5,
+    PRINTF_CLASSES = 0x2A56,    /* bytes: printf's character classes and state transitions */
+    STRING_STREAM = 0x2D30,     /* the FILE record sprintf writes through */
+    NEAR_HEAP = 0x2778,         /* the near heap's descriptor (start +6, rover +8, end +10) */
+    STDOUT = 0x2916,
+    STDERR = 0x291E,
+    STDPRN = 0x292E,
+};
+
+/* A FILE record: ptr, cnt, base, flag, file. */
+enum { FILE_PTR = 0, FILE_COUNT = 2, FILE_BASE = 4, FILE_FLAGS = 6, FILE_HANDLE = 7 };
+enum {
+    STREAM_READ = 0x01, STREAM_WRITE = 0x02, STREAM_UNBUFFERED = 0x04, STREAM_MY_BUFFER = 0x08,
+    STREAM_EOF = 0x10, STREAM_ERROR = 0x20, STREAM_STRING = 0x40, STREAM_READ_WRITE = 0x80,
+};
+/* The stream's extra record: flags, a one-character buffer, the buffer size, the number of a
+ * temporary file (removed by fclose). */
+enum { EXTRA_FLAGS = 0, EXTRA_CHARACTER = 1, EXTRA_BUFFER_SIZE = 2, EXTRA_TEMP_NUMBER = 4 };
+enum { EXTRA_USER_BUFFER = 0x01, EXTRA_TEMP_BUFFER = 0x10, EXTRA_CR_AT_END = 0x20 };
+/* CRT_HANDLE_FLAGS: per DOS handle */
+enum { HANDLE_EOF = 0x02, HANDLE_CRLF = 0x04, HANDLE_APPEND = 0x20, HANDLE_DEVICE = 0x40, HANDLE_TEXT = 0x80 };
+
+enum { EINVAL = 0x16, EBADF = 9, ENOSPC = 0x1C };
+
+#define CRT_SEGMENT (LOAD_SEG + 0x0D1D)
+
+static uint16_t stream_extra(uint16_t stream) { return (uint16_t)(stream - CRT_IOB + STREAM_EXTRA); }
+static uint8_t stream_flags(uint16_t stream) { return data_byte((uint16_t)(stream + FILE_FLAGS)); }
+static void set_stream_flags(uint16_t stream, uint8_t flags) { set_data_byte((uint16_t)(stream + FILE_FLAGS), flags); }
+static uint8_t stream_handle(uint16_t stream) { return data_byte((uint16_t)(stream + FILE_HANDLE)); }
+static uint16_t stream_word(uint16_t stream, int field) { return data_word((uint16_t)(stream + field)); }
+static void set_stream_word(uint16_t stream, int field, uint16_t v) { set_data_word((uint16_t)(stream + field), v); }
+static uint8_t extra_flags(uint16_t stream) { return data_byte(stream_extra(stream)); }
+static uint16_t extra_buffer_size(uint16_t stream) { return data_word((uint16_t)(stream_extra(stream) + EXTRA_BUFFER_SIZE)); }
+static uint8_t handle_flags(uint16_t handle) { return data_byte((uint16_t)(CRT_HANDLE_FLAGS + handle)); }
+static void set_handle_flags(uint16_t handle, uint8_t v) { set_data_byte((uint16_t)(CRT_HANDLE_FLAGS + handle), v); }
+/* The stream has a buffer (its own or the user's). */
+static int stream_buffered(uint16_t stream)
+{
+    return (stream_flags(stream) & (STREAM_UNBUFFERED | STREAM_MY_BUFFER)) || (extra_flags(stream) & EXTRA_USER_BUFFER);
+}
+
+/* The replacements work below the stack pointer of their entry, out of the way of the stack
+ * the originals would use: what they keep on the stack is where the originals keep it. */
+#define RESERVED_STACK 0x100
+static struct {
+    uint16_t si, di;
+} saved_registers[32];
+static int saved_count;
+/* At a replacement's entry: SI and DI kept (the originals preserve them; the code they call may
+ * not), the stack pointer moved down; leave() undoes both. */
+static uint16_t enter(void)
+{
+    uint16_t entry = SP;
+    if (saved_count < 32) {
+        saved_registers[saved_count].si = SI;
+        saved_registers[saved_count].di = DI;
+    }
+    saved_count++;
+    SP = (uint16_t)(entry - RESERVED_STACK);
+    return entry;
+}
+static void leave(uint16_t entry)
+{
+    SP = entry;
+    if (--saved_count < 32) {
+        SI = saved_registers[saved_count].si;
+        DI = saved_registers[saved_count].di;
+    }
+}
+/* Argument n of a far function entered with the stack pointer `entry`. */
+static uint16_t arg_at(uint16_t entry, int n) { return RW(SS, (uint16_t)(entry + 4 + 2 * n)); }
+static void set_arg_at(uint16_t entry, int n, uint16_t v) { WW(SS, (uint16_t)(entry + 4 + 2 * n), v); }
+
+/* memcpy in the data segment as the original does it (crt_memcpy): a byte first if the
+ * destination is odd, then words (both bytes read before they are written), then a byte. */
+static void move_data(uint16_t dst, uint16_t src, uint16_t count)
+{
+    uint16_t i = 0;
+    if ((dst & 1) && count) {
+        set_data_byte(dst, data_byte(src));
+        i = 1;
+    }
+    for (; (uint16_t)(count - i) >= 2; i = (uint16_t)(i + 2)) {
+        uint8_t low = data_byte((uint16_t)(src + i)), high = data_byte((uint16_t)(src + i + 1));
+        set_data_byte((uint16_t)(dst + i), low);
+        set_data_byte((uint16_t)(dst + i + 1), high);
+    }
+    if (i != count)
+        set_data_byte((uint16_t)(dst + i), data_byte((uint16_t)(src + i)));
+}
+
+/* ---- DOS ---- */
+
+/* int 21h with the registers set: the carry flag (an error, its code in AX). */
+static int dos_call(void)
+{
+    cpu_int(0x21);
+    return CF();
+}
+
+/* The hook the original calls before reading or writing, if one is installed. */
+static void io_hook(void)
+{
+    if (data_word(IO_HOOK_SIGNATURE) == 0xD6D6) {
+        PUSH(0);
+        cpu_call_near(CRT_SEGMENT, data_word(IO_HOOK));
+    }
+}
+
+/* _dosmaperr: _doserrno and errno from a DOS error code (AL), or errno itself in AH. */
+static uint16_t set_errno_from_dos(uint16_t error)
+{
+    uint8_t code = (uint8_t)error, errno_value = (uint8_t)(error >> 8);
+    set_data_byte(DOS_ERRNO, code);
+    if (!errno_value) {
+        if (data_byte(DOS_MAJOR_VERSION) >= 3 && code >= 0x20)
+            code = code >= 0x22 ? 0x13 : 5;
+        else if (code > 0x13)
+            code = 0x13;
+        errno_value = data_byte((uint16_t)(DOS_ERROR_TO_ERRNO + code));
+    }
+    uint16_t result = (uint16_t)(int16_t)(int8_t)errno_value;
+    set_data_word(CRT_ERRNO, result);
+    return result;
+}
+
+LIFTED_NEAR(crt_dos_map_error) /* register AX: the DOS error */
+{
+    AX = set_errno_from_dos(AX);
+}
+
+/* The library's common endings: -1 (DX too) with errno set, or the result. */
+static uint16_t io_fail(uint16_t error)
+{
+    set_errno_from_dos(error);
+    DX = 0xFFFF;
+    return 0xFFFF;
+}
+
+static uint16_t io_close(uint16_t handle)
+{
+    if (handle >= data_word(HANDLE_COUNT))
+        return io_fail(0x0900);
+    AH = 0x3E;
+    BX = handle;
+    if (dos_call())
+        return io_fail(AX);
+    set_handle_flags(handle, 0);
+    return 0;
+}
+
+LIFTED_FAR(crt_close) /* int close(int handle) */
+{
+    AX = io_close(arg_far(0));
+}
+
+static uint32_t io_long_fail(uint16_t error)
+{
+    io_fail(error);
+    return 0xFFFFFFFFu;
+}
+
+/* DOS's lseek (42h): the position, or -1 with the carry flag in *failed */
+static uint32_t dos_seek(uint16_t handle, uint32_t offset, uint8_t origin, int *failed)
+{
+    AH = 0x42;
+    AL = origin;
+    BX = handle;
+    CX = (uint16_t)(offset >> 16);
+    DX = (uint16_t)offset;
+    *failed = dos_call();
+    return (uint32_t)DX << 16 | AX;
+}
+
+static uint32_t io_seek(uint16_t handle, uint32_t offset, uint16_t origin)
+{
+    int failed;
+    if (handle >= data_word(HANDLE_COUNT))
+        return io_long_fail(0x0900);
+    if ((int32_t)offset < 0) {
+        /* a negative offset: only if the position it leads to is not before the start */
+        if (origin == 0)
+            return io_long_fail(EINVAL << 8);
+        uint32_t current = dos_seek(handle, 0, 1, &failed);
+        if (failed)
+            return io_long_fail(AX);
+        if (origin & 2) {
+            uint32_t end = dos_seek(handle, 0, 2, &failed);
+            if ((int32_t)(end + offset) < 0) {
+                dos_seek(handle, current, 0, &failed);
+                return io_long_fail(EINVAL << 8);
+            }
+        } else if ((int32_t)(current + offset) < 0) {
+            return io_long_fail(EINVAL << 8);
+        }
+    }
+    uint32_t position = dos_seek(handle, offset, (uint8_t)origin, &failed);
+    if (failed)
+        return io_long_fail(AX);
+    set_handle_flags(handle, handle_flags(handle) & (uint8_t)~HANDLE_EOF);
+    return position;
+}
+
+LIFTED_FAR(crt_lseek) /* long lseek(int handle, long offset, int origin) */
+{
+    return_long(io_seek(arg_far(0), (uint32_t)arg_far(2) << 16 | arg_far(1), arg_far(3)));
+}
+
+/* DOS's read (3fh) into DS:buffer. */
+static int dos_read(uint16_t handle, uint16_t buffer, uint16_t count)
+{
+    AH = 0x3F;
+    BX = handle;
+    CX = count;
+    DX = buffer;
+    return dos_call();
+}
+
+/* read(): in text mode CR LF becomes LF and ^Z ends the file. `entry`: the stack pointer at the
+ * original's entry (its one-byte look-ahead is read into its frame). */
+static uint16_t io_read(uint16_t handle, uint16_t buffer, uint16_t count, uint16_t entry)
+{
+    if (handle >= data_word(HANDLE_COUNT))
+        return io_fail(0x0900);
+    if (!count || (handle_flags(handle) & HANDLE_EOF))
+        return 0;
+    io_hook();
+    if (dos_read(handle, buffer, count))
+        return io_fail((uint16_t)(0x0900 | AL));
+    uint16_t got = AX;
+    if (!(handle_flags(handle) & HANDLE_TEXT))
+        return got;
+    set_handle_flags(handle, handle_flags(handle) & (uint8_t)~HANDLE_CRLF);
+    if (!got)
+        return 0;
+    if (data_byte(buffer) == '\n')
+        set_handle_flags(handle, handle_flags(handle) | HANDLE_CRLF);
+    uint16_t in = buffer, out = buffer, left = got;
+    uint16_t look_ahead = (uint16_t)(entry - 3);
+    while (left) {
+        uint8_t c = data_byte(in++);
+        if (c == 0x1A) {
+            set_handle_flags(handle, handle_flags(handle) | HANDLE_EOF);
+            break;
+        }
+        if (c == '\r') {
+            if (left != 1) {
+                if (data_byte(in) == '\n') {   /* CR LF: the LF only */
+                    left--;
+                    continue;
+                }
+            } else if (handle_flags(handle) & HANDLE_DEVICE) {
+                /* a CR last from a device: an LF, past the LF that follows (unless raw) */
+                AX = 0x4400;
+                BX = handle;
+                dos_call();
+                if (!(DX & 0x20)) {
+                    if (dos_read(handle, look_ahead, 1))
+                        return io_fail(AX);
+                }
+                c = '\n';
+            } else {
+                /* a CR last from a file: look at the next byte */
+                set_data_byte(look_ahead, 0);
+                if (dos_read(handle, look_ahead, 1))
+                    return io_fail(AX);
+                if (AX) {
+                    uint8_t next = data_byte(look_ahead);
+                    if (count == 1 && next == '\n') {
+                        c = '\n';
+                    } else {
+                        int failed;
+                        dos_seek(handle, 0xFFFFFFFFu, 1, &failed);
+                        if (next == '\n') {   /* the LF is read next time; the CR is dropped */
+                            left--;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        set_data_byte(out++, c);
+        left--;
+    }
+    return (uint16_t)(out - buffer);
+}
+
+LIFTED_FAR(crt_read) /* int read(int handle, void *buffer, unsigned count) */
+{
+    uint16_t entry = enter();
+    AX = io_read(arg_at(entry, 0), arg_at(entry, 1), arg_at(entry, 2), entry);
+    leave(entry);
+}
+
+/* DOS's write (40h) from DS:buffer. */
+static int dos_write(uint16_t handle, uint16_t buffer, uint16_t count)
+{
+    AH = 0x40;
+    BX = handle;
+    CX = count;
+    DX = buffer;
+    return dos_call();
+}
+
+/* Nothing was written: an error (no space), unless a device took a ^Z. `flags` is the
+ * original's lahf value in AH when a ^Z is accepted. */
+static uint16_t io_write_nothing(uint16_t handle, uint16_t buffer, uint16_t result)
+{
+    if ((handle_flags(handle) & HANDLE_DEVICE) && data_byte(buffer) == 0x1A)
+        return result;
+    return io_fail(ENOSPC << 8);
+}
+
+/* write(): in text mode LF becomes CR LF, through a buffer on the stack. `entry`: the stack
+ * pointer at the original's entry. */
+static uint16_t io_write(uint16_t handle, uint16_t buffer, uint16_t count, uint16_t entry)
+{
+    if (handle >= data_word(HANDLE_COUNT))
+        return io_fail(0x0900);
+    io_hook();
+    if (handle_flags(handle) & HANDLE_APPEND) {
+        int failed;
+        dos_seek(handle, 0, 2, &failed);
+        if (failed)
+            return io_fail(AX);
+    }
+    int has_newline = 0;
+    if (handle_flags(handle) & HANDLE_TEXT)
+        for (uint16_t i = 0; i < count && !has_newline; i++)
+            has_newline = data_byte((uint16_t)(buffer + i)) == '\n';
+    if (!has_newline) {
+        if (!count)
+            return 0;
+        if (dos_write(handle, buffer, count))
+            return io_fail((uint16_t)(0x0900 | AL));
+        if (AX)
+            return AX;
+        return io_write_nothing(handle, buffer, 0);
+    }
+    /* the stack buffer: 512 bytes if there is room, else 128 (stackavail at the original's
+     * check, after its frame of 8 bytes and two saved registers) */
+    uint16_t check_sp = (uint16_t)(entry - 2 - 8 - 4);
+    uint16_t available = data_word(STACK_LIMIT) < check_sp ? (uint16_t)(check_sp - data_word(STACK_LIMIT)) : 0;
+    uint16_t size = available >= 0x228 ? 0x200 : 0x80;
+    uint16_t end = (uint16_t)(check_sp - 2), start = (uint16_t)(end - size), out = start;
+    uint16_t saved_sp = SP;
+    SP = (uint16_t)(start - 8);
+    uint16_t written = 0, newlines = 0;
+    int stopped = 0;
+    uint16_t result = 0;
+    /* write the stack buffer out; on an error or a short write, the ending */
+    #define FLUSH()                                                                     \
+        do {                                                                            \
+            uint16_t n = (uint16_t)(out - start);                                       \
+            if (n) {                                                                    \
+                int failed = dos_write(handle, start, n);                               \
+                if (!failed)                                                            \
+                    written = (uint16_t)(written + AX);                                 \
+                if (failed || n > AX) {                                                 \
+                    stopped = 1;                                                        \
+                    if (!written) {                                                     \
+                        if (failed)                                                     \
+                            result = io_fail((uint16_t)(0x0900 | AL));                  \
+                        else {                                                          \
+                            FLAGS(F_SUB16, n, AX, (uint32_t)n - AX);                    \
+                            uint16_t ax = (uint16_t)((cpu_get_flags() & 0xFF) << 8 | AL); \
+                            result = io_write_nothing(handle, buffer, ax);              \
+                        }                                                               \
+                    }                                                                   \
+                    goto done;                                                          \
+                }                                                                       \
+            }                                                                           \
+            out = start;                                                                \
+        } while (0)
+    for (uint16_t i = 0; i < count; i++) {
+        uint8_t c = data_byte((uint16_t)(buffer + i));
+        if (c == '\n') {
+            if (out == end)
+                FLUSH();
+            set_data_byte(out++, '\r');
+            newlines++;
+        }
+        if (out == end)
+            FLUSH();
+        set_data_byte(out++, c);
+    }
+    FLUSH();
+done:
+    #undef FLUSH
+    SP = saved_sp;
+    if (stopped && !written)
+        return result;
+    if (written < newlines)
+        return io_fail((uint16_t)(written - newlines));
+    return (uint16_t)(written - newlines);
+}
+
+LIFTED_FAR(crt_write) /* int write(int handle, const void *buffer, unsigned count) */
+{
+    uint16_t entry = SP;
+    uint16_t handle = arg_far(0), buffer = arg_far(1), count = arg_far(2);
+    if (handle < data_word(HANDLE_COUNT) && (handle_flags(handle) & HANDLE_TEXT)) {
+        /* too little stack for the text mode's buffer: the original's stack overflow */
+        uint16_t check_sp = (uint16_t)(entry - 2 - 8 - 4);
+        uint16_t available = data_word(STACK_LIMIT) < check_sp ? (uint16_t)(check_sp - data_word(STACK_LIMIT)) : 0;
+        if (available <= 0xA8) {
+            RUN_ORIGINAL(crt_write, 0);
+            return;
+        }
+    }
+    enter();
+    AX = io_write(handle, buffer, count, entry);
+    leave(entry);
+}
+
+/* _dos_read / _dos_write (handle, far buffer, count, unsigned *done): 0 or the DOS error. */
+static void dos_transfer(uint8_t function)
+{
+    uint16_t handle = arg_far(0), count = arg_far(3), done = arg_far(4);
+    FarPointer buffer = arg_far_pointer(1);
+    io_hook();
+    uint16_t ds = DS;
+    AH = function;
+    BX = handle;
+    CX = count;
+    DS = buffer.segment;
+    DX = buffer.offset;
+    int failed = dos_call();
+    DS = ds;
+    if (failed) {
+        uint16_t error = AX;
+        set_errno_from_dos(error);
+        AX = error & 0xFF;
+        return;
+    }
+    set_data_word(done, AX);
+    AX = 0;
+}
+
+LIFTED_FAR(crt_dos_read) { dos_transfer(0x3F); }
+LIFTED_FAR(crt_dos_write) { dos_transfer(0x40); }
+
+LIFTED_FAR(crt_remove) /* int remove(const char *name) */
+{
+    AH = 0x41;
+    DX = arg_far(0);
+    AX = dos_call() ? io_fail(AX) : 0;
+}
+
+/* _dos_findfirst / _dos_findnext: through the caller's find_t as the DTA, the DTA restored after. */
+static void dos_find(uint8_t function, uint16_t name, uint16_t attributes, uint16_t find)
+{
+    uint16_t ds = DS;
+    AH = 0x2F;
+    dos_call();
+    uint16_t dta_segment = ES, dta_offset = BX;
+    AH = 0x1A;
+    DX = find;
+    dos_call();
+    AH = function;
+    if (function == 0x4E) {
+        DX = name;
+        CX = attributes;
+    }
+    int failed = dos_call();
+    uint16_t result = AX;
+    DS = dta_segment;
+    DX = dta_offset;
+    AH = 0x1A;
+    dos_call();
+    DS = ds;
+    if (failed) {
+        set_errno_from_dos(result);
+        AX = result & 0xFF;
+    } else {
+        AX = 0;
+    }
+}
+
+LIFTED_FAR(crt_dos_findfirst) /* unsigned _dos_findfirst(const char *name, unsigned attributes, struct find_t *find) */
+{
+    dos_find(0x4E, arg_far(0), arg_far(1), arg_far(2));
+}
+
+LIFTED_FAR(crt_dos_findnext) /* unsigned _dos_findnext(struct find_t *find) */
+{
+    dos_find(0x4F, 0, 0, arg_far(0));
+}
+
+/* ---- the near heap ---- */
+
+/* The search of _nmalloc (a register routine at 0d1d:2922): first fit from the rover, joining
+ * free blocks on the way, up to the end, then from the start up to the rover. A block is a
+ * word (its size, bit 0 set if free) and the data. 0 if there is no room; *last_free is left as
+ * the routine leaves DI (the last free block looked at in the last pass, or 0), which the heap's
+ * growing uses. */
+static uint16_t heap_search(uint16_t heap, uint16_t size, uint16_t *last_free)
+{
+    uint16_t at = data_word((uint16_t)(heap + 8)), limit = data_word((uint16_t)(heap + 10));
+    *last_free = 0;
+    for (;;) {
+        uint16_t header = at, word = data_word(header);
+        at = (uint16_t)(header + 2);
+        while (word & 1) {
+            /* free: joined with the free blocks after it while it is too small */
+            uint16_t data = at, free_size = (uint16_t)(word - 1);
+            *last_free = data;
+            for (;;) {
+                if (free_size >= size) {
+                    set_data_word(header, size);
+                    uint16_t rover = (uint16_t)(data + size);
+                    if (free_size != size)
+                        set_data_word(rover, (uint16_t)(free_size - size - 1));
+                    set_data_word((uint16_t)(heap + 8), rover);
+                    return data;
+                }
+                uint32_t next = (uint32_t)data + free_size;
+                if (next > 0xFFFF)
+                    goto fail;
+                word = data_word((uint16_t)next);
+                if (!(word & 1)) {
+                    header = (uint16_t)next;
+                    at = (uint16_t)(header + 2);
+                    break;
+                }
+                free_size = (uint16_t)(free_size + word + 1);
+                set_data_word(header, (uint16_t)(free_size + 1));
+            }
+        }
+        /* in use (or the end's marker): past it, or to the second pass at the limit */
+        if (header >= limit) {
+            if (limit & 1)
+                goto fail;
+            at = data_word((uint16_t)(heap + 6));
+            limit = data_word((uint16_t)(heap + 8));
+            if (limit == at)
+                goto fail;
+            limit--;
+            *last_free = 0;
+            continue;
+        }
+        uint32_t next = (uint32_t)at + word;
+        if (next > 0xFFFF)
+            goto fail;
+        at = (uint16_t)next;
+    }
+fail:
+    set_data_word((uint16_t)(heap + 8), data_word((uint16_t)(heap + 6)));
+    return 0;
+}
+
+static uint16_t heap_allocate(uint16_t size)
+{
+    if (size > 0xFFE8)
+        return 0;
+    uint16_t rounded = (uint16_t)((size + 1) & ~1);
+    uint16_t last_free;
+    uint16_t block = heap_search(NEAR_HEAP, rounded, &last_free);
+    if (block)
+        return block;
+    /* more memory for the heap from DOS (the original's register routine) */
+    BX = NEAR_HEAP;
+    CX = rounded;
+    DI = last_free;
+    PUSH(0);
+    crt_heap_grow();
+    if (CF())
+        return 0;
+    return heap_search(NEAR_HEAP, rounded, &last_free);
+}
+
+static void heap_free(uint16_t block)
+{
+    if (data_word(NEAR_HEAP + 6) >= block)
+        return;
+    uint16_t header = (uint16_t)(block - 2);
+    set_data_byte(header, data_byte(header) | 1);
+    if (data_word(NEAR_HEAP + 8) > header)
+        set_data_word(NEAR_HEAP + 8, header);
+}
+
+LIFTED_FAR(crt_nmalloc) /* void *_nmalloc(size_t size) */
+{
+    uint16_t si = SI, di = DI;
+    AX = heap_allocate(arg_far(0));
+    SI = si;
+    DI = di;
+}
+
+LIFTED_FAR(crt_malloc) /* void *malloc(size_t size) */
+{
+    uint16_t si = SI, di = DI;
+    AX = heap_allocate(arg_far(0));
+    SI = si;
+    DI = di;
+}
+
+LIFTED_FAR(crt_nfree) /* void _nfree(void *block) */
+{
+    heap_free(arg_far(0));
+    return_nothing();
+}
+
+LIFTED_FAR(crt_free) /* void free(void *block) */
+{
+    heap_free(arg_far(0));
+    return_nothing();
+}
+
+/* ---- streams ----
+ * The helpers take `entry`, the stack pointer at the original's entry, and give the functions
+ * they call theirs as the original's pushes leave it. */
+
+/* The stream gets a buffer of 512 bytes, or its one-character buffer. */
+static void stream_get_buffer(uint16_t stream)
+{
+    uint16_t buffer = heap_allocate(0x200);
+    uint16_t extra = stream_extra(stream);
+    if (buffer) {
+        set_stream_flags(stream, stream_flags(stream) | STREAM_MY_BUFFER);
+        set_data_word((uint16_t)(extra + EXTRA_BUFFER_SIZE), 0x200);
+    } else {
+        set_stream_flags(stream, stream_flags(stream) | STREAM_UNBUFFERED);
+        set_data_word((uint16_t)(extra + EXTRA_BUFFER_SIZE), 1);
+        buffer = (uint16_t)(extra + EXTRA_CHARACTER);
+    }
+    set_stream_word(stream, FILE_PTR, buffer);
+    set_stream_word(stream, FILE_BASE, buffer);
+    set_stream_word(stream, FILE_COUNT, 0);
+}
+
+LIFTED_NEAR(crt_getbuf) /* void _getbuf(FILE *stream) */
+{
+    uint16_t stream = arg_near(0), entry = enter();
+    uint16_t si = SI, di = DI;
+    stream_get_buffer(stream);
+    SI = si;
+    DI = di;
+    leave(entry);
+    AX = stream_word(stream, FILE_PTR);
+}
+
+static void stream_free_buffer(uint16_t stream)
+{
+    uint8_t flags = stream_flags(stream);
+    if ((flags & (STREAM_READ | STREAM_WRITE | STREAM_READ_WRITE)) && (flags & STREAM_MY_BUFFER)) {
+        heap_free(stream_word(stream, FILE_BASE));
+        set_stream_flags(stream, stream_flags(stream) & (uint8_t)~STREAM_MY_BUFFER);
+        set_stream_word(stream, FILE_BASE, 0);
+        set_stream_word(stream, FILE_PTR, 0);
+        set_stream_word(stream, FILE_COUNT, 0);
+    }
+}
+
+LIFTED_NEAR(crt_freebuf) /* void _freebuf(FILE *stream) */
+{
+    stream_free_buffer(arg_near(0));
+    return_nothing();
+}
+
+/* _filbuf: the buffer filled from the file; its first character, or -1 (EOF or error). */
+static uint16_t stream_fill(uint16_t stream, uint16_t entry)
+{
+    uint8_t flags = stream_flags(stream);
+    if (!(flags & (STREAM_READ | STREAM_WRITE | STREAM_READ_WRITE)) || (flags & STREAM_STRING))
+        return 0xFFFF;
+    if (flags & STREAM_WRITE) {
+        set_stream_flags(stream, flags | STREAM_ERROR);
+        return 0xFFFF;
+    }
+    flags |= STREAM_READ;
+    set_stream_flags(stream, flags);
+    if (!(flags & (STREAM_UNBUFFERED | STREAM_MY_BUFFER)) && !(extra_flags(stream) & EXTRA_USER_BUFFER))
+        stream_get_buffer(stream);
+    uint16_t base = stream_word(stream, FILE_BASE);
+    set_stream_word(stream, FILE_PTR, base);
+    uint16_t handle = stream_handle(stream);
+    uint16_t got = io_read(handle, base, extra_buffer_size(stream), (uint16_t)(entry - 16));
+    if (got == 0 || got == 0xFFFF) {
+        set_stream_flags(stream, stream_flags(stream) | (got ? STREAM_ERROR : STREAM_EOF));
+        set_stream_word(stream, FILE_COUNT, 0);
+        return 0xFFFF;
+    }
+    if ((handle_flags(handle) & (HANDLE_TEXT | HANDLE_EOF)) == (HANDLE_TEXT | HANDLE_EOF) &&
+        !(stream_flags(stream) & (STREAM_READ_WRITE | STREAM_WRITE)))
+        set_data_byte(stream_extra(stream), extra_flags(stream) | EXTRA_CR_AT_END);
+    set_stream_word(stream, FILE_COUNT, (uint16_t)(got - 1));
+    uint16_t p = stream_word(stream, FILE_PTR);
+    set_stream_word(stream, FILE_PTR, (uint16_t)(p + 1));
+    return data_byte(p);
+}
+
+LIFTED_FAR(crt_filbuf) /* int _filbuf(FILE *stream) */
+{
+    uint16_t entry = enter();
+    AX = stream_fill(arg_at(entry, 0), entry);
+    leave(entry);
+}
+
+/* _flsbuf: the buffer written out and the character (its argument, on the stack) put in it;
+ * the character, or -1. */
+static uint16_t stream_flush_put(uint16_t stream, uint16_t entry)
+{
+    uint16_t character = (uint16_t)(entry + 4);
+    uint8_t flags = stream_flags(stream);
+    if (!(flags & (STREAM_WRITE | STREAM_READ_WRITE)) || (flags & STREAM_STRING))
+        goto fail;
+    set_stream_word(stream, FILE_COUNT, 0);
+    if (flags & STREAM_READ) {
+        if (!(flags & STREAM_EOF))
+            goto fail;
+        set_stream_word(stream, FILE_PTR, stream_word(stream, FILE_BASE));
+        flags &= (uint8_t)~STREAM_READ;
+    }
+    flags = (uint8_t)((flags | STREAM_WRITE) & ~STREAM_EOF);
+    set_stream_flags(stream, flags);
+    uint16_t handle = stream_handle(stream);
+    int buffered;
+    if (flags & STREAM_MY_BUFFER)
+        buffered = 1;
+    else if (flags & STREAM_UNBUFFERED)
+        buffered = 0;
+    else if (extra_flags(stream) & EXTRA_USER_BUFFER)
+        buffered = 1;
+    else if ((stream == STDOUT || stream == STDERR || stream == STDPRN) && (handle_flags(handle) & HANDLE_DEVICE))
+        buffered = 0;
+    else {
+        stream_get_buffer(stream);
+        buffered = (stream_flags(stream) & STREAM_MY_BUFFER) != 0;
+    }
+    uint16_t written, wanted;
+    if (!buffered) {
+        written = io_write(handle, character, 1, (uint16_t)(entry - 16));
+        wanted = 1;
+    } else {
+        uint16_t base = stream_word(stream, FILE_BASE);
+        wanted = (uint16_t)(stream_word(stream, FILE_PTR) - base);
+        set_stream_word(stream, FILE_PTR, (uint16_t)(base + 1));
+        set_stream_word(stream, FILE_COUNT, (uint16_t)(extra_buffer_size(stream) - 1));
+        if (wanted) {
+            written = io_write(handle, base, wanted, (uint16_t)(entry - 18));
+        } else {
+            written = 0;
+            if (handle_flags(handle) & HANDLE_APPEND)
+                io_seek(handle, 0, 2);
+        }
+        set_data_byte(stream_word(stream, FILE_BASE), data_byte(character));
+    }
+    if (written != wanted)
+        goto fail;
+    return data_byte(character);
+fail:
+    set_stream_flags(stream, stream_flags(stream) | STREAM_ERROR);
+    return 0xFFFF;
+}
+
+/* _flsbuf called with the stack pointer `entry` and the character c pushed as its argument. */
+static uint16_t stream_flush_put_value(uint16_t c, uint16_t stream, uint16_t entry)
+{
+    WW(SS, (uint16_t)(entry + 4), c);
+    WW(SS, (uint16_t)(entry + 6), stream);
+    return stream_flush_put(stream, entry);
+}
+
+LIFTED_FAR(crt_flsbuf) /* int _flsbuf(int c, FILE *stream) */
+{
+    uint16_t entry = enter();
+    AX = stream_flush_put(arg_at(entry, 1), entry);
+    leave(entry);
+}
+
+static uint16_t stream_flush(uint16_t stream, uint16_t entry);
+
+/* _flsall: every open stream flushed; their count (count_them == 1) or 0 / -1 on an error. */
+static uint16_t flush_all(uint16_t count_them, uint16_t entry)
+{
+    uint16_t count = 0, result = 0;
+    for (uint16_t stream = CRT_IOB; stream <= data_word(LAST_STREAM); stream = (uint16_t)(stream + 8))
+        if (stream_flags(stream) & (STREAM_READ | STREAM_WRITE | STREAM_READ_WRITE)) {
+            if (stream_flush(stream, (uint16_t)(entry - 14)) == 0xFFFF)
+                result = 0xFFFF;
+            else
+                count++;
+        }
+    return count_them == 1 ? count : result;
+}
+
+LIFTED_NEAR_POPPING(crt_flush_all, 2) /* int _flsall(int count_them) */
+{
+    uint16_t count_them = arg_near(0), entry = enter();
+    AX = flush_all(count_them, (uint16_t)(entry - 2));   /* (as a far entry: the return address is 2 bytes) */
+    leave(entry);
+}
+
+/* fflush: 0, or -1 if the buffer could not be written. */
+static uint16_t stream_flush(uint16_t stream, uint16_t entry)
+{
+    if (!stream)
+        return flush_all(0, (uint16_t)(entry - 12 - 2));
+    uint16_t result = 0;
+    uint8_t flags = stream_flags(stream);
+    if ((flags & (STREAM_READ | STREAM_WRITE)) == STREAM_WRITE &&
+        ((flags & STREAM_MY_BUFFER) || (extra_flags(stream) & EXTRA_USER_BUFFER))) {
+        int16_t n = (int16_t)(stream_word(stream, FILE_PTR) - stream_word(stream, FILE_BASE));
+        if (n > 0) {
+            uint16_t written = io_write(stream_handle(stream), stream_word(stream, FILE_BASE), (uint16_t)n,
+                                        (uint16_t)(entry - 18));
+            if (written != (uint16_t)n) {
+                set_stream_flags(stream, stream_flags(stream) | STREAM_ERROR);
+                result = 0xFFFF;
+            }
+        }
+    }
+    set_stream_word(stream, FILE_PTR, stream_word(stream, FILE_BASE));
+    set_stream_word(stream, FILE_COUNT, 0);
+    return result;
+}
+
+LIFTED_FAR(crt_fflush) /* int fflush(FILE *stream) */
+{
+    uint16_t entry = enter();
+    AX = stream_flush(arg_at(entry, 0), entry);
+    leave(entry);
+}
+
+/* _stbuf: a temporary buffer for stdout, stderr or stdprn during printf; 1 if given. */
+static uint16_t stream_temp_buffer(uint16_t stream)
+{
+    uint16_t slot;
+    if (stream == STDOUT)
+        slot = STDIO_BUFFERS;
+    else if (stream == STDERR)
+        slot = STDIO_BUFFERS + 2;
+    else if (stream == STDPRN)
+        slot = STDIO_BUFFERS + 4;
+    else
+        return 0;
+    if ((stream_flags(stream) & (STREAM_UNBUFFERED | STREAM_MY_BUFFER)) || (extra_flags(stream) & EXTRA_USER_BUFFER))
+        return 0;
+    uint16_t buffer = data_word(slot);
+    if (!buffer) {
+        buffer = heap_allocate(0x200);
+        if (!buffer)
+            return 0;
+        set_data_word(slot, buffer);
+    }
+    uint16_t extra = stream_extra(stream);
+    set_stream_word(stream, FILE_BASE, buffer);
+    set_stream_word(stream, FILE_PTR, buffer);
+    set_stream_word(stream, FILE_COUNT, 0x200);
+    set_data_word((uint16_t)(extra + EXTRA_BUFFER_SIZE), 0x200);
+    set_stream_flags(stream, stream_flags(stream) | STREAM_WRITE);
+    set_data_byte(extra, EXTRA_TEMP_BUFFER | EXTRA_USER_BUFFER);
+    return 1;
+}
+
+LIFTED_NEAR(crt_stbuf) /* int _stbuf(FILE *stream) */
+{
+    uint16_t stream = arg_near(0), entry = enter();
+    uint16_t si = SI, di = DI;
+    AX = stream_temp_buffer(stream);
+    SI = si;
+    DI = di;
+    leave(entry);
+}
+
+/* _ftbuf: the temporary buffer written out and, if `release`, given back. */
+static void stream_end_temp_buffer(uint16_t release, uint16_t stream, uint16_t entry)
+{
+    uint16_t extra = stream_extra(stream);
+    if ((data_byte(extra) & EXTRA_TEMP_BUFFER) && (handle_flags(stream_handle(stream)) & HANDLE_DEVICE)) {
+        stream_flush(stream, (uint16_t)(entry - 10));
+        if (release) {
+            set_data_byte(extra, 0);
+            set_data_word((uint16_t)(extra + EXTRA_BUFFER_SIZE), 0);
+            set_stream_word(stream, FILE_PTR, 0);
+            set_stream_word(stream, FILE_BASE, 0);
+        }
+    }
+}
+
+LIFTED_NEAR(crt_ftbuf) /* void _ftbuf(int release, FILE *stream) */
+{
+    uint16_t release = arg_near(0), stream = arg_near(1), entry = enter();
+    stream_end_temp_buffer(release, stream, (uint16_t)(entry - 2));
+    leave(entry);
+    return_nothing();
+}
+
+static uint16_t get_stream(void)
+{
+    for (uint16_t stream = CRT_IOB; stream <= data_word(LAST_STREAM); stream = (uint16_t)(stream + 8))
+        if (!(stream_flags(stream) & (STREAM_READ | STREAM_WRITE | STREAM_READ_WRITE))) {
+            set_stream_word(stream, FILE_COUNT, 0);
+            set_stream_flags(stream, 0);
+            set_stream_word(stream, FILE_BASE, 0);
+            set_stream_word(stream, FILE_PTR, 0);
+            set_data_byte((uint16_t)(stream + FILE_HANDLE), 0xFF);
+            return stream;
+        }
+    return 0;
+}
+
+LIFTED_FAR(crt_getstream) /* FILE *_getstream(void): a free FILE record, cleared */
+{
+    AX = get_stream();
+}
+
+/* _openfile: the stream opened on the file (sopen) with the mode string's flags; 0 on failure.
+ * The mode pointer is left past what was read of it (the original advances its argument). */
+static uint16_t stream_open(uint16_t name, uint16_t *mode, uint16_t share, uint16_t stream)
+{
+    uint16_t open_flags;
+    uint8_t flags;
+    switch (data_byte(*mode)) {
+    case 'r': open_flags = 0; flags = STREAM_READ; break;
+    case 'w': open_flags = 0x301; flags = STREAM_WRITE; break;
+    case 'a': open_flags = 0x109; flags = STREAM_WRITE; break;
+    default: return 0;
+    }
+    for (int more = 1;;) {
+        (*mode)++;
+        uint8_t c = data_byte(*mode);
+        if (!c || !more)
+            break;
+        if (c == '+' && !(open_flags & 2)) {
+            open_flags = (uint16_t)((open_flags | 2) & ~1);
+            flags = STREAM_READ_WRITE;
+        } else if ((c == 't' || c == 'b') && !(open_flags & 0xC000)) {
+            open_flags |= c == 't' ? 0x4000 : 0x8000;
+        } else {
+            more = 0;
+        }
+    }
+    int16_t handle = (int16_t)call_far_function(crt_sopen, 4, name, open_flags, share, 0x1A4);
+    if (handle < 0)
+        return 0;
+    set_data_word(OPEN_STREAM_COUNT, (uint16_t)(data_word(OPEN_STREAM_COUNT) + 1));
+    uint16_t extra = stream_extra(stream);
+    set_stream_flags(stream, flags);
+    set_data_byte(extra, 0);
+    set_stream_word(stream, FILE_COUNT, 0);
+    set_data_word((uint16_t)(extra + EXTRA_TEMP_NUMBER), 0);
+    set_stream_word(stream, FILE_PTR, 0);
+    set_stream_word(stream, FILE_BASE, 0);
+    set_data_byte((uint16_t)(stream + FILE_HANDLE), (uint8_t)handle);
+    return stream;
+}
+
+LIFTED_FAR(crt_openfile) /* FILE *_openfile(const char *name, const char *mode, int share, FILE *stream) */
+{
+    uint16_t entry = enter();
+    uint16_t mode = arg_at(entry, 1);
+    uint16_t result = stream_open(arg_at(entry, 0), &mode, arg_at(entry, 2), arg_at(entry, 3));
+    set_arg_at(entry, 1, mode);
+    leave(entry);
+    AX = result;
+}
+
+static uint16_t stream_share_open(uint16_t name, uint16_t mode, uint16_t share)
+{
+    uint16_t stream = get_stream();
+    if (!stream)
+        return 0;
+    return stream_open(name, &mode, share, stream);
+}
+
+LIFTED_FAR(crt_fsopen) /* FILE *_fsopen(const char *name, const char *mode, int share) */
+{
+    uint16_t entry = enter();
+    AX = stream_share_open(arg_at(entry, 0), arg_at(entry, 1), arg_at(entry, 2));
+    leave(entry);
+}
+
+LIFTED_FAR(crt_fopen) /* FILE *fopen(const char *name, const char *mode) */
+{
+    uint16_t entry = enter();
+    AX = stream_share_open(arg_at(entry, 0), arg_at(entry, 1), 0);
+    leave(entry);
+}
+
+LIFTED_FAR(crt_fclose) /* int fclose(FILE *stream) */
+{
+    uint16_t entry = enter(), stream = arg_at(entry, 0);
+    uint16_t result = 0xFFFF;
+    uint8_t flags = stream_flags(stream);
+    /* the original's frame: the name of a temporary file is built in it */
+    uint16_t name = (uint16_t)(entry - 2 - 0x0E);
+    if (!(flags & STREAM_STRING) && (flags & (STREAM_READ | STREAM_WRITE | STREAM_READ_WRITE))) {
+        result = stream_flush(stream, (uint16_t)(entry - 0x1A));
+        uint16_t temp_number = data_word((uint16_t)(stream_extra(stream) + EXTRA_TEMP_NUMBER));
+        stream_free_buffer(stream);
+        if ((int16_t)io_close(stream_handle(stream)) < 0) {
+            result = 0xFFFF;
+        } else if (temp_number) {
+            uint16_t i = 0, digits;
+            do
+                set_data_byte((uint16_t)(name + i), data_byte((uint16_t)(TEMP_DIRECTORY + i)));
+            while (data_byte((uint16_t)(TEMP_DIRECTORY + i++)));
+            digits = (uint16_t)(name + 2);
+            if (data_byte(name) != '\\') {
+                uint16_t end = (uint16_t)(name + i - 1);
+                i = 0;
+                do
+                    set_data_byte((uint16_t)(end + i), data_byte((uint16_t)(TEMP_SEPARATOR + i)));
+                while (data_byte((uint16_t)(TEMP_SEPARATOR + i++)));
+            } else {
+                digits--;
+            }
+            call_far_function(crt_itoa, 3, temp_number, digits, 10);
+            AH = 0x41;
+            DX = name;
+            if (dos_call()) {
+                io_fail(AX);
+                result = 0xFFFF;
+            }
+        }
+    }
+    set_stream_flags(stream, 0);
+    leave(entry);
+    AX = result;
+}
+
+/* fread: from the buffer, whole buffers straight from the file, the rest through _filbuf. */
+LIFTED_FAR(crt_fread) /* size_t fread(void *buffer, size_t size, size_t count, FILE *stream) */
+{
+    uint16_t entry = enter();
+    uint16_t buffer = arg_at(entry, 0), size = arg_at(entry, 1), count = arg_at(entry, 2), stream = arg_at(entry, 3);
+    uint16_t total = (uint16_t)(size * count), left = total;
+    if (!total) {
+        leave(entry);
+        AX = 0;
+        return;
+    }
+    uint16_t chunk = stream_buffered(stream) ? extra_buffer_size(stream) : 0x200;
+    while (left) {
+        uint16_t buffered = stream_word(stream, FILE_COUNT);
+        if (stream_buffered(stream) && buffered) {
+            uint16_t n = buffered > left ? left : buffered;
+            uint16_t p = stream_word(stream, FILE_PTR);
+            move_data(buffer, p, n);
+            left = (uint16_t)(left - n);
+            set_stream_word(stream, FILE_COUNT, (uint16_t)(buffered - n));
+            buffer = (uint16_t)(buffer + n);
+            set_stream_word(stream, FILE_PTR, (uint16_t)(p + n));
+        } else if (left >= chunk) {
+            uint16_t got = io_read(stream_handle(stream), buffer, (uint16_t)(left - left % chunk), (uint16_t)(entry - 24));
+            if (!got) {
+                set_stream_flags(stream, stream_flags(stream) | STREAM_EOF);
+                break;
+            }
+            if (got == 0xFFFF) {
+                set_stream_flags(stream, stream_flags(stream) | STREAM_ERROR);
+                break;
+            }
+            left = (uint16_t)(left - got);
+            buffer = (uint16_t)(buffer + got);
+        } else {
+            uint16_t c = stream_fill(stream, (uint16_t)(entry - 20));
+            if (c == 0xFFFF)
+                break;
+            set_data_byte(buffer++, (uint8_t)c);
+            left--;
+            chunk = extra_buffer_size(stream);
+        }
+    }
+    leave(entry);
+    AX = left ? (uint16_t)((uint16_t)(total - left) / size) : count;
+}
+
+/* fwrite: into the buffer, whole buffers straight to the file, the rest through _flsbuf. */
+LIFTED_FAR(crt_fwrite) /* size_t fwrite(const void *buffer, size_t size, size_t count, FILE *stream) */
+{
+    uint16_t entry = enter();
+    uint16_t buffer = arg_at(entry, 0), size = arg_at(entry, 1), count = arg_at(entry, 2), stream = arg_at(entry, 3);
+    uint16_t total = (uint16_t)(size * count), left = total;
+    if (!total) {
+        leave(entry);
+        AX = 0;
+        return;
+    }
+    uint16_t chunk = stream_buffered(stream) ? extra_buffer_size(stream) : 0x200;
+    while (left) {
+        uint16_t room = stream_word(stream, FILE_COUNT);
+        int own = (stream_flags(stream) & STREAM_MY_BUFFER) || (extra_flags(stream) & EXTRA_USER_BUFFER);
+        if (own && room) {
+            uint16_t n = room > left ? left : room;
+            uint16_t p = stream_word(stream, FILE_PTR);
+            move_data(p, buffer, n);
+            left = (uint16_t)(left - n);
+            set_stream_word(stream, FILE_COUNT, (uint16_t)(room - n));
+            buffer = (uint16_t)(buffer + n);
+            set_stream_word(stream, FILE_PTR, (uint16_t)(p + n));
+        } else if (left >= chunk) {
+            if (own && stream_flush(stream, (uint16_t)(entry - 20)))
+                break;
+            uint16_t n = (uint16_t)(left - left % chunk);
+            uint16_t written = io_write(stream_handle(stream), buffer, n, (uint16_t)(entry - 26));
+            if (written == 0xFFFF) {
+                set_stream_flags(stream, stream_flags(stream) | STREAM_ERROR);
+                break;
+            }
+            left = (uint16_t)(left - written);
+            if (written != n) {
+                set_stream_flags(stream, stream_flags(stream) | STREAM_ERROR);
+                break;
+            }
+            buffer = (uint16_t)(buffer + written);
+        } else {
+            if (stream_flush_put_value(data_byte(buffer), stream, (uint16_t)(entry - 22)) == 0xFFFF)
+                break;
+            buffer++;
+            left--;
+            chunk = extra_buffer_size(stream);
+            if (!chunk)
+                chunk = 1;
+        }
+    }
+    leave(entry);
+    AX = left ? (uint16_t)((uint16_t)(total - left) / size) : count;
+}
+
+static uint16_t stream_get(uint16_t stream, uint16_t entry)
+{
+    uint16_t count = (uint16_t)(stream_word(stream, FILE_COUNT) - 1);
+    set_stream_word(stream, FILE_COUNT, count);
+    if ((int16_t)count < 0)
+        return stream_fill(stream, (uint16_t)(entry - 8));
+    uint16_t p = stream_word(stream, FILE_PTR);
+    set_stream_word(stream, FILE_PTR, (uint16_t)(p + 1));
+    return data_byte(p);
+}
+
+LIFTED_FAR(crt_getc) /* int getc(FILE *stream) */
+{
+    uint16_t entry = enter();
+    AX = stream_get(arg_at(entry, 0), entry);
+    leave(entry);
+}
+
+static uint16_t stream_put(uint16_t c, uint16_t stream, uint16_t entry)
+{
+    uint16_t count = (uint16_t)(stream_word(stream, FILE_COUNT) - 1);
+    set_stream_word(stream, FILE_COUNT, count);
+    if ((int16_t)count < 0)
+        return stream_flush_put_value(c, stream, (uint16_t)(entry - 10));
+    uint16_t p = stream_word(stream, FILE_PTR);
+    set_stream_word(stream, FILE_PTR, (uint16_t)(p + 1));
+    set_data_byte(p, (uint8_t)c);
+    return (uint8_t)c;
+}
+
+LIFTED_FAR(crt_putc) /* int putc(int c, FILE *stream) */
+{
+    uint16_t entry = enter();
+    AX = stream_put(arg_at(entry, 0), arg_at(entry, 1), entry);
+    leave(entry);
+}
+
+LIFTED_FAR(crt_putchar) /* int putchar(int c) */
+{
+    uint16_t entry = enter();
+    AX = stream_put(arg_at(entry, 0), STDOUT, entry);
+    leave(entry);
+}
+
+LIFTED_FAR(crt_fgets) /* char *fgets(char *buffer, int n, FILE *stream) */
+{
+    uint16_t entry = enter();
+    uint16_t buffer = arg_at(entry, 0), stream = arg_at(entry, 2);
+    int16_t n = (int16_t)arg_at(entry, 1);
+    uint16_t result = 0;
+    if (n > 0) {
+        uint16_t left = (uint16_t)(n - 1), out = buffer;
+        result = buffer;
+        while (left) {
+            uint16_t buffered = stream_word(stream, FILE_COUNT);
+            if (!buffered) {
+                uint16_t c = stream_fill(stream, (uint16_t)(entry - 18));
+                if (c == 0xFFFF) {
+                    if (out == buffer || (stream_flags(stream) & STREAM_ERROR))
+                        result = 0;
+                    break;
+                }
+                set_data_byte(out++, (uint8_t)c);
+                if (c == '\n')
+                    break;
+                left--;
+                continue;
+            }
+            uint16_t most = buffered > left ? left : buffered;
+            uint16_t p = stream_word(stream, FILE_PTR), i = 0;
+            int newline = 0;
+            while (i < most) {
+                uint8_t c = data_byte((uint16_t)(p + i++));
+                set_data_byte(out++, c);
+                if (c == '\n') {
+                    newline = 1;
+                    break;
+                }
+            }
+            set_stream_word(stream, FILE_PTR, (uint16_t)(p + i));
+            set_stream_word(stream, FILE_COUNT, (uint16_t)(buffered - i));
+            if (newline)
+                break;
+            left = (uint16_t)(left - most);
+        }
+        if (result)
+            set_data_byte(out, 0);
+    }
+    leave(entry);
+    AX = result;
+}
+
+/* ftell: the file's position less what is still in the buffer (in text mode counting the
+ * CRs dropped from it). */
+static uint32_t stream_tell(uint16_t stream)
+{
+    uint16_t handle = stream_handle(stream), extra = stream_extra(stream);
+    if ((int16_t)stream_word(stream, FILE_COUNT) < 0)
+        set_stream_word(stream, FILE_COUNT, 0);
+    uint32_t position = io_seek(handle, 0, 1);
+    if ((int32_t)position < 0)
+        return 0xFFFFFFFFu;
+    if (!(stream_flags(stream) & STREAM_MY_BUFFER) && !(data_byte(extra) & EXTRA_USER_BUFFER))
+        return position - (uint32_t)(int32_t)(int16_t)stream_word(stream, FILE_COUNT);
+    uint16_t base = stream_word(stream, FILE_BASE);
+    uint16_t offset = (uint16_t)(stream_word(stream, FILE_PTR) - base);
+    if (stream_flags(stream) & (STREAM_READ | STREAM_WRITE)) {
+        if (handle_flags(handle) & HANDLE_TEXT)
+            for (uint16_t p = base; p < stream_word(stream, FILE_PTR); p++)
+                if (data_byte(p) == '\n')
+                    offset++;
+    } else if (!(stream_flags(stream) & STREAM_READ_WRITE)) {
+        set_data_word(CRT_ERRNO, EINVAL);
+        return 0xFFFFFFFFu;
+    }
+    if (!position)
+        return offset;
+    if (stream_flags(stream) & STREAM_READ) {
+        if (!stream_word(stream, FILE_COUNT)) {
+            offset = 0;
+        } else {
+            uint16_t in_buffer = (uint16_t)(stream_word(stream, FILE_PTR) - base + stream_word(stream, FILE_COUNT));
+            if (handle_flags(handle) & HANDLE_TEXT) {
+                if (io_seek(handle, 0, 2) == position) {
+                    uint16_t end = (uint16_t)(in_buffer + base);
+                    for (uint16_t p = base; p < end; p++)
+                        if (data_byte(p) == '\n')
+                            in_buffer++;
+                    if (data_byte(extra) & EXTRA_CR_AT_END)
+                        in_buffer++;
+                } else {
+                    io_seek(handle, position, 0);
+                    in_buffer = data_word((uint16_t)(extra + EXTRA_BUFFER_SIZE));
+                    if (handle_flags(handle) & HANDLE_CRLF)
+                        in_buffer++;
+                }
+            }
+            position -= in_buffer;
+        }
+    }
+    return position + offset;
+}
+
+LIFTED_FAR(crt_ftell) /* long ftell(FILE *stream) */
+{
+    uint16_t entry = enter();
+    return_long(stream_tell(arg_at(entry, 0)));
+    leave(entry);
+}
+
+/* fseek; `arguments` (nonzero): the stack pointer at the entry of an fseek whose arguments are
+ * updated for SEEK_CUR, as the original's are. */
+static uint16_t stream_seek(uint16_t stream, uint32_t offset, uint16_t origin, uint16_t entry, int update_arguments)
+{
+    if (!(stream_flags(stream) & (STREAM_READ | STREAM_WRITE | STREAM_READ_WRITE)) || (int16_t)origin > 2 ||
+        (int16_t)origin < 0) {
+        set_data_word(CRT_ERRNO, EINVAL);
+        return 0xFFFF;
+    }
+    set_stream_flags(stream, stream_flags(stream) & (uint8_t)~STREAM_EOF);
+    if (origin == 1) {
+        offset += stream_tell(stream);
+        origin = 0;
+        if (update_arguments) {
+            set_arg_at(entry, 1, (uint16_t)offset);
+            set_arg_at(entry, 2, (uint16_t)(offset >> 16));
+            set_arg_at(entry, 3, 0);
+        }
+    }
+    stream_flush(stream, (uint16_t)(entry - 10));
+    if (stream_flags(stream) & STREAM_READ_WRITE)
+        set_stream_flags(stream, stream_flags(stream) & (uint8_t)~(STREAM_READ | STREAM_WRITE));
+    return io_seek(stream_handle(stream), offset, origin) == 0xFFFFFFFFu ? 0xFFFF : 0;
+}
+
+LIFTED_FAR(crt_fseek) /* int fseek(FILE *stream, long offset, int origin) */
+{
+    uint16_t entry = enter();
+    AX = stream_seek(arg_at(entry, 0), (uint32_t)arg_at(entry, 2) << 16 | arg_at(entry, 1), arg_at(entry, 3), entry, 1);
+    leave(entry);
+}
+
+LIFTED_FAR(crt_fsetpos) /* int fsetpos(FILE *stream, const fpos_t *position) */
+{
+    uint16_t entry = enter(), position = arg_at(entry, 1);
+    AX = stream_seek(arg_at(entry, 0), (uint32_t)data_word((uint16_t)(position + 2)) << 16 | data_word(position), 0,
+                     (uint16_t)(entry - 2 - 8 - 4), 0);
+    leave(entry);
+}
+
+LIFTED_FAR(crt_fgetpos) /* int fgetpos(FILE *stream, fpos_t *position) */
+{
+    uint16_t entry = enter(), position = arg_at(entry, 1);
+    uint32_t value = stream_tell(arg_at(entry, 0));
+    leave(entry);
+    set_data_word(position, (uint16_t)value);
+    set_data_word((uint16_t)(position + 2), (uint16_t)(value >> 16));
+    AX = value == 0xFFFFFFFFu ? 0xFFFF : 0;
+}
+
+LIFTED_FAR(crt_rewind) /* void rewind(FILE *stream) */
+{
+    uint16_t entry = enter(), stream = arg_at(entry, 0);
+    uint16_t handle = stream_handle(stream);
+    stream_flush(stream, (uint16_t)(entry - 12));
+    set_handle_flags(handle, handle_flags(handle) & (uint8_t)~HANDLE_EOF);
+    set_stream_flags(stream, stream_flags(stream) & (uint8_t)~(STREAM_EOF | STREAM_ERROR));
+    if (stream_flags(stream) & STREAM_READ_WRITE)
+        set_stream_flags(stream, stream_flags(stream) & (uint8_t)~(STREAM_READ | STREAM_WRITE));
+    uint32_t position = io_seek(handle, 0, 0);
+    leave(entry);
+    AX = (uint16_t)position;
+}
+
+/* setvbuf; with `update_arguments` its buffer and size arguments are updated as the original's. */
+static uint16_t stream_set_buffer(uint16_t stream, uint16_t buffer, uint16_t mode, uint16_t size, uint16_t entry,
+                                  int update_arguments)
+{
+    if (mode != 4 && (!size || size > 0x7FFF || (mode != 0 && mode != 0x40)))
+        return 0xFFFF;
+    uint16_t extra = stream_extra(stream);
+    stream_flush(stream, (uint16_t)(entry - 14));
+    stream_free_buffer(stream);
+    if (mode & 4) {
+        set_stream_flags(stream, stream_flags(stream) | STREAM_UNBUFFERED);
+        set_data_byte(extra, 0);
+        buffer = (uint16_t)(extra + EXTRA_CHARACTER);
+        size = 1;
+    } else if (!buffer) {
+        buffer = heap_allocate(size);
+        if (update_arguments)
+            set_arg_at(entry, 1, buffer);
+        if (!buffer)
+            return 0xFFFF;
+        set_stream_flags(stream, (stream_flags(stream) & (uint8_t)~STREAM_UNBUFFERED) | STREAM_MY_BUFFER);
+        set_data_byte(extra, 0);
+    } else {
+        set_data_word(OPEN_STREAM_COUNT, (uint16_t)(data_word(OPEN_STREAM_COUNT) + 1));
+        set_stream_flags(stream, stream_flags(stream) & (uint8_t)~(STREAM_UNBUFFERED | STREAM_MY_BUFFER));
+        set_data_byte(extra, EXTRA_USER_BUFFER);
+    }
+    if (update_arguments) {
+        set_arg_at(entry, 1, buffer);
+        set_arg_at(entry, 3, size);
+    }
+    set_data_word((uint16_t)(extra + EXTRA_BUFFER_SIZE), size);
+    set_stream_word(stream, FILE_BASE, buffer);
+    set_stream_word(stream, FILE_PTR, buffer);
+    set_stream_word(stream, FILE_COUNT, 0);
+    return 0;
+}
+
+LIFTED_FAR(crt_setvbuf) /* int setvbuf(FILE *stream, char *buffer, int mode, size_t size) */
+{
+    uint16_t entry = enter();
+    uint16_t si = SI, di = DI;
+    AX = stream_set_buffer(arg_at(entry, 0), arg_at(entry, 1), arg_at(entry, 2), arg_at(entry, 3), entry, 1);
+    SI = si;
+    DI = di;
+    leave(entry);
+}
+
+LIFTED_FAR(crt_setbuf) /* void setbuf(FILE *stream, char *buffer) */
+{
+    uint16_t entry = enter();
+    uint16_t stream = arg_at(entry, 0), buffer = arg_at(entry, 1);
+    uint16_t si = SI, di = DI;
+    AX = buffer ? stream_set_buffer(stream, buffer, 0, 0x200, (uint16_t)(entry - 14), 0)
+                : stream_set_buffer(stream, 0, 4, 0, (uint16_t)(entry - 14), 0);
+    SI = si;
+    DI = di;
+    leave(entry);
+}
+
+/* ---- printf ----
+ * _output (0d1d:196e), the formatter of printf, fprintf and sprintf: a state machine over the
+ * format's characters (their classes and the transitions in a table of the data segment), its
+ * work areas in its stack frame as the original has them. Floating-point conversions go through
+ * the far pointers the floating-point library sets. */
+
+typedef struct {
+    uint16_t stream, arguments, frame;      /* frame: the original's bp */
+    int16_t count;
+    uint16_t flags, width, precision, prefix_length;
+    uint8_t radix, letter_offset, capitals;
+} Output;
+
+enum {
+    FORMAT_PLUS = 0x01, FORMAT_SPACE = 0x02, FORMAT_LEFT = 0x04, FORMAT_ZEROS = 0x08, FORMAT_LONG = 0x10,
+    FORMAT_FAR = 0x20, FORMAT_SIGNED = 0x40, FORMAT_ALTERNATE = 0x80, FORMAT_NEGATIVE = 0x100,
+    FORMAT_OCTAL_ZERO = 0x200, FORMAT_LONG_DOUBLE = 0x400, FORMAT_SHORT = 0x800, FORMAT_NEAR = 0x1000,
+};
+enum {
+    FLOAT_CONVERT = 0x2AC4, FLOAT_CONVERT_LONG_DOUBLE = 0x2AD8, FLOAT_FORCE_POINT = 0x2AD0,
+    FLOAT_STRIP_ZEROS = 0x2AC8,
+};
+
+/* A character into the stream (putc; _flsbuf when the buffer is full): 0, or -1. */
+static uint16_t output_put(Output *o, uint8_t c)
+{
+    uint16_t stream = o->stream;
+    uint16_t count = (uint16_t)(stream_word(stream, FILE_COUNT) - 1);
+    set_stream_word(stream, FILE_COUNT, count);
+    if ((int16_t)count >= 0) {
+        uint16_t p = stream_word(stream, FILE_PTR);
+        set_stream_word(stream, FILE_PTR, (uint16_t)(p + 1));
+        set_data_byte(p, c);
+        return 0;
+    }
+    uint16_t result = stream_flush_put_value((uint16_t)(int16_t)(int8_t)c, stream, (uint16_t)(o->frame - 0x18F));
+    return result == 0xFFFF ? 0xFFFF : 0;
+}
+
+static void output_repeat(Output *o, uint8_t c, uint16_t n)
+{
+    if (!n)
+        return;
+    o->count = (int16_t)(o->count + n);
+    uint16_t failed = 0;
+    while (n--)
+        failed |= output_put(o, c);
+    if (failed)
+        o->count = -1;
+}
+
+static void output_bytes(Output *o, FarPointer text, uint16_t n)
+{
+    if (!n)
+        return;
+    o->count = (int16_t)(o->count + n);
+    uint16_t failed = 0;
+    for (uint16_t i = 0; i < n; i++)
+        failed |= output_put(o, far_byte(text, i));
+    if (failed)
+        o->count = -1;
+}
+
+static uint16_t output_argument(Output *o)
+{
+    uint16_t v = data_word(o->arguments);
+    o->arguments = (uint16_t)(o->arguments + 2);
+    return v;
+}
+
+static uint32_t output_long_argument(Output *o)
+{
+    uint32_t v = (uint32_t)data_word((uint16_t)(o->arguments + 2)) << 16 | data_word(o->arguments);
+    o->arguments = (uint16_t)(o->arguments + 4);
+    return v;
+}
+
+/* A pointer argument: far with F, else near (a null one with a null segment). */
+static FarPointer output_pointer_argument(Output *o)
+{
+    if (o->flags & FORMAT_FAR) {
+        uint32_t v = output_long_argument(o);
+        return far_pointer((uint16_t)(v >> 16), (uint16_t)v);
+    }
+    uint16_t offset = output_argument(o);
+    return far_pointer(offset ? DS : 0, offset);
+}
+
+/* The digits of value, written backwards on the stack ending at `end`, at least `precision` of
+ * them; *first is set to the first. Their count. */
+static uint16_t output_digits(Output *o, uint32_t value, uint16_t radix, int16_t precision, uint16_t end, uint16_t *first)
+{
+    uint16_t at = end;
+    while (precision > 0 || value) {
+        uint8_t digit = (uint8_t)(value % radix + '0');
+        value /= radix;
+        if (digit > '9')
+            digit = (uint8_t)(digit + o->letter_offset);
+        WB(SS, at, digit);
+        at--;
+        precision--;
+    }
+    *first = (uint16_t)(at + 1);
+    return (uint16_t)(end - at);
+}
+
+/* The converted text with its sign or prefix and its padding to the width. */
+static void output_field(Output *o, FarPointer text, uint16_t length)
+{
+    uint16_t prefix = (uint16_t)(o->frame - 0x0E);
+    if (o->flags & FORMAT_SIGNED) {
+        uint8_t sign = (o->flags & FORMAT_NEGATIVE) ? '-' : (o->flags & FORMAT_PLUS) ? '+' : (o->flags & FORMAT_SPACE) ? ' ' : 0;
+        if (sign) {
+            WB(SS, prefix, sign);
+            o->prefix_length = 1;
+        }
+    }
+    int16_t padding = (int16_t)(o->width - length - o->prefix_length);
+    if (padding < 0)
+        padding = 0;
+    if (!(o->flags & (FORMAT_LEFT | FORMAT_ZEROS)))
+        output_repeat(o, ' ', (uint16_t)padding);
+    output_bytes(o, far_pointer(SS, prefix), o->prefix_length);
+    if ((o->flags & FORMAT_ZEROS) && !(o->flags & FORMAT_LEFT))
+        output_repeat(o, '0', (uint16_t)padding);
+    output_bytes(o, text, length);
+    if (o->flags & FORMAT_LEFT)
+        output_repeat(o, ' ', (uint16_t)padding);
+}
+
+/* A far function of the floating-point library through its pointer in the data segment. */
+static void call_far_pointer(uint16_t pointer, int count, const uint16_t *arguments)
+{
+    for (int i = count - 1; i >= 0; i--)
+        PUSH(arguments[i]);
+    PUSH(0);    /* the return address: nothing looks at it */
+    PUSH(0);
+    cpu_call_far(data_word((uint16_t)(pointer + 2)), data_word(pointer));
+    SP = (uint16_t)(SP + 2 * count);
+}
+
+static void output_conversion(Output *o, uint8_t c)
+{
+    uint16_t buffer = (uint16_t)(o->frame - 0x171);
+    uint16_t number_end = (uint16_t)(o->frame - 0x15);
+    switch (c) {
+    case 'd': case 'i':
+        o->flags |= FORMAT_SIGNED;
+        /* fall through */
+    case 'u':
+        o->radix = 10;
+        break;
+    case 'X': case 'x':
+        o->letter_offset = c == 'X' ? 7 : 0x27;
+        if (o->flags & FORMAT_ALTERNATE) {
+            o->prefix_length = 2;
+            WB(SS, (uint16_t)(o->frame - 0x0E), '0');
+            WB(SS, (uint16_t)(o->frame - 0x0D), (uint8_t)(0x51 + o->letter_offset));
+        }
+        o->radix = 16;
+        break;
+    case 'o':
+        if (o->flags & FORMAT_ALTERNATE)
+            o->flags |= FORMAT_OCTAL_ZERO;
+        o->radix = 8;
+        break;
+    case 'c':
+        WB(SS, buffer, (uint8_t)output_argument(o));
+        output_field(o, far_pointer(SS, buffer), 1);
+        return;
+    case 's': {
+        FarPointer text = output_pointer_argument(o);
+        if (!text.offset && !text.segment) {
+            output_field(o, data_pointer(NULL_TEXT), data_word(NULL_TEXT_LENGTH));
+            return;
+        }
+        uint16_t length = 0;
+        while (length < o->precision && far_byte(text, length))
+            length++;
+        output_field(o, text, length);
+        return;
+    }
+    case 'n': {
+        FarPointer target = output_pointer_argument(o);
+        WW(target.segment, target.offset, (uint16_t)o->count);
+        if (o->flags & FORMAT_LONG)
+            WW(target.segment, (uint16_t)(target.offset + 2), 0);
+        return;
+    }
+    case 'p': {
+        uint16_t first;
+        o->letter_offset = 7;
+        if (o->flags & (FORMAT_LONG | FORMAT_FAR)) {
+            uint32_t pointer = output_long_argument(o);
+            if (!(o->flags & (FORMAT_SHORT | FORMAT_NEAR))) {
+                output_digits(o, (uint16_t)pointer, 16, 4, (uint16_t)(o->frame - 0x169), &first);
+                output_digits(o, pointer >> 16, 16, 4, (uint16_t)(o->frame - 0x16E), &first);
+                WB(SS, (uint16_t)(o->frame - 0x16D), ':');
+                output_field(o, far_pointer(SS, buffer), 9);
+                return;
+            }
+            output_digits(o, (uint16_t)pointer, 16, 4, (uint16_t)(o->frame - 0x16E), &first);
+        } else {
+            output_digits(o, output_argument(o), 16, 4, (uint16_t)(o->frame - 0x16E), &first);
+        }
+        output_field(o, far_pointer(SS, buffer), 4);
+        return;
+    }
+    default: {
+        /* e, f, g, E, G and the rest of the class: floating point */
+        if (c == 'E' || c == 'G')
+            o->capitals++;
+        o->flags |= FORMAT_SIGNED;
+        uint8_t conversion = c | 0x20;
+        if ((int16_t)o->precision <= 0)
+            o->precision = (int16_t)o->precision < 0 ? 6 : conversion == 'g' ? 1 : 0;
+        uint16_t arguments[5] = {o->arguments, buffer, conversion, o->precision, o->capitals};
+        if (o->flags & FORMAT_LONG_DOUBLE) {
+            call_far_pointer(FLOAT_CONVERT_LONG_DOUBLE, 5, arguments);
+            o->arguments = (uint16_t)(o->arguments + 10);
+        } else {
+            call_far_pointer(FLOAT_CONVERT, 5, arguments);
+            o->arguments = (uint16_t)(o->arguments + 8);
+        }
+        if ((o->flags & FORMAT_ALTERNATE) && !o->precision)
+            call_far_pointer(FLOAT_FORCE_POINT, 1, &buffer);
+        if (conversion == 'g' && !(o->flags & FORMAT_ALTERNATE))
+            call_far_pointer(FLOAT_STRIP_ZEROS, 1, &buffer);
+        uint16_t text = buffer;
+        if (RB(SS, text) == '-') {
+            text++;
+            o->flags |= FORMAT_NEGATIVE;
+        }
+        output_field(o, far_pointer(SS, text), far_string_length(far_pointer(SS, text)));
+        return;
+    }
+    }
+    /* the integers */
+    uint32_t value;
+    if (o->flags & FORMAT_LONG)
+        value = output_long_argument(o);
+    else if (o->flags & FORMAT_SIGNED)
+        value = (uint32_t)(int32_t)(int16_t)output_argument(o);
+    else
+        value = output_argument(o);
+    if ((o->flags & FORMAT_SIGNED) && (int32_t)value < 0) {
+        o->flags |= FORMAT_NEGATIVE;
+        value = (uint32_t)-value;
+    }
+    if ((int16_t)o->precision < 0)
+        o->precision = 1;
+    else
+        o->flags &= (uint16_t)~FORMAT_ZEROS;
+    if (!value)
+        o->prefix_length = 0;
+    uint16_t first;
+    uint16_t length = output_digits(o, value, o->radix, (int16_t)o->precision, number_end, &first);
+    if ((o->flags & FORMAT_OCTAL_ZERO) && (!length || RB(SS, first) != '0')) {
+        first--;
+        WB(SS, first, '0');
+        length++;
+    }
+    output_field(o, far_pointer(SS, first), length);
+}
+
+/* The formatter: the count of characters written, or -1 on an error. *format and *arguments are
+ * left where the original leaves its arguments. */
+static int16_t output(uint16_t stream, uint16_t *format, uint16_t *arguments, uint16_t entry)
+{
+    Output o = {.stream = stream, .arguments = *arguments, .frame = (uint16_t)(entry - 2)};
+    uint8_t state = 0;
+    uint16_t saved_sp = SP;
+    SP = (uint16_t)(entry - 0x1A0);
+    for (;;) {
+        uint8_t c = data_byte((*format)++);
+        if (!c || o.count < 0)
+            break;
+        uint8_t class = (uint8_t)(c - 0x20) <= 0x58 ? data_byte((uint16_t)(PRINTF_CLASSES + (uint8_t)(c - 0x20))) & 0x0F : 0;
+        state = data_byte((uint16_t)(PRINTF_CLASSES + (uint8_t)((class << 3) + state))) >> 4;
+        switch (state) {
+        case 0:
+            output_repeat(&o, c, 1);
+            break;
+        case 1:     /* % */
+            o.prefix_length = 0;
+            o.width = 0;
+            o.capitals = 0;
+            o.flags = 0;
+            o.precision = 0xFFFF;
+            break;
+        case 2:     /* flags */
+            o.flags |= c == '-' ? FORMAT_LEFT : c == '+' ? FORMAT_PLUS : c == ' ' ? FORMAT_SPACE
+                     : c == '#' ? FORMAT_ALTERNATE : FORMAT_ZEROS;
+            break;
+        case 3:     /* width */
+            if (c == '*') {
+                uint16_t v = output_argument(&o);
+                if ((int16_t)v < 0) {
+                    v = (uint16_t)-v;
+                    o.flags |= FORMAT_LEFT;
+                }
+                o.width = v;
+            } else {
+                o.width = (uint16_t)(o.width * 10 + (uint8_t)(c - '0'));
+            }
+            break;
+        case 4:     /* . */
+            o.precision = 0;
+            break;
+        case 5:     /* precision */
+            if (c == '*') {
+                uint16_t v = output_argument(&o);
+                o.precision = (int16_t)v < 0 ? 0xFFFF : v;
+            } else {
+                o.precision = (uint16_t)(o.precision * 10 + (uint8_t)(c - '0'));
+            }
+            break;
+        case 6:     /* size */
+            o.flags |= c == 'l' ? FORMAT_LONG : c == 'F' ? FORMAT_FAR : c == 'N' ? FORMAT_NEAR
+                     : c == 'L' ? FORMAT_LONG_DOUBLE : FORMAT_SHORT;
+            break;
+        default:    /* the conversion */
+            output_conversion(&o, c);
+            break;
+        }
+    }
+    SP = saved_sp;
+    *arguments = o.arguments;
+    return o.count;
+}
+
+/* The original's stack check of its 0x171 bytes of locals: a stack overflow ends the program. */
+static int output_stack_overflows(uint16_t entry)
+{
+    uint16_t sp = (uint16_t)(entry - 2);
+    return sp < 0x171 || (uint16_t)(sp - 0x171) < data_word(STACK_LIMIT);
+}
+
+LIFTED_FAR(crt_output) /* int _output(FILE *stream, const char *format, va_list arguments) */
+{
+    uint16_t entry = SP;
+    if (output_stack_overflows(entry)) {
+        RUN_ORIGINAL(crt_output, 0);
+        return;
+    }
+    uint16_t format = arg_far(1), arguments = arg_far(2);
+    uint16_t si = SI, di = DI;
+    AX = (uint16_t)output(arg_far(0), &format, &arguments, entry);
+    SI = si;
+    DI = di;
+    set_arg_far(1, format);
+    set_arg_far(2, arguments);
+}
+
+/* _output called from a function entered with `entry`, its arguments pushed at `at`. */
+static uint16_t call_output(uint16_t stream, uint16_t format, uint16_t arguments, uint16_t at)
+{
+    uint16_t saved_sp = SP;
+    SP = at;
+    uint16_t result = call_far_function(crt_output, 3, stream, format, arguments);
+    SP = saved_sp;
+    return result;
+}
+
+LIFTED_FAR(crt_sprintf) /* int sprintf(char *buffer, const char *format, ...) */
+{
+    uint16_t entry = enter();
+    uint16_t buffer = arg_at(entry, 0);
+    set_stream_flags(STRING_STREAM, STREAM_STRING | STREAM_WRITE);
+    set_stream_word(STRING_STREAM, FILE_BASE, buffer);
+    set_stream_word(STRING_STREAM, FILE_PTR, buffer);
+    set_stream_word(STRING_STREAM, FILE_COUNT, 0x7FFF);
+    uint16_t si = SI, di = DI;
+    uint16_t result = call_output(STRING_STREAM, arg_at(entry, 1), (uint16_t)(entry + 8), (uint16_t)(entry - 8));
+    SI = si;
+    DI = di;
+    stream_put(0, STRING_STREAM, (uint16_t)(entry - 6));
+    leave(entry);
+    AX = result;
+}
+
+/* printf / fprintf: with a temporary buffer for stdout, stderr or stdprn. */
+static uint16_t print_to(uint16_t stream, uint16_t format, uint16_t arguments, uint16_t entry)
+{
+    uint16_t si = SI, di = DI;
+    uint16_t temporary = stream_temp_buffer(stream);
+    uint16_t result = call_output(stream, format, arguments, (uint16_t)(entry - 10));
+    stream_end_temp_buffer(temporary, stream, (uint16_t)(entry - 18));
+    SI = si;
+    DI = di;
+    return result;
+}
+
+LIFTED_FAR(crt_printf) /* int printf(const char *format, ...) */
+{
+    uint16_t entry = enter();
+    AX = print_to(STDOUT, arg_at(entry, 0), (uint16_t)(entry + 6), entry);
+    leave(entry);
+}
+
+LIFTED_FAR(crt_fprintf) /* int fprintf(FILE *stream, const char *format, ...) */
+{
+    uint16_t entry = enter();
+    AX = print_to(arg_at(entry, 0), arg_at(entry, 1), (uint16_t)(entry + 8), entry);
+    leave(entry);
+}

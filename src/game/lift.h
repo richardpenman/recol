@@ -130,5 +130,16 @@ int lift_verifying(const char *name);
     void name(void) { lifted_##name(); RET_FAR(0); }       \
     static void lifted_##name(void)
 #define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
+/* A near function that removes its `bytes` of stack arguments itself (ret n). */
+#define LIFTED_NEAR_POPPING(name, bytes) LIFTED_(name, 0, RET_NEAR(bytes))
+
+/* In a far replacement, run the original in place (with the stack as at the entry), for a case
+ * the replacement leaves to it: the original returns, the macro returns again, so the original's
+ * return is undone (`popped`: its ret n). */
+#define RUN_ORIGINAL(name, popped)                                         \
+    do {                                                                   \
+        orig_##name();                                                     \
+        SP = (uint16_t)(SP - 4 - (popped)); /* (popped by the original) */ \
+    } while (0)
 
 #endif

@@ -3,6 +3,7 @@
 #ifndef RECOL_MACHINE_H
 #define RECOL_MACHINE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Interrupt vectors not taken over by the program point at BIOS_SEG:n. */
@@ -44,6 +45,12 @@ void ems_int67(void);
 /* dos.c */
 void dos_init(void);
 void dos_int21(void);
+/* The verification of the replacements (src/game/lift.c): the DOS calls of the original are
+ * recorded, then those of the replacement matched against them and given the same results;
+ * dos_journal_end is 0 if they were the same calls, else describes the first difference. */
+void dos_journal_record(void);
+void dos_journal_replay(void);
+int dos_journal_end(char *buf, size_t size);
 /* bios.c */
 void bios_init(void);
 void bios_int(uint8_t n);
