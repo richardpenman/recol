@@ -184,6 +184,9 @@ enum {
     SELECTED_COLONY_RECORD = 0x8542,    /* word: its record */
     SELECTED_COLONY_IS_PLAYERS = 0xa897,    /* byte: it is the human player's */
     SELECTED_COLONY_TILE_UNITS = 0x8d78,    /* word: the first unit on its tile, or -1 */
+    SELECTED_COLONY_TILE_COLONISTS = 0x8d72,    /* word: units on its tile that could join (50 at most) */
+    SELECTED_COLONY_TILE_UNIT_COUNT = 0x8d74,   /* word: all the units on its tile */
+    SELECTED_COLONY_TILE_NON_CARRIERS = 0x8d76, /* word: those without cargo holds */
     UNIT_TYPE_JOBS = 0x30e,     /* a signed byte per unit type: the job of such a unit standing
                                    in a colony (Colonist, Soldier...), -1 if it cannot join one */
     JOB_BUILDINGS = 0x2f4,      /* a signed byte per job below 19: the building it is done in
