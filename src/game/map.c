@@ -28,6 +28,10 @@ enum {
     VIEW_DRAW_TOP = 0x854e,
     VIEW_DRAW_WIDTH = 0x8548,
     VIEW_DRAW_HEIGHT = 0x854a,
+    VIEW_PIXEL_WIDTH = 0x8550,       /* words: the view's area on the screen, from y = 8 */
+    VIEW_PIXEL_HEIGHT = 0x8552,
+    VIEW_SCREEN_TOP = 8,             /* below the top line */
+    VIEW_TILE_PIXELS_COPY = 0x5ad4,  /* word: VIEW_TILE_PIXELS again (the horizontal one) */
     VIEW_SMALL = 0x18a,              /* word: a 5 x 5 view (zoom 0) instead */
     VIEW_UNKNOWN_15A = 0x15a,        /* word: when 0, the drawn area is the whole map */
     VIEW_UNKNOWN_186 = 0x186,        /* word: 100 >> zoom */
@@ -414,7 +418,7 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     set_word(VIEW_WIDTH, width);
     set_word(VIEW_HEIGHT, height);
     set_word(VIEW_TILE_PIXELS, (int16_t)(16 >> zoom));
-    set_word(0x5ad4, (int16_t)(16 >> zoom));
+    set_word(VIEW_TILE_PIXELS_COPY, (int16_t)(16 >> zoom));
     int16_t map_width = word_at(MAP_WIDTH), map_height = word_at(MAP_HEIGHT);
     int16_t left = (int16_t)(word_at(VIEW_CENTRE_X) - (width >> 1));
     int16_t top = (int16_t)(word_at(VIEW_CENTRE_Y) - (height >> 1));
@@ -485,5 +489,51 @@ LIFTED_FAR(map_view_clip) /* void (int *left, int *top, int *right, int *bottom)
             value = bound;
         set_data_word(edge, (uint16_t)value);
     }
+    return_nothing();
+}
+
+/* Clips a rectangle (pointers to its position and size, in tiles) to the tiles in view; the size
+ * stays 0 or more. */
+LIFTED_FAR(map_view_clip_area) /* void (int *x, int *y, int *width, int *height) */
+{
+    uint16_t px = arg_far(0), py = arg_far(1), pwidth = arg_far(2), pheight = arg_far(3);
+    int16_t right = (int16_t)(word_at(px) + word_at(pwidth) - 1), bottom = (int16_t)(word_at(py) + word_at(pheight) - 1);
+    if (right > word_at(VIEW_RIGHT))
+        right = word_at(VIEW_RIGHT);
+    if (word_at(px) < word_at(VIEW_LEFT))
+        set_word(px, word_at(VIEW_LEFT));
+    int16_t width = (int16_t)(right - word_at(px) + 1);
+    if (bottom > word_at(VIEW_BOTTOM))
+        bottom = word_at(VIEW_BOTTOM);
+    if (word_at(py) < word_at(VIEW_TOP))
+        set_word(py, word_at(VIEW_TOP));
+    int16_t height = (int16_t)(bottom - word_at(py) + 1);
+    set_word(pwidth, width < 0 ? 0 : width);
+    set_word(pheight, height < 0 ? 0 : height);
+    AX = (uint16_t)(width < 0 ? 0 : width);
+}
+
+/* Copies the whole map view from the screen surface to the display. */
+LIFTED_FAR(map_view_show) /* void (void) */
+{
+    AX = 0;
+    DX = VIEW_SCREEN_TOP;
+    BX = 0;
+    call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_PIXEL_HEIGHT), data_word(VIEW_PIXEL_WIDTH),
+                              VIEW_SCREEN_TOP);
+    return_nothing();
+}
+
+/* Copies a rectangle of the map view (in tiles) to the display. */
+LIFTED_FAR(map_view_show_area) /* void (int x, int y, int width, int height) */
+{
+    int16_t tile_width = word_at(VIEW_TILE_PIXELS_COPY), tile_height = word_at(VIEW_TILE_PIXELS);
+    int16_t x = (int16_t)((word_at(VIEW_MARGIN_X) - word_at(VIEW_LEFT) + (int16_t)arg_far(0)) * tile_width);
+    int16_t y = (int16_t)((word_at(VIEW_MARGIN_Y) - word_at(VIEW_TOP) + (int16_t)arg_far(1)) * tile_height +
+                          VIEW_SCREEN_TOP);
+    int16_t width = (int16_t)((int16_t)arg_far(2) * tile_width), height = (int16_t)((int16_t)arg_far(3) * tile_height);
+    AX = BX = (uint16_t)x;
+    DX = (uint16_t)y;
+    call_far_function_popping(screen_show_rectangle, 3, (uint16_t)height, (uint16_t)width, (uint16_t)y);
     return_nothing();
 }

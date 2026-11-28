@@ -421,3 +421,6 @@ ovl21_005b_000c map_view_clip
 ovl21_0083_0102 map_view_draw_colonies
 ovl21_0083_04bc map_view_draw_units
 res_012b_0c64 colony_draw
+ovl21_005b_0052 map_view_clip_area
+ovl21_005b_0224 map_view_show
+ovl21_005b_023c map_view_show_area
