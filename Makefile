@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all build recomp run build/recol windows macos insn-test test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: all build recomp run build/recol windows macos web-independent windows-independent macos-independent insn-test test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -173,6 +173,15 @@ build/windows-$(WINARCH)/recol.exe: $(WIN_RECOMP_OBJS) src/game_main.c $(DOS_SRC
 	  $(WIN_RECOMP_OBJS) $(SDL_MINGW)/lib/libSDL2main.a $(SDL_MINGW)/lib/libSDL2.dll.a
 	cp $(SDL_MINGW)/bin/SDL2.dll build/windows-$(WINARCH)/
 
+# The independent Windows build (no game files needed to build it): build/windows-independent-$(WINARCH).
+WIN_INDEP = build/windows-independent-$(WINARCH)
+windows-independent: $(WIN_INDEP)/recol.exe
+$(WIN_INDEP)/recol.exe: $(INDEP_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	@mkdir -p $(WIN_INDEP)
+	$(WINCC) $(WIN_CFLAGS) -DRECOL_INDEPENDENT -I src -I $(INDEP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) \
+	  $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c $(SDL_MINGW)/lib/libSDL2main.a $(SDL_MINGW)/lib/libSDL2.dll.a
+	cp $(SDL_MINGW)/bin/SDL2.dll $(WIN_INDEP)/
+
 # ---- macOS build, cross-compiled with Zig and SDL2's macOS framework (toolchain/sdl2-macos,
 # from SDL2's .dmg): build/macos-$(MACARCH)/reCol.app (MACARCH aarch64 or x86_64) ----
 MACARCH ?= aarch64
@@ -185,13 +194,7 @@ MAC_APP = build/macos-$(MACARCH)/reCol.app
 $(RECOMP_DIR)/%.$(MACARCH).maco: $(RECOMP_DIR)/%.c src/dos/cpu.h
 	$(MACCC) -O1 -w -I src -I $(RECOMP_DIR) -c -o $@ $<
 
-macos: $(RECOMP_STAMP)
-	$(MAKE) $(MAC_APP)/Contents/MacOS/recol
-$(MAC_APP)/Contents/MacOS/recol: $(MAC_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
-	@mkdir -p $(MAC_APP)/Contents/MacOS $(MAC_APP)/Contents/Frameworks
-	cp -R $(SDL_MACOS)/SDL2.framework $(MAC_APP)/Contents/Frameworks/
-	$(MACCC) $(MAC_CFLAGS) -I src -I $(RECOMP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) \
-	  $(MAC_RECOMP_OBJS) -F $(SDL_MACOS) -framework SDL2 -Wl,-rpath,@executable_path/../Frameworks
+define MAC_PLIST
 	printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
 	  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
 	  '<plist version="1.0"><dict>' \
@@ -201,4 +204,24 @@ $(MAC_APP)/Contents/MacOS/recol: $(MAC_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $
 	  '<key>CFBundlePackageType</key><string>APPL</string>' \
 	  '<key>CFBundleShortVersionString</key><string>0.1</string>' \
 	  '<key>NSHighResolutionCapable</key><true/>' \
-	  '</dict></plist>' > $(MAC_APP)/Contents/Info.plist
+	  '</dict></plist>' > $(1)/Contents/Info.plist
+endef
+
+macos: $(RECOMP_STAMP)
+	$(MAKE) $(MAC_APP)/Contents/MacOS/recol
+$(MAC_APP)/Contents/MacOS/recol: $(MAC_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	@mkdir -p $(MAC_APP)/Contents/MacOS $(MAC_APP)/Contents/Frameworks
+	cp -R $(SDL_MACOS)/SDL2.framework $(MAC_APP)/Contents/Frameworks/
+	$(MACCC) $(MAC_CFLAGS) -I src -I $(RECOMP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) \
+	  $(MAC_RECOMP_OBJS) -F $(SDL_MACOS) -framework SDL2 -Wl,-rpath,@executable_path/../Frameworks
+	$(call MAC_PLIST,$(MAC_APP))
+
+# The independent macOS build (no game files needed to build it): build/macos-independent-$(MACARCH)/reCol.app.
+MAC_INDEP_APP = build/macos-independent-$(MACARCH)/reCol.app
+macos-independent: $(MAC_INDEP_APP)/Contents/MacOS/recol
+$(MAC_INDEP_APP)/Contents/MacOS/recol: $(INDEP_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	@mkdir -p $(MAC_INDEP_APP)/Contents/MacOS $(MAC_INDEP_APP)/Contents/Frameworks
+	cp -R $(SDL_MACOS)/SDL2.framework $(MAC_INDEP_APP)/Contents/Frameworks/
+	$(MACCC) $(MAC_CFLAGS) -DRECOL_INDEPENDENT -I src -I $(INDEP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) \
+	  $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c -F $(SDL_MACOS) -framework SDL2 -Wl,-rpath,@executable_path/../Frameworks
+	$(call MAC_PLIST,$(MAC_INDEP_APP))
