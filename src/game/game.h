@@ -12,6 +12,109 @@ int16_t unit_nation_at(int16_t x, int16_t y);   /* the nation whose units are on
 int16_t land_region(int16_t x, int16_t y);      /* the region of a land tile, or -1 */
 int has_rumour(int16_t x, int16_t y);           /* a Lost City Rumour on the tile */
 
+/* The map's data (map.c, terrain.c). */
+enum {
+    MAP_WIDTH = 0x853a,              /* words */
+    MAP_HEIGHT = 0x853c,
+    MAP_TERRAIN_LAYER = 0x015c,      /* far pointers to the layers */
+    MAP_FLAGS_LAYER = 0x0160,
+    MAP_OCCUPATION_LAYER = 0x0164,
+    MAP_VISIBILITY_LAYER = 0x0168,
+    VIEW_LEFT = 0x8328,              /* the tiles shown on the screen: words */
+    VIEW_TOP = 0x832e,
+    VIEW_RIGHT = 0x8804,
+    VIEW_BOTTOM = 0x8806,
+    /* map_view_layout works these out (the view is 15 x 12 tiles of 16 pixels at zoom 0, twice as
+     * many tiles of half the size per zoom level, centred on VIEW_CENTRE_X/Y within the map): */
+    VIEW_ZOOM = 0x184,               /* word */
+    VIEW_CENTRE_X = 0x17c,           /* words: the tile the view is centred on */
+    VIEW_CENTRE_Y = 0x17e,
+    VIEW_HIDDEN_TERRAIN = 0x18e,     /* word: 1 to 3 while map_view_show_hidden_terrain steps */
+    NATION_VIEWS = 0x948e,           /* per nation 3 words: its view's centre x, y and zoom */
+    TERRAIN_SPRITES = 0x16c,         /* far pointer: TERRAIN.SS (16x16 tiles) */
+    BACKGROUND_PATTERN = 0x82c,      /* word: a surface record tiled behind the minimap, the panel */
+    NATION_COLORS = 0x848,           /* a byte per nation: its colour (the minimap's dots) */
+    MINIMAP_LEFT = 0x9ccc,           /* words: the map tile at the minimap's top left (56 x 39 shown) */
+    MINIMAP_TOP = 0x9cca,
+    MINIMAP_COLORS = 0xa576,         /* a byte per terrain type (0x1d) */
+    /* map_view_draw_terrain: the tile being drawn */
+    DRAW_TILE_FLAGS = 0xa594,        /* far pointers to its bytes in the map's layers */
+    DRAW_TILE_TERRAIN = 0xa598,
+    DRAW_TILE_VISIBILITY = 0xa59c,
+    DRAW_TILE_X = 0xa5a0,            /* words: the tile */
+    DRAW_TILE_Y = 0xa5a2,
+    DRAW_TILE_PIXEL_X = 0xa5a4,      /* words: the x of its centre, the y of its bottom row */
+    DRAW_TILE_PIXEL_Y = 0xa5a6,
+    DRAW_TILE_PARITY = 0xa5a8,       /* word: 0 and 1 in turn across a row */
+    DRAW_VISIBILITY_MASK = 0xa89e,   /* byte: 0x10 << the nation drawn for (0: all visible) */
+    DRAW_TILE_FLAG_BITS = 0xa89f,    /* bytes: the tile's flags, visibility and terrain */
+    DRAW_TILE_VISIBILITY_BITS = 0xa8a0,
+    DRAW_TILE_TERRAIN_BITS = 0xa8a1, /* (a coast tile's: a land neighbour's type, see below) */
+    DRAW_TILE_TYPE = 0xa8a2,         /* byte: the terrain type shown (terrain_type_shown) */
+    DRAW_LAND_NEIGHBOURS = 0xa8a3,   /* byte: the land tiles around a water tile */
+    DRAW_LAND_NEIGHBOUR_BITS = 0xa8a6,   /* byte: which (1 << direction, DIRECTION_DX order) */
+    DRAW_COAST_CORNERS = 0x2d24,     /* 4 bytes: per corner of a water tile (north-west, north-east,
+                                        south-east, south-west) its land: 1 the side before it
+                                        clockwise, 2 the diagonal, 4 the side after it */
+    DRAW_SPRITE_OFFSET_X = 0x1ea4,   /* bytes: added to a full-size PHYS0 sprite's position (the */
+    DRAW_SPRITE_OFFSET_Y = 0x1ea5,   /* quarters of a coast tile) */
+    VIEW_MODE = 0x5390,              /* word: 1 in view mode, where the cursor moves freely
+                                        (otherwise it is on the selected unit) */
+    CURSOR_X = 0x8540,               /* words: the cursor's tile */
+    CURSOR_Y = 0x853e,
+    CURSOR_SHOWN = 0x929c,           /* word: the cursor blinks (map_cursor_blink) */
+    VIEW_WIDTH = 0x8544,             /* words: in tiles */
+    VIEW_HEIGHT = 0x8546,
+    VIEW_TILE_PIXELS = 0x8326,       /* word: 16 >> zoom (copied at DS:5ad4) */
+    VIEW_MARGIN_X = 0x832a,          /* words: tiles left empty when the map is smaller than the view */
+    VIEW_MARGIN_Y = 0x832c,
+    VIEW_DRAW_LEFT = 0x854c,         /* words: the area drawn (the view and a tile around it) */
+    VIEW_DRAW_TOP = 0x854e,
+    VIEW_DRAW_WIDTH = 0x8548,
+    VIEW_DRAW_HEIGHT = 0x854a,
+    VIEW_PIXEL_WIDTH = 0x8550,       /* words: the view's area on the screen, from y = 8 */
+    VIEW_PIXEL_HEIGHT = 0x8552,
+    VIEW_SCREEN_TOP = 8,             /* below the top line */
+    VIEW_TILE_PIXELS_COPY = 0x5ad4,  /* word: VIEW_TILE_PIXELS again (the horizontal one) */
+    VIEW_SMALL = 0x18a,              /* word: a 5 x 5 view (zoom 0) instead */
+    VIEW_UNKNOWN_15A = 0x15a,        /* word: when 0, the drawn area is the whole map */
+    VIEW_SPRITE_SCALE = 0x186,       /* word: 100 >> zoom, the sprites' size in percent
+                                        (sprite_draw_scaled below 100) */
+    VIEW_UNKNOWN_188 = 0x188,        /* word: (5 << zoom) + 5 */
+    RUMOUR_SEED = 0x0190,            /* word: where the Lost City Rumours are (0: none) */
+};
+
+/* Terrain layer: the low 5 bits are the terrain type (@UNFORESTED, @FORESTED and @OTHER in
+ * NAMES.TXT), unless the tile is hills or mountains. */
+enum {
+    TERRAIN_TYPE_MASK = 0x1f,
+    TERRAIN_FIRST_FORESTED = 8,
+    TERRAIN_ARCTIC = 0x18,
+    TERRAIN_OCEAN = 0x19,
+    TERRAIN_SEA_LANE = 0x1a,
+    TERRAIN_MOUNTAINS = 0x1b,
+    TERRAIN_HILLS = 0x1c,
+    TERRAIN_RAISED = 0x20,          /* hills, or with TERRAIN_HIGH mountains */
+    TERRAIN_HIGH = 0x80,
+    TERRAIN_RIVER = 0x40,
+    TERRAIN_MAJOR_RIVER = 0x80,     /* with TERRAIN_RIVER */
+};
+
+/* Flags layer. */
+enum {
+    TILE_HAS_UNITS = 0x01,
+    TILE_HAS_SETTLEMENT = 0x02,      /* a colony or a native village */
+    TILE_UNKNOWN_08 = 0x08,          /* drawn as a road (joining others and settlements) */
+    TILE_WORKED = 0x10,              /* a colonist works it (selected_colony_tile_worked) */
+    TILE_UNKNOWN_40 = 0x40,          /* drawn with PHYS0 sprite 0x96 (plowed?) */
+};
+
+/* Occupation layer: the low 4 bits are the land region (water: 0), the high 4 bits the nation
+ * whose units or settlement are on the tile (15: none; 0-3 the European nations). */
+enum {
+    NO_NATION = 15,
+};
+
 /* ---- the game header and the players (read from the save file) ---- */
 enum {
     HEADER_FLAGS = 0x5382,      /* word */
