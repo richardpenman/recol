@@ -11,9 +11,11 @@
   #setup { max-width: 34rem; margin: 10vh auto 0; padding: 0 16px; }
   h1 { font-weight: 600; letter-spacing: .02em; }
   p { color: var(--muted); }
-  label.button { display: inline-block; padding: .6rem 1rem; background: var(--accent); color: #1b1410;
+  .button { border: 0; font: inherit; display: inline-block; padding: .6rem 1rem; background: var(--accent); color: #1b1410;
     border-radius: 6px; cursor: pointer; font-weight: 600; }
   input[type=file] { display: none; }
+  #play { font-size: 1.25rem; padding: .8rem 1.6rem; }
+  #play + #choose { margin-left: .75rem; background: none; color: var(--muted); border: 1px solid var(--muted); }
   #status { margin-top: 1rem; min-height: 1.5em; }
   #bar { display: none; position: fixed; top: 6px; right: 8px; gap: 6px; opacity: .25; transition: opacity .2s; }
   #bar:hover { opacity: 1; }
@@ -29,7 +31,8 @@
   <p>reCol needs your own copy of Sid Meier's Colonization (DOS). Choose its folder: the one
   with <code>VICEROY.EXE</code> (in GOG's version, <code>MPS/COLONIZE</code>). The files stay in
   this browser; nothing is uploaded.</p>
-  <label class="button">Choose the Colonization folder
+  <button id="play" class="button" hidden>Click to play</button>
+  <label class="button" id="choose">Choose the Colonization folder
     <input id="folder" type="file" webkitdirectory multiple></label>
   <div id="status"></div>
 </div>
@@ -49,13 +52,22 @@
       FS.mkdir(GAME);
       FS.mount(IDBFS, {}, GAME);
       FS.syncfs(true, (err) => {
-        if (!err && haveGame()) start();
+        if (!err && haveGame()) ready();
         else status('');
       });
     },
   };
   function haveGame() {
     try { return FS.readdir(GAME).some((n) => n.toUpperCase() === 'VICEROY.PAL'); } catch (e) { return false; }
+  }
+  // A click starts the game: the browser lets the game's sound play only after one.
+  function ready() {
+    status('');
+    const play = document.getElementById('play');
+    play.hidden = false;
+    document.getElementById('choose').firstChild.textContent = 'Use another folder';
+    play.onclick = start;
+    play.focus();
   }
   function start() {
     document.getElementById('setup').style.display = 'none';
@@ -111,7 +123,7 @@
     }
     FS.syncfs(false, (err) => {
       if (err) console.warn('could not keep the files in this browser', err);
-      start();
+      ready();
     });
   });
 </script>

@@ -27,6 +27,7 @@ static struct {
     int scancodes[KEYBUF];
     int sc_head, sc_tail;
     int mouse_x, mouse_y, mouse_buttons;
+    int pointer_hidden;             /* the system's pointer (hidden over the picture) */
     int quit;
     /* the resizable screen */
     int resizable, scale, forced_width, forced_height;
@@ -122,6 +123,25 @@ void plat_present_indexed(const uint8_t *pixels, int width, int height)
     for (size_t i = 0; i < size; i++)
         P.picture_pixels[i] = P.palette[pixels[i]];
     SDL_UpdateTexture(P.picture_texture, NULL, P.picture_pixels, width * 4);
+    /* A picture smaller than the screen (the 320x200 screens: the title, the menus, a colony,
+     * Europe, the reports) fills the window's height or width at mode 13h's 4:3, so it is not a
+     * small box in a large window. */
+    int screen_w, screen_h;
+    plat_screen_size(&screen_w, &screen_h);
+    if (P.resizable && !P.forced_width && width == SCREEN_W && height == SCREEN_H &&
+        (screen_w > width || screen_h > height)) {
+        int shape_h = height * 6 / 5;   /* 320x240 */
+        double fit = (double)out_w / width < (double)out_h / shape_h ? (double)out_w / width : (double)out_h / shape_h;
+        SDL_Rect fitted = {0, 0, (int)(width * fit), (int)(shape_h * fit)};
+        fitted.x = (out_w - fitted.w) / 2;
+        fitted.y = (out_h - fitted.h) / 2;
+        P.shown_rect = fitted;
+        SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
+        SDL_RenderClear(P.renderer);
+        SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &fitted);
+        SDL_RenderPresent(P.renderer);
+        return;
+    }
     /* the scale, or less when the picture would not fit */
     int scale = P.scale;
     while (scale > 1 && (width * scale > out_w || height * scale > out_h))
@@ -187,6 +207,7 @@ int plat_init(const char *game_dir, int scale)
     P.texture = SDL_CreateTexture(P.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
                                   SCREEN_W, SCREEN_H);
     SDL_ShowCursor(SDL_DISABLE);
+    P.pointer_hidden = 1;
     return 0;
 }
 
@@ -329,6 +350,13 @@ void plat_poll(void)
                 limit_w = P.shown_width ? P.shown_width : SCREEN_W;
                 limit_h = P.shown_height ? P.shown_height : SCREEN_H;
                 if (P.shown_rect.w > 0 && P.shown_rect.h > 0) {
+                    /* the system's pointer outside the picture (the game's own is drawn in it) */
+                    int inside = x >= P.shown_rect.x && x < P.shown_rect.x + P.shown_rect.w &&
+                                 y >= P.shown_rect.y && y < P.shown_rect.y + P.shown_rect.h;
+                    if (inside != P.pointer_hidden) {
+                        SDL_ShowCursor(inside ? SDL_DISABLE : SDL_ENABLE);
+                        P.pointer_hidden = inside;
+                    }
                     x = (x - P.shown_rect.x) * limit_w / P.shown_rect.w;
                     y = (y - P.shown_rect.y) * limit_h / P.shown_rect.h;
                 }
