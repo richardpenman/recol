@@ -55,7 +55,7 @@ LIFTED_FAR(unit_stack_at) /* int (int x in AX, int y in DX): the first unit on t
         /* the map says there are units, but none is there: "UNITFLAG" in GAME.TXT */
         call_far_function(message_set_number, 3, 0, (uint16_t)x, x < 0 ? 0xffff : 0);
         call_far_function(message_set_number, 3, 1, (uint16_t)y, y < 0 ? 0xffff : 0);
-        uint16_t name = call_far_function(res_05b3_01e0, 1, (uint16_t)unit_nation_at(x, y));
+        uint16_t name = call_far_function(nation_adjective, 1, (uint16_t)unit_nation_at(x, y));
         call_far_function(message_set_table_string, 2, 0, name);
         AX = 0x1ea;     /* "UNITFLAG" */
         DX = 0;

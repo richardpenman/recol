@@ -186,3 +186,15 @@ res_0427_01dc unit_count_on_tile
 res_03f1_0158 map_reveal_around
 res_03f1_02b4 unit_reveal_map_around
 res_03f1_02f8 unit_reveal_surroundings
+res_05b3_0144 text_append_country_name
+res_05b3_0198 nation_people_name
+res_05b3_01e0 nation_adjective
+res_05b3_0228 nation_original_people_name
+res_05b3_024e nation_original_adjective
+res_05b3_0274 player_country_name
+res_05dc_0006 tribe_select
+res_05dc_0032 village_select
+res_05dc_006a tribe_settlement_class
+res_05dc_00a2 percent_quarter
+res_05dc_00e0 tribe_unknown_46
+res_05eb_0002 specialty_is_expert

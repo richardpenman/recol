@@ -14,10 +14,38 @@ int has_rumour(int16_t x, int16_t y);           /* a Lost City Rumour on the til
 
 /* ---- the game header and the players (read from the save file) ---- */
 enum {
+    HEADER_FLAGS = 0x5382,      /* word */
+    HEADER_FLAG_INDEPENDENCE = 0x01,    /* (judging by its use: the rebels and tories get names) */
     VIEWING_NATION = 0x5396,    /* byte: the nation whose turn is shown */
+    REBEL_NATION = 0x5398,      /* word: the nation that declared independence */
+    VILLAGE_COUNT = 0x539a,     /* word */
+    TORY_NATION = 0x53d2,       /* word */
     PLAYERS = 0x540e,           /* the 4 European players: 52-byte records */
     PLAYER_SIZE = 0x34,
+    PLAYER_COUNTRY_NAME = 0x18, /* a string */
     PLAYER_CONTROL = 0x31,      /* byte: 0 for a human player */
+};
+
+/* ---- names from NAMES.TXT and LABELS.TXT: words holding string table indices ---- */
+enum {
+    NATIONALITY_NAMES = 0x8d0a,     /* the 4 Europeans' @NATIONALITY ("English") */
+    TRIBE_NAMES = 0x8d12,           /* the 8 tribes' @TRIBES: 6 bytes each */
+    TRIBE_NAMES_SIZE = 6,
+    TRIBE_NAME_PLURAL = 0x00,       /* "Incas" */
+    TRIBE_NAME_ADJECTIVE = 0x02,    /* "Inca" */
+    TRIBE_NAME_TREASURE = 0x04,     /* "Jewelled Relics" */
+    COUNTRY_NAMES = 0x8d42,         /* the 4 Europeans' @COUNTRY ("England") */
+    LABEL_THE = 0x2e02,             /* LABELS.TXT: "The" */
+    LABEL_REBEL = 0x2e44,
+    LABEL_TORY = 0x2e46,
+    LABEL_REBELS = 0x2e66,
+    LABEL_TORIES = 0x2e68,
+};
+
+/* The C run-time library's character classes (Microsoft C's _ctype, by character). */
+enum {
+    CTYPE_CLASSES = 0x27ed,
+    CTYPE_UPPER = 0x01,
 };
 
 /* ---- colonies (colonies.c): 202-byte records ---- */
@@ -89,7 +117,10 @@ enum Specialty {
 enum {
     VILLAGES = 0x54ec,
     VILLAGE_SIZE = 0x12,
+    VILLAGE_NATION = 0x02,      /* byte: the tribe's nation (4 to 11) */
     VILLAGE_FLAGS = 0x03,       /* byte */
+    SELECTED_VILLAGE = 0x8d4c,  /* word: the index village_select was given */
+    SELECTED_VILLAGE_RECORD = 0x8d4a,   /* word */
 };
 
 /* Unit types: 14-byte records, in the order of @UNIT in NAMES.TXT. */
@@ -118,7 +149,12 @@ enum {
     EUROPEAN_NATION_RELATIONS = 0x34,   /* a byte per nation */
     TRIBES = 0x5ad6,                /* the 8 native tribes: 78-byte records */
     TRIBE_SIZE = 0x4e,
+    TRIBE_LEVEL = 0x02,             /* byte: @TRIBES' fourth column (0: nomadic to 3: the Incas) */
     TRIBE_RELATIONS = 0x3a,
+    TRIBE_UNKNOWN_46 = 0x46,        /* 4 words */
+    SELECTED_TRIBE = 0x8d52,        /* word: the index tribe_select was given */
+    SELECTED_TRIBE_NATION = 0x8d50, /* word */
+    SELECTED_TRIBE_RECORD = 0x8d4e, /* word */
     EUROPEAN_NATION_FATHERS = 0x07,     /* a bit per founding father */
 };
 
