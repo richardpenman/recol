@@ -1,0 +1,154 @@
+# What a standalone reCol needs to replace
+
+reCol reads everything from the player's Colonization folder today. To run without it, every
+file below that the game uses needs a replacement made for reCol, and `VICEROY.EXE` must be
+entirely C (see the progress in the README). This lists them all, by kind, with what each is for
+and how a replacement gets into the game.
+
+Counts are from the DOS version (GOG's), 3.0 of 7 February 1995.
+
+## Summary
+
+| Kind | Files | Items to make | Can be replaced today |
+| --- | ---: | ---: | --- |
+| [Pictures](#pictures-pik) (`.PIK`) | 35 | 35 full screens | yes: `custom/NAME.png` |
+| [Sprites](#sprites-ss) (`.SS`) | 206 | about 1,500 | yes: `custom/NAME/nnn.png` |
+| [Fonts](#fonts-ff) (`.FF`) | 5 | 5 fonts | not yet |
+| [Palette](#palette-and-colour-cycling) (`VICEROY.PAL`, `CYCLE.DAT`) | 2 | 1 palette, its cycles | not yet |
+| [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (12 used) | about 200 KB of text | not yet |
+| [Map](#the-map-of-america-mp) (`AMER2.MP`) | 1 | 1 map | not yet |
+| [Music and sound](#music-and-sound) | 5 (+ GOG's CD music) | the music, about 30 effects | not yet |
+| [Programs](#programs) | `VICEROY.EXE`, `OPENING.EXE`, `CLOSING.EXE` | the code | in progress (step 5) |
+
+`make custom-template GAME=...` exports every picture and sprite as an indexed PNG in the custom
+folder's layout (`tools/export_custom.py`), as a starting point and to see what each one is.
+
+## Pictures (`.PIK`)
+
+Full-screen pictures, 320 x 200 unless noted, each with its own 256-colour palette (except
+`COLONY.PIK`, which uses the game's). Replace with `custom/NAME.png`.
+
+| Pictures | What they are |
+| --- | --- |
+| `OPENMENU` | the title screen with the main menu |
+| `OPENING` (960 x 132), `OPENBORD` | the opening's scrolling landscape and its border |
+| `DIFFICUL`, `NATIONS`, `CUSTOMIZ` | choosing the difficulty, the nation, the new world's options |
+| `LEVN0001`–`LEVN0010` (10) | the voyage from Europe at the start, frame by frame |
+| `EUROPE` | the port in Europe (the market and the docks) |
+| `COLONY` (320 x 72) | the colony screen's top band (the buildings' backdrop) |
+| `WOODPANL`, `WOODPAN2` | wooden backgrounds (message boxes, the panel) |
+| `REPORT1`–`REPORT9` (9) | the advisers' reports' backgrounds |
+| `CCBKGD` | the Continental Congress |
+| `KINGLSS1`, `KINGLSS2` | the King's audience |
+| `DECLARAT`, `DECOIND` | the Declaration of Independence |
+| `CLOS-BKG` | the ending (used by `CLOSING.EXE`) |
+
+## Sprites (`.SS`)
+
+Sets of transparent sprites (the game's palette; colour 0 is transparent). Replace any sprite
+with `custom/NAME/nnn.png` (its index in the set, from 000); the others in the set stay.
+
+| Sets | Sprites | What they are |
+| --- | ---: | --- |
+| `PHYS0` | 154 | the map: terrain blends, coasts, rivers, roads, forests, hills, mountains, resources |
+| `TERRAIN` | 12 | the base terrain tiles |
+| `ICONS` | 131 | units, goods, colonies, villages and other icons (map and screens) |
+| `BUILDING`, `BDARK` | 48, 46 | the colony's buildings, and the same darkened |
+| `CURSOR` | 2 | the mouse pointer |
+| `WOODTILE`, `WOODFRAM`, `PARCH`, `NAMEPLAT` | 1, 1, 1, 3 | backgrounds and frames (wood, parchment, name plates) |
+| `DUTCH1/2`, `ENGLND1/2`, `FRANCE1/2`, `SPAIN1/2` | 8 | the European nations' leaders |
+| `KING`, `KING1` + `KING2`, `KINGWIN`, `KINGLOSE` | 1, 9, 1, 1 | the King and his moods; the war of independence won or lost |
+| `IND0A0`–`IND7A3` | 33 | the native leaders: 8 tribes in 4 moods |
+| `CC-00`–`CC-24` | 25 | the founding fathers' portraits (Continental Congress) |
+| `MSS0`–`MSS5`, `MYR0`–`MYR3` | 6, 4 | portraits (still to identify) |
+| `WDCUT01`–`WDCUT13` | 13 | the woodcuts of the game's "firsts" (meeting the natives, the first colony, ...) |
+| `DEC-UPPA`–`DEC-UPPZ`, `DEC-LOWA`–`DEC-LOWZ`, `DEC-SQIG` | 286, 208, 11 | the Declaration's handwriting: upper and lower case letters, flourishes |
+| `SCORE01`–`SCORE24` | 24 | the score's pictures at the end of the game |
+| `WIN`, `WIN-FWRK` | 1, 46 | winning: the picture and the fireworks |
+| `OPEN*` (`OPENBONK`, `OPENCRD1-3`, `OPENFISH`, `OPENGUY`, `OPENLOGO`, `OPENMON1-3`, `OPENSHIP`, `OPENSUN`, `OPENTILE`, `OPENWND1-2`) | about 200 | the opening animation (`OPENING.EXE`) |
+| `CLOS-*` (`BEL`, `FWK`, `HAT`, `LDY`, `MAN`, `MIL`, `ROC`) | about 190 | the ending (`CLOSING.EXE`) |
+| `MPSLOGO`, `MPSNAME` | 16, 29 | the publisher's logo animation: to drop, not replace |
+
+The game also asks for `MENUCOLR.SS` and `TEXTCOLR.SS` (the menus' and messages' colours) if they
+exist; the release has neither, so they need no replacement.
+
+## Fonts (`.FF`)
+
+| Font | Used for |
+| --- | --- |
+| `FONTTINY` | the map's labels, the status panel, most small text |
+| `FONTINTR` | the messages and menus |
+| `FONTSMAL`, `FONT-NP` | smaller and name-plate text |
+| `FONTKING` | the King's and the Declaration's large text |
+
+2-bit glyphs, up to 128 characters (docs/FORMATS.md). A free pixel font redrawn in the format,
+or a PNG sheet read by a new custom-folder rule, would replace them.
+
+## Palette and colour cycling
+
+- `VICEROY.PAL`: the 256 colours of the map and the sprites (6-bit VGA values). New sprites
+  drawn to this palette can keep it; a new palette means redrawing everything that uses it.
+- `CYCLE.DAT`: the colour ranges rotated for animated water and fire.
+
+## Texts and rules (`.TXT`)
+
+The texts are the game's words; several also hold its rules, which are facts that can be written
+afresh (numbers, names of real places and people), while the prose needs rewriting.
+
+| File | Size | What it holds |
+| --- | ---: | --- |
+| `GAME.TXT` | 87 KB | every message (advisers, events, the King, natives, ...) |
+| `PEDIA.TXT` | 56 KB | the Colonizopedia's articles |
+| `NAMES.TXT` | 14 KB | the rules' tables: units, terrain, buildings, goods, nations, tribes, founding fathers, with their numbers |
+| `LABELS.TXT` | 3 KB | short labels (screens' titles, buttons) |
+| `MENU.TXT` | 2 KB | the menu bar |
+| `COLONY.TXT`, `TRIBE.TXT`, `WOODCUT.TXT`, `OPENING.TXT`, `CLOSING.TXT` | 6 KB | colony names, tribe texts, woodcut captions, the opening's and ending's texts |
+| `MAPEDIT.TXT`, `MAPMENU.TXT` | 6 KB | the map editor's (not needed) |
+| `README.TXT`, `CONFIG.TXT`, `DEBUG.TXT`, `MEMORY*.TXT`, `AUTOEXEC.TXT` | | documentation of the release (not needed) |
+
+Also read: `ERRORS.DB`, `MODULES.DB` (error messages for the program's own failures).
+
+## The map of America (`.MP`)
+
+`AMER2.MP`: the "Start a Game in AMERICA" map (58 x 72 tiles: terrain, then its layers). The
+"New World" games are generated by the code, so only this one map needs remaking: from public
+geographic data, or drawn afresh.
+
+`PATH.DAT` (6 KB) is data the code reads (path finding; still to document); it may be
+derivable rather than an asset.
+
+## Music and sound
+
+- `ASOUND.COL` (AdLib), `GSOUND.COL` (General MIDI), `RSOUND.COL` (Roland), `PSOUND.COL` (PC
+  speaker): the sound drivers, each a DOS program holding the music in its own format. reCol runs
+  the AdLib driver (`CONFIG.COL` chooses it) with an emulated OPL chip. A standalone build needs
+  new music (MIDI or Ogg files played by the platform) and the code that starts it moved off the
+  driver.
+- `COLDIG.BIN` (1 MB): the digitised sound effects (cannons, ships, the crowd, ...).
+- GOG's `COLONIZE.GOG` + `COLONIZE.DAT`: the music as CD audio, a bonus of GOG's release (reCol
+  does not use it).
+
+## Programs
+
+- `VICEROY.EXE`: the game. Step 5 rewrites it all as C; 569 of about 1,250 functions are C now.
+- `OPENING.EXE` (the opening animation) and `CLOSING.EXE` (the ending): separate programs the
+  game starts. reCol does not run them today (the game goes straight to the menu, and the
+  ending is skipped); a standalone build needs both written anew, with the assets above marked
+  as theirs.
+- Not needed: `MAPEDIT.EXE`, `INSTALL.EXE` and its files, `MPSCOPY.EXE`, `PKUNZJR.COM`, the
+  `.BAT` files, `INSTALL.GIF`.
+
+## Files the game writes
+
+Saved games (`COLONY00.SAV` ...) and `HALLFAME.DAT` (the hall of fame) are made by the game, not
+assets. Their formats are the game's own and would stay, so old saves keep working.
+
+## Order of work
+
+1. Pictures and sprites: the custom folder already takes them, so artists can start now, set by
+   set. `ICONS`, `PHYS0`, `TERRAIN` and `BUILDING` first: they are the screens players see most.
+2. Fonts and the texts: a custom-folder rule for each (a PNG font sheet; plain text files in the
+   same sections), then new versions.
+3. Sound: platform playback of new music and effects in place of the drivers.
+4. The map of America, the opening and the ending.
+5. With `VICEROY.EXE` all C, reCol starts with the new files alone.
