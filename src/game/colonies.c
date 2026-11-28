@@ -347,3 +347,29 @@ LIFTED_FAR(production_cost) /* int (int item, int *tools) */
         set_data_word(arg_far(1), (uint16_t)tools);
     AX = (uint16_t)hammers;
 }
+
+/* The number of the tile around a colony at an offset given plus 2 (0 to 4), or -1. */
+static int16_t tile_number(int16_t dx_plus_2, int16_t dy_plus_2)
+{
+    int8_t dx = (int8_t)(dx_plus_2 - 2), dy = (int8_t)(dy_plus_2 - 2);
+    for (int16_t tile = 0; tile < COLONY_TILES; tile++)
+        if ((int8_t)data_byte((uint16_t)(COLONY_TILE_DX + tile)) == dx &&
+            (int8_t)data_byte((uint16_t)(COLONY_TILE_DY + tile)) == dy)
+            return tile;
+    return -1;
+}
+
+LIFTED_FAR(colony_tile_number) /* int (int dx_plus_2, int dy_plus_2) */
+{
+    int16_t dx = (int16_t)arg_far(0), dy = (int16_t)arg_far(1);
+    set_arg_far(0, (uint16_t)(dx - 2));         /* (the original changes its arguments) */
+    set_arg_far(1, (uint16_t)(dy - 2));
+    AX = (uint16_t)tile_number(dx, dy);
+}
+
+/* The colonist working the tile around the selected colony, or -1. */
+LIFTED_FAR(selected_colony_tile_worker) /* char (int dx_plus_2, int dy_plus_2) */
+{
+    int16_t tile = tile_number((int16_t)arg_far(0), (int16_t)arg_far(1));
+    return_byte(tile < 0 ? 0xff : data_byte((uint16_t)(selected_colony() + COLONY_TILE_WORKERS + tile)));
+}

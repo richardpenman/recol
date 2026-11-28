@@ -119,3 +119,35 @@ LIFTED_FAR_UNCHECKED(wait_for_next_tick) /* void (int wait in DX) */
         }
     return_nothing();
 }
+
+/* Waits for a key or a click (a button released), or for WAIT_TICKS when WAIT_TIMES_OUT is
+ * set, keeping the music going. Returns the key, or 0. */
+LIFTED_FAR_UNCHECKED(wait_for_key_or_click) /* int (void) */
+{
+    int waiting = 1;
+    uint16_t key = 0;
+    uint16_t start_low = call_far_function(clock_ticks, 0), start_high = DX;
+    uint32_t start = start_low | (uint32_t)start_high << 16;
+    call_far_function(mouse_reset_events, 0);
+    while (waiting) {
+        IRQ_POLL();
+        call_far_function(music_update, 0);
+        AX = 0;
+        call_far_function(mouse_poll, 0);
+        if (call_far_function(key_available, 0)) {
+            key = call_far_function(key_read, 0);
+            waiting = 0;
+        }
+        if (data_word(MOUSE_RELEASED))
+            waiting = 0;
+        AX = 0;
+        DX = (uint16_t)waiting;
+        call_far_function(wait_for_next_tick, 0);
+        if (data_word(WAIT_TIMES_OUT)) {
+            uint16_t low = call_far_function(clock_ticks, 0);
+            if ((int32_t)(low | (uint32_t)DX << 16) >= (int32_t)(start + WAIT_TICKS))
+                waiting = 0;
+        }
+    }
+    AX = key;
+}

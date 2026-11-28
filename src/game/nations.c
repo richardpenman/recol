@@ -178,3 +178,41 @@ LIFTED_FAR(specialty_is_expert) /* int (int specialty) */
     AX = !(specialty == NO_SPECIALTY || specialty == FREE_COLONIST || specialty == INDENTURED_SERVANT ||
            specialty == PETTY_CRIMINAL || specialty == INDIAN_CONVERT);
 }
+
+static uint16_t gold_offset(int16_t nation)
+{
+    return (uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_GOLD);
+}
+
+static int32_t gold(int16_t nation)
+{
+    return (int32_t)(data_word(gold_offset(nation)) | (uint32_t)data_word((uint16_t)(gold_offset(nation) + 2)) << 16);
+}
+
+LIFTED_FAR(nation_gold) /* long (int nation) */
+{
+    return_long((uint32_t)gold((int16_t)arg_far(0)));
+}
+
+static void add_gold(int16_t nation, int32_t amount)
+{
+    int32_t total = (int32_t)((uint32_t)gold(nation) + (uint32_t)amount);
+    if (total < 0)
+        total = 0;
+    if (total > MAXIMUM_GOLD)
+        total = MAXIMUM_GOLD;
+    set_data_word(gold_offset(nation), (uint16_t)total);
+    set_data_word((uint16_t)(gold_offset(nation) + 2), (uint16_t)((uint32_t)total >> 16));
+    return_long((uint32_t)total);
+}
+
+/* Adds gold to the nation's treasury (negative: takes), kept within 0 and MAXIMUM_GOLD. */
+LIFTED_FAR(nation_add_gold) /* long (int nation, long amount) */
+{
+    add_gold((int16_t)arg_far(0), (int32_t)(arg_far(1) | (uint32_t)arg_far(2) << 16));
+}
+
+LIFTED_FAR(nation_spend_gold) /* long (int nation, long amount) */
+{
+    add_gold((int16_t)arg_far(0), -(int32_t)(arg_far(1) | (uint32_t)arg_far(2) << 16));
+}

@@ -36,6 +36,7 @@ enum {
     TILE_HAS_UNITS = 0x01,
     TILE_HAS_SETTLEMENT = 0x02,      /* a colony or a native village */
     TILE_UNKNOWN_08 = 0x08,
+    TILE_WORKED = 0x10,              /* a colonist works it (selected_colony_tile_worked) */
     TILE_UNKNOWN_40 = 0x40,
 };
 

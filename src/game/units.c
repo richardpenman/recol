@@ -502,3 +502,40 @@ LIFTED_FAR(unit_find_cargo) /* int (int unit, int cargo) */
         set_data_word(HOLD_AMOUNT, data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + found)));
     AX = (uint16_t)found;
 }
+
+static void move_unit(int16_t unit, uint16_t x, uint16_t y)
+{
+    AX = (uint16_t)unit;
+    call_far_function(unit_take_off_tile, 0);
+    AX = (uint16_t)unit;
+    DX = x;
+    BX = y;
+    call_far_function(unit_put_on_tile, 0);
+}
+
+/* Moves the unit to the tile (first in its list). */
+LIFTED_FAR(unit_move_to) /* void (int unit, int x, int y) */
+{
+    move_unit((int16_t)arg_far(0), arg_far(1), arg_far(2));
+    return_nothing();
+}
+
+/* Makes the unit the first of its tile's list. */
+LIFTED_FAR(unit_bring_to_front) /* void (int unit) */
+{
+    int16_t unit = (int16_t)arg_far(0);
+    uint16_t record = unit_record(unit);
+    move_unit(unit, data_byte((uint16_t)(record + UNIT_X)), data_byte((uint16_t)(record + UNIT_Y)));
+    return_nothing();
+}
+
+/* Moves all the units on the unit's tile to another tile. */
+LIFTED_FAR(unit_stack_move_to) /* void (int unit, int x, int y) */
+{
+    for (int16_t unit = first_on_tile((int16_t)arg_far(0)); unit >= 0;) {
+        int16_t next = next_on_tile(unit);
+        move_unit(unit, arg_far(1), arg_far(2));
+        unit = next;
+    }
+    return_nothing();
+}

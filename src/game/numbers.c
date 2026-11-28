@@ -19,3 +19,29 @@ LIFTED_FAR(clamp) /* int (int low, int value, int high) */
     AX = (uint16_t)value;
     DX = (uint16_t)value;
 }
+
+/* Seeds the random numbers from the BIOS timer (15 bits), or with the fixed seed (RECOL_SEED;
+ * the recompiler hooks the original the same way: HOOKS in tools/recomp/recomp.py). */
+static void seed_from_clock(void)
+{
+    uint16_t ticks = machine_seed >= 0 ? (uint16_t)machine_seed : call_far_function(bios_timer_ticks, 0);
+    call_far_function(crt_srand, 1, (uint16_t)(ticks & 0x7fff));
+    return_nothing();
+}
+
+LIFTED_FAR(random_seed_from_clock) /* void (void) */
+{
+    seed_from_clock();
+}
+
+LIFTED_FAR(random_seed) /* void (int seed) */
+{
+    call_far_function(crt_srand, 1, (uint16_t)(arg_far(0) & 0x7fff));
+    return_nothing();
+}
+
+/* The same as random_seed_from_clock: its callers pass a seed, which it does not use. */
+LIFTED_FAR(random_reseed) /* void (int ignored) */
+{
+    seed_from_clock();
+}

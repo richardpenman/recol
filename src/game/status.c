@@ -52,3 +52,48 @@ LIFTED_FAR(status_remove_last_character) /* int (void) */
         set_data_byte((uint16_t)(STATUS_TEXT + length - 1), 0);
     AX = length;
 }
+
+/* Shows the status line for `duration` clock ticks (or, if shown while a mouse button is down,
+ * until it is released). Not checked: status_wait waits for the clock, which does not move
+ * while the check holds the interrupts. */
+LIFTED_FAR_UNCHECKED(status_show) /* void (int kind, long duration) */
+{
+    call_far_function(status_wait, 0);
+    set_data_byte(STATUS_VISIBLE, 1);
+    set_data_byte(STATUS_WAIT_FOR_BUTTONS, data_byte(MOUSE_PREVIOUS_BUTTONS));
+    set_data_byte(STATUS_KIND, (uint8_t)arg_far(0));
+    uint16_t low = call_far_function(clock_ticks, 0);
+    uint32_t hide = (low | (uint32_t)DX << 16) + (arg_far(1) | (uint32_t)arg_far(2) << 16);
+    set_data_word(STATUS_HIDE_TIME, (uint16_t)hide);
+    set_data_word(STATUS_HIDE_TIME + 2, (uint16_t)(hide >> 16));
+    AX = (uint16_t)hide;
+    DX = (uint16_t)(hide >> 16);
+    return_nothing();
+}
+
+/* Takes the status line away once its time has come; returns whether it did. */
+LIFTED_FAR(status_expire) /* int (void) */
+{
+    int expired = 0;
+    if (data_byte(STATUS_VISIBLE) && (!data_byte(STATUS_WAIT_FOR_BUTTONS) || !data_word(MOUSE_ACTIVE))) {
+        set_data_byte(STATUS_WAIT_FOR_BUTTONS, 0);
+        uint16_t low = call_far_function(clock_ticks, 0);
+        int32_t now = (int32_t)(low | (uint32_t)DX << 16);
+        int32_t hide = (int32_t)(data_word(STATUS_HIDE_TIME) | (uint32_t)data_word(STATUS_HIDE_TIME + 2) << 16);
+        if (now >= hide) {
+            call_far_function(status_hide, 1, 0);
+            expired = 1;
+        }
+    }
+    AX = (uint16_t)expired;
+}
+
+LIFTED_FAR(status_set_area) /* void (int x, int y, int width, int height) */
+{
+    set_data_word(STATUS_AREA_X, arg_far(0));
+    set_data_word(STATUS_AREA_Y, arg_far(1));
+    set_data_word(STATUS_AREA_WIDTH, arg_far(2));
+    set_data_word(STATUS_AREA_HEIGHT, arg_far(3));
+    AX = arg_far(3);
+    return_nothing();
+}

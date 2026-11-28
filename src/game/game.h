@@ -52,6 +52,15 @@ enum {
 enum {
     STATUS_TEXT = 0x2d54,           /* the text */
     STATUS_SEPARATOR = 0x4d,        /* " " */
+    STATUS_VISIBLE = 0x4a,          /* byte */
+    STATUS_WAIT_FOR_BUTTONS = 0x4b, /* byte: shown while a button was down: kept until released */
+    STATUS_KIND = 0x4c,             /* byte: status_show's argument */
+    STATUS_HIDE_TIME = 0x2da4,      /* long: the clock when it goes */
+    STATUS_AREA_WIDTH = 0x2cc6,     /* words: where it is shown */
+    STATUS_AREA_HEIGHT = 0x2cc8,
+    STATUS_AREA_X = 0x2cca,
+    STATUS_AREA_Y = 0x2ccc,
+    STATUS_BACKGROUND = 0x14ba,     /* word: a surface record under the status line, or 0 */
 };
 
 /* Sound: the options (GAME.TXT's SOUNDOPTIONS, kept in the header's byte 0x5386) and the music,
@@ -74,6 +83,8 @@ enum {
 /* Input. */
 enum {
     QUIT_REQUESTED = 0x828,         /* byte: Alt+X or Alt+Q was pressed */
+    WAIT_TIMES_OUT = 0x826,         /* word: wait_for_key_or_click gives up after WAIT_TICKS */
+    WAIT_TICKS = 120,
     KEY_ALT_Q = 0x110,              /* key_read's codes (the scan code in the high byte) */
     KEY_ALT_X = 0x12d,
     MOUSE_X = 0x7e8,                /* word: the mouse position (mouse_poll) */
@@ -108,6 +119,37 @@ enum {
     MESSAGE_ADVISOR = 0x1f5e,       /* word: the advisor shown (MSSn.SS) */
     MESSAGE_EUROPEAN = 0x1f60,      /* word: the European nation whose portrait is shown (MYRn.SS) */
     MESSAGE_FLAGS = 0x1f54,         /* word: flags 1 to 16 (message_set_flag) */
+    MESSAGE_NUMBERS = 0x9cb0,       /* longs: the numbers a message shows (%NUMBERn) */
+    MESSAGE_STRINGS = 0x9cd2,       /* 64-byte strings: the texts a message shows (%STRINGn) */
+    MESSAGE_STRING_SIZE = 64,
+    DEBUG_TEXT_FILE = 0x25bb,       /* "DEBUG": DEBUG.TXT */
+    DEBUG_WARNING_SECTION = 0x25b4, /* "DANGER" */
+};
+
+/* The 8 directions, clockwise from north: signed bytes. */
+enum {
+    DIRECTION_DX = 0xb4,
+    DIRECTION_DY = 0xbe,
+    DIRECTION_COUNT = 8,
+    ADJACENT_FOREIGN_NATION = 0x8cfa,   /* word: the nation map_find_adjacent_foreign_nation found */
+};
+
+/* The tiles around a colony (the 5x5 square without its corners and centre), nearest first. */
+enum {
+    COLONY_TILES = 20,
+    COLONY_TILE_DX = 0xc8,          /* a signed byte per tile: its x offset (-2 to 2) */
+    COLONY_TILE_DY = 0xde,          /* its y offset */
+};
+
+/* Special resources (map_special_resource): computed from the position and the seed at DS:0190,
+ * as the Lost City Rumours are. In the order of @RESOURCE in NAMES.TXT. resource_production_bonus
+ * gives a resource's bonus to a cargo (-1: probably doubled, for the prime crops). */
+enum Resource {
+    DEPLETED_MINE, OASIS, WHEAT, PRIME_COTTON, PRIME_TOBACCO, PRIME_SUGAR, MINERALS, FISHERY,
+    BEAVER, GAME, PRIME_TIMBER, PRIME_TIMBER_2, SILVER_DEPOSIT, ORE_DEPOSIT, RESOURCE_COUNT
+};
+enum {
+    TERRAIN_RESOURCES = 0x192,      /* a word per terrain type: its special resource (0: 6) */
 };
 
 /* The C run-time library's character classes (Microsoft C's _ctype, by character). */
@@ -124,10 +166,16 @@ enum {
     COLONY_Y = 0x01,            /* byte */
     COLONY_NATION = 0x1a,       /* byte */
     COLONY_POPULATION = 0x1f,   /* signed byte: the colonists working in it */
+    COLONY_EXPERIENCE = 0x60,   /* 4 bits per colonist (0 to 15), the low ones first: probably the
+                                   experience in its job (toward becoming an expert) */
+    COLONY_TILE_WORKERS = 0x70, /* a signed byte per tile around it (COLONY_TILES): the colonist
+                                   working it, or -1 */
     COLONY_JOBS = 0x20,         /* a byte per colonist: its job (@JOB) */
     COLONY_SPECIALTIES = 0x40,  /* a byte per colonist: its specialty (enum Specialty) */
     COLONY_BUILDINGS = 0x84,    /* a bit per building */
     COLONY_CUSTOM_HOUSE_EXPORTS = 0x8a, /* a bit per cargo (enum Cargo) the custom house sells */
+    COLONY_GOODS = 0x9a,                /* a word per cargo (enum Cargo): the goods stored */
+    COLONY_STORAGE_LEVEL = 0x95,        /* byte: the goods kept are 100 * (this + 1) (warehouses) */
     COLONY_LIBERTY_NUMERATOR = 0xc2,    /* long: the liberty percentage is 100 * this / ... */
     COLONY_LIBERTY_DENOMINATOR = 0xc6,  /* long (100 in a new colony) */
     COLONY_COUNT = 0x539e,      /* word, in the game header */
@@ -137,6 +185,8 @@ enum {
     SELECTED_COLONY_TILE_UNITS = 0x8d78,    /* word: the first unit on its tile, or -1 */
     UNIT_TYPE_JOBS = 0x30e,     /* a signed byte per unit type: the job of such a unit standing
                                    in a colony (Colonist, Soldier...), -1 if it cannot join one */
+    JOB_BUILDINGS = 0x2f4,      /* a signed byte per job below 19: the building it is done in
+                                   (Distiller: Rum Distiller's House ...), -1 outdoors */
     JOB_UNIT_TYPES = 0x2f5,     /* a signed byte per job: for the jobs Colonist to Missionary, the
                                    unit type */
 };
@@ -148,7 +198,8 @@ enum {
     UNIT_X = 0x00,              /* byte */
     UNIT_Y = 0x01,              /* byte */
     UNIT_TYPE = 0x02,           /* byte: the order of @UNIT in NAMES.TXT */
-    UNIT_NATION = 0x03,         /* low 4 bits */
+    UNIT_NATION = 0x03,         /* low 4 bits; the high 4: a bit (0x10 << n) per European nation
+                                   that has seen the unit (judging by its use) */
     UNIT_STATUS = 0x04,         /* byte: flags, 0 when created */
     UNIT_STATUS_DAMAGED = 0x80, /* damaged artillery (2 less strength); ships: not counted as holds */
     UNIT_MOVES_LEFT = 0x05,     /* byte */
@@ -238,6 +289,25 @@ enum {
 };
 enum ProductionKind { PRODUCING_NOTHING, PRODUCING_BUILDING, PRODUCING_UNIT };
 
+/* The goods' names: a word per cargo, string table indices (judging by their use). */
+enum { CARGO_NAMES = 0x93b2 };
+
+/* What each kind of goods is made from: a signed byte per cargo (rum: sugar ... muskets: tools;
+ * horses: horses), -1 for raw goods. */
+enum { CARGO_MADE_FROM = 0x2a2 };
+
+/* The colony production being worked out: a word per cargo. */
+enum {
+    PRODUCTION = 0x8dc8,            /* made this turn */
+    DEMAND = 0x8e0a,                /* used this turn */
+    DEMAND_BEYOND_PRODUCTION = 0x8e32,
+    DEMAND_BEYOND_STOCK = 0x8e5a,   /* beyond what is made and stored: not met */
+};
+
+/* The job done in each building: a signed byte per building (stockade: Soldier, church:
+ * Preacher ...), -1 for none (docks, warehouses ...). */
+enum { BUILDING_JOBS = 0x2ca };
+
 /* The jobs of @JOB in NAMES.TXT: 8-byte records (by specialty). */
 enum {
     JOBS = 0x8ea2,
@@ -263,6 +333,8 @@ enum Specialty {
 enum {
     VILLAGES = 0x54ec,
     VILLAGE_SIZE = 0x12,
+    VILLAGE_X = 0x00,           /* byte */
+    VILLAGE_Y = 0x01,           /* byte */
     VILLAGE_NATION = 0x02,      /* byte: the tribe's nation (4 to 11) */
     VILLAGE_FLAGS = 0x03,       /* byte */
     SELECTED_VILLAGE = 0x8d4c,  /* word: the index village_select was given */
@@ -305,6 +377,14 @@ enum {
     SELECTED_TRIBE_NATION = 0x8d50, /* word */
     SELECTED_TRIBE_RECORD = 0x8d4e, /* word */
     EUROPEAN_NATION_FATHERS = 0x07,     /* a bit per founding father */
+    EUROPEAN_NATION_GOLD = 0x2a,        /* long: 0 to MAXIMUM_GOLD */
+    EUROPEAN_NATION_BOYCOTTS = 0x20,    /* word: a bit per cargo (probably the boycotted goods) */
+    EUROPE_POSITION = -20,              /* a nation's units in Europe are at x = y = this + nation */
+    EUROPEAN_NATION_PRICES = 0x4c,      /* a signed byte per cargo: the price in its market (the
+                                           selling price is one less; buying adds the spread) */
+    MAXIMUM_GOLD = 999999,
+    SELECTED_EUROPEAN_NATION = 0x9e12,  /* word: the nation european_nation_select was given */
+    SELECTED_EUROPEAN_NATION_RECORD = 0x84fc,   /* word: its record */
 };
 
 /* The founding fathers, in the order of @FATHERS in NAMES.TXT. */

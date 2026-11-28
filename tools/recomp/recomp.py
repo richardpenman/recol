@@ -93,9 +93,31 @@ class Program:
         return None
 
     def name(self, seg, off):
-        """The function's C name: its descriptive name from re/names.txt, or its address."""
+        """The function's C name: its descriptive name from re/names.txt; for a jump-table stub
+        (one far jump, to a named function), NAME_from_ovlNN; else its address."""
         address = self.address_name(seg, off)
-        return self.names.get(address, address)
+        if address in self.names:
+            return self.names[address]
+        stub = self.stub_name(seg, off, address)
+        return stub or address
+
+    def stub_name(self, seg, off, address):
+        if not hasattr(self, '_stub_names'):
+            self._stub_names, self._used_stub_names = {}, set(self.names.values())
+        if address in self._stub_names:
+            return self._stub_names[address]
+        name = None
+        insn = self.decode(seg, off)
+        if address.startswith('ovl') and insn is not None and insn.mnemonic == 'ljmp' and len(insn.operands) == 2:
+            ts, to = self.resolve_far(insn.operands[0].imm & 0xFFFF, insn.operands[1].imm & 0xFFFF)
+            target = self.names.get(self.address_name(ts, to))
+            if target:
+                name = '%s_from_%s' % (target, address[:5])
+                if name in self._used_stub_names:
+                    name = '%s_%s' % (name, address[6:].replace('_', ''))
+                self._used_stub_names.add(name)
+        self._stub_names[address] = name
+        return name
 
     def address_name(self, seg, off):
         if seg >= OVERLAY_BASE:
@@ -638,8 +660,13 @@ def generate(prog, outdir):
 
     errors = []
     def unit(f):
+        """The file a function goes in: the resident code by segment, the overlays by 4 KB of their
+        code (smaller files: a renamed function recompiles only the files that call it)."""
         n = prog.address_name(f.seg, f.entry)
-        return n[:6] if n.startswith('ovl') else 'res_%03x' % ((f.seg - LOAD_SEG) >> 4)
+        if n.startswith('ovl'):
+            overlay, seg, off = n[3:].split('_')
+            return 'ovl%s_%02x' % (overlay, (int(seg, 16) * 16 + int(off, 16)) >> 12)
+        return 'res_%03x' % ((f.seg - LOAD_SEG) >> 4)
 
     groups = {}
     for f in funcs:
