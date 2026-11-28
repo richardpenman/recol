@@ -105,6 +105,14 @@ build/web/index.html: $(WEB_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(GAME_SRC) 
 	  $(PLATFORM_SRC) $(WEB_RECOMP_OBJS)
 	cp web/index.html build/web/index.html
 
+# The browser version of the independent build (no game files needed to build it): build/web-independent.
+web-independent: build/web-independent/index.html
+build/web-independent/index.html: $(INDEP_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
+	@mkdir -p build/web-independent
+	$(EMCC) $(WEBCFLAGS) -DRECOL_INDEPENDENT $(WEBLDFLAGS) -I src -I $(INDEP_DIR) -o build/web-independent/recol.js \
+	  src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c
+	cp web/index.html build/web-independent/index.html
+
 # The browser build in headless Chromium (Playwright): choose the game folder, start, screenshot.
 test-web: web
 	$(PYTHON) tests/web_smoke.py $(GAME) build/web-title.png

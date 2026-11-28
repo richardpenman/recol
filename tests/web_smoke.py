@@ -4,7 +4,7 @@ import functools, http.server, os, sys, threading
 from playwright.sync_api import sync_playwright
 
 game, out = sys.argv[1], sys.argv[2]
-root = os.path.join(os.path.dirname(__file__), '..', 'build', 'web')
+root = os.environ.get('RECOL_WEB_DIR', os.path.join(os.path.dirname(__file__), '..', 'build', 'web'))
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
