@@ -19,6 +19,24 @@ enum {
     VIEW_ZOOM = 0x184,               /* word */
     VIEW_CENTRE_X = 0x17c,           /* words: the tile the view is centred on */
     VIEW_CENTRE_Y = 0x17e,
+    VIEW_HIDDEN_TERRAIN = 0x18e,     /* word: 1 to 3 while map_view_show_hidden_terrain steps */
+    NATION_VIEWS = 0x948e,           /* per nation 3 words: its view's centre x, y and zoom */
+    TERRAIN_SPRITES = 0x16c,         /* far pointer: TERRAIN.SS (16x16 tiles) */
+    BACKGROUND_PATTERN = 0x82c,      /* word: a surface record tiled behind the minimap, the panel */
+    NATION_COLORS = 0x848,           /* a byte per nation: its colour (the minimap's dots) */
+    MINIMAP_LEFT = 0x9ccc,           /* words: the map tile at the minimap's top left (56 x 39 shown) */
+    MINIMAP_TOP = 0x9cca,
+    MINIMAP_COLORS = 0xa576,         /* a byte per terrain type (0x1d) */
+    /* map_view_draw_terrain: the tile being drawn */
+    DRAW_TILE_FLAGS = 0xa594,        /* far pointers to its bytes in the map's layers */
+    DRAW_TILE_TERRAIN = 0xa598,
+    DRAW_TILE_VISIBILITY = 0xa59c,
+    DRAW_TILE_X = 0xa5a0,            /* words: the tile */
+    DRAW_TILE_Y = 0xa5a2,
+    DRAW_TILE_PIXEL_X = 0xa5a4,      /* words: the x of its centre, the y of its bottom row */
+    DRAW_TILE_PIXEL_Y = 0xa5a6,
+    DRAW_TILE_PARITY = 0xa5a8,       /* word: 0 and 1 in turn across a row */
+    DRAW_VISIBILITY_MASK = 0xa89e,   /* byte: 0x10 << the nation drawn for (0: all visible) */
     VIEW_MODE = 0x5390,              /* word: 1 in view mode, where the cursor moves freely
                                         (otherwise it is on the selected unit) */
     CURSOR_X = 0x8540,               /* words: the cursor's tile */
@@ -39,7 +57,8 @@ enum {
     VIEW_TILE_PIXELS_COPY = 0x5ad4,  /* word: VIEW_TILE_PIXELS again (the horizontal one) */
     VIEW_SMALL = 0x18a,              /* word: a 5 x 5 view (zoom 0) instead */
     VIEW_UNKNOWN_15A = 0x15a,        /* word: when 0, the drawn area is the whole map */
-    VIEW_UNKNOWN_186 = 0x186,        /* word: 100 >> zoom */
+    VIEW_SPRITE_SCALE = 0x186,       /* word: 100 >> zoom, the sprites' size in percent
+                                        (sprite_draw_scaled below 100) */
     VIEW_UNKNOWN_188 = 0x188,        /* word: (5 << zoom) + 5 */
     RUMOUR_SEED = 0x0190,            /* word: where the Lost City Rumours are (0: none) */
 };
@@ -474,7 +493,7 @@ LIFTED_FAR(map_view_layout) /* void (void) */
         set_word(VIEW_DRAW_WIDTH, (int16_t)(right - draw_left + 1));
         set_word(VIEW_DRAW_HEIGHT, (int16_t)(bottom - draw_top + 1));
     }
-    set_word(VIEW_UNKNOWN_186, (int16_t)(100 >> zoom));
+    set_word(VIEW_SPRITE_SCALE, (int16_t)(100 >> zoom));
     set_word(VIEW_UNKNOWN_188, (int16_t)((5 << zoom) + 5));
     set_word(VIEW_RIGHT, (int16_t)(width + left - 1));
     set_word(VIEW_BOTTOM, (int16_t)(height + top - 1));

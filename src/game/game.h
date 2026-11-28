@@ -43,6 +43,13 @@ enum {
     TRIBE_NAME_ADJECTIVE = 0x02,    /* "Inca" */
     TRIBE_NAME_TREASURE = 0x04,     /* "Jewelled Relics" */
     COUNTRY_NAMES = 0x8d42,         /* the 4 Europeans' @COUNTRY ("England") */
+    OTHER_NAMES = 0x2db0,           /* NAMES.TXT @OTHER_NAMES: Forest, River, Major River, Minor
+                                       River, Unexplored (LABELS.TXT's words follow at 0x2dba) */
+    LABEL_END_OF_TURN = 0x2dbe,
+    LABEL_EXPERT = 0x2dc2,
+    LABEL_LAKE = 0x2e0a,
+    LABEL_HIGH_SEAS = 0x2e32,
+    LABEL_VETERAN = 0x2e3c,
     LABEL_NOTHING = 0x2dfa,         /* LABELS.TXT: "Nothing" */
     LABEL_THE = 0x2e02,             /* "The" */
     LABEL_REBEL = 0x2e44,
@@ -189,6 +196,26 @@ enum {
     NEAREST_DISTANCE = 0x8db8,      /* word: the distance to what colony_find_nearest found */
     SCORE_ICON_X = 0x2d0e,          /* words: where score_draw_next_icon draws */
     SCORE_ICON_Y = 0x2d10,
+};
+
+/* The turn and the keyboard (overlays 01, 07). */
+enum {
+    HUMAN_TURN_ACTIVE = 0x53c4,     /* word: the player's turn goes on while set */
+    END_OF_TURN = 0x53c6,           /* word: no unit wants orders ("End of Turn" shown) */
+    END_OF_TURN_Y = 0x9e56,         /* word: where "End of Turn" is in the status panel */
+    KEY_PRESSED = 0x981e,           /* word: the last key read on the map (upper case) */
+    MOVE_REFUSAL = 0x9e4e,          /* word: why unit_check_move refused (0: it did not) */
+    DEBUG_FLAGS = 0x894,            /* word: 7 bits (the cheat menu's debug_flags_dialog) */
+};
+
+/* The Colonizopedia (overlay 22): its 216 entries. */
+enum {
+    PEDIA_ENTRY_NAMES = 0x1ea6,     /* far pointers: a word per entry, a string table index */
+    PEDIA_ENTRY_KINDS = 0x1eaa,     /* a byte per entry: 0 goods, 1 unit, 2 terrain, 3 job, 4 building,
+                                       5 founding father, 6 others */
+    PEDIA_ENTRY_SUBTYPES = 0x1eae,  /* a byte per entry: which of its kind */
+    PEDIA_ENTRY_COUNT = 0xa5aa,     /* word */
+    PEDIA_FIRST_COLUMN = 0xa5ac,    /* word: the first of the 3 columns of 24 shown */
 };
 
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
