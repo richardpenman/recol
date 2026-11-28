@@ -415,3 +415,7 @@ ovl27_0061_000c picture_load_into_surface
 ovl04_0000_0836 europe_load_background
 ovl22_0000_0424 screen_draw_wood_panel
 ovl14_0000_0214 selected_colony_try_to_build
+ovl21_0000_1028 map_view_set_zoom
+ovl21_0000_102c map_view_layout
+ovl21_0102_1028 map_view_draw
+ovl21_00df_0004 map_view_draw_area

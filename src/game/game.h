@@ -46,6 +46,8 @@ enum {
 /* The screen: the game draws on a 320x200 surface in memory, then copies parts to the VGA. */
 enum {
     SCREEN_SURFACE = 0x2da8,        /* the surface record (its width at +2, pixels at +4) */
+    BACKGROUND_SURFACE = 0x839e,    /* a second one: what is under the map view, pictures shown in
+                                       steps (the voyage) */
 };
 
 /* The status line (segment 0009): text gathered word by word, then shown at the top. */

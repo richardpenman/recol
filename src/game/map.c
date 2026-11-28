@@ -14,6 +14,16 @@ enum {
     VIEW_TOP = 0x832e,
     VIEW_RIGHT = 0x8804,
     VIEW_BOTTOM = 0x8806,
+    /* map_view_layout works these out (the view is 15 x 12 tiles of 16 pixels at zoom 0, twice as
+     * many tiles of half the size per zoom level, centred on VIEW_CENTRE_X/Y within the map): */
+    VIEW_ZOOM = 0x184,               /* word */
+    VIEW_CENTRE_X = 0x17c,           /* words: the tile the view is centred on */
+    VIEW_CENTRE_Y = 0x17e,
+    VIEW_WIDTH = 0x8544,             /* words: in tiles */
+    VIEW_HEIGHT = 0x8546,
+    VIEW_TILE_PIXELS = 0x8326,       /* word: 16 >> zoom (copied at DS:5ad4) */
+    VIEW_MARGIN_X = 0x832a,          /* words: tiles left empty when the map is smaller than the view */
+    VIEW_MARGIN_Y = 0x832c,
     RUMOUR_SEED = 0x0190,            /* word: where the Lost City Rumours are (0: none) */
 };
 
