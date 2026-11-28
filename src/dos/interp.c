@@ -11,10 +11,27 @@
 #include "cpu.h"
 #include "machine.h"
 
-/* the frames the interpreter itself entered: 0 near, 1 far, 2 interrupt */
+/* the frames the interpreter itself entered: 0 near, 1 far, 2 interrupt, 3 near after push cs */
 #define MAX_DEPTH 1024
 
 static uint16_t cs, ip;
+#ifdef RECOL_HOST_TRAP
+uint32_t interp_location;
+
+void host_trap(uint32_t address, int write)
+{
+    static uint32_t seen[256];
+    static int seen_count;
+    for (int i = 0; i < seen_count; i++)
+        if (seen[i] == interp_location)
+            return;
+    if (seen_count < 256)
+        seen[seen_count++] = interp_location;
+    fprintf(stderr, "host trap: %s %05x at %04x:%04x (%04x relative to the load segment)\n",
+                write ? "write" : "read", (unsigned)address, (unsigned)(interp_location >> 16),
+                (unsigned)(interp_location & 0xffff), (unsigned)((interp_location >> 16) - LOAD_SEG));
+}
+#endif
 static int seg_override;      /* -1 or the segment value */
 static int rep_prefix;        /* 0, REP (F3), REPNE (F2) */
 
@@ -215,6 +232,11 @@ static int call_native(uint16_t seg, uint16_t off)
         ip = return_ip;                                             \
     } while (0)
 
+/* A near call's frame (its return address pushed): 3 when the caller pushed cs first (push cs;
+ * call near: a far call within the segment, as to an overlay's own thunks), which may then leave
+ * by a far jump to a known function as a far frame does; else 0. */
+static uint8_t near_frame_kind(void) { return RW(SS, (uint16_t)(SP + 2)) == cs ? 3 : 0; }
+
 /* Run from seg:off until the code returns from the frame it started in (the caller has pushed
  * the return address, as for a call). */
 void interp_run(uint16_t seg, uint16_t off)
@@ -227,6 +249,9 @@ void interp_run(uint16_t seg, uint16_t off)
     ip = off;
     for (;;) {
         uint16_t start_ip = ip;
+#ifdef RECOL_HOST_TRAP
+        interp_location = (uint32_t)cs << 16 | ip;
+#endif
         seg_override = -1;
         rep_prefix = 0;
         uint8_t op;
@@ -484,7 +509,7 @@ void interp_run(uint16_t seg, uint16_t off)
             PUSH(ip);
             if (!call_native(cs, to)) {
                 if (depth >= MAX_DEPTH) machine_fatal();
-                frames[depth++] = 0;
+                frames[depth++] = near_frame_kind();
                 ip = to;
             }
             break;
@@ -494,7 +519,7 @@ void interp_run(uint16_t seg, uint16_t off)
             uint16_t to = fetch16(), ts = fetch16();
             RecompFn fn = recomp_find(ts, to);
             if (fn && depth == 0) { fn(); goto done; }
-            if (fn && frames[depth - 1] == 1) { tail_call_native(fn); depth--; break; }
+            if (fn && (frames[depth - 1] == 1 || frames[depth - 1] == 3)) { tail_call_native(fn); depth--; break; }
             cs = ts;
             ip = to;
             break;
@@ -557,7 +582,7 @@ void interp_run(uint16_t seg, uint16_t off)
                 PUSH(ip);
                 if (!call_native(cs, to)) {
                     if (depth >= MAX_DEPTH) machine_fatal();
-                    frames[depth++] = 0;
+                    frames[depth++] = near_frame_kind();
                     ip = to;
                 }
                 break;
@@ -581,7 +606,7 @@ void interp_run(uint16_t seg, uint16_t off)
                 if (ts == BIOS_SEG && depth == 0) { machine_builtin_vector(to); goto done; }
                 RecompFn fn = recomp_find(ts, to);
                 if (fn && depth == 0) { fn(); goto done; }
-                if (fn && frames[depth - 1] == 1) { tail_call_native(fn); depth--; break; }
+                if (fn && (frames[depth - 1] == 1 || frames[depth - 1] == 3)) { tail_call_native(fn); depth--; break; }
                 cs = ts;
                 ip = to;
                 break;

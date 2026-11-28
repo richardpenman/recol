@@ -35,6 +35,12 @@ enum {
     MINIMAP_COLOR_COUNT = 0x1d,
 };
 
+/* In the resizable screen's map mode the minimap stands against the right edge, with the panel. */
+#define MINIMAP_SCREEN_X_NOW ((int16_t)(MINIMAP_SCREEN_X + wide_panel_shift()))
+#define MINIMAP_PANEL_X_NOW ((int16_t)(MINIMAP_PANEL_X + wide_panel_shift()))
+#define MINIMAP_FRAME_LEFT_NOW ((int16_t)(MINIMAP_FRAME_LEFT + wide_panel_shift()))
+#define MINIMAP_FRAME_RIGHT_NOW ((int16_t)(MINIMAP_FRAME_RIGHT + wide_panel_shift()))
+
 /* Sprites whose centre gives a terrain's colour on the minimap. */
 enum {
     SPRITE_MOUNTAINS_ALONE = 0x21,  /* PHYS0.SS (terrain.c's SPRITE_MOUNTAINS, no neighbours) */
@@ -407,7 +413,10 @@ static void minimap_draw_tiles(int16_t x, int16_t y, int16_t width, int16_t heig
     FarPointer flags = layer_pointer(map_flags_pointer, x, y);
     FarPointer visibility = layer_pointer(map_visibility_pointer, x, y);
     FarPointer occupation = layer_pointer(map_occupation_pointer, x, y);
-    AX = (uint16_t)(x - word_at(MINIMAP_LEFT) + MINIMAP_SCREEN_X);
+    Surface screen = surface_record(DS, SCREEN_SURFACE);
+    int16_t screen_x = (int16_t)(x - word_at(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
+    int16_t screen_y = (int16_t)(y - word_at(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
+    AX = (uint16_t)(x - word_at(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
     DX = (uint16_t)(y - word_at(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
     BX = SCREEN_SURFACE;
     uint16_t pixel_offset = call_far_function(surface_pixel_address, 0);
@@ -427,7 +436,10 @@ static void minimap_draw_tiles(int16_t x, int16_t y, int16_t width, int16_t heig
             else
                 color = minimap_tile_color((int16_t)(x + column), (int16_t)(row + y), terrain_bits, occupation_bits,
                                            flag_bits, nation);
-            set_far_byte(pixel, 0, color);
+            if (screen.host)    /* (a host surface: in C) */
+                surface_put_pixel(&screen, (int16_t)(screen_x + column), (int16_t)(screen_y + row), color);
+            else
+                set_far_byte(pixel, 0, color);
             pixel.offset++;
         }
         terrain.offset = (uint16_t)(terrain.offset + map_stride);
@@ -450,9 +462,9 @@ static void minimap_draw_view_outline(void)
         right = word_at(VIEW_RIGHT);
     int16_t view_left = left < word_at(VIEW_LEFT) ? word_at(VIEW_LEFT) : left;
     int16_t view_top = top < word_at(VIEW_TOP) ? word_at(VIEW_TOP) : top;
-    AX = (uint16_t)(view_left - left + MINIMAP_SCREEN_X);
+    AX = (uint16_t)(view_left - left + MINIMAP_SCREEN_X_NOW);
     DX = (uint16_t)(view_top - top + MINIMAP_SCREEN_Y);
-    BX = (uint16_t)(right - left + MINIMAP_SCREEN_X);
+    BX = (uint16_t)(right - left + MINIMAP_SCREEN_X_NOW);
     call_far_function_popping(draw_rectangle_outline, 6, MINIMAP_VIEW_COLOR, (uint16_t)(bottom - top + MINIMAP_SCREEN_Y),
                               surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
                               surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3));
@@ -482,7 +494,7 @@ static void minimap_redraw_tiles(TileArea *area, int show, int16_t nation, int h
     minimap_draw_view_outline();
     if (show) {
         int16_t y = (int16_t)(top - word_at(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
-        AX = BX = (uint16_t)(left - word_at(MINIMAP_LEFT) + MINIMAP_SCREEN_X);
+        AX = BX = (uint16_t)(left - word_at(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
         DX = (uint16_t)y;
         call_far_function_popping(screen_show_rectangle, 3, (uint16_t)area->height, (uint16_t)area->width,
                                   (uint16_t)y);
@@ -501,7 +513,7 @@ static void minimap_redraw_all(int show, int16_t nation)
     minimap_centre();
     uint16_t pattern = data_word(BACKGROUND_PATTERN);
     if (!pattern) {
-        AX = MINIMAP_PANEL_X;
+        AX = MINIMAP_PANEL_X_NOW;
         DX = MINIMAP_PANEL_Y;
         BX = MINIMAP_PANEL_WIDTH;
         call_far_function_popping(fill_rectangle, 6, 0, MINIMAP_PANEL_HEIGHT, surface_word(SCREEN_SURFACE, 0),
@@ -511,18 +523,18 @@ static void minimap_redraw_all(int show, int16_t nation)
         call_far_function(surface_blit_tiled, 14, surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
                           surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3), surface_word(pattern, 0),
                           surface_word(pattern, 1), surface_word(pattern, 2), surface_word(pattern, 3),
-                          MINIMAP_PANEL_X, MINIMAP_PANEL_Y, MINIMAP_PANEL_WIDTH, MINIMAP_PANEL_HEIGHT, 0, 0);
+                          MINIMAP_PANEL_X_NOW, MINIMAP_PANEL_Y, MINIMAP_PANEL_WIDTH, MINIMAP_PANEL_HEIGHT, (uint16_t)wide_panel_shift(), 0);
     }
-    AX = MINIMAP_FRAME_LEFT;
+    AX = MINIMAP_FRAME_LEFT_NOW;
     DX = MINIMAP_FRAME_TOP;
-    BX = MINIMAP_FRAME_RIGHT;
+    BX = MINIMAP_FRAME_RIGHT_NOW;
     call_far_function_popping(draw_rectangle_outline, 6, MINIMAP_FRAME_COLOR, MINIMAP_FRAME_BOTTOM,
                               surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
                               surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3));
     minimap_draw_all(nation);
     minimap_draw_view_outline();
     if (show) {
-        AX = BX = MINIMAP_PANEL_X;
+        AX = BX = MINIMAP_PANEL_X_NOW;
         DX = MINIMAP_PANEL_Y;
         call_far_function_popping(screen_show_rectangle, 3, MINIMAP_PANEL_HEIGHT, MINIMAP_PANEL_WIDTH,
                                   MINIMAP_PANEL_Y);
@@ -726,13 +738,19 @@ LIFTED_FAR(map_view_draw_area) /* void (int x, int y, int width, int height, int
 
 LIFTED_FAR(map_view_redraw) /* void (int show) */
 {
+    int whole = wide_whole_screen_begin();     /* (the resizable screen: under a message box) */
     redraw(arg_far(0) != 0);
+    wide_whole_screen_end(whole);
     finish_void();
 }
 
 /* The selected unit's tile: the background under it, the unit as it blinks (shown or not). */
 LIFTED_FAR(map_view_redraw_selected_unit) /* void (int shown) */
 {
+    if (wide_redraw_if_resized()) {     /* (the resizable screen: the window's size changed) */
+        finish_void();
+        return;
+    }
     int16_t unit = word_at(SELECTED_UNIT);
     TileArea area = {unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 1, 1};
     clip_area(&area);

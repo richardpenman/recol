@@ -345,6 +345,19 @@ LIFTED_FAR(map_view_layout) /* void (void) */
 {
     int zoom = data_byte(VIEW_ZOOM) & 31;
     int16_t width = (int16_t)(15 << zoom), height = (int16_t)(12 << zoom);
+    /* the resizable screen's map mode: as many tiles as fill the view's area (the last row
+     * partly shown) */
+    int wide = wide_map_mode() && !word_at(VIEW_SMALL);
+    if (wide) {
+        int tile = 16 >> zoom;
+        if (tile < 1)
+            tile = 1;
+        width = (int16_t)(wide_view_pixel_width() / tile);
+        height = (int16_t)((wide_view_pixel_height() + tile - 1) / tile);
+        set_word(VIEW_PIXEL_WIDTH, (int16_t)wide_view_pixel_width());
+        set_word(VIEW_PIXEL_HEIGHT, (int16_t)wide_view_pixel_height());
+    }
+    int16_t full_width = width, full_height = height;
     if (word_at(VIEW_SMALL)) {
         width = height = 5;
         set_word(VIEW_ZOOM, 0);
@@ -389,8 +402,8 @@ LIFTED_FAR(map_view_layout) /* void (void) */
         set_word(VIEW_DRAW_WIDTH, map_width);
         set_word(VIEW_DRAW_HEIGHT, map_height);
     } else if (!word_at(VIEW_SMALL)) {
-        set_word(VIEW_DRAW_WIDTH, (int16_t)((15 << zoom) + 2));
-        set_word(VIEW_DRAW_HEIGHT, (int16_t)((12 << zoom) + 2));
+        set_word(VIEW_DRAW_WIDTH, (int16_t)(wide ? full_width + 2 : (15 << zoom) + 2));
+        set_word(VIEW_DRAW_HEIGHT, (int16_t)(wide ? full_height + 2 : (12 << zoom) + 2));
     } else {
         int16_t draw_left = word_at(VIEW_DRAW_LEFT), draw_top = word_at(VIEW_DRAW_TOP);
         int16_t right = (int16_t)(map_width - 1 > draw_left + 6 ? draw_left + 6 : map_width - 1);

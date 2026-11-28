@@ -26,6 +26,19 @@ void plat_set_palette(const uint8_t rgb[768]);
 /* Show the screen as it is now. */
 void plat_present(void);
 
+/* The resizable screen (on unless RECOL_RESIZABLE=0): the game's screen is the window's size
+ * over a whole number of window pixels per game pixel (the scale), so that pixels stay square and
+ * sharp; RECOL_SCREEN=WxH forces its size. Off, the 320x200 screen is shown at 4:3 (plat_screen,
+ * plat_present). */
+int plat_resizable(void);
+/* Resize the window to a game screen of width x height (scripts: `screen WxH`). */
+void plat_set_screen_size(int width, int height);
+/* The game's screen size now (at least 320x200). */
+void plat_screen_size(int *width, int *height);
+/* Show an indexed picture (the palette of plat_set_palette), centred in the window at the scale;
+ * the mouse position (plat_mouse) is then given in its pixels. */
+void plat_present_indexed(const uint8_t *pixels, int width, int height);
+
 /* Input. */
 enum {
     KEY_NONE = 0,
@@ -44,7 +57,8 @@ int plat_key(void);
 /* Next PC keyboard scan code (set 1, without the release bit) and whether it was pressed or
  * released; -1 if none. Feeds the emulated keyboard controller. */
 int plat_pc_scancode(int *down);
-/* Mouse position in screen pixels and buttons (bit 0 left, bit 1 right). */
+/* Mouse position in screen pixels (in the resizable screen, in the last picture shown's) and
+ * buttons (bit 0 left, bit 1 right). */
 void plat_mouse(int *x, int *y, int *buttons);
 /* Whether the window has been closed. */
 int plat_quit_requested(void);

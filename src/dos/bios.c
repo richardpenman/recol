@@ -89,7 +89,33 @@ void video_present(void)
         plat_set_palette(rgb);
         vga_dac_dirty = 0;
     }
-    plat_present();
+    if (!plat_resizable()) {
+        plat_present();
+        return;
+    }
+    /* the resizable screen: the map mode's display (with the mouse pointer drawn over it), else
+     * the VGA's 320x200 */
+    const uint8_t *pixels;
+    int width, height;
+    if (wide_display(&pixels, &width, &height)) {
+        static uint8_t *frame;
+        static size_t frame_size;
+        size_t size = (size_t)width * (size_t)height;
+        if (size > frame_size) {
+            free(frame);
+            frame = malloc(size);
+            frame_size = frame ? size : 0;
+        }
+        if (frame) {
+            memcpy(frame, pixels, size);
+            int origin_x = 0, origin_y = 0, view_width, view_height;
+            wide_mouse_origin(&origin_x, &origin_y, &view_width, &view_height);
+            wide_draw_pointer(frame, width, height, (mouse.x >> 1) + origin_x, mouse.y + origin_y);
+            plat_present_indexed(frame, width, height);
+            return;
+        }
+    }
+    plat_present_indexed(screen, SCREEN_W, SCREEN_H);
 }
 
 static void int10(void)
@@ -249,6 +275,13 @@ static void mouse_update(void)
     int x, y, b;
     if (!script_mouse(&x, &y, &b))
         plat_mouse(&x, &y, &b);
+    int origin_x, origin_y, view_width, view_height;
+    if (wide_mouse_origin(&origin_x, &origin_y, &view_width, &view_height)) {
+        x -= origin_x;
+        y -= origin_y;
+        x = x < 0 ? 0 : x >= view_width ? view_width - 1 : x;
+        y = y < 0 ? 0 : y >= view_height ? view_height - 1 : y;
+    }
     /* the driver's coordinates: x over 0..639 in mode 13h, clipped to the program's range */
     int nx = mouse.min_x + x * (mouse.max_x - mouse.min_x + 1) / SCREEN_W;
     int ny = mouse.min_y + y * (mouse.max_y - mouse.min_y + 1) / SCREEN_H;
@@ -280,6 +313,13 @@ static void mouse_update(void)
         BX = (uint16_t)mouse.buttons;
         CX = (uint16_t)mouse.x;
         DX = (uint16_t)mouse.y;
+        if (plat_resizable()) {
+            /* (the resizable screen's map mode: the game's handler, which draws the game's own
+             * pointer, is given a place within the 320x200 screen, where drawing it is harmless;
+             * the game reads the real position with int 33h function 3) */
+            if (CX > 639) CX = 639;
+            if (DX > 199) DX = 199;
+        }
         SI = (uint16_t)mouse.mickey_x;
         DI = (uint16_t)mouse.mickey_y;
         PUSH(0xFFFF);

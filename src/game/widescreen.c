@@ -1,0 +1,571 @@
+/* The resizable screen: the map screen fills a window of any size (docs/RESIZABLE_SCREEN.md).
+ *
+ * The game's drawing code addresses a surface's pixels with 16-bit offsets, so its surfaces are
+ * at most 64K (320x200). In the map mode the screen and background surfaces are host surfaces
+ * (game.h) of the window's size instead, drawn only by the C primitives (draw.c) and the map's
+ * drawing in C (terrain.c, mapview.c); what the screen shows is copied to a display of the same
+ * size (the VGA's memory stays 320x200), which the platform presents. Outside the map mode the
+ * surfaces are the game's own and the platform shows the VGA's 320x200 centred.
+ *
+ * The map mode starts with the map screen's full redraw (screen_redraw_all) and ends when a
+ * full-screen picture is loaded (picture_load*: the colony, Europe, the reports ...). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "game.h"
+#include "lift.h"
+#include "platform/platform.h"
+
+enum {
+    HANDLE_SCREEN = 0x10,
+    HANDLE_BACKGROUND = 0x20,
+    HANDLE_VIEWS = 0x80,            /* views of them (wide_view_begin): 0x10 per depth, the
+                                       background's 8 after the screen's */
+};
+
+enum {
+    PANEL_WIDTH = 80,           /* the status panel and minimap, right of the map view */
+    PANEL_X = 240,              /* where they are on the 320x200 screen */
+    MENU_BAR_HEIGHT = 7,
+    ORIGINAL_VIEW_PIXEL_WIDTH = 240,
+    ORIGINAL_VIEW_PIXEL_HEIGHT = 192,
+};
+
+static uint16_t game_ds;    /* the program's data segment (for the mouse pointer) */
+
+enum {
+    POINTER_X = 0x92fc,     /* words: where the game's own pointer is (game pixels) */
+    POINTER_Y = 0x92fe,
+};
+
+static struct {
+    int map_mode;
+    int width, height;                  /* the map mode's screen */
+    uint8_t *screen, *background, *display;
+    uint16_t saved[2][4];               /* the game's own surface records */
+    uint16_t saved_pointer_drawn;       /* MOUSE_POINTER_DRAWN */
+    int view_depth;                     /* views of the screen (wide_view_begin) */
+    struct {
+        uint16_t saved[2][4];
+        int origin_x, origin_y, mouse;
+    } views[8];
+} W;
+
+int wide_enabled(void) { return plat_resizable(); }
+int wide_map_mode(void) { return W.map_mode; }
+int wide_width(void) { return W.map_mode ? W.width : 320; }
+int wide_height(void) { return W.map_mode ? W.height : 200; }
+
+/* The view's width is a whole number of full-size tiles (and so of tiles at every zoom); the
+ * panel takes the rest. */
+int wide_view_pixel_width(void)
+{
+    if (!W.map_mode)
+        return ORIGINAL_VIEW_PIXEL_WIDTH;
+    return (W.width - PANEL_WIDTH) / 16 * 16;
+}
+
+int wide_view_pixel_height(void) { return W.map_mode ? W.height - VIEW_SCREEN_TOP : ORIGINAL_VIEW_PIXEL_HEIGHT; }
+
+int wide_panel_shift(void) { return W.map_mode ? wide_view_pixel_width() - PANEL_X : 0; }
+
+uint8_t *host_surface_pixels(uint16_t handle, int32_t *stride, int *origin_x, int *origin_y)
+{
+    *stride = W.width;
+    *origin_x = *origin_y = 0;
+    if (!W.map_mode)
+        return NULL;
+    switch (handle) {
+    case HANDLE_SCREEN: return W.screen;
+    case HANDLE_BACKGROUND: return W.background;
+    }
+    int depth = (handle - HANDLE_VIEWS) >> 4;
+    if (handle < HANDLE_VIEWS || depth >= W.view_depth)
+        return NULL;
+    *origin_x = W.views[depth].origin_x;
+    *origin_y = W.views[depth].origin_y;
+    return ((handle & 8) ? W.background : W.screen) + (size_t)*origin_y * W.width + *origin_x;
+}
+
+static void read_record(uint16_t record, uint16_t words[4])
+{
+    for (int i = 0; i < 4; i++)
+        words[i] = data_word((uint16_t)(record + 2 * i));
+}
+
+static void write_record(uint16_t record, const uint16_t words[4])
+{
+    for (int i = 0; i < 4; i++)
+        set_data_word((uint16_t)(record + 2 * i), words[i]);
+}
+
+static void write_host_record(uint16_t record, int width, int height, uint16_t handle)
+{
+    uint16_t words[4] = {(uint16_t)height, (uint16_t)width, handle, HOST_SEGMENT};
+    write_record(record, words);
+}
+
+void wide_enter_map_mode(void)
+{
+    if (!wide_enabled() || W.view_depth)
+        return;
+    int width, height;
+    plat_screen_size(&width, &height);
+    if (!W.map_mode) {
+        read_record(SCREEN_SURFACE, W.saved[0]);
+        read_record(BACKGROUND_SURFACE, W.saved[1]);
+        /* the game's own mouse pointer is drawn on the VGA's 320x200 memory, clipped to it by
+         * arithmetic that goes wrong further out (it would write past the VGA's memory): in the
+         * map mode the game works as with a mouse driver's pointer (only shown or hidden), and the
+         * pointer is drawn on the display instead (wide_draw_pointer) */
+        W.saved_pointer_drawn = data_word(MOUSE_POINTER_DRAWN);
+        set_data_word(MOUSE_POINTER_DRAWN, 0);
+    }
+    if (!W.screen || width != W.width || height != W.height) {
+        size_t size = (size_t)width * (size_t)height;
+        free(W.screen);
+        free(W.background);
+        free(W.display);
+        W.screen = calloc(size, 1);
+        W.background = calloc(size, 1);
+        W.display = calloc(size, 1);
+        if (!W.screen || !W.background || !W.display) {
+            fprintf(stderr, "recol: no memory for a %dx%d screen\n", width, height);
+            exit(1);
+        }
+        W.width = width;
+        W.height = height;
+    }
+    if (getenv("RECOL_WIDE_DEBUG"))
+        fprintf(stderr, "map mode %dx%d\n", width, height);
+    W.map_mode = 1;
+    game_ds = DS;
+    write_host_record(SCREEN_SURFACE, W.width, W.height, HANDLE_SCREEN);
+    write_host_record(BACKGROUND_SURFACE, W.width, W.height, HANDLE_BACKGROUND);
+}
+
+void wide_leave_map_mode(void)
+{
+    if (!W.map_mode)
+        return;
+    W.view_depth = 0;   /* (views end with it: their wide_view_end finds the map mode over) */
+    if (getenv("RECOL_WIDE_DEBUG"))
+        fprintf(stderr, "map mode left\n");
+    write_record(SCREEN_SURFACE, W.saved[0]);
+    write_record(BACKGROUND_SURFACE, W.saved[1]);
+    /* (the pointer's place as the game's own pointer keeps it, within the 320x200 screen: drawn
+     * further out it would write past the VGA's memory, over the palette kept at A000:FC00) */
+    if ((int16_t)data_word(POINTER_X) > 319 || (int16_t)data_word(POINTER_X) < 0)
+        set_data_word(POINTER_X, (int16_t)data_word(POINTER_X) < 0 ? 0 : 319);
+    if ((int16_t)data_word(POINTER_Y) > 199 || (int16_t)data_word(POINTER_Y) < 0)
+        set_data_word(POINTER_Y, (int16_t)data_word(POINTER_Y) < 0 ? 0 : 199);
+    set_data_word(MOUSE_POINTER_DRAWN, W.saved_pointer_drawn);
+    if (data_word(STATUS_AREA_X) == 0 && data_word(STATUS_AREA_WIDTH) == W.width)
+        set_data_word(STATUS_AREA_WIDTH, 320);
+    set_data_word(VIEW_PIXEL_WIDTH, ORIGINAL_VIEW_PIXEL_WIDTH);
+    set_data_word(VIEW_PIXEL_HEIGHT, ORIGINAL_VIEW_PIXEL_HEIGHT);
+    W.map_mode = 0;
+}
+
+/* Whether the window's size differs from the map mode's screen (the map is then laid out again). */
+int wide_resized(void)
+{
+    if (!W.map_mode)
+        return 0;
+    int width, height;
+    plat_screen_size(&width, &height);
+    return width != W.width || height != W.height;
+}
+
+void wide_show(const Surface *surface, int x, int y, int to_x, int to_y, int width, int height)
+{
+    int32_t stride;
+    int origin_x, origin_y;
+    uint8_t *pixels = host_surface_pixels(surface->offset, &stride, &origin_x, &origin_y);
+    if (!pixels)
+        return;
+    /* within the surface and the display */
+    if (x < 0) width += x, to_x -= x, x = 0;
+    if (y < 0) height += y, to_y -= y, y = 0;
+    to_x += origin_x;
+    to_y += origin_y;
+    if (to_x < 0) width += to_x, x -= to_x, to_x = 0;
+    if (to_y < 0) height += to_y, y -= to_y, to_y = 0;
+    if (x + width > surface->width) width = surface->width - x;
+    if (y + height > surface->height) height = surface->height - y;
+    if (to_x + width > W.width) width = W.width - to_x;
+    if (to_y + height > W.height) height = W.height - to_y;
+    for (int row = 0; row < height && width > 0; row++)
+        memcpy(W.display + (size_t)(to_y + row) * W.width + to_x, pixels + (size_t)(y + row) * stride + x,
+               (size_t)width);
+}
+
+/* video_present (src/dos/bios.c): the display, in the map mode. */
+int wide_display(const uint8_t **pixels, int *width, int *height)
+{
+    if (!W.map_mode)
+        return 0;
+    *pixels = W.display;
+    *width = W.width;
+    *height = W.height;
+    return 1;
+}
+
+/* A view of the screen and background surfaces (width x height from the origin) for code drawing
+ * at the 320x200 screen's places; with `mouse` 1 the mouse position is given in its coordinates,
+ * -1 in the screen's, 0 as outside it. */
+static void wide_view_begin(int origin_x, int origin_y, int width, int height, int mouse)
+{
+    if (!W.map_mode || W.view_depth == 8)
+        return;
+    int depth = W.view_depth++;
+    read_record(SCREEN_SURFACE, W.views[depth].saved[0]);
+    read_record(BACKGROUND_SURFACE, W.views[depth].saved[1]);
+    W.views[depth].origin_x = origin_x;
+    W.views[depth].origin_y = origin_y;
+    W.views[depth].mouse = mouse;
+    write_host_record(SCREEN_SURFACE, width, height, (uint16_t)(HANDLE_VIEWS + 0x10 * depth));
+    write_host_record(BACKGROUND_SURFACE, width, height, (uint16_t)(HANDLE_VIEWS + 0x10 * depth + 8));
+}
+
+static void wide_view_end(void)
+{
+    if (!W.map_mode || W.view_depth == 0)
+        return;
+    int depth = --W.view_depth;
+    write_record(SCREEN_SURFACE, W.views[depth].saved[0]);
+    write_record(BACKGROUND_SURFACE, W.views[depth].saved[1]);
+}
+
+/* The status panel: x 240 of the view is the panel's left. */
+void wide_panel_begin(void) { wide_view_begin(wide_panel_shift(), 0, 320, W.height, 0); }
+void wide_panel_end(void) { wide_view_end(); }
+
+/* The whole screen again, within a view (the map screen redrawn while a message is shown):
+ * nothing to do outside one. */
+int wide_whole_screen_begin(void)
+{
+    if (!W.map_mode || !W.view_depth)
+        return 0;
+    wide_view_begin(0, 0, W.width, W.height, -1);
+    return 1;
+}
+
+void wide_whole_screen_end(int begun)
+{
+    if (begun)
+        wide_view_end();
+}
+
+/* src/dos/bios.c: in a view for the mouse, the mouse is given in its coordinates (clamped to it). */
+int wide_mouse_origin(int *x, int *y, int *width, int *height)
+{
+    for (int depth = W.view_depth - 1; W.map_mode && depth >= 0; depth--)
+        if (W.views[depth].mouse < 0)
+            return 0;
+        else if (W.views[depth].mouse) {
+            *x = W.views[depth].origin_x;
+            *y = W.views[depth].origin_y;
+            *width = 320;
+            *height = 200;
+            return 1;
+        }
+    return 0;
+}
+
+/* ---- the switch points and the screen's parts placed on the real size ----
+ * These replacements run the original in place (with the stack as at their entry): outside the
+ * map mode they do just what it does. Those that wait for the player (a message, a woodcut) or
+ * for the display (a dissolve) are not checked against the original (lift.h). */
+static void extend_panel_background(void);
+
+#define RUN_ORIGINAL(name, popped)                          \
+    do {                                                    \
+        orig_##name();                                      \
+        SP = (uint16_t)(SP - 4 - (popped)); /* (popped by the original) */ \
+    } while (0)
+
+static uint16_t surface_word(uint16_t surface, int i) { return data_word((uint16_t)(surface + 2 * i)); }
+
+/* Tiles the background pattern (as behind the panel) over a rectangle of the (whole) screen
+ * surface, from the pattern's origin at (origin_x, 0). */
+static void fill_with_pattern(int x, int y, int width, int height, int origin_x)
+{
+    uint16_t pattern = data_word(BACKGROUND_PATTERN);
+    uint16_t screen[4] = {(uint16_t)W.height, (uint16_t)W.width, HANDLE_SCREEN, HOST_SEGMENT};
+    if (width <= 0 || height <= 0)
+        return;
+    if (!pattern) {
+        AX = (uint16_t)x;
+        DX = (uint16_t)y;
+        BX = (uint16_t)width;
+        call_far_function_popping(fill_rectangle, 6, 0, (uint16_t)height, screen[0], screen[1], screen[2], screen[3]);
+        return;
+    }
+    call_far_function(surface_blit_tiled, 14, screen[0], screen[1], screen[2], screen[3], surface_word(pattern, 0),
+                      surface_word(pattern, 1), surface_word(pattern, 2), surface_word(pattern, 3), (uint16_t)x,
+                      (uint16_t)y, (uint16_t)width, (uint16_t)height, (uint16_t)origin_x, 0);
+}
+
+/* The map screen's full redraw: the map mode starts (or the screen takes the window's new size). */
+LIFTED_FAR(screen_redraw_all) /* void (void) */
+{
+    wide_enter_map_mode();
+    int whole = wide_whole_screen_begin();     /* (redrawn under a message: the whole screen) */
+    if (W.map_mode && !whole) {
+        memset(W.screen, 0, (size_t)W.width * W.height);
+        memset(W.background, 0, (size_t)W.width * W.height);
+    }
+    RUN_ORIGINAL(screen_redraw_all, 0);
+    wide_whole_screen_end(whole);
+}
+
+/* A picture loaded into the screen or background surface: the map mode ends (the original reads
+ * the file into the surface's pixels). The surface is passed by value (arguments 1 to 4). */
+static void picture_into_game_surface(void)
+{
+    if (!W.map_mode || arg_far(4) != HOST_SEGMENT)
+        return;
+    uint16_t handle = arg_far(3);
+    wide_leave_map_mode();
+    uint16_t record = handle == HANDLE_BACKGROUND || (handle >= HANDLE_VIEWS && (handle & 8)) ? BACKGROUND_SURFACE
+                                                                                       : SCREEN_SURFACE;
+    for (int i = 0; i < 4; i++)
+        set_arg_far(1 + i, surface_word(record, i));
+}
+
+LIFTED_FAR(picture_load) /* int (char *name, Surface, int, ...) */
+{
+    picture_into_game_surface();
+    RUN_ORIGINAL(picture_load, 0);
+}
+
+LIFTED_FAR(picture_load_into_surface) /* int (char *name, Surface, int, ...) */
+{
+    picture_into_game_surface();
+    RUN_ORIGINAL(picture_load_into_surface, 0);
+}
+
+/* The status panel (overlay 09) is drawn at x 240 to 319 of the 320x200 screen: in the map mode
+ * on views of the screen and background surfaces that put it against the right edge. */
+LIFTED_FAR(status_panel_draw) /* void (int show, int other_nation) */
+{
+    wide_panel_begin();
+    RUN_ORIGINAL(status_panel_draw, 0);
+    wide_panel_end();
+    if (W.map_mode && !W.view_depth) {
+        extend_panel_background();
+        if (arg_far(0))
+            wide_show(&(Surface){.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = HANDLE_SCREEN,
+                                 .segment = HOST_SEGMENT},
+                      wide_view_pixel_width(), 200, wide_view_pixel_width(), 200, W.width - wide_view_pixel_width(),
+                      W.height - 200);
+    }
+}
+
+LIFTED_FAR(status_panel_show)
+{
+    wide_panel_begin();
+    RUN_ORIGINAL(status_panel_show, 0);
+    wide_panel_end();
+}
+
+LIFTED_FAR(status_panel_draw_terrain_line)
+{
+    wide_panel_begin();
+    RUN_ORIGINAL(status_panel_draw_terrain_line, 0);
+    wide_panel_end();
+}
+
+LIFTED_FAR(status_panel_draw_feature_line)
+{
+    wide_panel_begin();
+    RUN_ORIGINAL(status_panel_draw_feature_line, 0);
+    wide_panel_end();
+}
+
+LIFTED_FAR(status_panel_draw_end_of_turn)
+{
+    wide_panel_begin();
+    RUN_ORIGINAL(status_panel_draw_end_of_turn, 0);
+    wide_panel_end();
+}
+
+LIFTED_FAR(status_panel_draw_cargo)
+{
+    wide_panel_begin();
+    RUN_ORIGINAL(status_panel_draw_cargo, 0);
+    wide_panel_end();
+}
+
+/* Its background: below the 320x200 screen's bottom and right of the panel (the view's width
+ * being whole tiles, up to 15 pixels), the pattern goes on. (status_panel_draw draws the
+ * background with a near call, not through status_panel_draw_background.) */
+static void extend_panel_background(void)
+{
+    if (!W.map_mode)
+        return;
+    uint16_t ax = AX, bx = BX, cx = CX, dx = DX;
+    int left = wide_view_pixel_width();     /* the panel's separating line */
+    int right = left + PANEL_WIDTH;
+    fill_with_pattern(left + 1, 200, PANEL_WIDTH - 1, W.height - 200, wide_panel_shift());
+    fill_with_pattern(right, VIEW_SCREEN_TOP, W.width - right, W.height - VIEW_SCREEN_TOP, wide_panel_shift());
+    for (int y = 200; y < W.height; y++)
+        W.screen[(size_t)y * W.width + left] = W.screen[(size_t)199 * W.width + left];
+    AX = ax, BX = bx, CX = cx, DX = dx;
+}
+
+LIFTED_FAR(status_panel_draw_background) /* void (void) */
+{
+    wide_panel_begin();
+    RUN_ORIGINAL(status_panel_draw_background, 0);
+    wide_panel_end();
+    extend_panel_background();
+}
+
+/* The menu bar (320 wide): across the screen, its last column repeated. */
+LIFTED_FAR(form_draw_bar) /* void (Form far *form, MenuItem far *highlighted, int show) */
+{
+    RUN_ORIGINAL(form_draw_bar, 0);
+    if (W.map_mode && !W.view_depth) {
+        uint16_t result = AX;
+        for (int y = 0; y < MENU_BAR_HEIGHT; y++) {
+            uint8_t *row = W.screen + (size_t)y * W.width;
+            memset(row + 320, row[319], (size_t)(W.width - 320));
+        }
+        if (arg_far(4))
+            wide_show(&(Surface){.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = HANDLE_SCREEN,
+                                 .segment = HOST_SEGMENT},
+                      320, 0, 320, 0, W.width - 320, MENU_BAR_HEIGHT);
+        AX = result;
+    }
+}
+
+/* ---- input ---- */
+
+/* Where the mouse is on the map screen: 1 the map view, 2 the minimap, 3 the status panel, else 0. */
+LIFTED_FAR(mouse_screen_area) /* int (void) */
+{
+    int16_t x = (int16_t)data_word(MOUSE_X), y = (int16_t)data_word(MOUSE_Y);
+    int16_t shift = (int16_t)wide_panel_shift();
+    uint16_t area = 0;
+    if (x >= 0 && y > 7 && x < (int16_t)data_word(VIEW_PIXEL_WIDTH) &&
+        y < (int16_t)(data_word(VIEW_PIXEL_HEIGHT) + VIEW_SCREEN_TOP))
+        area = 1;
+    if (x > 0xfb + shift && y > 8 && x < 0x134 + shift && y < 0x30)
+        area = 2;
+    if (call_far_function(mouse_in_rectangle, 4, (uint16_t)(0xf1 + shift), 0x32, 0x4f,
+                          (uint16_t)(W.map_mode ? W.height - 0x32 : 0x96)))
+        area = 3;
+    AX = area;
+}
+
+/* A click on the minimap (when the button is released) centres the view on the tile. */
+LIFTED_FAR(minimap_handle_click) /* void (void) */
+{
+    if (data_word(MOUSE_RELEASED)) {
+        int16_t y = (int16_t)(data_word(MOUSE_Y) - 9 + data_word(MINIMAP_TOP));
+        int16_t x = (int16_t)call_far_function(
+            clamp, 3, (uint16_t)(data_word(MOUSE_X) - 0xfc - wide_panel_shift() + data_word(MINIMAP_LEFT)), 1,
+            (uint16_t)(data_word(MAP_WIDTH) - 2));
+        y = (int16_t)call_far_function(clamp, 3, (uint16_t)y, 1, (uint16_t)(data_word(MAP_HEIGHT) - 2));
+        if (x != (int16_t)data_word(VIEW_CENTRE_X) || y != (int16_t)data_word(VIEW_CENTRE_Y))
+            call_far_function(map_view_centre_on, 3, (uint16_t)x, (uint16_t)y, 1);
+    }
+    return_nothing();
+}
+
+/* ---- messages ---- */
+
+/* A message box (overlay 23) is laid out on the 320x200 screen, centred when asked for no place
+ * (-1, at +0x0c and +0x0e of its record): in the map mode it is then run on a 320x200 view centred
+ * on the real screen (on the axes asked so), the mouse given in the view's coordinates. */
+enum { MESSAGE_ASKED_X = 0x0c, MESSAGE_ASKED_Y = 0x0e };
+
+LIFTED_FAR_UNCHECKED(message_run) /* int (Message far *message) */
+{
+    FarPointer message = arg_far_pointer(0);
+    int centred_x = (int16_t)RW(message.segment, (uint16_t)(message.offset + MESSAGE_ASKED_X)) == -1;
+    int centred_y = (int16_t)RW(message.segment, (uint16_t)(message.offset + MESSAGE_ASKED_Y)) == -1;
+    int view = W.map_mode && (centred_x || centred_y);
+    if (view)
+        wide_view_begin(centred_x ? (W.width - 320) / 2 : 0, centred_y ? (W.height - 200) / 2 : 0, 320, 200, 1);
+    RUN_ORIGINAL(message_run, 0);
+    if (view) {
+        uint16_t ax = AX, dx = DX;
+        wide_view_end();
+        AX = ax, DX = dx;
+    }
+}
+
+/* ---- the window resized ---- */
+
+int wide_redraw_if_resized(void)
+{
+    if (!wide_resized() || W.view_depth)
+        return 0;
+    uint16_t ax = AX, bx = BX, cx = CX, dx = DX;
+    call_far_function(screen_redraw_all, 0);
+    AX = ax, BX = bx, CX = cx, DX = dx;
+    return 1;
+}
+
+/* The map cursor's blink (view mode, or no unit to move): a resize is handled there too. */
+LIFTED_FAR(map_cursor_blink) /* void (void) */
+{
+    if (wide_redraw_if_resized())
+        return;
+    RUN_ORIGINAL(map_cursor_blink, 0);
+}
+
+/* Shows a 320x200 picture (64000 bytes) on the VGA's memory a pixel at a time in a scattered
+ * order (a dissolve). In the map mode, from a host surface: shown at once. */
+LIFTED_FAR_UNCHECKED(screen_dissolve) /* void (char far *from, char far *to, int speed) */
+{
+    if (W.map_mode && arg_far(1) == HOST_SEGMENT) {
+        Surface from = {.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = arg_far(0),
+                        .segment = HOST_SEGMENT};
+        wide_show(&from, 0, 0, 0, 0, W.width, W.height);
+        return_nothing();
+        return;
+    }
+    RUN_ORIGINAL(screen_dissolve, 0);
+}
+
+/* ---- the mouse pointer ----
+ * The game draws its mouse pointer itself on the VGA's memory (res_0a58): in the map mode it is
+ * drawn on the display as it is presented, from the same picture (16x16 at DS:06d4, the hot spot
+ * at DS:262c), while the game has it shown (MOUSE_POINTER_LEVEL 0). */
+enum {
+    POINTER_PIXELS = 0x6d4,
+    POINTER_SIZE = 16,
+    POINTER_HOT_X = 0x262c,
+    POINTER_HOT_Y = 0x262e,
+    POINTER_TRANSPARENT = 0xff,
+};
+
+void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y)
+{
+    if (!game_ds || (int8_t)RB(game_ds, MOUSE_POINTER_LEVEL) < 0)
+        return;
+    x -= (int16_t)RW(game_ds, POINTER_HOT_X);
+    y -= (int16_t)RW(game_ds, POINTER_HOT_Y);
+    for (int row = 0; row < POINTER_SIZE; row++)
+        for (int column = 0; column < POINTER_SIZE; column++) {
+            uint8_t colour = RB(game_ds, (uint16_t)(POINTER_PIXELS + row * POINTER_SIZE + column));
+            int px = x + column, py = y + row;
+            if (colour != POINTER_TRANSPARENT && px >= 0 && py >= 0 && px < width && py < height)
+                frame[(size_t)py * width + px] = colour;
+        }
+}
+
+/* ---- full-screen pictures shown over the map ----
+ * A woodcut (the game's "firsts") is a 320x200 picture drawn on the screen surface: the map mode
+ * ends for it (it is shown centred, as the other screens), and the map screen's full redraw that
+ * follows starts it again. */
+LIFTED_FAR_UNCHECKED(woodcut_show) /* int (int event) */
+{
+    wide_leave_map_mode();
+    RUN_ORIGINAL(woodcut_show, 0);
+}

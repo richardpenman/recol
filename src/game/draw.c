@@ -23,13 +23,94 @@ Surface surface_record(uint16_t segment, uint16_t offset)
     surface.width = (int16_t)RW(segment, (uint16_t)(offset + 2));
     surface.offset = RW(segment, (uint16_t)(offset + 4));
     surface.segment = RW(segment, (uint16_t)(offset + 6));
+    surface.host = NULL;
+    surface.stride = surface.width;
+    if (surface.segment == HOST_SEGMENT) {
+        int origin_x, origin_y;
+        surface.host = host_surface_pixels(surface.offset, &surface.stride, &origin_x, &origin_y);
+    }
     return surface;
+}
+
+/* ---- host surfaces: clipped to the size their record gives ---- */
+
+static int is_host(const Surface *surface) { return surface->segment == HOST_SEGMENT; }
+
+static inline uint8_t *host_pixel(const Surface *surface, int x, int y)
+{
+    return surface->host + (int32_t)y * surface->stride + x;
+}
+
+static int host_inside(const Surface *surface, int x, int y)
+{
+    return surface->host && x >= 0 && y >= 0 && x < surface->width && y < surface->height;
+}
+
+static void host_put(const Surface *surface, int x, int y, uint8_t colour)
+{
+    if (host_inside(surface, x, y))
+        *host_pixel(surface, x, y) = colour;
+}
+
+static void host_fill(const Surface *surface, int x, int y, int width, int height, uint8_t colour)
+{
+    if (!surface->host)
+        return;
+    if (x < 0) width += x, x = 0;
+    if (y < 0) height += y, y = 0;
+    if (x + width > surface->width) width = surface->width - x;
+    if (y + height > surface->height) height = surface->height - y;
+    for (int row = 0; row < height && width > 0; row++)
+        memset(host_pixel(surface, x, y + row), colour, (size_t)width);
+}
+
+/* A pixel of either kind of surface, inside it (an emulated one's as a linear address: they are
+ * at most 64K). */
+static uint8_t *any_pixel(const Surface *surface, int x, int y)
+{
+    if (is_host(surface))
+        return host_pixel(surface, x, y);
+    return &mem[(LIN(surface->segment, surface->offset) + (uint32_t)(y * surface->width + x)) % (MEM_SIZE + 0x10000)];
+}
+
+void surface_put_pixel(const Surface *surface, int16_t x, int16_t y, uint8_t colour)
+{
+    if (is_host(surface))
+        host_put(surface, x, y, colour);
+    else if (x >= 0 && y >= 0 && x < surface->width && y < surface->height)
+        *any_pixel(surface, x, y) = colour;
+}
+
+/* A copy between surfaces of which one or both are on the host: clipped to both. */
+static void host_blit(const Surface *to, int to_x, int to_y, const Surface *from, int from_x, int from_y, int width,
+                      int height)
+{
+    if ((is_host(to) && !to->host) || (is_host(from) && !from->host))
+        return;
+    if (from_x < 0) width += from_x, to_x -= from_x, from_x = 0;
+    if (from_y < 0) height += from_y, to_y -= from_y, from_y = 0;
+    if (to_x < 0) width += to_x, from_x -= to_x, to_x = 0;
+    if (to_y < 0) height += to_y, from_y -= to_y, to_y = 0;
+    if (from_x + width > from->width) width = from->width - from_x;
+    if (to_x + width > to->width) width = to->width - to_x;
+    if (from_y + height > from->height) height = from->height - from_y;
+    if (to_y + height > to->height) height = to->height - to_y;
+    if (width <= 0 || height <= 0)
+        return;
+    int same = to->host && to->host == from->host;
+    if (same && to_y > from_y)      /* overlapping, moving down: from the bottom */
+        for (int row = height - 1; row >= 0; row--)
+            memmove(any_pixel(to, to_x, to_y + row), any_pixel(from, from_x, from_y + row), (size_t)width);
+    else
+        for (int row = 0; row < height; row++)
+            memmove(any_pixel(to, to_x, to_y + row), any_pixel(from, from_x, from_y + row), (size_t)width);
 }
 
 /* A surface record passed by value: stack argument n onwards. */
 static Surface surface_argument(int n) { return surface_record(SS, (uint16_t)(SP + 4 + 2 * n)); }
 
 static int surface_has_pixels(const Surface *surface) { return (surface->segment | surface->offset) != 0; }
+static int is_host(const Surface *surface);
 
 /* The offset of pixel (x, y), as surface_pixel_address computes it (in the pixels' segment). */
 static uint16_t surface_pixel_offset(const Surface *surface, int16_t x, int16_t y)
@@ -133,6 +214,10 @@ static uint16_t draw_fill_rectangle(const Surface *surface, int16_t x, int16_t y
         return nothing_left;
     if (!surface_has_pixels(surface))
         return 0;
+    if (is_host(surface)) {
+        host_fill(surface, x, y, width, *height, colour);
+        return 1;
+    }
     Cursor row = surface_cursor(surface, x, y);
     uint16_t skip = (uint16_t)(surface->width - width);
     for (uint16_t rows = (uint16_t)*height; rows; rows--) {
@@ -168,6 +253,10 @@ static uint16_t draw_blit(const Surface *to, int16_t to_x, int16_t to_y, const S
 {
     if (!surface_has_pixels(from) || !surface_has_pixels(to))
         return 0;
+    if (is_host(to) || is_host(from)) {
+        host_blit(to, to_x, to_y, from, from_x, from_y, width, height);
+        return 1;
+    }
     Cursor source = surface_cursor(from, from_x, from_y), destination = surface_cursor(to, to_x, to_y);
     uint16_t source_skip = (uint16_t)(from->width - width), destination_skip = (uint16_t)(to->width - width);
     for (; height; height--) {
@@ -254,13 +343,21 @@ LIFTED_FAR(surface_pixel_address) /* char far *(int x in AX, int y in DX, Surfac
 LIFTED_FAR_POPPING(surface_set_pixel, 8) /* void (int x in AX, int y in DX, int colour in BX, Surface) */
 {
     Surface surface = surface_argument(0);
-    *memory_at(surface.segment, surface_pixel_offset(&surface, (int16_t)AX, (int16_t)DX)) = (uint8_t)BX;
+    if (is_host(&surface))
+        host_put(&surface, (int16_t)AX, (int16_t)DX, (uint8_t)BX);
+    else
+        *memory_at(surface.segment, surface_pixel_offset(&surface, (int16_t)AX, (int16_t)DX)) = (uint8_t)BX;
     AX = BX;
 }
 
 LIFTED_FAR_POPPING(surface_get_pixel, 8) /* char (int x in AX, int y in DX, Surface) */
 {
     Surface surface = surface_argument(0);
+    if (is_host(&surface)) {
+        int16_t x = (int16_t)AX, y = (int16_t)DX;
+        return_byte(host_inside(&surface, x, y) ? *host_pixel(&surface, x, y) : 0);
+        return;
+    }
     return_byte(*memory_at(surface.segment, surface_pixel_offset(&surface, (int16_t)AX, (int16_t)DX)));
 }
 
@@ -286,6 +383,11 @@ static uint16_t draw_horizontal_line(const Surface *surface, int16_t left, int16
         left = 0;
     if (right > (int16_t)(surface->width - 1))
         right = (int16_t)(surface->width - 1);
+    if (is_host(surface)) {
+        if (right >= left)
+            host_fill(surface, left, y, right - left + 1, 1, colour);
+        return colour;
+    }
     uint16_t start = (uint16_t)(surface->width * y + left);
     draw_run(surface->segment, (uint16_t)(start + surface->offset), 1, (uint16_t)(right - left + 1), colour);
     return (uint16_t)((start & 0xff00) | colour);
@@ -302,6 +404,11 @@ static uint16_t draw_vertical_line(const Surface *surface, int16_t x, int16_t to
         top = 0;
     if (bottom > (int16_t)(surface->height - 1))
         bottom = (int16_t)(surface->height - 1);
+    if (is_host(surface)) {
+        if (bottom >= top)
+            host_fill(surface, x, top, 1, bottom - top + 1, colour);
+        return colour;
+    }
     uint16_t start = (uint16_t)(surface->width * top + x);
     draw_run(surface->segment, start, (uint16_t)surface->width, (uint16_t)(bottom - top + 1), colour);
     return (uint16_t)((start & 0xff00) | colour);
@@ -398,6 +505,8 @@ typedef struct {
     uint8_t colour;
     const uint8_t *keep;            /* scaled: per source column and row, 0 if left out */
     int16_t source_rows;            /* scaled: the source's height */
+    uint8_t *host_row;              /* on a host surface: the first visible row (offset: the column) */
+    int32_t host_stride;
 } SpriteDrawing;
 
 /* The pixel data, read a byte at a time (lodsb: the offset wraps in its segment). */
@@ -414,9 +523,8 @@ static void skip_row(Reader *reader)
 }
 
 /* Draws one row; returns whether its end (FF) was read. */
-static int draw_sprite_row(const SpriteDrawing *drawing, Reader *reader, uint16_t segment, uint16_t offset)
+static int draw_sprite_row(const SpriteDrawing *drawing, Reader *reader, uint8_t *base, uint16_t offset)
 {
-    uint32_t base = (uint32_t)segment << 4;
     int16_t column = 0, source = 0;     /* drawn column, source column */
     const uint8_t *keep = drawing->keep;
     int16_t first = drawing->first_column, end = drawing->end_column;
@@ -425,7 +533,7 @@ static int draw_sprite_row(const SpriteDrawing *drawing, Reader *reader, uint16_
         if (!keep || ((uint16_t)source < KEEP_SIZE && keep[(uint16_t)source])) {              \
             if (column >= first && column < end) {                                            \
                 if ((value) != SPRITE_TRANSPARENT)                                            \
-                    mem[base + offset] = drawing->one_colour ? drawing->colour : (value);     \
+                    base[offset] = drawing->one_colour ? drawing->colour : (value);           \
                 offset = (uint16_t)(offset + drawing->step);                                  \
             }                                                                                 \
             column++;                                                                         \
@@ -485,7 +593,13 @@ static void draw_sprite_rows(const SpriteDrawing *drawing, FarPointer rows)
             skip_row(&reader);
             continue;
         }
-        if (!draw_sprite_row(drawing, &reader, segment, offset))
+        if (drawing->host_row) {
+            if (!draw_sprite_row(drawing, &reader, drawing->host_row + (int32_t)(row - drawing->first_row) *
+                                                       drawing->host_stride, offset))
+                skip_row(&reader);
+            continue;
+        }
+        if (!draw_sprite_row(drawing, &reader, &mem[(uint32_t)segment << 4], offset))
             skip_row(&reader);
         offset = (uint16_t)(offset + drawing->row_length);
         if (offset & 0x8000) {
@@ -515,6 +629,15 @@ static void draw_sprite_at(SpriteDrawing *drawing, const Surface *surface, FarPo
     }
     if (clip_span(y, height, surface->height, &drawing->first_row, &drawing->end_row) <= 0)
         return;
+    if (is_host(surface)) {
+        if (!surface->host)
+            return;
+        drawing->host_row = host_pixel(surface, 0, drawing->first_row + y);
+        drawing->host_stride = surface->stride;
+        drawing->offset = (uint16_t)start_x;
+        draw_sprite_rows(drawing, rows);
+        return;
+    }
     /* down to the first visible row, a row at a time */
     uint16_t segment = surface->segment, offset = surface->offset, row_length = (uint16_t)surface->width;
     for (uint16_t rows_down = (uint16_t)(drawing->first_row + y); rows_down; rows_down--) {
@@ -640,6 +763,28 @@ static void draw_terrain_tile(FarPointer sheet, uint16_t tile, uint16_t surface_
         uint16_t middle = (uint16_t)((int16_t)step >> 1);
         source = (uint16_t)(source + middle + (uint16_t)(middle << 4));
     }
+    if (is_host(&surface)) {
+        uint32_t from = (uint32_t)sheet.segment << 4;
+        for (int row = 0; row < size; row++, source = (uint16_t)(source + row_step)) {
+            uint16_t pixel = source;
+            int column_x = *x;
+            for (int column = 0; column < size; column++) {
+                int inside = host_inside(&surface, column_x, *y + row);
+                if (!behind || (inside && *host_pixel(&surface, column_x, *y + row) == 0)) {
+                    if (inside)
+                        *host_pixel(&surface, column_x, *y + row) = mem[from + pixel];
+                    column_x++;
+                    pixel = (uint16_t)(pixel + step);
+                } else if (scaled) {
+                    pixel = (uint16_t)(pixel + 1 + step);   /* (as the original) */
+                } else {
+                    column_x++;
+                    pixel++;
+                }
+            }
+        }
+        return;
+    }
     uint16_t destination = surface_pixel_offset(&surface, *x, *y);
     uint16_t skip = (uint16_t)(surface.width - size);
     uint32_t to = (uint32_t)surface.segment << 4, from = (uint32_t)sheet.segment << 4;
@@ -750,6 +895,7 @@ static uint16_t draw_text(const Surface *surface, FarPointer string, FarPointer 
     if (length > 0x54)  /* (the row length goes in the frame over the copy's end) */
         text[0x54] = (uint8_t)row_length, text[0x55] = (uint8_t)(row_length >> 8);
     uint32_t to = (uint32_t)surface->segment << 4, glyphs = (uint32_t)font.segment << 4;
+    int host = is_host(surface);
     uint16_t position = start, right = (uint16_t)x;
     for (const uint8_t *c = text;; c++) {
         uint8_t character = (uint8_t)(*c - 1);
@@ -765,15 +911,22 @@ static uint16_t draw_text(const Surface *surface, FarPointer string, FarPointer 
                 glyph = (uint16_t)(glyph + skipped_rows * (((width - 1) >> 2) + 1));
             uint16_t row = position;
             uint8_t rows_to_draw = rows;
+            int host_x = x + (int16_t)(uint16_t)(position - start), host_y = y;
             for (;;) {
                 uint16_t pixel = row;
+                int column_x = host_x;
                 uint8_t bits = mem[glyphs + glyph++], in_byte = 4, columns = width;
                 for (;;) {
                     uint8_t color = colors[bits >> 6];
                     bits = (uint8_t)(bits << 2);
-                    if (color != 0xff)
-                        mem[to + pixel] = color;
+                    if (color != 0xff) {
+                        if (host)
+                            host_put(surface, column_x, host_y, color);
+                        else
+                            mem[to + pixel] = color;
+                    }
                     pixel++;
+                    column_x++;
                     if (--columns == 0)
                         break;
                     if (--in_byte == 0) {
@@ -784,6 +937,7 @@ static uint16_t draw_text(const Surface *surface, FarPointer string, FarPointer 
                 if (--rows_to_draw == 0)
                     break;
                 row = (uint16_t)(row + row_length);
+                host_y++;
             }
             int16_t advance = (int8_t)width;
             if (advance) {
@@ -814,6 +968,11 @@ LIFTED_FAR(surface_copy_to_vga) /* (Surface far *surface, int x, int y, int to_x
     Surface surface = surface_record(record.segment, record.offset);
     uint16_t x = arg_far(2), y = arg_far(3), to_x = arg_far(4), to_y = arg_far(5);
     uint16_t width = arg_far(6), height = arg_far(7);
+    if (is_host(&surface)) {
+        wide_show(&surface, (int16_t)x, (int16_t)y, (int16_t)to_x, (int16_t)to_y, (int16_t)width, (int16_t)height);
+        return_nothing();
+        return;
+    }
     uint32_t first_row = (uint32_t)y * (uint16_t)surface.width;
     Cursor source = {(uint16_t)(surface.segment + (uint16_t)(first_row >> 4)),
                      (uint16_t)(surface.offset + (first_row & 15) + x)};

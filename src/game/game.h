@@ -181,8 +181,47 @@ enum {
 typedef struct {
     int16_t height, width;
     uint16_t segment, offset;       /* the pixels */
+    uint8_t *host;                  /* a host surface's pixels (segment HOST_SEGMENT), or NULL */
+    int32_t stride;                 /* a host surface's bytes per row */
 } Surface;
 Surface surface_record(uint16_t segment, uint16_t offset);     /* a record in the emulated memory */
+/* Sets a pixel (clipped), on either kind of surface. */
+void surface_put_pixel(const Surface *surface, int16_t x, int16_t y, uint8_t colour);
+
+/* ---- the resizable screen (widescreen.c) ----
+ * Host surfaces: a surface record whose pixel pointer's segment is HOST_SEGMENT has its pixels in
+ * host memory, the offset being a handle; its record gives the size the game sees. The drawing
+ * primitives (draw.c) handle both kinds; the original code must never touch a host surface's
+ * pixels (it would reach the emulated memory from HOST_SEGMENT:0, a trap with RECOL_HOST_TRAP).
+ * In the map mode (the map screen shown, with the resizable screen on) the screen and background
+ * surfaces are host surfaces of the window's size: the map fills it, the status panel and the
+ * minimap stand at its right edge, the menu bar goes across. */
+enum { HOST_SEGMENT = 0xFFFF };   /* (the handles from 0x10: the pixels pointer reaches past 1 MB, which nothing else uses) */
+/* The pixels of a host surface (its row 0, column 0), its bytes per row and where it is on the
+ * display (a view of the screen has an origin). NULL for an unknown handle. */
+uint8_t *host_surface_pixels(uint16_t handle, int32_t *stride, int *origin_x, int *origin_y);
+int wide_enabled(void);                 /* the resizable screen is on */
+int wide_map_mode(void);
+int wide_width(void);                   /* the map mode's screen size */
+int wide_height(void);
+int wide_view_pixel_width(void);        /* the map view's area (from y = VIEW_SCREEN_TOP) */
+int wide_view_pixel_height(void);
+int wide_panel_shift(void);             /* how far right of its 320x200 place the panel is (0 outside the map mode) */
+void wide_enter_map_mode(void);
+void wide_leave_map_mode(void);
+/* Copies a rectangle of a host surface to the display (surface_copy_to_vga). */
+void wide_show(const Surface *surface, int x, int y, int to_x, int to_y, int width, int height);
+/* The status panel's drawing: the screen and background surfaces are views 320 wide whose x 240 is
+ * the panel's left on the real screen, nested calls allowed. */
+/* At the map screen's waits (a blink): if the window's size changed, the screen is laid out and
+ * redrawn at the new size (returns 1). */
+int wide_redraw_if_resized(void);
+/* Within a view (a message box's), the whole screen for a while (the map redrawn): returns
+ * whether it began, for wide_whole_screen_end. */
+int wide_whole_screen_begin(void);
+void wide_whole_screen_end(int begun);
+void wide_panel_begin(void);
+void wide_panel_end(void);
 
 /* The status line (segment 0009): text gathered word by word, then shown at the top. */
 enum {

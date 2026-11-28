@@ -92,7 +92,9 @@ LIFTED_FAR(status_set_area) /* void (int x, int y, int width, int height) */
 {
     set_data_word(STATUS_AREA_X, arg_far(0));
     set_data_word(STATUS_AREA_Y, arg_far(1));
-    set_data_word(STATUS_AREA_WIDTH, arg_far(2));
+    /* (the resizable screen's map mode: across the screen) */
+    set_data_word(STATUS_AREA_WIDTH, wide_map_mode() && arg_far(0) == 0 && arg_far(2) == 320 ? (uint16_t)wide_width()
+                                                                                             : arg_far(2));
     set_data_word(STATUS_AREA_HEIGHT, arg_far(3));
     AX = arg_far(3);
     return_nothing();

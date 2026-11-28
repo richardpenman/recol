@@ -28,7 +28,107 @@ static struct {
     int sc_head, sc_tail;
     int mouse_x, mouse_y, mouse_buttons;
     int quit;
+    /* the resizable screen */
+    int resizable, scale, forced_width, forced_height;
+    SDL_Texture *picture_texture;
+    int texture_width, texture_height;
+    uint32_t *picture_pixels;
+    uint8_t *shown;                 /* the last picture shown (screenshots) */
+    int shown_width, shown_height;
+    SDL_Rect shown_rect;            /* where, in the renderer's output */
 } P;
+
+/* RECOL_RESIZABLE=0 keeps the 320x200 screen at 4:3, as is the default while the replacements
+ * are verified (RECOL_VERIFY: the checks compare the emulated memory only); RECOL_SCREEN=WxH
+ * forces a size (and the resizable screen). */
+static void read_screen_settings(void)
+{
+    const char *resizable = getenv("RECOL_RESIZABLE"), *screen = getenv("RECOL_SCREEN");
+    P.resizable = resizable ? atoi(resizable) != 0 : getenv("RECOL_VERIFY") == NULL;
+    if (screen && sscanf(screen, "%dx%d", &P.forced_width, &P.forced_height) == 2 && !(resizable && !P.resizable)) {
+        P.resizable = 1;
+        if (P.forced_width < SCREEN_W) P.forced_width = SCREEN_W;
+        if (P.forced_height < SCREEN_H) P.forced_height = SCREEN_H;
+    } else {
+        P.forced_width = P.forced_height = 0;
+    }
+}
+
+int plat_resizable(void) { return P.resizable; }
+
+enum { MAXIMUM_SCREEN_WIDTH = 2048, MAXIMUM_SCREEN_HEIGHT = 1536 };
+
+void plat_screen_size(int *width, int *height)
+{
+    if (P.forced_width) {
+        *width = P.forced_width;
+        *height = P.forced_height;
+        return;
+    }
+    int w = SCREEN_W * P.scale, h = SCREEN_H * P.scale;
+    if (P.renderer)
+        SDL_GetRendererOutputSize(P.renderer, &w, &h);
+    w /= P.scale;
+    h /= P.scale;
+    *width = w < SCREEN_W ? SCREEN_W : w > MAXIMUM_SCREEN_WIDTH ? MAXIMUM_SCREEN_WIDTH : w;
+    *height = h < SCREEN_H ? SCREEN_H : h > MAXIMUM_SCREEN_HEIGHT ? MAXIMUM_SCREEN_HEIGHT : h;
+}
+
+void plat_set_screen_size(int width, int height)
+{
+    if (!P.resizable)
+        return;
+    if (P.forced_width) {
+        P.forced_width = width < SCREEN_W ? SCREEN_W : width;
+        P.forced_height = height < SCREEN_H ? SCREEN_H : height;
+    }
+    if (P.window)
+        SDL_SetWindowSize(P.window, width * P.scale, height * P.scale);
+}
+
+void plat_present_indexed(const uint8_t *pixels, int width, int height)
+{
+    size_t size = (size_t)width * (size_t)height;
+    if (!P.picture_texture || width != P.texture_width || height != P.texture_height) {
+        if (P.picture_texture)
+            SDL_DestroyTexture(P.picture_texture);
+        P.picture_texture = SDL_CreateTexture(P.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                              width, height);
+        free(P.picture_pixels);
+        free(P.shown);
+        P.picture_pixels = malloc(size * 4);
+        P.shown = malloc(size);
+        P.texture_width = width;
+        P.texture_height = height;
+        if (!P.picture_texture || !P.picture_pixels || !P.shown)
+            return;
+    }
+    memcpy(P.shown, pixels, size);
+    P.shown_width = width;
+    P.shown_height = height;
+    for (size_t i = 0; i < size; i++)
+        P.picture_pixels[i] = P.palette[pixels[i]];
+    SDL_UpdateTexture(P.picture_texture, NULL, P.picture_pixels, width * 4);
+    int out_w, out_h;
+    SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
+    /* the scale, or less when the picture would not fit */
+    int scale = P.scale;
+    while (scale > 1 && (width * scale > out_w || height * scale > out_h))
+        scale--;
+    SDL_Rect rect = {(out_w - width * scale) / 2, (out_h - height * scale) / 2, width * scale, height * scale};
+    if (rect.w > out_w || rect.h > out_h) {     /* larger than the window even at 1: fitted */
+        double fit = (double)out_w / width < (double)out_h / height ? (double)out_w / width : (double)out_h / height;
+        rect.w = (int)(width * fit);
+        rect.h = (int)(height * fit);
+        rect.x = (out_w - rect.w) / 2;
+        rect.y = (out_h - rect.h) / 2;
+    }
+    P.shown_rect = rect;
+    SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
+    SDL_RenderClear(P.renderer);
+    SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &rect);
+    SDL_RenderPresent(P.renderer);
+}
 
 static void set_dirs(const char *game_dir)
 {
@@ -43,14 +143,22 @@ static void set_dirs(const char *game_dir)
 int plat_init(const char *game_dir, int scale)
 {
     set_dirs(game_dir);
+    read_screen_settings();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return -1;
     }
     if (scale < 1)
         scale = 3;
+    P.scale = scale;
+    /* the resizable screen: at first 320x240 (the window of the 4:3 screen) */
+    int window_w = SCREEN_W * scale, window_h = SCREEN_H * scale * 6 / 5;
+    if (P.forced_width) {
+        window_w = P.forced_width * scale;
+        window_h = P.forced_height * scale;
+    }
     P.window = SDL_CreateWindow("reCol", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                SCREEN_W * scale, SCREEN_H * scale * 6 / 5, SDL_WINDOW_RESIZABLE);
+                                window_w, window_h, SDL_WINDOW_RESIZABLE);
     if (!P.window) {
         fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
         return -1;
@@ -62,8 +170,9 @@ int plat_init(const char *game_dir, int scale)
         fprintf(stderr, "SDL_CreateRenderer: %s\n", SDL_GetError());
         return -1;
     }
-    /* Mode 13h has non-square pixels: 320x200 shown at 4:3. */
-    SDL_RenderSetLogicalSize(P.renderer, SCREEN_W * 5, SCREEN_H * 6);
+    /* Mode 13h has non-square pixels: 320x200 shown at 4:3 (the resizable screen: square). */
+    if (!P.resizable)
+        SDL_RenderSetLogicalSize(P.renderer, SCREEN_W * 5, SCREEN_H * 6);
     P.texture = SDL_CreateTexture(P.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
                                   SCREEN_W, SCREEN_H);
     SDL_ShowCursor(SDL_DISABLE);
@@ -90,6 +199,7 @@ void plat_message(const char *title, const char *text)
 int plat_init_files_only(const char *game_dir)
 {
     set_dirs(game_dir);
+    P.scale = 1;
     return 0;
 }
 
@@ -105,6 +215,7 @@ void plat_shutdown(void)
 }
 
 uint8_t *plat_screen(void) { return P.screen; }
+
 
 void plat_set_palette(const uint8_t rgb[768])
 {
@@ -190,10 +301,30 @@ void plat_poll(void)
             /* SDL maps window coordinates to the logical size (1600x1200); scale to the screen. */
             int x = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x;
             int y = e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y;
-            P.mouse_x = x / 5;
-            P.mouse_y = y / 6;
-            if (P.mouse_x >= SCREEN_W) P.mouse_x = SCREEN_W - 1;
-            if (P.mouse_y >= SCREEN_H) P.mouse_y = SCREEN_H - 1;
+            int limit_w = SCREEN_W, limit_h = SCREEN_H;
+            if (P.resizable) {
+                /* to the last picture shown's pixels */
+                int window_w, window_h, out_w, out_h;
+                SDL_GetWindowSize(P.window, &window_w, &window_h);
+                SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
+                if (window_w > 0 && window_h > 0) {
+                    x = x * out_w / window_w;
+                    y = y * out_h / window_h;
+                }
+                limit_w = P.shown_width ? P.shown_width : SCREEN_W;
+                limit_h = P.shown_height ? P.shown_height : SCREEN_H;
+                if (P.shown_rect.w > 0 && P.shown_rect.h > 0) {
+                    x = (x - P.shown_rect.x) * limit_w / P.shown_rect.w;
+                    y = (y - P.shown_rect.y) * limit_h / P.shown_rect.h;
+                }
+                P.mouse_x = x;
+                P.mouse_y = y;
+            } else {
+                P.mouse_x = x / 5;
+                P.mouse_y = y / 6;
+            }
+            if (P.mouse_x >= limit_w) P.mouse_x = limit_w - 1;
+            if (P.mouse_y >= limit_h) P.mouse_y = limit_h - 1;
             if (P.mouse_x < 0) P.mouse_x = 0;
             if (P.mouse_y < 0) P.mouse_y = 0;
             if (e.type != SDL_MOUSEMOTION) {
@@ -468,7 +599,14 @@ int plat_list_game_files(const char *ext, char (*names)[16], int max)
 
 int plat_save_screenshot(const char *path)
 {
-    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 8, SDL_PIXELFORMAT_INDEX8);
+    int width = SCREEN_W, height = SCREEN_H;
+    const uint8_t *pixels = P.screen;
+    if (P.resizable && P.shown) {
+        width = P.shown_width;
+        height = P.shown_height;
+        pixels = P.shown;
+    }
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, width, height, 8, SDL_PIXELFORMAT_INDEX8);
     if (!s)
         return -1;
     SDL_Color colors[256];
@@ -479,8 +617,8 @@ int plat_save_screenshot(const char *path)
         colors[i].a = 255;
     }
     SDL_SetPaletteColors(s->format->palette, colors, 0, 256);
-    for (int y = 0; y < SCREEN_H; y++)
-        memcpy((uint8_t *)s->pixels + y * s->pitch, P.screen + y * SCREEN_W, SCREEN_W);
+    for (int y = 0; y < height; y++)
+        memcpy((uint8_t *)s->pixels + y * s->pitch, pixels + y * width, (size_t)width);
     int r = SDL_SaveBMP(s, path);
     SDL_FreeSurface(s);
     return r;

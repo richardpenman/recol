@@ -54,16 +54,27 @@ extern uint8_t mem[];
 #define SS cpu.ss
 
 #define LIN(s, o) ((((uint32_t)(uint16_t)(s)) << 4) + (uint16_t)(o))
-static inline uint8_t RB(uint16_t s, uint16_t o) { return mem[LIN(s, o)]; }
+/* A debugging aid for the resizable screen (src/game/widescreen.c): built with -DRECOL_HOST_TRAP,
+ * any access to the memory behind a host surface's pointer (HOST_SEGMENT:0x10, past 1 MB, onwards)
+ * is reported, with where the interpreter was. */
+#ifdef RECOL_HOST_TRAP
+void host_trap(uint32_t address, int write);
+#define HOST_TRAP(a, w) do { if ((a) >= 0x100000u) host_trap(a, w); } while (0)
+#else
+#define HOST_TRAP(a, w) do { } while (0)
+#endif
+static inline uint8_t RB(uint16_t s, uint16_t o) { HOST_TRAP(LIN(s, o), 0); return mem[LIN(s, o)]; }
 static inline uint16_t RW(uint16_t s, uint16_t o)
 {
     uint32_t a = LIN(s, o);
+    HOST_TRAP(a, 0);
     return (uint16_t)(mem[a] | mem[a + 1] << 8);
 }
-static inline void WB(uint16_t s, uint16_t o, uint8_t v) { mem[LIN(s, o)] = v; }
+static inline void WB(uint16_t s, uint16_t o, uint8_t v) { HOST_TRAP(LIN(s, o), 1); mem[LIN(s, o)] = v; }
 static inline void WW(uint16_t s, uint16_t o, uint16_t v)
 {
     uint32_t a = LIN(s, o);
+    HOST_TRAP(a, 1);
     mem[a] = (uint8_t)v;
     mem[a + 1] = (uint8_t)(v >> 8);
 }

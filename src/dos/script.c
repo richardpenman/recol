@@ -5,6 +5,8 @@
  *
  *   wait SECONDS      key NAME[+NAME...]  (X keysym names: Return, space, Left, F1, a ...)
  *   type TEXT         click X Y [right]   move X Y   shot NAME   quit
+ *   press X Y         release X Y   (the left button held down, let go: a drag)
+ *   screen WxH        (the resizable screen: the window resized to that game screen)
  */
 #include <ctype.h>
 #include <stdio.h>
@@ -165,6 +167,19 @@ void script_tick(uint32_t now)
             }
             if (plat_save_screenshot(path) != 0)
                 fprintf(stderr, "script: cannot write %s\n", path);
+        } else if (strcmp(cmd, "press") == 0) {
+            sscanf(arg, "%d %d", &mouse_x, &mouse_y);
+            mouse_b = 1;
+            release_at = -1;
+            next_ms = now + 250;
+        } else if (strcmp(cmd, "release") == 0) {
+            sscanf(arg, "%d %d", &mouse_x, &mouse_y);
+            mouse_b = 0;
+            next_ms = now + 250;
+        } else if (strcmp(cmd, "screen") == 0) {
+            int width, height;
+            if (sscanf(arg, "%dx%d", &width, &height) == 2)
+                plat_set_screen_size(width, height);
         } else if (strcmp(cmd, "quit") == 0) {
             machine_exit(0);
         } else {
