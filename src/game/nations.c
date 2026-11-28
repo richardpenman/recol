@@ -21,3 +21,18 @@ LIFTED_FAR(nation_set_relation) /* int (int from, int to, int relation) */
     set_data_byte(relation_offset((int16_t)arg_far(0), (int16_t)arg_far(1)), (uint8_t)arg_far(2));
     AX = arg_far(2);
 }
+
+/* Whether the European nation has the founding father in its congress: the father's bit (not
+ * 0 or 1), 0 for the natives, 1 for "no father" (-1). */
+LIFTED_FAR(nation_has_founding_father) /* int (int nation, int father) */
+{
+    int16_t nation = (int16_t)arg_far(0), father = (int16_t)arg_far(1);
+    if (father < 0)
+        AX = 1;
+    else if (nation >= EUROPEAN_NATION_COUNT)
+        AX = 0;
+    else
+        AX = data_byte((uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_FATHERS +
+                                  (father >> 3))) &
+             (1 << (father & 7));
+}

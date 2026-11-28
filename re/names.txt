@@ -147,3 +147,7 @@ res_004b_035c large_text_draw
 res_004b_039a large_text_draw_colored
 res_004b_03d2 large_text_draw_right_aligned
 res_004b_0430 large_text_draw_centered
+res_0981_0000 nation_has_founding_father
+res_03e4_000e terrain_type_of
+res_03e4_003a map_terrain_type
+res_03e4_00a2 map_is_forested

@@ -16,11 +16,18 @@ enum {
     VIEW_BOTTOM = 0x8806,
 };
 
-/* Terrain layer: the low 5 bits are the terrain type. */
+/* Terrain layer: the low 5 bits are the terrain type (@UNFORESTED, @FORESTED and @OTHER in
+ * NAMES.TXT), unless the tile is hills or mountains. */
 enum {
     TERRAIN_TYPE_MASK = 0x1f,
+    TERRAIN_FIRST_FORESTED = 8,
+    TERRAIN_ARCTIC = 0x18,
     TERRAIN_OCEAN = 0x19,
     TERRAIN_SEA_LANE = 0x1a,
+    TERRAIN_MOUNTAINS = 0x1b,
+    TERRAIN_HILLS = 0x1c,
+    TERRAIN_RAISED = 0x20,          /* hills, or with TERRAIN_HIGH mountains */
+    TERRAIN_HIGH = 0x80,
 };
 
 /* Flags layer. */
@@ -153,4 +160,28 @@ LIFTED_FAR(map_colony_nation) /* int (int x, int y): the European nation whose c
 LIFTED_FAR(map_is_water) /* int (int x, int y): ocean or sea lane */
 {
     AX = (uint16_t)is_water((int16_t)arg_far(0), (int16_t)arg_far(1));
+}
+
+static uint16_t terrain_type(uint8_t terrain)
+{
+    if (terrain & TERRAIN_RAISED)
+        return (terrain & TERRAIN_HIGH) ? TERRAIN_MOUNTAINS : TERRAIN_HILLS;
+    return terrain & TERRAIN_TYPE_MASK;
+}
+
+LIFTED_FAR(terrain_type_of) /* int (int terrain): the terrain type of a terrain layer byte */
+{
+    AX = terrain_type((uint8_t)arg_far(0));
+}
+
+LIFTED_FAR(map_terrain_type) /* int (int x, int y): ocean off the map */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
+    AX = is_inner_tile(x, y) ? terrain_type(tile_byte(MAP_TERRAIN_LAYER, x, y)) : TERRAIN_OCEAN;
+}
+
+LIFTED_FAR(map_is_forested) /* int (int x, int y) */
+{
+    int type = tile_byte(MAP_TERRAIN_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1)) & TERRAIN_TYPE_MASK;
+    AX = type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC;
 }
