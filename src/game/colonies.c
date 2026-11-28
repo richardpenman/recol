@@ -599,3 +599,23 @@ LIFTED_FAR(selected_colony_nth_carrier) /* int (int n) */
     }
     AX = (uint16_t)found;
 }
+
+/* A special resource's bonus to the job working its tile (enum Resource, the order of @JOB):
+ * -1 for the prime crops' planters (probably doubled). */
+LIFTED_FAR(resource_production_bonus) /* int (int resource, int job) */
+{
+    static const struct { uint8_t resource, job; int8_t bonus; } bonuses[] = {
+        {GAME, 0, 2},           {OASIS, 0, 2},           {WHEAT, 0, 2},        /* farmer */
+        {GAME, 4, 2},           {BEAVER, 4, 3},                                /* fur trapper */
+        {PRIME_COTTON, 3, -1},  {PRIME_TOBACCO, 2, -1},  {PRIME_SUGAR, 1, -1}, /* planters */
+        {PRIME_TIMBER, 5, 2},                                                  /* lumberjack */
+        {MINERALS, 6, 3},       {ORE_DEPOSIT, 6, 2},                           /* ore miner */
+        {MINERALS, 7, 1},       {SILVER_DEPOSIT, 7, 2},                        /* silver miner */
+        {FISHERY, 8, 3},                                                       /* fisherman */
+    };
+    int16_t resource = (int16_t)arg_far(0), job = (int16_t)arg_far(1), bonus = 0;
+    for (unsigned i = 0; i < sizeof bonuses / sizeof *bonuses; i++)
+        if (bonuses[i].resource == resource && bonuses[i].job == job)
+            bonus = bonuses[i].bonus;
+    AX = (uint16_t)bonus;
+}

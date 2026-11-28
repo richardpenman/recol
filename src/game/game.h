@@ -143,7 +143,7 @@ enum {
 
 /* Special resources (map_special_resource): computed from the position and the seed at DS:0190,
  * as the Lost City Rumours are. In the order of @RESOURCE in NAMES.TXT. resource_production_bonus
- * gives a resource's bonus to a cargo (-1: probably doubled, for the prime crops). */
+ * gives a resource's bonus to a job (-1 for the prime crops' planters: probably doubled). */
 enum Resource {
     DEPLETED_MINE, OASIS, WHEAT, PRIME_COTTON, PRIME_TOBACCO, PRIME_SUGAR, MINERALS, FISHERY,
     BEAVER, GAME, PRIME_TIMBER, PRIME_TIMBER_2, SILVER_DEPOSIT, ORE_DEPOSIT, RESOURCE_COUNT

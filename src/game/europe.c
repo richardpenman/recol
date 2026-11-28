@@ -43,3 +43,24 @@ LIFTED_FAR(europe_nth_ship) /* int (int n) */
     }
     AX = (uint16_t)found;
 }
+
+/* The selected nation's ships in Europe; *damaged gets those under repair. */
+LIFTED_NEAR(europe_count_ships) /* int (int *damaged) */
+{
+    uint16_t damaged = arg_near(0);
+    int16_t ships = 0;
+    set_data_word(damaged, 0);
+    AX = DX = (uint16_t)((int16_t)data_word(SELECTED_EUROPEAN_NATION) + EUROPE_POSITION);
+    for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0;) {
+        uint16_t record = (uint16_t)(UNITS + unit * UNIT_SIZE);
+        int type = data_byte((uint16_t)(record + UNIT_TYPE));
+        if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_CARGO))) {
+            if ((data_byte((uint16_t)(record + UNIT_STATUS)) & UNIT_STATUS_DAMAGED) && type != ARTILLERY)
+                set_data_word(damaged, (uint16_t)(data_word(damaged) + 1));
+            ships++;
+        }
+        AX = (uint16_t)unit;
+        unit = (int16_t)call_far_function(unit_next_on_tile, 0);
+    }
+    AX = (uint16_t)ships;
+}
