@@ -428,3 +428,8 @@ ovl21_005b_0132 map_view_copy_background
 ovl21_005b_0168 map_view_dissolve
 res_0baa_0006 surface_blit
 ovl21_0102_0d6c map_view_draw_terrain
+ovl21_005b_00c8 map_view_copy_background_area
+ovl21_0083_0002 map_view_draw_villages
+ovl21_0083_00ea map_view_draw_all_villages
+ovl21_0083_0248 map_view_draw_all_colonies
+res_012b_0790 village_draw
