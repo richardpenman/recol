@@ -11,7 +11,7 @@ enum {
 };
 
 /* The index-th string of the string table. */
-static FarPointer string_table_entry(uint16_t index)
+FarPointer string_table_entry(uint16_t index)
 {
     FarPointer entry = data_far_pointer(STRING_TABLE_POINTER);
     for (; index; index--)

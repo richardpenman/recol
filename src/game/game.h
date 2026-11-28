@@ -48,6 +48,12 @@ enum {
     SCREEN_SURFACE = 0x2da8,        /* the surface record (its width at +2, pixels at +4) */
 };
 
+/* The status line (segment 0009): text gathered word by word, then shown at the top. */
+enum {
+    STATUS_TEXT = 0x2d54,           /* the text */
+    STATUS_SEPARATOR = 0x4d,        /* " " */
+};
+
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
 enum {
     GAME_TEXT_FILE = 0x87c,         /* "GAME": GAME.TXT */

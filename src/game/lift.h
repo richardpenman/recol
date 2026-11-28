@@ -73,6 +73,8 @@ uint16_t far_string_length(FarPointer string);
 void far_string_copy(FarPointer destination, FarPointer source);
 void far_string_append(FarPointer destination, FarPointer source);
 void far_string_append_text(FarPointer destination, const char *text);
+/* The string table's entry (text.c). */
+FarPointer string_table_entry(uint16_t index);
 
 /* Call a function of the program (recompiled or lifted) as its callers do: with `count` 16-bit
  * arguments on the stack (Microsoft C's cdecl: the first argument pushed last) and a far or
