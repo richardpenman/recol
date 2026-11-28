@@ -406,6 +406,12 @@ static int cargo_type_of(uint16_t record, int hold)
     return hold & 1 ? types >> 4 : types & 0x0f;
 }
 
+static void set_cargo_type_of(uint16_t record, int hold, int cargo)
+{
+    uint16_t types = (uint16_t)(record + UNIT_CARGO_TYPES + (hold >> 1));
+    set_data_byte(types, (uint8_t)(hold & 1 ? (data_byte(types) & 0x0f) | (cargo << 4) : (data_byte(types) & 0xf0) | cargo));
+}
+
 /* Loads goods into the unit: first filling the holds that have the same goods (up to 100), then
  * one more hold if the unit type has one free. The amount argument is left at what did not go in
  * a hold already in use. Returns the holds in use before a new one (nothing when all went in). */
@@ -433,11 +439,66 @@ LIFTED_FAR(unit_load_cargo) /* int (int unit, int cargo, int amount) */
     }
     int type = data_byte((uint16_t)(record + UNIT_TYPE));
     if (unit_type_field(type, UNIT_TYPE_CARGO) > holds) {
-        uint16_t types = (uint16_t)(record + UNIT_CARGO_TYPES + (holds >> 1));
-        set_data_byte(types, (uint8_t)(holds & 1 ? (data_byte(types) & 0x0f) | (cargo << 4)
-                                                 : (data_byte(types) & 0xf0) | cargo));
+        set_cargo_type_of(record, holds, cargo);
         set_data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + holds), (uint8_t)remaining);
         set_data_byte((uint16_t)(record + UNIT_CARGO_COUNT), (uint8_t)(holds + 1));
     }
     AX = (uint16_t)holds;
+}
+
+/* Empties a hold, moving the later holds down; the amount goes to HOLD_AMOUNT. Returns the
+ * goods, or -1 for a hold not in use. */
+LIFTED_FAR(unit_unload_hold) /* int (int unit, int hold) */
+{
+    uint16_t record = unit_record((int16_t)arg_far(0));
+    int16_t hold = (int16_t)arg_far(1);
+    int holds = data_byte((uint16_t)(record + UNIT_CARGO_COUNT));
+    if (holds <= hold) {
+        AX = 0xffff;
+        return;
+    }
+    int cargo = cargo_type_of(record, hold);
+    set_data_word(HOLD_AMOUNT, data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + hold)));
+    for (int16_t i = hold; i < holds - 1; i++) {
+        set_cargo_type_of(record, i, cargo_type_of(record, i + 1));
+        set_data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + i), data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + i + 1)));
+    }
+    set_data_byte((uint16_t)(record + UNIT_CARGO_COUNT), (uint8_t)(holds - 1));
+    AX = (uint16_t)cargo;
+}
+
+/* How much of the goods the unit can still take: 100 per free hold; when none is free, what
+ * its holds of those goods lack. Returns the holds with room (*room_amount gets the amount). */
+LIFTED_FAR(unit_cargo_room) /* int (int unit, int cargo, int *room_amount) */
+{
+    uint16_t record = unit_record((int16_t)arg_far(0));
+    int cargo = (int16_t)arg_far(1);
+    uint16_t room_amount = arg_far(2);
+    int holds = data_byte((uint16_t)(record + UNIT_CARGO_COUNT));
+    int16_t free_holds = (int16_t)(unit_type_field(data_byte((uint16_t)(record + UNIT_TYPE)), UNIT_TYPE_CARGO) - holds);
+    set_data_word(room_amount, (uint16_t)(free_holds * 100));
+    if (free_holds == 0)
+        for (int hold = 0; hold < holds; hold++) {
+            int amount = data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + hold));
+            if (cargo_type_of(record, hold) == cargo && amount < 100) {
+                free_holds++;
+                set_data_word(room_amount, (uint16_t)(data_word(room_amount) + 100 - amount));
+            }
+        }
+    AX = (uint16_t)free_holds;
+}
+
+/* The first hold with the goods, or -1; its amount goes to HOLD_AMOUNT. */
+LIFTED_FAR(unit_find_cargo) /* int (int unit, int cargo) */
+{
+    uint16_t record = unit_record((int16_t)arg_far(0));
+    int cargo = (int16_t)arg_far(1);
+    int holds = data_byte((uint16_t)(record + UNIT_CARGO_COUNT));
+    int16_t found = -1;
+    for (int hold = 0; hold < holds && found < 0; hold++)
+        if (cargo_type_of(record, hold) == cargo)
+            found = (int16_t)hold;
+    if (found >= 0)
+        set_data_word(HOLD_AMOUNT, data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + found)));
+    AX = (uint16_t)found;
 }

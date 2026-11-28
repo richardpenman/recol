@@ -101,6 +101,7 @@ enum {
     HEADER_UNIT_INDEX = 0x5392,  /* word: a unit index the header keeps (kept up to date on deletion) */
     EUROPEAN_UNIT_COUNTERS = 0x8cfc,    /* a byte per European nation, decremented on deletion;
                                            no new units above 200 */
+    HOLD_AMOUNT = 0x8dc4,       /* word: the amount in the hold unit_unload_hold emptied or unit_find_cargo found */
     MAXIMUM_UNIT_COUNT = 300,   /* the size of the table; computer players stop at 292 */
     HEADER_UNKNOWN_538E = 0x538e,       /* word */
 };

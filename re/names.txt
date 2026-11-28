@@ -220,3 +220,6 @@ res_05eb_3040 unit_cargo_amount
 res_05eb_3054 unit_set_cargo_amount
 res_05eb_306a unit_set_cargo_type
 res_05eb_30b8 unit_load_cargo
+res_05eb_317c unit_unload_hold
+res_05eb_3208 unit_cargo_room
+res_05eb_32a0 unit_find_cargo
