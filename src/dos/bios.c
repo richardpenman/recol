@@ -446,7 +446,13 @@ void cpu_irq_service(void)
         while ((sc = plat_pc_scancode(&down)) >= 0)
             kbd_push_scancode((uint8_t)(down ? sc : sc | 0x80));
         video_present();
-        next_present = host + 15;
+        /* the next one 15 ms after this one ended, or later when presenting takes longer (a
+         * large window): the game keeps at least half of the time. Counted from the start, a
+         * present slower than 15 ms would happen at every check, a few instructions apart, and
+         * the game would all but stop (with RECOL_VCLOCK its clock too) */
+        uint32_t presented = plat_ticks();
+        uint32_t took = presented - host;
+        next_present = presented + (took > 15 ? took : 15);
     }
     script_tick(now);
     if (trace_after && now >= trace_after) {

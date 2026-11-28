@@ -36,6 +36,8 @@ static struct {
     uint8_t *shown;                 /* the last picture shown (screenshots) */
     int shown_width, shown_height;
     SDL_Rect shown_rect;            /* where, in the renderer's output */
+    int stale;                      /* the palette or the window changed since the last one */
+    int shown_out_w, shown_out_h;   /* the renderer's output size then */
 } P;
 
 /* RECOL_RESIZABLE=0 keeps the 320x200 screen at 4:3, as is the default while the replacements
@@ -100,17 +102,26 @@ void plat_present_indexed(const uint8_t *pixels, int width, int height)
         P.shown = malloc(size);
         P.texture_width = width;
         P.texture_height = height;
+        P.stale = 1;
         if (!P.picture_texture || !P.picture_pixels || !P.shown)
             return;
     }
+    int out_w, out_h;
+    SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
+    /* the same picture as last time, on the same window: nothing to do (converting and uploading
+     * a large picture takes a while) */
+    if (!P.stale && width == P.shown_width && height == P.shown_height && out_w == P.shown_out_w &&
+        out_h == P.shown_out_h && memcmp(P.shown, pixels, size) == 0)
+        return;
+    P.stale = 0;
+    P.shown_out_w = out_w;
+    P.shown_out_h = out_h;
     memcpy(P.shown, pixels, size);
     P.shown_width = width;
     P.shown_height = height;
     for (size_t i = 0; i < size; i++)
         P.picture_pixels[i] = P.palette[pixels[i]];
     SDL_UpdateTexture(P.picture_texture, NULL, P.picture_pixels, width * 4);
-    int out_w, out_h;
-    SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
     /* the scale, or less when the picture would not fit */
     int scale = P.scale;
     while (scale > 1 && (width * scale > out_w || height * scale > out_h))
@@ -221,6 +232,7 @@ void plat_set_palette(const uint8_t rgb[768])
 {
     for (int i = 0; i < 256; i++)
         P.palette[i] = 0xFF000000u | (uint32_t)rgb[i * 3] << 16 | (uint32_t)rgb[i * 3 + 1] << 8 | rgb[i * 3 + 2];
+    P.stale = 1;
 }
 
 void plat_present(void)
@@ -294,6 +306,9 @@ void plat_poll(void)
             if (e.key.keysym.sym == SDLK_F11 || (e.key.keysym.sym == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT)))
                 break;
             push_scancode(pc_scancode(e.key.keysym.scancode), 0);
+            break;
+        case SDL_WINDOWEVENT:   /* (exposed, resized, restored: the picture is shown again) */
+            P.stale = 1;
             break;
         case SDL_MOUSEMOTION:
         case SDL_MOUSEBUTTONDOWN:
