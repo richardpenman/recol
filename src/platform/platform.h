@@ -62,6 +62,12 @@ void plat_delay(uint32_t ms);
 
 /* Open a file of the game by its DOS name, in any case (the files' names are upper case). */
 FILE *plat_open_game_file(const char *name, const char *mode);
+/* The custom folder ($RECOL_CUSTOM, else "custom" in the game's folder): a file's path in it. */
+int plat_find_custom_file(const char *name, char *path, size_t size);
+/* The game's own file (not the custom one), for reading. */
+FILE *plat_open_original_file(const char *name);
+/* A custom version of a game file, or NULL (src/platform/custom.c). */
+FILE *custom_open(const char *name);
 /* Read a whole game file into memory (malloc'd); NULL if missing. */
 uint8_t *plat_load_game_file(const char *name, size_t *size);
 

@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all build recomp run build/recol windows macos web-independent windows-independent macos-independent insn-test test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: all build recomp run build/recol windows macos web-independent windows-independent macos-independent custom-template insn-test test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -17,9 +17,11 @@ CFLAGS  ?= -O2 -g
 CFLAGS  += -std=c11 -Wall -Wextra -Wno-unused-parameter -D_DEFAULT_SOURCE
 SDL_CFLAGS := $(shell pkg-config --cflags sdl2 2>/dev/null || sdl2-config --cflags)
 SDL_LIBS   := $(shell pkg-config --libs sdl2 2>/dev/null || sdl2-config --libs)
-HDR := $(wildcard src/*.h src/engine/*.h src/platform/*.h src/dos/*.h src/game/*.h)
-PLATFORM_SRC := $(wildcard src/platform/*.c)
-ENGINE_SRC := $(wildcard src/engine/*.c) $(PLATFORM_SRC)
+HDR := $(wildcard src/*.h src/engine/*.h src/platform/*.h src/dos/*.h src/game/*.h src/third_party/*)
+# The platform, with the custom files (src/platform/custom.c: PNG pictures through lodepng, the
+# game's MADSPACK containers through src/engine/madspack.c)
+PLATFORM_SRC := $(wildcard src/platform/*.c) src/engine/madspack.c
+ENGINE_SRC := $(filter-out src/engine/madspack.c,$(wildcard src/engine/*.c)) $(PLATFORM_SRC)
 DOS_SRC := $(wildcard src/dos/*.c)
 GAME_SRC := $(wildcard src/game/*.c)
 
@@ -119,6 +121,13 @@ test-web: web
 
 serve: web
 	cd build/web && python3 -m http.server $${PORT:-8000}
+
+# The game's pictures and sprites as PNGs to edit, laid out as the custom folder wants them
+# (src/platform/custom.c): build/custom
+custom-template:
+	$(PYTHON) tools/export_custom.py $(GAME) build/custom
+build/custom_files: tests/custom_files.c $(PLATFORM_SRC) $(HDR)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -o $@ tests/custom_files.c $(PLATFORM_SRC) $(SDL_LIBS) -lm
 
 venv:
 	python3 -m venv .venv && .venv/bin/pip install -q capstone unicorn pillow numpy playwright python-xlib

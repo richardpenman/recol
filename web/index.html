@@ -75,15 +75,24 @@
   };
   document.getElementById('forget').onclick = () => {
     if (!confirm('Remove the game\'s files and saved games from this browser?')) return;
-    for (const n of FS.readdir(GAME)) if (n !== '.' && n !== '..') FS.unlink(GAME + '/' + n);
+    const remove = (dir) => {
+      for (const n of FS.readdir(dir)) {
+        if (n === '.' || n === '..') continue;
+        const path = dir + '/' + n;
+        if (FS.isDir(FS.stat(path).mode)) { remove(path); FS.rmdir(path); } else FS.unlink(path);
+      }
+    };
+    remove(GAME);
     FS.syncfs(false, () => location.reload());
   };
-  // The game's own files (the top folder: pictures, sprites, fonts, texts, sounds, the program).
+  // The game's own files (the top folder: pictures, sprites, fonts, texts, sounds, the program),
+  // and the player's custom files (its "custom" folder, as it is: src/platform/custom.c).
   const WANTED = /\.(pik|ss|ff|pal|txt|col|mp|bin|dat|db|mov|exe|sav)$/i;
+  const isCustom = (parts) => parts.length >= 3 && parts[1].toLowerCase() === 'custom';
   document.getElementById('folder').addEventListener('change', async (ev) => {
     const files = [...ev.target.files].filter((f) => {
       const parts = f.webkitRelativePath.split('/');
-      return parts.length === 2 && WANTED.test(f.name);
+      return (parts.length === 2 && WANTED.test(f.name)) || isCustom(parts);
     });
     if (!files.some((f) => f.name.toUpperCase() === 'VICEROY.PAL')) {
       status('That folder has no VICEROY.PAL: choose the folder with VICEROY.EXE.');
@@ -91,7 +100,13 @@
     }
     let done = 0;
     for (const f of files) {
-      FS.writeFile(GAME + '/' + f.name.toUpperCase(), new Uint8Array(await f.arrayBuffer()));
+      const parts = f.webkitRelativePath.split('/');
+      let path = GAME + '/' + f.name.toUpperCase();
+      if (isCustom(parts)) {
+        path = GAME + '/custom/' + parts.slice(2).join('/');
+        FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
+      }
+      FS.writeFile(path, new Uint8Array(await f.arrayBuffer()));
       status(`Copying the game's files: ${++done} of ${files.length}`);
     }
     FS.syncfs(false, (err) => {

@@ -125,6 +125,24 @@ or from `PATH`. `make serve` serves it at http://localhost:8000. The page asks f
 Colonization folder and keeps the files, and the saved games, in the browser (IndexedDB);
 nothing is uploaded. `make test-web` runs it in headless Chromium (Playwright).
 
+## Custom files
+
+Any of the game's files can be replaced by your own, one at a time, without changing the game's
+folder: put them in a folder named `custom` inside it (or the folder `RECOL_CUSTOM` names). The
+browser version takes the `custom` folder along with the game's when you choose the folder.
+
+- `NAME.EXT`: any file as it is (`GAME.TXT`, a map, a sound, a picture in the game's format)
+- `NAME.png`: the picture `NAME.PIK`
+- `NAME/000.png`, `NAME/001.png` ...: sprites of the sprite set `NAME.SS` (the others stay the
+  game's own: you can replace a single unit's sprite)
+
+`make custom-template GAME=...` exports every picture and sprite in that layout to
+`build/custom`, as PNGs with the game's palette: edit them keeping the palette and the colours
+stay exact; other PNGs are matched to the nearest of the game's 256 colours (and their
+transparent pixels are transparent in sprites). The conversion is in `src/platform/custom.c`
+(PNG decoding by [LodePNG](https://github.com/lvandeve/lodepng), in `src/third_party`, under
+the zlib licence).
+
 ## Tools
 
 ```sh

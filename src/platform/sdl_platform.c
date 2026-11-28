@@ -21,6 +21,7 @@ static struct {
     uint32_t palette[256];
     uint32_t pixels[SCREEN_W * SCREEN_H];
     char game_dir[1024];
+    char custom_dir[1100];   /* custom files, used before the game's own: see plat_open_game_file */
     int keys[KEYBUF];
     int key_head, key_tail;
     int scancodes[KEYBUF];
@@ -29,9 +30,19 @@ static struct {
     int quit;
 } P;
 
-int plat_init(const char *game_dir, int scale)
+static void set_dirs(const char *game_dir)
 {
     snprintf(P.game_dir, sizeof P.game_dir, "%s", game_dir);
+    const char *custom = getenv("RECOL_CUSTOM");
+    if (custom)
+        snprintf(P.custom_dir, sizeof P.custom_dir, "%s", custom);
+    else
+        snprintf(P.custom_dir, sizeof P.custom_dir, "%s/custom", game_dir);
+}
+
+int plat_init(const char *game_dir, int scale)
+{
+    set_dirs(game_dir);
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return -1;
@@ -78,7 +89,7 @@ void plat_message(const char *title, const char *text)
 
 int plat_init_files_only(const char *game_dir)
 {
-    snprintf(P.game_dir, sizeof P.game_dir, "%s", game_dir);
+    set_dirs(game_dir);
     return 0;
 }
 
@@ -330,16 +341,16 @@ void plat_delay(uint32_t ms)
     } while ((int32_t)(end - SDL_GetTicks()) > 0 && !P.quit);
 }
 
-/* Find name in the game folder ignoring case (DOS names are upper case; hosts differ). */
-static int find_game_file(const char *name, char *path, size_t size)
+/* Find name in a folder ignoring case (DOS names are upper case; hosts differ). */
+static int find_file(const char *dir, const char *name, char *path, size_t size)
 {
-    snprintf(path, size, "%s/%s", P.game_dir, name);
+    snprintf(path, size, "%s/%s", dir, name);
     FILE *f = fopen(path, "rb");
     if (f) {
         fclose(f);
         return 1;
     }
-    DIR *d = opendir(P.game_dir);
+    DIR *d = opendir(dir);
     if (!d)
         return 0;
     struct dirent *de;
@@ -349,7 +360,7 @@ static int find_game_file(const char *name, char *path, size_t size)
         while (*a && *b && tolower((unsigned char)*a) == tolower((unsigned char)*b))
             a++, b++;
         if (!*a && !*b) {
-            snprintf(path, size, "%s/%s", P.game_dir, de->d_name);
+            snprintf(path, size, "%s/%s", dir, de->d_name);
             found = 1;
             break;
         }
@@ -358,9 +369,33 @@ static int find_game_file(const char *name, char *path, size_t size)
     return found;
 }
 
+static int find_game_file(const char *name, char *path, size_t size)
+{
+    return find_file(P.game_dir, name, path, size);
+}
+
+int plat_find_custom_file(const char *name, char *path, size_t size)
+{
+    return find_file(P.custom_dir, name, path, size);
+}
+
+FILE *plat_open_original_file(const char *name)
+{
+    char path[2048];
+    return find_game_file(name, path, sizeof path) ? fopen(path, "rb") : NULL;
+}
+
+/* Files read only come from the custom folder when it has them (as they are, or made from
+ * PNG pictures: custom_open), else from the game's folder; files written (saved games, the
+ * settings) are in the game's folder. */
 FILE *plat_open_game_file(const char *name, const char *mode)
 {
     char path[2048];
+    if (strcmp(mode, "rb") == 0) {
+        FILE *f = custom_open(name);
+        if (f)
+            return f;
+    }
     if (find_game_file(name, path, sizeof path))
         return fopen(path, mode);
     if (strchr(mode, 'w') || strchr(mode, 'a')) {

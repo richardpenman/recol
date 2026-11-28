@@ -17,7 +17,7 @@ picture and sprite set to PNG.
 | 0 | 12 | `MADSPACK 2.0` |
 | 12 | 2 | `1A 00` |
 | 14 | 2 | item count (≤ 16) |
-| 16 | 16 × 10 | item records: type `u8`, flags `u8`, size `u32`, stored size `u32` |
+| 16 | 16 × 10 | item records: compression `u8` (0 stored, 1 FAB), flags `u8`, size `u32`, stored size `u32` |
 | 176 | | the items' data, one after the other |
 
 Unused records hold leftover memory and are ignored. An item whose stored size differs from its
@@ -40,7 +40,8 @@ and copies with 8-bit or `16 - shift`-bit offsets), as in ScummVM's MADS engine.
 
 `colassets.SpriteSet`
 
-- item 0 (152 bytes): header (the frame count is the size of item 1 / 16)
+- item 0 (152 bytes): header: the frame count at +38 (`u16`; also the size of item 1 / 16), the
+  size of item 3 at +148 (`u32`)
 - item 1: per frame 16 bytes: data offset `u32`, data size `u32`, x `u16`, y `u16` (position
   in the artist's sheet), width `u16`, height `u16`
 - item 2: 768-byte palette
@@ -48,7 +49,7 @@ and copies with 8-bit or `16 - shift`-bit offsets), as in ScummVM's MADS engine.
   (the rest of the row transparent):
   - `FE`: literal pixels; `FE n c` inside the row is a run of `n` pixels of colour `c`
   - `FD`: pairs `n c` (a run of `n` pixels of colour `c`)
-  - `FF` as the mode byte: an empty row; `FC`: end of the sprite
+  - `FF` as the mode byte: an empty row; `FC`: end of the sprite (every sprite ends with it)
 - colour `FD` is transparent
 
 ## Fonts (`.FF`)

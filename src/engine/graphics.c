@@ -63,47 +63,6 @@ void picture_free(Picture *pic)
 
 /* ---- Sprite sets ---- */
 
-void mads_decode_sprite(const uint8_t *src, size_t size, int width, int height, uint8_t *out)
-{
-    const uint8_t *p = src, *end = src + size;
-    memset(out, MADS_TRANSPARENT, (size_t)width * height);
-    for (int y = 0; y < height && p < end; y++) {
-        int mode = *p++;
-        if (mode == 0xFF)
-            continue; /* empty row */
-        if (mode == 0xFC)
-            break;    /* end of the sprite */
-        int x = 0;
-        while (p < end) {
-            int c = *p++, n, color;
-            if (c == 0xFF)
-                break;
-            if (mode == 0xFE) {          /* literal pixels, FE n c = a run */
-                if (c == 0xFE) {
-                    if (p + 2 > end)
-                        return;
-                    n = p[0];
-                    color = p[1];
-                    p += 2;
-                } else {
-                    n = 1;
-                    color = c;
-                }
-            } else if (mode == 0xFD) {   /* (count, colour) pairs */
-                if (p >= end)
-                    return;
-                n = c;
-                color = *p++;
-            } else {
-                return;                  /* unknown row mode */
-            }
-            for (; n > 0; n--, x++)
-                if (x < width)
-                    out[y * width + x] = (uint8_t)color;
-        }
-    }
-}
-
 int spriteset_load(const char *name, SpriteSet *set)
 {
     MadsPack pk;
