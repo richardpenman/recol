@@ -410,9 +410,9 @@ static void draw_terrain_tile(int hidden)
         if (has_rumour(word_at(DRAW_TILE_X), word_at(DRAW_TILE_Y)))
             draw_phys0_sprite(SPRITE_RUMOUR);
     }
-    if ((data_byte(DRAW_TILE_FLAG_BITS) & (TILE_HAS_SETTLEMENT | TILE_UNKNOWN_08)) && !coast &&
+    if ((data_byte(DRAW_TILE_FLAG_BITS) & (TILE_HAS_SETTLEMENT | TILE_ROAD)) && !coast &&
         !word_at(VIEW_HIDDEN_TERRAIN)) {
-        uint16_t roads = neighbour_flags(TILE_HAS_SETTLEMENT | TILE_UNKNOWN_08, ROADS_MAX_ZOOM);
+        uint16_t roads = neighbour_flags(TILE_HAS_SETTLEMENT | TILE_ROAD, ROADS_MAX_ZOOM);
         if (!roads)
             draw_phys0_sprite(SPRITE_ROAD_ALONE);
         else

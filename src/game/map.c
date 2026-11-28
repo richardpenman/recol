@@ -226,7 +226,7 @@ LIFTED_FAR(map_nation_at_peace_on_tile) /* int (int x, int y, int nation) */
         AX = 0xffff;
         return;
     }
-    if (tile_byte(MAP_FLAGS_LAYER, x, y) & (TILE_UNKNOWN_08 | TILE_UNKNOWN_40)) {
+    if (tile_byte(MAP_FLAGS_LAYER, x, y) & (TILE_ROAD | TILE_UNKNOWN_40)) {
         int16_t other = (int8_t)occupant_nation(x, y);
         if (other >= 0 && other < EUROPEAN_NATION_COUNT && other != nation &&
             data_byte((uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_RELATIONS + other)) &

@@ -104,7 +104,8 @@ enum {
 enum {
     TILE_HAS_UNITS = 0x01,
     TILE_HAS_SETTLEMENT = 0x02,      /* a colony or a native village */
-    TILE_UNKNOWN_08 = 0x08,          /* drawn as a road (joining others and settlements) */
+    TILE_ROAD = 0x08,                /* a road (drawn joining others and settlements; path finding
+                                        costs it 1) */
     TILE_WORKED = 0x10,              /* a colonist works it (selected_colony_tile_worked) */
     TILE_UNKNOWN_40 = 0x40,          /* drawn with PHYS0 sprite 0x96 (plowed?) */
 };
@@ -118,7 +119,9 @@ enum {
 /* ---- the game header and the players (read from the save file) ---- */
 enum {
     HEADER_FLAGS = 0x5382,      /* word */
-    HEADER_FLAG_INDEPENDENCE = 0x01,    /* (judging by its use: the rebels and tories get names) */
+    HEADER_FLAG_INDEPENDENCE = 0x01,    /* independence declared (the rebels and tories get names) */
+    HEADER_FLAG_INTERVENTION = 0x02,    /* the foreign intervention has come */
+    HEADER_FLAG_AMBUSH_HINT = 0x04,     /* the AMBUSHHINT and CONSIDER hint shown */
     YEAR = 0x538a,              /* word: the game's year (compared with 1600, 1790 ...) */
     SEASON = 0x538c,            /* word: the season (its name a string table index at DS:9800) */
     PLAYING_NATION = 0x5394,    /* byte: the nation whose turn it is */
@@ -321,6 +324,80 @@ enum {
     PEDIA_FIRST_COLUMN = 0xa5ac,    /* word: the first of the 3 columns of 24 shown */
 };
 
+/* Colonies, founding fathers, independence (overlays 03, 06). */
+enum {
+    COLONY_ZOOM_REQUESTED = 0xa898,     /* byte: a colony message asked to show the colony */
+    NATION_COLONY_COUNTS = 0x9298,      /* a byte per European nation */
+    NATION_UNIT_TYPE_COUNTS = 0x924c,   /* per nation 19 bytes: the units of each type built */
+    FATHERS = 0x9652,                   /* 25 records of 6 bytes: +0 the name (string table), +2 the
+                                           category (0 to 4), +3 to +5 a weight per era */
+    FATHER_SIZE = 6,
+    FATHER_FIRST_NATION = 0x53a9,       /* a signed byte per father: the first nation he joined */
+    FATHER_DISPLAY_ORDER = 0x123a,      /* a byte per father: the Continental Congress's order */
+    FATHER_CATEGORY_NAMES = 0x96e8,     /* a word per category: string table indices */
+    REBEL_PERCENT = 0x53d0,             /* word: the player's (TOOTORY below 50) */
+    REBEL_PERCENT_ANNOUNCED = 0x53d8,   /* word: its tens last announced (REBELUP, REBELDOWN) */
+    INTERVENTION_NATION = 0x53d4,       /* word: the nation that intervenes (CONSIDER) */
+    MERCENARY_NATION = 0x53d6,          /* word: the nation offering mercenaries */
+    MERCENARY_FORCE = 0x9e46,           /* 4 words: regulars, cavalry, men-of-war, artillery offered */
+    REF_UNIT_COUNTS = 0x53da,           /* 4 words: the Royal Expeditionary Force, the same kinds */
+    MULTIPLAYER_FLAGS = 0x5381,         /* byte: 0x80 a multi-player game */
+};
+
+/* The natives (overlays 11, 12). */
+enum {
+    TRIBE_VILLAGE_COUNTS = 0x962a,      /* a byte per tribe (0: extinct) */
+    VILLAGE_CARGO_SCORES = 0x9e78,      /* a word per cargo: what the selected village pays */
+};
+
+/* Trade routes (overlay 18): 74-byte records (the name, +0x21 the stop count, from +0x22 stops of
+ * 10 bytes: a colony or 999 for Europe, then the cargo loaded and unloaded). */
+enum {
+    TRADE_ROUTE_COUNT = 0x53a0,         /* word, in the game header (at most 12) */
+    SELECTED_TRADE_ROUTE = 0x9e14,      /* far pointer: trade_route_select's record */
+    SELECTED_TRADE_ROUTE_INDEX = 0xa15c,
+    SELECTED_TRADE_ROUTE_STOP = 0x9e18, /* far pointer: trade_route_select_stop's */
+    SELECTED_TRADE_ROUTE_STOP_INDEX = 0xa15e,
+    TRADE_ROUTE_EDITOR_RUNNING = 0xa89d,    /* byte */
+};
+
+/* Path finding (overlay 19): a local search, and coarse grids of 4x4 tiles (15 x 18 cells, a bit
+ * per direction to a neighbouring cell that can be reached). */
+enum {
+    PATH_UNIT_TYPE = 0x1dd2,            /* word: the unit type moving */
+    PATH_FLAT_COST = 0x1dd4,            /* word: every step costs 1 (as on a road) */
+    PATH_NATION = 0x1dd6,               /* word: the nation moving (-1: none) */
+    PATH_TARGET_X = 0xa14e,             /* words: where to */
+    PATH_TARGET_Y = 0xa14c,
+    PATH_DISTANCE = 0xa370,             /* word: the score of the path found */
+    PATH_LAND_GRID = 0x85e8,            /* 0x10e bytes */
+    PATH_SEA_GRID = 0x86f6,
+    REGION_TILE_COUNTS = 0x85c8,        /* 16 words: the land tiles of each land region */
+    REGION_FARMLAND_COUNTS = 0x945e,    /* 16 words: those of plains, prairie, grassland, savannah */
+    WATER_NEIGHBOUR_X = 0x8dba,         /* words: the water tile tile_next_to_water found */
+    WATER_NEIGHBOUR_Y = 0x8dbc,
+};
+
+/* The computer players (overlays 13, 14): goals of 4 bytes (x, y, kind (0xff: none), priority),
+ * sorted by priority. */
+enum {
+    AI_GOALS = 0x98b0,                  /* 4 nations x 64 */
+    AI_LOCAL_GOALS = 0x9eaa,            /* 4 nations x 16 */
+    AI_CANDIDATES = 0xa0dc,             /* 16 of 6 bytes: word key (-1: none), word priority */
+    NATION_RANKS = 0x917c,              /* a byte per European nation: its place */
+};
+
+/* Making the map (overlay 20). */
+enum {
+    MAPGEN_LEFT = 0x2d20,               /* bytes: land is made strictly inside these */
+    MAPGEN_TOP = 0x2d21,
+    MAPGEN_RIGHT = 0x2d1e,
+    MAPGEN_BOTTOM = 0x2d1f,
+    MAPGEN_LAND_TILES = 0x2d22,         /* word: the land made so far */
+    TERRAIN_LAYER_SURFACE = 0x85a8,     /* a surface record over the terrain layer */
+    MAPGEN_SCRATCH_SURFACE = 0x85c0,    /* one over the visibility layer, used as scratch */
+};
+
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
 enum {
     GAME_TEXT_FILE = 0x87c,         /* "GAME": GAME.TXT */
@@ -387,6 +464,11 @@ enum {
     COLONY_GOODS = 0x9a,                /* a word per cargo (enum Cargo): the goods stored */
     COLONY_PRODUCING = 0x94,            /* byte: what it builds (a production number) */
     COLONY_STORAGE_LEVEL = 0x95,        /* byte: the goods kept are 100 * (this + 1) (warehouses) */
+    COLONY_HAMMERS = 0x92,              /* word */
+    COLONY_FLAGS = 0x1c,                /* byte: COLONY_FLAG_* */
+    COLONY_FLAG_COASTAL = 0x40,
+    COLONY_POPULATION_SEEN = 0xba,      /* a byte per nation: the population it last saw */
+    COLONY_STOCKADE_SEEN = 0xbe,        /* a byte per nation: the stockade level it last saw */
     COLONY_LIBERTY_NUMERATOR = 0xc2,    /* long: the liberty percentage is 100 * this / ... */
     COLONY_LIBERTY_DENOMINATOR = 0xc6,  /* long (100 in a new colony) */
     COLONY_COUNT = 0x539e,      /* word, in the game header */
@@ -427,7 +509,7 @@ enum {
     UNIT_CARGO_COUNT = 0x0c,    /* byte: the holds in use */
     UNIT_CARGO_TYPES = 0x0d,    /* 4 bits per hold (enum Cargo): the low ones first */
     UNIT_CARGO_AMOUNTS = 0x10,  /* a byte per hold (6), up to 100 */
-    UNIT_UNKNOWN_12 = 0x12,     /* byte 0xff when created (a native unit: the word HEADER_UNKNOWN_538E) */
+    UNIT_UNKNOWN_12 = 0x12,     /* byte 0xff when created (a native unit: the TURN it was made) */
     UNIT_TOOLS = 0x15,          /* byte: a pioneer's tools (100 when created; the last hold's amount) */
     UNIT_UNKNOWN_16 = 0x16,     /* byte: 0 when created */
     UNIT_SPECIALTY = 0x17,      /* byte: the order of @JOB in NAMES.TXT (enum Specialty) */
@@ -439,7 +521,7 @@ enum {
                                            no new units above 200 */
     HOLD_AMOUNT = 0x8dc4,       /* word: the amount in the hold unit_unload_hold emptied or unit_find_cargo found */
     MAXIMUM_UNIT_COUNT = 300,   /* the size of the table; computer players stop at 292 */
-    HEADER_UNKNOWN_538E = 0x538e,       /* word */
+    TURN = 0x538e,              /* word: the turns played (once per round, after the player's) */
 };
 
 /* What unit_stack_total adds up over the units on a tile. */
@@ -594,6 +676,12 @@ enum {
     SELECTED_TRIBE_NATION = 0x8d50, /* word */
     SELECTED_TRIBE_RECORD = 0x8d4e, /* word */
     EUROPEAN_NATION_FATHERS = 0x07,     /* a bit per founding father */
+    EUROPEAN_NATION_BELLS_TOWARD_FATHER = 0x0c, /* word: liberty bells toward the next founding father */
+    EUROPEAN_NATION_BELLS = 0x0e,       /* word */
+    EUROPEAN_NATION_FATHER_ELECTED = 0x12,  /* word: the founding father being elected */
+    EUROPEAN_NATION_FATHER_COUNT = 0x14,    /* word: the founding fathers who joined */
+    EUROPEAN_NATION_REBEL_PERCENT = 0x19,   /* byte */
+    EUROPEAN_NATION_ROYAL_FUND = 0x22,  /* long: the King's military fund */
     EUROPEAN_NATION_GOLD = 0x2a,        /* long: 0 to MAXIMUM_GOLD */
     EUROPEAN_NATION_BOYCOTTS = 0x20,    /* word: a bit per cargo (probably the boycotted goods) */
     EUROPE_POSITION = -20,

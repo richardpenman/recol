@@ -271,7 +271,7 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
         set_data_byte((uint16_t)(record + cleared[i]), 0);
     set_data_byte((uint16_t)(record + UNIT_UNKNOWN_12), 0xff);
     if (nation >= EUROPEAN_NATION_COUNT)
-        set_data_word((uint16_t)(record + UNIT_UNKNOWN_12), data_word(HEADER_UNKNOWN_538E));
+        set_data_word((uint16_t)(record + UNIT_UNKNOWN_12), data_word(TURN));
     set_data_byte((uint16_t)(record + UNIT_HOME_VILLAGE), 0xff);
     int16_t colony = (int16_t)call_far_function(colony_at, 2, (uint16_t)x, (uint16_t)y);
     if (colony >= 0)
