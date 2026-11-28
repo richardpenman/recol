@@ -424,3 +424,7 @@ res_012b_0c64 colony_draw
 ovl21_005b_0052 map_view_clip_area
 ovl21_005b_0224 map_view_show
 ovl21_005b_023c map_view_show_area
+ovl21_005b_0132 map_view_copy_background
+ovl21_005b_0168 map_view_dissolve
+res_0baa_0006 surface_blit
+ovl21_0102_0d6c map_view_draw_terrain
