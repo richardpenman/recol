@@ -73,8 +73,31 @@ enum {
 
 /* Input. */
 enum {
-    MOUSE_X = 0x7e8,                /* word: the mouse position (judging by its uses) */
+    QUIT_REQUESTED = 0x828,         /* byte: Alt+X or Alt+Q was pressed */
+    KEY_ALT_Q = 0x110,              /* key_read's codes (the scan code in the high byte) */
+    KEY_ALT_X = 0x12d,
+    MOUSE_X = 0x7e8,                /* word: the mouse position (mouse_poll) */
     MOUSE_Y = 0x7ea,
+    MOUSE_BUTTONS = 0x7e6,          /* word: the buttons down (bit 0: left) */
+    MOUSE_RIGHT_PRESS = 0x7e4,      /* word: the last press was not with the left button */
+    MOUSE_PRESSED = 0x7ec,          /* word: a button went down at the last poll */
+    MOUSE_PREVIOUS_BUTTONS = 0x7ee, /* word */
+    MOUSE_CHANGED = 0x7f0,          /* word: moved, pressed or released at the last poll */
+    MOUSE_HELD = 0x7f2,             /* word: pressed and not released yet */
+    MOUSE_RELEASED = 0x7f4,         /* word: released at the last poll */
+    MOUSE_ACTIVE = 0x7f6,           /* word: a button down or just released */
+    MOUSE_PREVIOUS_X = 0x7f8,       /* word: before the last poll (-1: none) */
+    MOUSE_PREVIOUS_Y = 0x7fa,
+    MOUSE_POLL_TIME = 0x7fc,        /* long: the clock at the last poll */
+};
+
+/* The voyage from Europe at the start of a game: the pictures LEVN0001 to LEVN0010. */
+enum {
+    VOYAGE_DONE = 0x8a,             /* word: the last picture, a key or a click */
+    VOYAGE_FRAME = 0x8c,            /* word: the picture shown, 1 to 10 */
+    VOYAGE_FRAME_TIME = 0x90,       /* long: the clock when it was shown (negative: not yet) */
+    VOYAGE_FRAMES = 10,
+    VOYAGE_FRAME_TICKS = 570,       /* how long each is shown */
 };
 
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */

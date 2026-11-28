@@ -265,3 +265,10 @@ res_0ae7_0002 key_available
 res_0ae7_0016 key_read
 res_029f_00f6 music_update
 res_0b8d_0004 surface_fill
+res_0262_0152 voyage_show_frame
+res_0262_02fe voyage_step
+res_0a58_038b mouse_state
+ovl29_0000_014e program_shutdown
+res_0acb_0030 mouse_reset_events
+res_0acb_0056 mouse_poll
+res_0acb_011a wait_for_next_tick

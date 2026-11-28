@@ -52,8 +52,16 @@ with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # n
     env = dict(os.environ, RECOL_VERIFY='all', RECOL_SEED='1', RECOL_VCLOCK='1',
                RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
                SDL_VIDEODRIVER='offscreen')
-    result = subprocess.run([os.path.join(REPO, 'build', 'recol'), copy], env=env,
-                            stderr=subprocess.PIPE, text=True, errors='replace')
+    # A hard limit: a game that hangs is killed (SIGKILL: SDL turns SIGTERM into a quit event,
+    # which a hung game never reads). The scripted game takes about 20 s per turn.
+    limit = 300 + 60 * cycles
+    try:
+        result = subprocess.run([os.path.join(REPO, 'build', 'recol'), copy], env=env,
+                                stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
+    except subprocess.TimeoutExpired as expired:
+        stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''
+        result = subprocess.CompletedProcess(expired.cmd, -9, stderr=stderr)
+        print('the game did not finish within %d s: killed' % limit)
     if os.environ.get('RECOL_KEEP'):
         shutil.rmtree(os.environ['RECOL_KEEP'], ignore_errors=True)
         shutil.copytree(work, os.environ['RECOL_KEEP'])

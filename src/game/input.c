@@ -15,6 +15,7 @@ LIFTED_FAR_UNCHECKED(wait_for_key) /* int (void) */
 {
     uint16_t key = 0;
     while (key == 0) {
+        IRQ_POLL();
         call_far_function(music_update, 0);
         if (key_waiting())
             key = call_far_function(key_read, 0);
@@ -58,5 +59,63 @@ LIFTED_FAR(screen_clear) /* void (void) */
                               data_word(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 6));
     AX = DX = BX = 0;
     call_far_function_popping(screen_show_rectangle, 3, 200, 320, 0);
+    return_nothing();
+}
+
+static uint16_t read_mouse(void)
+{
+    uint16_t buttons = call_far_function(mouse_state, 2, MOUSE_X, MOUSE_Y);
+    set_data_word(MOUSE_BUTTONS, buttons);
+    return buttons;
+}
+
+/* Starts following the mouse afresh: no previous position, no press. */
+LIFTED_FAR(mouse_reset_events) /* void (void) */
+{
+    set_data_word(MOUSE_PREVIOUS_X, 0xffff);
+    set_data_word(MOUSE_PREVIOUS_Y, 0xffff);
+    set_data_word(MOUSE_PREVIOUS_BUTTONS, read_mouse());
+    set_data_word(MOUSE_HELD, 0);
+    set_data_word(MOUSE_PRESSED, 0);
+    AX = 0;
+}
+
+/* Reads the mouse and works out what happened since the last poll. */
+LIFTED_FAR(mouse_poll) /* void (void) */
+{
+    set_data_word(MOUSE_PREVIOUS_X, data_word(MOUSE_X));
+    set_data_word(MOUSE_PREVIOUS_Y, data_word(MOUSE_Y));
+    uint16_t buttons = read_mouse();
+    uint16_t time = call_far_function(clock_ticks, 0);
+    set_data_word(MOUSE_POLL_TIME, time);
+    set_data_word(MOUSE_POLL_TIME + 2, DX);
+    int released = data_word(MOUSE_HELD) && !buttons;
+    int pressed = buttons && !data_word(MOUSE_PREVIOUS_BUTTONS);
+    set_data_word(MOUSE_RELEASED, (uint16_t)released);
+    set_data_word(MOUSE_PREVIOUS_BUTTONS, buttons);
+    if (!buttons)
+        set_data_word(MOUSE_HELD, 0);
+    int moved = data_word(MOUSE_PREVIOUS_X) != data_word(MOUSE_X) || data_word(MOUSE_PREVIOUS_Y) != data_word(MOUSE_Y);
+    set_data_word(MOUSE_CHANGED, (uint16_t)(moved || pressed || released));
+    set_data_word(MOUSE_PRESSED, (uint16_t)pressed);
+    if (pressed) {
+        set_data_word(MOUSE_HELD, 1);
+        set_data_word(MOUSE_RIGHT_PRESS, !(buttons & 1));
+    }
+    set_data_word(MOUSE_ACTIVE, (uint16_t)(buttons || released));
+    return_nothing();
+}
+
+/* With DX set, waits until the clock has moved on from the last mouse poll (not checked: the
+ * check holds the timer interrupt, so the clock would never move). */
+LIFTED_FAR_UNCHECKED(wait_for_next_tick) /* void (int wait in DX) */
+{
+    if (DX)
+        for (;;) {
+            IRQ_POLL();     /* let the timer interrupt run, as the recompiled loops do */
+            uint16_t low = call_far_function(clock_ticks, 0);
+            if (low != data_word(MOUSE_POLL_TIME) || DX != data_word(MOUSE_POLL_TIME + 2))
+                break;
+        }
     return_nothing();
 }
