@@ -2,9 +2,9 @@
 recompiled original it replaces, call by call (RECOL_VERIFY=all), and report the calls and
 the differences.  Usage: verify_lifted.py GAME_DIR [CYCLES]
 
-The script starts a new game (England, the defaults) with a fixed seed, then plays CYCLES
-rounds of: build a colony or move, end the turn, and every few rounds opens the reports
-(F1-F10), which use much of the text code."""
+The script starts a new game (England, the defaults) with a fixed seed, sails to the coast,
+founds a colony, then plays CYCLES turns (see below). RECOL_KEEP=dir keeps the game folder,
+the script and its screenshots (`shot NAME` lines) in dir."""
 import os
 import shutil
 import subprocess
@@ -18,13 +18,29 @@ cycles = int(sys.argv[2]) if len(sys.argv) > 2 else 40
 lines = [line for line in open(os.path.join(REPO, 'harness', 'scripts', 'newgame.txt'))
          if not line.startswith('shot')]
 lines = lines[:lines.index(next(l for l in lines if l.startswith('wait 50'))) + 1]
-lines += ['key Return\n', 'wait 1\n']
+
+
+def keys(*names, wait=1.5):
+    return ['key %s\nwait %s\n' % (name, wait) for name in names]
+
+
+# The caravel sails west to the coast (with the seed, land in four turns), the soldier makes
+# landfall (clicking the menu: it does not take the arrow keys) and the pioneer founds Jamestown,
+# meeting the Arawaks and the Apaches on the way; the colony screen opens, Escape closes it.
+lines += keys('Return', wait=1)
+for turn in range(4):
+    lines += keys('Left', 'Left', 'Left', 'Left', wait=0.5) + keys('Return', 'Return', wait=1)
+lines += keys('Left', 'Down', wait=2) + ['click 90 161\nwait 2\n'] + keys('Down', 'Return', wait=2)
+lines += keys('space', wait=3) + keys('Return', 'Return', 'Return', 'Return') + keys('b', wait=2)
+lines += keys('Return', wait=4) + keys('Escape', wait=2)
+# Then turns of: dismiss the messages, the pioneer plows (or the active unit refuses), skip the
+# units, and every few turns the reports (F1-F10), which use much of the text code.
 for cycle in range(cycles):
-    lines += ['key space\n', 'wait 1\n', 'key Left\n', 'wait 0.2\n', 'key Down\n', 'wait 0.2\n',
-              'key b\n', 'wait 0.3\n', 'key Return\n', 'wait 0.3\n', 'key Return\n', 'wait 0.3\n']
+    lines += keys('Return', 'p', 'Return', 'space', 'space', 'Return')
+    lines.append('shot turn%02d\n' % cycle)
     if cycle % 5 == 4:
         for f in range(1, 11):
-            lines += ['key F%d\n' % f, 'wait 1\n', 'key Escape\n', 'wait 0.5\n', 'key Return\n', 'wait 0.3\n']
+            lines += keys('F%d' % f, wait=1) + keys('Escape', wait=0.5) + keys('Return', wait=0.3)
 lines.append('quit\n')
 
 os.makedirs(os.path.join(REPO, 'build'), exist_ok=True)
@@ -38,6 +54,9 @@ with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # n
                SDL_VIDEODRIVER='offscreen')
     result = subprocess.run([os.path.join(REPO, 'build', 'recol'), copy], env=env,
                             stderr=subprocess.PIPE, text=True, errors='replace')
+    if os.environ.get('RECOL_KEEP'):
+        shutil.rmtree(os.environ['RECOL_KEEP'], ignore_errors=True)
+        shutil.copytree(work, os.environ['RECOL_KEEP'])
 report = [l for l in result.stderr.splitlines() if l.startswith('verif')]
 print('\n'.join(report[-400:]))
 differing = [l for l in report if l.startswith('verify ')]
