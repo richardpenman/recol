@@ -215,3 +215,8 @@ res_05eb_0924 selected_colony_tile_colonist
 res_05eb_096e selected_colony_tile_colonist_number
 res_05eb_0e18 selected_colony_colonist_job
 res_05eb_0e52 selected_colony_colonist_specialty
+res_05eb_2ff2 unit_cargo_type
+res_05eb_3040 unit_cargo_amount
+res_05eb_3054 unit_set_cargo_amount
+res_05eb_306a unit_set_cargo_type
+res_05eb_30b8 unit_load_cargo

@@ -88,12 +88,11 @@ enum {
                                    colony on its tile, or -1) */
     UNIT_UNKNOWN_07 = 0x07,     /* byte: 0x58 when created */
     UNIT_ORDERS = 0x08,         /* byte: the order of @ORDERS in NAMES.TXT (0: none) */
-    UNIT_CARGO_COUNT = 0x0c,    /* byte */
-    UNIT_UNKNOWN_10 = 0x10,     /* bytes 0x10, 0x11, 0x14: 0 when created */
-    UNIT_UNKNOWN_11 = 0x11,
+    UNIT_CARGO_COUNT = 0x0c,    /* byte: the holds in use */
+    UNIT_CARGO_TYPES = 0x0d,    /* 4 bits per hold (enum Cargo): the low ones first */
+    UNIT_CARGO_AMOUNTS = 0x10,  /* a byte per hold (6), up to 100 */
     UNIT_UNKNOWN_12 = 0x12,     /* byte 0xff when created (a native unit: the word HEADER_UNKNOWN_538E) */
-    UNIT_UNKNOWN_14 = 0x14,
-    UNIT_TOOLS = 0x15,          /* byte: a pioneer's tools (100 when created) */
+    UNIT_TOOLS = 0x15,          /* byte: a pioneer's tools (100 when created; the last hold's amount) */
     UNIT_UNKNOWN_16 = 0x16,     /* byte: 0 when created */
     UNIT_SPECIALTY = 0x17,      /* byte: the order of @JOB in NAMES.TXT (enum Specialty) */
     UNIT_PREVIOUS_ON_TILE = 0x18,   /* word: unit index, or -1 */

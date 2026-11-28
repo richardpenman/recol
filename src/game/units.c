@@ -265,7 +265,7 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
     set_data_byte((uint16_t)(record + UNIT_MOVES_LEFT), 0);
     set_data_byte((uint16_t)(record + UNIT_UNKNOWN_07), 0x58);
     static const uint8_t cleared[] = {UNIT_STATUS, UNIT_ORDERS, UNIT_CARGO_COUNT, UNIT_UNKNOWN_16,
-                                      UNIT_UNKNOWN_10, UNIT_UNKNOWN_11};
+                                      UNIT_CARGO_AMOUNTS, UNIT_CARGO_AMOUNTS + 1};
     for (unsigned i = 0; i < sizeof cleared; i++)
         set_data_byte((uint16_t)(record + cleared[i]), 0);
     set_data_byte((uint16_t)(record + UNIT_UNKNOWN_12), 0xff);
@@ -278,7 +278,7 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
     if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_CARGO))) {
         set_data_byte((uint16_t)(record + UNIT_SPECIALTY), 0);
         if (type == WAGON_TRAIN)
-            set_data_byte((uint16_t)(record + UNIT_UNKNOWN_14), 0);
+            set_data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + 4), 0);
     } else {
         set_data_byte((uint16_t)(record + UNIT_SPECIALTY),
                       type == CONTINENTAL_CAVALRY || type == CONTINENTAL_ARMY ? VETERAN_SOLDIER : NO_SPECIALTY);
@@ -361,4 +361,83 @@ LIFTED_FAR(unit_stack_total) /* int (int unit, int what) */
         }
     }
     AX = (uint16_t)total;
+}
+
+/* The goods in a hold of the unit (enum Cargo), or -1 for a hold not in use. */
+LIFTED_FAR(unit_cargo_type) /* int (int unit, int hold) */
+{
+    uint16_t record = unit_record((int16_t)arg_far(0));
+    int16_t hold = (int16_t)arg_far(1);
+    if (data_byte((uint16_t)(record + UNIT_CARGO_COUNT)) <= hold) {
+        AX = 0xffff;
+        return;
+    }
+    uint8_t types = data_byte((uint16_t)(record + UNIT_CARGO_TYPES + (hold >> 1)));
+    AX = hold & 1 ? types >> 4 : types & 0x0f;
+}
+
+LIFTED_FAR(unit_set_cargo_type) /* int (int unit, int hold, int cargo) */
+{
+    uint16_t record = unit_record((int16_t)arg_far(0));
+    int16_t hold = (int16_t)arg_far(1);
+    uint16_t types = (uint16_t)(record + UNIT_CARGO_TYPES + (hold >> 1)), kept = 0xf0;
+    if (hold & 1) {
+        kept = 0x0f;
+        set_arg_far(2, (uint16_t)(arg_far(2) << 4));    /* in place, as the original */
+    }
+    AX = (uint16_t)((data_byte(types) & kept) | arg_far(2));
+    set_data_byte(types, (uint8_t)AX);
+}
+
+LIFTED_FAR(unit_cargo_amount) /* int (int unit, int hold) */
+{
+    AX = data_byte((uint16_t)(unit_record((int16_t)arg_far(0)) + UNIT_CARGO_AMOUNTS + arg_far(1)));
+}
+
+LIFTED_FAR(unit_set_cargo_amount) /* void (int unit, int hold, int amount) */
+{
+    set_data_byte((uint16_t)(unit_record((int16_t)arg_far(0)) + UNIT_CARGO_AMOUNTS + arg_far(1)), (uint8_t)arg_far(2));
+    return_nothing();
+}
+
+static int cargo_type_of(uint16_t record, int hold)
+{
+    uint8_t types = data_byte((uint16_t)(record + UNIT_CARGO_TYPES + (hold >> 1)));
+    return hold & 1 ? types >> 4 : types & 0x0f;
+}
+
+/* Loads goods into the unit: first filling the holds that have the same goods (up to 100), then
+ * one more hold if the unit type has one free. The amount argument is left at what did not go in
+ * a hold already in use. Returns the holds in use before a new one (nothing when all went in). */
+LIFTED_FAR(unit_load_cargo) /* int (int unit, int cargo, int amount) */
+{
+    uint16_t record = unit_record((int16_t)arg_far(0));
+    int cargo = (int16_t)arg_far(1);
+    int16_t remaining = (int16_t)arg_far(2);
+    int holds = data_byte((uint16_t)(record + UNIT_CARGO_COUNT));
+    for (int hold = 0; hold < holds; hold++) {
+        if (cargo_type_of(record, hold) != cargo)
+            continue;
+        uint16_t amount = (uint16_t)(record + UNIT_CARGO_AMOUNTS + hold);
+        int16_t room = (int16_t)(100 - data_byte(amount));
+        if (room == 0)
+            continue;
+        int16_t taken = room > remaining ? remaining : room;
+        set_data_byte(amount, (uint8_t)(data_byte(amount) + taken));
+        remaining = (int16_t)(remaining - taken);
+    }
+    set_arg_far(2, (uint16_t)remaining);
+    if (remaining == 0) {
+        return_nothing();       /* the original returns an uninitialized variable */
+        return;
+    }
+    int type = data_byte((uint16_t)(record + UNIT_TYPE));
+    if (unit_type_field(type, UNIT_TYPE_CARGO) > holds) {
+        uint16_t types = (uint16_t)(record + UNIT_CARGO_TYPES + (holds >> 1));
+        set_data_byte(types, (uint8_t)(holds & 1 ? (data_byte(types) & 0x0f) | (cargo << 4)
+                                                 : (data_byte(types) & 0xf0) | cargo));
+        set_data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + holds), (uint8_t)remaining);
+        set_data_byte((uint16_t)(record + UNIT_CARGO_COUNT), (uint8_t)(holds + 1));
+    }
+    AX = (uint16_t)holds;
 }
