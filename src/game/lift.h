@@ -118,6 +118,12 @@ int lift_verifying(const char *name);
     static void lifted_##name(void)
 
 #define LIFTED_FAR(name) LIFTED_(name, 1, RET_FAR(0))
+/* A replacement that is never checked against the original: for functions that wait for the
+ * player (running both would show a message twice and take the next key). */
+#define LIFTED_FAR_UNCHECKED(name)                         \
+    static void lifted_##name(void);                       \
+    void name(void) { lifted_##name(); RET_FAR(0); }       \
+    static void lifted_##name(void)
 #define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
 
 #endif

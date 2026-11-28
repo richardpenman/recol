@@ -17,7 +17,7 @@ enum {
     HEADER_FLAGS = 0x5382,      /* word */
     HEADER_FLAG_INDEPENDENCE = 0x01,    /* (judging by its use: the rebels and tories get names) */
     VIEWING_NATION = 0x5396,    /* byte: the nation whose turn is shown */
-    REBEL_NATION = 0x5398,      /* word: the nation that declared independence */
+    PLAYER_NATION = 0x5398,     /* word: the human player's nation (its people become the Rebels) */
     VILLAGE_COUNT = 0x539a,     /* word */
     TORY_NATION = 0x53d2,       /* word */
     PLAYERS = 0x540e,           /* the 4 European players: 52-byte records */
@@ -41,6 +41,16 @@ enum {
     LABEL_TORY = 0x2e46,
     LABEL_REBELS = 0x2e66,
     LABEL_TORIES = 0x2e68,
+};
+
+/* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
+enum {
+    GAME_TEXT_FILE = 0x87c,         /* "GAME": GAME.TXT */
+    MESSAGE_TRIBE = 0x1f5c,         /* word: the tribe whose leader is shown (above 7: the king) */
+    MESSAGE_KING = 8,
+    MESSAGE_ADVISOR = 0x1f5e,       /* word: the advisor shown (MSSn.SS) */
+    MESSAGE_EUROPEAN = 0x1f60,      /* word: the European nation whose portrait is shown (MYRn.SS) */
+    MESSAGE_FLAGS = 0x1f54,         /* word: flags 1 to 16 (message_set_flag) */
 };
 
 /* The C run-time library's character classes (Microsoft C's _ctype, by character). */
@@ -230,7 +240,8 @@ enum {
     TRIBE_SIZE = 0x4e,
     TRIBE_LEVEL = 0x02,             /* byte: @TRIBES' fourth column (0: nomadic to 3: the Incas) */
     TRIBE_RELATIONS = 0x3a,
-    TRIBE_UNKNOWN_46 = 0x46,        /* 4 words */
+    TRIBE_ALARM = 0x46,             /* a word per European nation: the alarm, in percent (the
+                                       leader's mood in messages is its quarter) */
     SELECTED_TRIBE = 0x8d52,        /* word: the index tribe_select was given */
     SELECTED_TRIBE_NATION = 0x8d50, /* word */
     SELECTED_TRIBE_RECORD = 0x8d4e, /* word */

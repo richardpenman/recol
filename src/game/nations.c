@@ -74,7 +74,7 @@ LIFTED_FAR(nation_people_name) /* int (int nation) */
     int16_t nation = (int16_t)arg_far(0);
     if (nation >= EUROPEAN_NATION_COUNT)
         AX = tribe_name(nation, TRIBE_NAME_PLURAL);
-    else if (independence_declared() && nation == (int16_t)data_word(REBEL_NATION))
+    else if (independence_declared() && nation == (int16_t)data_word(PLAYER_NATION))
         AX = data_word(LABEL_REBELS);
     else if (independence_declared() && nation == (int16_t)data_word(TORY_NATION))
         AX = data_word(LABEL_TORIES);
@@ -88,7 +88,7 @@ LIFTED_FAR(nation_adjective) /* int (int nation) */
     int16_t nation = (int16_t)arg_far(0);
     if (nation >= EUROPEAN_NATION_COUNT)
         AX = tribe_name(nation, TRIBE_NAME_ADJECTIVE);
-    else if (independence_declared() && nation == (int16_t)data_word(REBEL_NATION))
+    else if (independence_declared() && nation == (int16_t)data_word(PLAYER_NATION))
         AX = data_word(LABEL_REBEL);
     else if (independence_declared() && nation == (int16_t)data_word(TORY_NATION))
         AX = data_word(LABEL_TORY);
@@ -114,7 +114,7 @@ LIFTED_FAR(player_country_name) /* char *(int nation) */
 {
     int16_t nation = (int16_t)arg_far(0);
     if (independence_declared() && nation == (int16_t)data_word(TORY_NATION))
-        nation = (int16_t)data_word(REBEL_NATION);
+        nation = (int16_t)data_word(PLAYER_NATION);
     AX = (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME);
 }
 
@@ -163,9 +163,10 @@ LIFTED_FAR(percent_quarter) /* int (int percent) */
     AX = percent < 25 ? 0 : percent < 50 ? 1 : percent < 75 ? 2 : 3;
 }
 
-LIFTED_FAR(tribe_unknown_46) /* int (int tribe, int european_nation) */
+/* The tribe's alarm at the European nation, in percent. */
+LIFTED_FAR(tribe_alarm) /* int (int tribe, int european_nation) */
 {
-    AX = data_word((uint16_t)(TRIBES + (int16_t)arg_far(0) * TRIBE_SIZE + TRIBE_UNKNOWN_46 +
+    AX = data_word((uint16_t)(TRIBES + (int16_t)arg_far(0) * TRIBE_SIZE + TRIBE_ALARM +
                               (int16_t)arg_far(1) * 2));
 }
 

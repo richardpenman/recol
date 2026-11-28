@@ -196,7 +196,7 @@ res_05dc_0006 tribe_select
 res_05dc_0032 village_select
 res_05dc_006a tribe_settlement_class
 res_05dc_00a2 percent_quarter
-res_05dc_00e0 tribe_unknown_46
+res_05dc_00e0 tribe_alarm
 res_05eb_0002 specialty_is_expert
 res_05eb_0218 specialty_or_free_colonist
 res_05eb_022c job_name
@@ -228,3 +228,10 @@ res_05eb_334a production_name
 res_05eb_33aa production_cost
 res_037f_03e4 map_settlement_nation
 res_037f_0428 map_owner_nation
+ovl23_0000_36fc message_clear_flags
+ovl23_0000_3704 message_set_flag
+ovl23_0000_372e message_flag
+ovl23_0000_3760 message_show_with_tribe_leader
+ovl23_0000_378a message_show_with_king
+ovl23_0000_37a2 message_show_with_advisor
+ovl23_0000_37cc message_show_with_european
