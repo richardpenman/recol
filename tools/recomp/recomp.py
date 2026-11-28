@@ -688,6 +688,12 @@ def generate(prog, outdir):
         p = os.path.join(outdir, old)
         if re.match(r'recomp_(res|ovl|[0-9])\w*\.[co]$', old) and p.rsplit('.', 1)[0] + '.c' not in written:
             os.remove(p)
+    # Names in re/names.txt that match no function (an address spelt from another segment: an
+    # overlay's code is reached from several) would silently do nothing.
+    found = {prog.address_name(f.seg, f.entry) for f in funcs}
+    for address, name in sorted(prog.names.items()):
+        if address not in found:
+            print('recomp: re/names.txt: %s (%s) is not a function here' % (address, name), file=sys.stderr)
     return len(written), errors
 
 

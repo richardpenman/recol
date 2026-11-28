@@ -24,6 +24,14 @@ enum {
     VIEW_TILE_PIXELS = 0x8326,       /* word: 16 >> zoom (copied at DS:5ad4) */
     VIEW_MARGIN_X = 0x832a,          /* words: tiles left empty when the map is smaller than the view */
     VIEW_MARGIN_Y = 0x832c,
+    VIEW_DRAW_LEFT = 0x854c,         /* words: the area drawn (the view and a tile around it) */
+    VIEW_DRAW_TOP = 0x854e,
+    VIEW_DRAW_WIDTH = 0x8548,
+    VIEW_DRAW_HEIGHT = 0x854a,
+    VIEW_SMALL = 0x18a,              /* word: a 5 x 5 view (zoom 0) instead */
+    VIEW_UNKNOWN_15A = 0x15a,        /* word: when 0, the drawn area is the whole map */
+    VIEW_UNKNOWN_186 = 0x186,        /* word: 100 >> zoom */
+    VIEW_UNKNOWN_188 = 0x188,        /* word: (5 << zoom) + 5 */
     RUMOUR_SEED = 0x0190,            /* word: where the Lost City Rumours are (0: none) */
 };
 
@@ -385,4 +393,81 @@ LIFTED_FAR(map_offset_within_radius) /* int (int dx, int dy, int radius) */
         }
     }
     AX = (uint16_t)within;
+}
+
+static int16_t word_at(uint16_t offset) { return (int16_t)data_word(offset); }
+static void set_word(uint16_t offset, int16_t value) { set_data_word(offset, (uint16_t)value); }
+
+/* Works out the map view: its size in tiles (15 x 12 at zoom 0, the size doubling per zoom level,
+ * or 5 x 5 for VIEW_SMALL), the tile size in pixels, its position (centred on VIEW_CENTRE_X/Y,
+ * one tile inside the map's edges), margins when the map is smaller than the view, the area
+ * drawn, and its right and bottom edges. */
+LIFTED_FAR(map_view_layout) /* void (void) */
+{
+    int zoom = data_byte(VIEW_ZOOM) & 31;
+    int16_t width = (int16_t)(15 << zoom), height = (int16_t)(12 << zoom);
+    if (word_at(VIEW_SMALL)) {
+        width = height = 5;
+        set_word(VIEW_ZOOM, 0);
+    }
+    zoom = data_byte(VIEW_ZOOM) & 31;
+    set_word(VIEW_WIDTH, width);
+    set_word(VIEW_HEIGHT, height);
+    set_word(VIEW_TILE_PIXELS, (int16_t)(16 >> zoom));
+    set_word(0x5ad4, (int16_t)(16 >> zoom));
+    int16_t map_width = word_at(MAP_WIDTH), map_height = word_at(MAP_HEIGHT);
+    int16_t left = (int16_t)(word_at(VIEW_CENTRE_X) - (width >> 1));
+    int16_t top = (int16_t)(word_at(VIEW_CENTRE_Y) - (height >> 1));
+    if (!word_at(VIEW_SMALL)) {
+        if (left < 1)
+            left = 1;
+        if (left > map_width - width - 1)
+            left = (int16_t)(map_width - width - 1);
+        if (top < 1)
+            top = 1;
+        if (top > map_height - height - 1)
+            top = (int16_t)(map_height - height - 1);
+    }
+    set_word(VIEW_MARGIN_X, 0);
+    set_word(VIEW_MARGIN_Y, 0);
+    if (map_width - 2 < width) {
+        left = 1;
+        set_word(VIEW_MARGIN_X, (int16_t)((width - map_width + 2) >> 1));
+        width = (int16_t)(map_width - 2);
+    }
+    if (map_height - 2 < height) {
+        top = 1;
+        set_word(VIEW_MARGIN_Y, (int16_t)((height - map_height + 2) >> 1));
+        height = (int16_t)(map_height - 2);
+    }
+    set_word(VIEW_LEFT, left);
+    set_word(VIEW_TOP, top);
+    set_word(VIEW_WIDTH, width);
+    set_word(VIEW_HEIGHT, height);
+    set_word(VIEW_DRAW_LEFT, (int16_t)(left - 1));
+    set_word(VIEW_DRAW_TOP, (int16_t)(top - 1));
+    if (!word_at(VIEW_UNKNOWN_15A)) {
+        set_word(VIEW_DRAW_WIDTH, map_width);
+        set_word(VIEW_DRAW_HEIGHT, map_height);
+    } else if (!word_at(VIEW_SMALL)) {
+        set_word(VIEW_DRAW_WIDTH, (int16_t)((15 << zoom) + 2));
+        set_word(VIEW_DRAW_HEIGHT, (int16_t)((12 << zoom) + 2));
+    } else {
+        int16_t draw_left = word_at(VIEW_DRAW_LEFT), draw_top = word_at(VIEW_DRAW_TOP);
+        int16_t right = (int16_t)(map_width - 1 > draw_left + 6 ? draw_left + 6 : map_width - 1);
+        int16_t bottom = (int16_t)(map_height - 1 > draw_top + 6 ? draw_top + 6 : map_height - 1);
+        if (draw_left < 0)
+            draw_left = 0;
+        if (draw_top < 0)
+            draw_top = 0;
+        set_word(VIEW_DRAW_LEFT, draw_left);
+        set_word(VIEW_DRAW_TOP, draw_top);
+        set_word(VIEW_DRAW_WIDTH, (int16_t)(right - draw_left + 1));
+        set_word(VIEW_DRAW_HEIGHT, (int16_t)(bottom - draw_top + 1));
+    }
+    set_word(VIEW_UNKNOWN_186, (int16_t)(100 >> zoom));
+    set_word(VIEW_UNKNOWN_188, (int16_t)((5 << zoom) + 5));
+    set_word(VIEW_RIGHT, (int16_t)(width + left - 1));
+    set_word(VIEW_BOTTOM, (int16_t)(height + top - 1));
+    AX = data_word(VIEW_BOTTOM);
 }

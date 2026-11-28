@@ -88,7 +88,7 @@ ovl23_0000_36ca message_show
 # Fonts and drawing (segments 0c11, 0c28/0c2a: one segment seen at two addresses)
 res_0c28_000a font_set_colors
 res_0c2a_0006 font_text_width
-res_0c2a_004e wait_vertical_retrace
+res_0c2e_000e wait_vertical_retrace
 res_0c11_000c font_draw_text
 res_0d1d_09ca crt_fgets
 res_0d1d_113c crt_far_strlen
@@ -248,8 +248,6 @@ res_0009_01fc status_append_gold
 res_0009_0222 status_remove_last_character
 res_02d8_000e sound_command
 res_1059_000a sound_driver_command
-res_1059_0031 sound_driver_hold
-res_1059_0037 sound_driver_release
 res_029f_02cc music_play_track
 res_029f_0300 music_set_next_mood
 res_029f_030c music_set_mood_after
@@ -353,7 +351,7 @@ res_0427_0c9a map_seen_by_mask
 res_0bc3_0006 surface_draw_horizontal_line
 res_0bbc_000c surface_draw_vertical_line
 ovl31_0021_01a0 memory_allocate
-res_0097_06ae memory_allocate_pages
+res_0101_000e memory_allocate_pages
 res_0984_02fc map_view_redraw_area
 res_0984_03b2 map_view_redraw_tile
 res_0984_04f6 screen_redraw_all
@@ -416,6 +414,6 @@ ovl04_0000_0836 europe_load_background
 ovl22_0000_0424 screen_draw_wood_panel
 ovl14_0000_0214 selected_colony_try_to_build
 ovl21_0000_1028 map_view_set_zoom
-ovl21_0000_102c map_view_layout
+ovl21_0102_000c map_view_layout
 ovl21_0102_1028 map_view_draw
 ovl21_00df_0004 map_view_draw_area
