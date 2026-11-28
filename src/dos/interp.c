@@ -242,7 +242,23 @@ static uint8_t near_frame_kind(void) { return RW(SS, (uint16_t)(SP + 2)) == cs ?
 void interp_run(uint16_t seg, uint16_t off)
 {
     uint8_t frames[MAX_DEPTH];
+    uint16_t frame_ss[MAX_DEPTH], frame_sp[MAX_DEPTH];   /* where each frame's return address is */
     int depth = 0;
+/* A frame entered by a call (its return address just pushed). */
+#define ENTER_FRAME(kind) do {                                      \
+        if (depth >= MAX_DEPTH) machine_fatal();                    \
+        frame_ss[depth] = SS;                                       \
+        frame_sp[depth] = SP;                                       \
+        frames[depth++] = (kind);                                   \
+    } while (0)
+/* Before a return: the frames whose return address is below the stack's top were left without
+ * returning (code that pops its return address to return from its caller too, as the sound
+ * driver's 1BF6 does: pop ax; ret), so the return is from the frame under them, or from
+ * interp_run itself. */
+#define DROP_LEFT_FRAMES() do {                                     \
+        while (depth > 0 && frame_ss[depth - 1] == SS && frame_sp[depth - 1] < SP) \
+            depth--;                                                \
+    } while (0)
     uint16_t save_cs = cs, save_ip = ip;
     learn(seg, off);
     cs = seg;
@@ -387,8 +403,7 @@ void interp_run(uint16_t seg, uint16_t off)
             PUSH(ip);
             if (call_native(ts, to)) { /* returned; continue */ }
             else {
-                if (depth >= MAX_DEPTH) machine_fatal();
-                frames[depth++] = 1;
+                ENTER_FRAME(1);
                 cs = ts;
                 ip = to;
             }
@@ -431,6 +446,7 @@ void interp_run(uint16_t seg, uint16_t off)
         }
         case 0xC2: case 0xC3: {   /* ret near */
             uint16_t n = op == 0xC2 ? fetch16() : 0;
+            DROP_LEFT_FRAMES();
             uint16_t to = POP();
             SP += n;
             if (depth == 0) goto done;
@@ -462,6 +478,7 @@ void interp_run(uint16_t seg, uint16_t off)
         case 0xC9: SP = BP; BP = POP(); break;
         case 0xCA: case 0xCB: {   /* ret far */
             uint16_t n = op == 0xCA ? fetch16() : 0;
+            DROP_LEFT_FRAMES();
             uint16_t to = POP(), ts = POP();
             SP += n;
             if (depth == 0) goto done;
@@ -508,8 +525,7 @@ void interp_run(uint16_t seg, uint16_t off)
             uint16_t to = (uint16_t)(ip + d);
             PUSH(ip);
             if (!call_native(cs, to)) {
-                if (depth >= MAX_DEPTH) machine_fatal();
-                frames[depth++] = near_frame_kind();
+                ENTER_FRAME(near_frame_kind());
                 ip = to;
             }
             break;
@@ -581,8 +597,7 @@ void interp_run(uint16_t seg, uint16_t off)
                 uint16_t to = rm16(&m);
                 PUSH(ip);
                 if (!call_native(cs, to)) {
-                    if (depth >= MAX_DEPTH) machine_fatal();
-                    frames[depth++] = near_frame_kind();
+                    ENTER_FRAME(near_frame_kind());
                     ip = to;
                 }
                 break;
@@ -593,8 +608,7 @@ void interp_run(uint16_t seg, uint16_t off)
                 PUSH(ip);
                 if (ts == BIOS_SEG) { machine_builtin_vector(to); break; }
                 if (!call_native(ts, to)) {
-                    if (depth >= MAX_DEPTH) machine_fatal();
-                    frames[depth++] = 1;
+                    ENTER_FRAME(1);
                     cs = ts;
                     ip = to;
                 }
@@ -627,3 +641,5 @@ done:
     ip = save_ip;
     (void)frames;
 }
+#undef ENTER_FRAME
+#undef DROP_LEFT_FRAMES
