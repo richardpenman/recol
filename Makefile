@@ -102,6 +102,14 @@ test-web: web
 serve: web
 	cd build/web && python3 -m http.server $${PORT:-8000}
 
+# The browser version on this machine's web server at /recol/, behind a password
+# (tools/deploy_web.sh); install-autodeploy redeploys it after every commit to main.
+deploy-web:
+	GAME=$(abspath $(GAME)) bash tools/deploy_web.sh
+install-autodeploy:
+	cp tools/post-commit.hook .git/hooks/post-commit
+	chmod +x .git/hooks/post-commit
+
 venv:
 	python3 -m venv .venv && .venv/bin/pip install -q capstone unicorn pillow numpy playwright python-xlib
 
