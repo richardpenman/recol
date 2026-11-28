@@ -1,0 +1,156 @@
+/* The map (segments 037f and 03e4): width x height tiles in four layers of a byte per tile,
+ * each layer in its own block of memory, reached by a far pointer in the data segment. */
+#include "game.h"
+#include "lift.h"
+
+enum {
+    MAP_WIDTH = 0x853a,              /* words */
+    MAP_HEIGHT = 0x853c,
+    MAP_TERRAIN_LAYER = 0x015c,      /* far pointers to the layers */
+    MAP_FLAGS_LAYER = 0x0160,
+    MAP_OCCUPATION_LAYER = 0x0164,
+    MAP_VISIBILITY_LAYER = 0x0168,
+    VIEW_LEFT = 0x8328,              /* the tiles shown on the screen: words */
+    VIEW_TOP = 0x832e,
+    VIEW_RIGHT = 0x8804,
+    VIEW_BOTTOM = 0x8806,
+};
+
+/* Terrain layer: the low 5 bits are the terrain type. */
+enum {
+    TERRAIN_TYPE_MASK = 0x1f,
+    TERRAIN_OCEAN = 0x19,
+    TERRAIN_SEA_LANE = 0x1a,
+};
+
+/* Flags layer. */
+enum {
+    TILE_HAS_UNITS = 0x01,
+    TILE_HAS_SETTLEMENT = 0x02,      /* a colony or a native village */
+};
+
+/* Occupation layer: the low 4 bits are the land region (water: 0), the high 4 bits the nation
+ * whose units or settlement are on the tile (15: none; 0-3 the European nations). */
+enum {
+    NO_NATION = 15,
+};
+
+static int16_t map_width(void) { return (int16_t)data_word(MAP_WIDTH); }
+static int16_t map_height(void) { return (int16_t)data_word(MAP_HEIGHT); }
+
+static FarPointer tile_pointer(uint16_t layer, int16_t x, int16_t y)
+{
+    FarPointer base = data_far_pointer(layer);
+    return far_pointer(base.segment, (uint16_t)(base.offset + y * map_width() + x));
+}
+
+static uint8_t tile_byte(uint16_t layer, int16_t x, int16_t y) { return far_byte(tile_pointer(layer, x, y), 0); }
+
+int is_inner_tile(int16_t x, int16_t y)
+{
+    return x >= 1 && y >= 1 && x < map_width() - 1 && y < map_height() - 1;
+}
+
+int is_water(int16_t x, int16_t y)
+{
+    uint8_t type = tile_byte(MAP_TERRAIN_LAYER, x, y) & TERRAIN_TYPE_MASK;
+    return type == TERRAIN_OCEAN || type == TERRAIN_SEA_LANE;
+}
+
+/* The nation on the tile, or -1. */
+int16_t occupant_nation(int16_t x, int16_t y)
+{
+    int nation = tile_byte(MAP_OCCUPATION_LAYER, x, y) >> 4;
+    return (int16_t)(nation == NO_NATION ? -1 : nation);
+}
+
+static void return_tile_pointer(uint16_t layer)
+{
+    FarPointer pointer = tile_pointer(layer, (int16_t)arg_far(0), (int16_t)arg_far(1));
+    AX = pointer.offset;
+    DX = pointer.segment;
+    lift_result_long = 1;
+}
+
+LIFTED_FAR(map_is_inner_tile) /* int (int x, int y): on the map, and not on its edge */
+{
+    AX = (uint16_t)is_inner_tile((int16_t)arg_far(0), (int16_t)arg_far(1));
+}
+
+LIFTED_FAR(map_tile_in_view) /* int (int x, int y): shown on the screen */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
+    AX = (int16_t)data_word(VIEW_LEFT) <= x && x <= (int16_t)data_word(VIEW_RIGHT) &&
+         (int16_t)data_word(VIEW_TOP) <= y && y <= (int16_t)data_word(VIEW_BOTTOM);
+}
+
+LIFTED_FAR(map_terrain_pointer) { return_tile_pointer(MAP_TERRAIN_LAYER); }
+LIFTED_FAR(map_flags_pointer) { return_tile_pointer(MAP_FLAGS_LAYER); }
+LIFTED_FAR(map_occupation_pointer) { return_tile_pointer(MAP_OCCUPATION_LAYER); }
+LIFTED_FAR(map_visibility_pointer) { return_tile_pointer(MAP_VISIBILITY_LAYER); }
+
+LIFTED_FAR(map_terrain) { return_byte(tile_byte(MAP_TERRAIN_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1))); }
+LIFTED_FAR(map_flags) { return_byte(tile_byte(MAP_FLAGS_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1))); }
+LIFTED_FAR(map_occupation) { return_byte(tile_byte(MAP_OCCUPATION_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1))); }
+LIFTED_FAR(map_visibility) { return_byte(tile_byte(MAP_VISIBILITY_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1))); }
+
+LIFTED_FAR(map_set_flags) /* void (int x, int y, int flags, int on) */
+{
+    FarPointer tile = tile_pointer(MAP_FLAGS_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1));
+    uint8_t flags = (uint8_t)arg_far(2);
+    uint8_t value = far_byte(tile, 0);
+    set_far_byte(tile, 0, arg_far(3) ? (uint8_t)(value | flags) : (uint8_t)(value & ~flags));
+    return_nothing();
+}
+
+LIFTED_FAR(map_region) /* char (int x, int y) */
+{
+    return_byte(tile_byte(MAP_OCCUPATION_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1)) & 0x0f);
+}
+
+LIFTED_FAR(map_set_region) /* void (int x, int y, int region) */
+{
+    FarPointer tile = tile_pointer(MAP_OCCUPATION_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1));
+    set_far_byte(tile, 0, (uint8_t)((far_byte(tile, 0) & 0xf0) | (arg_far(2) & 0x0f)));
+    return_nothing();
+}
+
+LIFTED_FAR(map_occupant_nation) /* char (int x, int y): the nation on the tile, or -1 */
+{
+    return_byte((uint8_t)occupant_nation((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR(map_land_region) /* int (int x, int y): the region of a land tile, or -1 */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
+    AX = (uint16_t)(is_inner_tile(x, y) && !is_water(x, y) ? tile_byte(MAP_OCCUPATION_LAYER, x, y) & 0x0f : -1);
+}
+
+int16_t unit_nation_at(int16_t x, int16_t y)
+{
+    if (is_inner_tile(x, y) && (tile_byte(MAP_FLAGS_LAYER, x, y) & TILE_HAS_UNITS))
+        return occupant_nation(x, y);
+    return -1;
+}
+
+LIFTED_FAR(map_unit_nation) /* int (int x, int y): the nation whose units are on the tile, or -1 */
+{
+    AX = (uint16_t)unit_nation_at((int16_t)arg_far(0), (int16_t)arg_far(1));
+}
+
+LIFTED_FAR(map_colony_nation) /* int (int x, int y): the European nation whose colony is on the tile, or -1 */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
+    int16_t nation = -1;
+    if (tile_byte(MAP_FLAGS_LAYER, x, y) & TILE_HAS_SETTLEMENT) {
+        nation = (int8_t)occupant_nation(x, y);
+        if (nation >= EUROPEAN_NATION_COUNT)
+            nation = -1;
+    }
+    AX = (uint16_t)nation;
+}
+
+LIFTED_FAR(map_is_water) /* int (int x, int y): ocean or sea lane */
+{
+    AX = (uint16_t)is_water((int16_t)arg_far(0), (int16_t)arg_far(1));
+}

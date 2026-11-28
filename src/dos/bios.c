@@ -54,6 +54,14 @@ void machine_exit(int code)
 {
     if (code && getenv("RECOL_TRACE_EXIT"))
         dump_calls();
+    const char *dump = getenv("RECOL_DUMP_MEMORY");   /* development: the memory at exit */
+    if (dump) {
+        FILE *f = fopen(dump, "wb");
+        if (f) {
+            fwrite(mem, 1, 0x100000, f);
+            fclose(f);
+        }
+    }
     /* the program's end, from however deep in its calls: no unwinding (ASYNCIFY on the web
      * cannot unwind through longjmp) */
     fflush(stdout);

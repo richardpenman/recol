@@ -70,20 +70,20 @@ uint16_t call_far_function(RecompFn function, int count, ...)
 }
 
 static uint8_t *snapshot, *after_original;
-int lift_result_long;
+int lift_result_long, lift_result_byte, lift_result_void;
 
 /* How often each replacement was verified, for the summary at exit. */
 static struct {
     const char *name;
-    long calls, failures;
+    long seen, calls, failures;
 } verified[256];
 static int verified_count;
 
 static void print_verify_summary(void)
 {
     for (int i = 0; i < verified_count; i++)
-        fprintf(stderr, "verified %s: %ld calls, %ld differing\n", verified[i].name, verified[i].calls,
-                verified[i].failures);
+        fprintf(stderr, "verified %s: %ld of %ld calls, %ld differing\n", verified[i].name, verified[i].calls,
+                verified[i].seen, verified[i].failures);
 }
 
 static int verified_index(const char *name)
@@ -104,6 +104,11 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     static long calls, failures;
     int index = verified_index(name);
     (void)far;
+    /* every call at first, then one in 32 (comparing all the memory takes a while) */
+    if (++verified[index].seen > 2000 && verified[index].seen % 32) {
+        replacement();
+        return;
+    }
     if (!snapshot) {
         snapshot = malloc(MEM_SIZE);
         after_original = malloc(MEM_SIZE);
@@ -123,6 +128,8 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     cpu = before;
     ret_sp = ret_before;
     lift_result_long = 0;
+    lift_result_byte = 0;
+    lift_result_void = 0;
     replacement();
     cpu_irq_hold--;
     calls++;
@@ -133,7 +140,8 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     if (orig.reg != cpu.reg)                                                             \
         len += (size_t)snprintf(diffs + len, sizeof diffs - len, " " #reg " %04x != %04x", \
                                 (unsigned)orig.reg, (unsigned)cpu.reg);
-    CHECK(a.w) if (lift_result_long) { CHECK(d.w) } CHECK(si) CHECK(di) CHECK(bp) CHECK(sp) CHECK(ds) CHECK(ss)
+    if (lift_result_byte) { CHECK(a.b.l) } else if (!lift_result_void) { CHECK(a.w) }
+    if (lift_result_long) { CHECK(d.w) } CHECK(si) CHECK(di) CHECK(bp) CHECK(sp) CHECK(ds) CHECK(ss)
 #undef CHECK
     /* the stack below the caller's frame is the callee's scratch space: not compared */
     uint32_t scratch_end = LIN(before.ss, before.sp), scratch_start = scratch_end - 0x1000;

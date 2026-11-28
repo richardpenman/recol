@@ -1,6 +1,7 @@
-"""Disassemble the recompiler's memory image: disasm.py EXE SEG:OFF [COUNT] [BACK]
+"""Disassemble the recompiler's memory image: disasm.py EXE WHERE [COUNT] [BACK]
 
-SEG:OFF is an address in memory (the resident code is loaded at segment 0x110; the recompiler's
+WHERE is a function's name (res_0d1d_0842, ovl23_0000_03ec, or a name from re/names.txt) or
+SEG:OFF, an address in memory (the resident code is loaded at segment 0x110; the recompiler's
 names res_SEG_OFF give SEG relative to it). Far calls show the called function's name (from
 re/names.txt, or its address name; calls through the overlay manager's thunks show their
 target), and constants that point at a string in the data segment show the string."""
@@ -37,6 +38,16 @@ def function_name(img, names, seg, off):
     return names.get(address, address)
 
 
+def function_address(img, names, name):
+    """The address (seg, off) of a function given by name."""
+    name = {v: k for k, v in names.items()}.get(name, name)
+    kind, seg, off = name.split('_')
+    seg, off = int(seg, 16), int(off, 16)
+    if kind == 'res':
+        return seg + LOAD_SEG, off
+    return img.overlay_seg[int(kind[3:])] + seg, off
+
+
 def data_string(img, off):
     """The printable string at DGROUP:off, if there is one."""
     start = img.dgroup * 16 + off
@@ -54,7 +65,10 @@ def data_string(img, off):
 def main():
     img = Image(sys.argv[1])
     names = read_names()
-    seg, off = (int(x, 16) for x in sys.argv[2].split(':'))
+    if ':' in sys.argv[2]:
+        seg, off = (int(x, 16) for x in sys.argv[2].split(':'))
+    else:
+        seg, off = function_address(img, names, sys.argv[2])
     count = int(sys.argv[3]) if len(sys.argv) > 3 else 30
     back = int(sys.argv[4], 16) if len(sys.argv) > 4 else 0
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_16)

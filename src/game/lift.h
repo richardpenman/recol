@@ -87,6 +87,17 @@ static inline void return_long(uint32_t v)
     DX = (uint16_t)(v >> 16);
     lift_result_long = 1;
 }
+/* Set by a replacement whose result is a byte (char): the verification compares AL only (the
+ * originals leave whatever was in AH). */
+extern int lift_result_byte;
+static inline void return_byte(uint8_t v)
+{
+    AX = v;
+    lift_result_byte = 1;
+}
+/* Set by a replacement of a function without a result (void): AX is not compared. */
+extern int lift_result_void;
+static inline void return_nothing(void) { lift_result_void = 1; }
 int lift_verifying(const char *name);
 
 #define LIFTED_(name, far, ret)                                                  \

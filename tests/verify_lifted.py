@@ -6,6 +6,7 @@ The script starts a new game (England, the defaults) with a fixed seed, then pla
 rounds of: build a colony or move, end the turn, and every few rounds opens the reports
 (F1-F10), which use much of the text code."""
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,12 +28,14 @@ for cycle in range(cycles):
 lines.append('quit\n')
 
 with tempfile.TemporaryDirectory() as work:
+    copy = os.path.join(work, 'game')      # the game saves (autosaves) into its folder
+    shutil.copytree(game, copy)
     script = os.path.join(work, 'script.txt')
     open(script, 'w').writelines(lines)
     env = dict(os.environ, RECOL_VERIFY='all', RECOL_SEED='1', RECOL_VCLOCK='1',
                RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
                SDL_VIDEODRIVER='offscreen')
-    result = subprocess.run([os.path.join(REPO, 'build', 'recol'), game], env=env,
+    result = subprocess.run([os.path.join(REPO, 'build', 'recol'), copy], env=env,
                             stderr=subprocess.PIPE, text=True, errors='replace')
 report = [l for l in result.stderr.splitlines() if l.startswith('verif')]
 print('\n'.join(report[-400:]))

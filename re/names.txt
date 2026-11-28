@@ -49,3 +49,88 @@ res_004b_01e8 text_append_gold
 
 # The string table (segment 0000)
 res_0000_0062 string_table_entry_far
+
+# The map (segments 037f, 03e4)
+res_037f_000a map_is_inner_tile
+res_037f_00c0 map_tile_in_view
+res_037f_00f6 map_terrain_pointer
+res_037f_010e map_terrain
+res_037f_012a map_flags_pointer
+res_037f_0142 map_flags
+res_037f_015e map_set_flags
+res_037f_0194 map_occupation_pointer
+res_037f_01ac map_occupation
+res_037f_01ca map_region
+res_037f_01dc map_set_region
+res_037f_0200 map_occupant_nation
+res_037f_0228 map_set_occupant_nation
+res_037f_02a0 map_land_region
+res_037f_02e0 map_visibility_pointer
+res_037f_02f8 map_visibility
+res_037f_0314 map_unit_nation
+res_037f_0358 map_colony_nation
+res_03e4_0074 map_is_water
+
+# Units (segment 0427): 28-byte records at DS:3144; +0 x, +1 y, +0x18 the previous and +0x1a
+# the next unit on the same tile
+res_0427_0002 unit_first_on_tile
+res_0427_0026 unit_last_on_tile
+res_0427_004a unit_next_on_tile
+res_0427_005c unit_stack_at
+
+# Messages (overlay 23): parameters (numbered strings and numbers) and texts from the game's
+# text files (GAME.TXT, ...) shown in a window
+ovl23_0000_03d0 message_set_string
+ovl23_0000_03ec message_set_table_string
+ovl23_0000_042c message_set_number
+ovl23_0000_36ca message_show
+
+# Fonts and drawing (segments 0c11, 0c28/0c2a: one segment seen at two addresses)
+res_0c28_000a font_set_colors
+res_0c2a_0006 font_text_width
+res_0c2a_004e wait_vertical_retrace
+res_0c11_000c font_draw_text
+res_0d1d_09ca crt_fgets
+res_0d1d_113c crt_far_strlen
+res_0d1d_030d crt_exit
+res_0d1d_03f4 crt_fclose
+res_0d1d_04ae crt_fsopen
+res_0d1d_04da crt_fopen
+res_0d1d_0712 crt_printf
+res_0d1d_08fa crt_itoa
+res_0d1d_0916 crt_ltoa
+res_0d1d_0942 crt_getenv
+res_0d1d_09a2 crt_fgetpos
+res_0d1d_0b48 crt_sprintf
+res_0d1d_0fb2 crt_far_memcpy
+res_0d1d_1010 crt_far_strchr
+res_0d1d_10c0 crt_far_strncpy
+res_0d1d_10ea crt_far_strrchr
+res_0d1d_1118 crt_far_strupr
+res_0d1d_11fa crt_far_memset
+res_0d1d_1528 crt_dos_map_error
+res_0000_002c string_table_add
+
+# The game's text files (overlay 24): sections ("@NAME") of GAME.TXT and the others, read a line
+# or a field at a time
+ovl24_0000_001a text_file_open_section
+ovl24_0000_0106 text_file_read_line
+ovl24_0000_0198 text_file_read_number
+ovl24_0000_01b6 text_file_read_line_to_string_table
+ovl24_0000_01c8 text_file_read_field_to_string_table
+ovl24_0000_01da text_file_read_binary_number
+
+# Nations (segment 05b3): the 4 European nations' records (316 bytes at DS:8808) and the 8
+# native tribes' (78 bytes at DS:5ad6)
+res_05b3_0004 nation_relation
+res_05b3_0032 nation_set_relation
+res_05b3_0066 nations_add_relation_flags
+res_05b3_00d0 nations_remove_relation_flags
+res_09ef_0032 random_between
+
+# The mouse pointer (segment 0a58): held still while the screen is drawn, hidden if it is in
+# the way, then put back
+res_0a58_02ce mouse_pointer_hold
+res_0a58_02e0 mouse_pointer_release
+res_0a58_05be mouse_pointer_hide_if_in_area
+res_0a58_06fd mouse_pointer_show
