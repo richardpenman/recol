@@ -272,3 +272,4 @@ ovl29_0000_014e program_shutdown
 res_0acb_0030 mouse_reset_events
 res_0acb_0056 mouse_poll
 res_0acb_011a wait_for_next_tick
+res_037f_044a map_nation_at_peace_on_tile

@@ -1,5 +1,5 @@
 /* Nations (segment 05b3): the 4 European nations' records and the 8 native tribes'. Each holds
- * a byte per other nation for their relations (flags: peace, war, ...). */
+ * a byte per other nation for their relations (RELATION_ flags in game.h). */
 #include "game.h"
 #include "lift.h"
 

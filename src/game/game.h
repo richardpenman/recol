@@ -292,7 +292,9 @@ enum {
     EUROPEAN_NATION_COUNT = 4,
     EUROPEAN_NATIONS = 0x8808,      /* 316-byte records */
     EUROPEAN_NATION_SIZE = 0x13c,
-    EUROPEAN_NATION_RELATIONS = 0x34,   /* a byte per nation */
+    EUROPEAN_NATION_RELATIONS = 0x34,   /* a byte per nation: RELATION_ flags */
+    RELATION_MET = 0x20,            /* (seen only with a treaty so far) */
+    RELATION_PEACE = 0x40,          /* a peace treaty (GAME.TXT's HAVETREATY breaks it) */
     TRIBES = 0x5ad6,                /* the 8 native tribes: 78-byte records */
     TRIBE_SIZE = 0x4e,
     TRIBE_LEVEL = 0x02,             /* byte: @TRIBES' fourth column (0: nomadic to 3: the Incas) */

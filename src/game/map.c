@@ -35,6 +35,8 @@ enum {
 enum {
     TILE_HAS_UNITS = 0x01,
     TILE_HAS_SETTLEMENT = 0x02,      /* a colony or a native village */
+    TILE_UNKNOWN_08 = 0x08,
+    TILE_UNKNOWN_40 = 0x40,
 };
 
 /* Occupation layer: the low 4 bits are the land region (water: 0), the high 4 bits the nation
@@ -254,4 +256,24 @@ LIFTED_FAR(map_owner_nation) /* int (int x, int y) */
     int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
     int16_t nation = settlement_nation_at(x, y);
     AX = (uint16_t)(nation >= 0 ? nation : unit_nation_at(x, y));
+}
+
+/* The European nation on the tile that has a peace treaty with `nation` (when the tile has the
+ * flag 0x08 or 0x40, whose meaning is not known yet), or -1. */
+LIFTED_FAR(map_nation_at_peace_on_tile) /* int (int x, int y, int nation) */
+{
+    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), nation = (int16_t)arg_far(2);
+    int16_t found = -1;
+    if (!is_inner_tile(x, y)) {
+        AX = 0xffff;
+        return;
+    }
+    if (tile_byte(MAP_FLAGS_LAYER, x, y) & (TILE_UNKNOWN_08 | TILE_UNKNOWN_40)) {
+        int16_t other = (int8_t)occupant_nation(x, y);
+        if (other >= 0 && other < EUROPEAN_NATION_COUNT && other != nation &&
+            data_byte((uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_RELATIONS + other)) &
+                RELATION_PEACE)
+            found = other;
+    }
+    AX = (uint16_t)found;
 }
