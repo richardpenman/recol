@@ -35,9 +35,10 @@ program's own code, recompiled to C:
   (`src/engine`) and Python; `build/recol-viewer` shows every picture and sprite set.
 
 Ongoing: making the code readable. `re/names.txt` gives the functions identified so far
-descriptive names, which the generated C uses (about 195: the C run-time library, text building
+descriptive names, which the generated C uses (about 230: the C run-time library, text building
 and drawing, the text files, messages, the map, units, colonies, buildings, nations and tribes,
-the mouse pointer, units' cargo, colony production). About 135 functions are replaced by hand-written C in `src/game`, with the
+the mouse pointer, units' cargo, colony production, messages, sound and music, input, the status
+line). About 165 functions are replaced by hand-written C in `src/game`, with the
 game's data layout in `src/game/game.h` (the save file is read straight into the data segment:
 units, colonies, nations, tribes, villages, the unit types and buildings from NAMES.TXT, enums
 for unit types, goods, buildings, specialties and founding fathers). Each replacement is
