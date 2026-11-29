@@ -1412,7 +1412,7 @@ enum {
     TRIBE_HORSES = 0x0a,            /* word: 50 make a brave mounted */
     TRIBE_SILVER = 0x0c,            /* word: shared among its villages' silver to trade (less certain) */
     TRIBE_GOODS_TRADED = 0x0e,      /* a word per cargo: fades by the level + 1 each turn */
-    TRIBE_UNKNOWN_2E = 0x2e,        /* a word per European nation: cleared each natives' turn */
+    TRIBE_MOOD = 0x2e,              /* a word per European nation: 0, 1 (a brave set out against it, a trade demand), 2 (after a visit: the braves leave it alone); cleared each natives' turn */
     TRIBE_TENSION = 0x36,           /* a signed byte per European nation: each 8 move the alarm */
     TRIBE_RELATIONS = 0x3a,
     TRIBE_ALARM = 0x46,             /* a word per European nation: the alarm, in percent (the

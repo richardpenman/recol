@@ -634,7 +634,7 @@ LIFTED_FAR_CHECKED_WHEN(native_unit_choose_direction, brave_step_quiet((int16_t)
         y = (int16_t)(direction_dy(best_direction) + y0);
         x = (int16_t)(direction_dx(best_direction) + x0);
         occupant = (int8_t)CALLF(map_occupant_nation, U16(x), U16(y));
-        uint16_t field = (uint16_t)(selected_tribe() + TRIBE_UNKNOWN_2E + occupant * 2);
+        uint16_t field = (uint16_t)(selected_tribe() + TRIBE_MOOD + occupant * 2);
         if (data_word(field) == 2)
             goto give_up;
         set_data_word(field, 1);
@@ -937,7 +937,7 @@ LIFTED_FAR_UNCHECKED(natives_process_turn) /* (void) */
 {
     for (int16_t tribe = 0; tribe < 8; tribe++)
         for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++)
-            set_data_word((uint16_t)(tribe_record(tribe) + TRIBE_UNKNOWN_2E + nation * 2), 0);
+            set_data_word((uint16_t)(tribe_record(tribe) + TRIBE_MOOD + nation * 2), 0);
     for (int16_t tribe = 0; tribe < 8; tribe++)
         if (!(data_byte((uint16_t)(tribe_record(tribe) + TRIBE_FLAGS)) & TRIBE_FLAGS_EXTINCT))
             CALLF(tribe_process_turn, U16(tribe));
