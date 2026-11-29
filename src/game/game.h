@@ -1422,4 +1422,195 @@ enum FoundingFather {
     FOUNDING_FATHER_COUNT
 };
 
+/* ---- the Europe screen (overlay 04, europe_screen*.c) ---- */
+/* (drawing: europe_screen_draw.c) */
+enum {
+    EUROPE_SCREEN_SELECTED_SHIP = 0x9e1c,   /* word: the ship in port selected (europe_nth_ship's n): its
+                                               holds are shown */
+    EUROPE_SCREEN_SHIP_CURSOR = 0x9e20,     /* word: the ship in port the docks' focus is on */
+    EUROPE_DAMAGED_SHIP_COUNT = 0x0fa4,     /* word: europe_count_ships' ships under repair */
+    EUROPE_SCREEN_SELECTED_GOODS = 0x0f9e,  /* byte: the goods outlined in the market */
+    EUROPE_PICTURE_NAME = 0x0fba,           /* chars: the picture's name (EUROPE.PIK) */
+    EUROPE_PRICE_SEPARATOR = 0x0fc1,        /* chars: between the market's two prices ("/") */
+    EUROPE_STATUS_TEXT_BEFORE_GOLD = 0x0fc3,    /* chars: europe_screen_status_trade's text before the
+                                                   treasury, and after it (probably the parentheses) */
+    EUROPE_STATUS_TEXT_AFTER_GOLD = 0x0fc5,
+    EUROPE_BUTTON_LABELS = 0x93d8,          /* 3 words: the buttons' labels (Recruit, Purchase, Train) */
+    LABEL_WORDS = 0x2dba,                   /* words: LABELS.TXT's words (europe_screen_status_ship's) */
+    LABEL_EXPECTED_SOON = 0x2dcc,           /* word: LABELS.TXT: the ships sailing to Europe */
+    LABEL_BOUND_FOR = 0x2dce,               /* word: LABELS.TXT: the ships sailing to the New World */
+    LABEL_ASKING = 0x2eb2,                  /* word: LABELS.TXT: before the buying price */
+    LABEL_BIDDING = 0x2eb4,                 /* word: LABELS.TXT: before the selling price */
+    LABEL_BOYCOTTED = 0x2ec0,               /* word: LABELS.TXT: instead of the prices */
+    LABEL_TITLE_TAX = 0x93b0,               /* word: @CTITLE: before the tax rate in the title */
+    LABEL_TRADE_FOR = 12,                   /* COLONY_MESSAGE_LABELS: europe_screen_status_trade's (judging */
+    LABEL_TRADE_BUYING = 13,                /* by their use) */
+    LABEL_TRADE_SELLING = 14,
+    /* the places off the map (x = y = this + nation) of the ships at sea */
+    EUROPE_OUTBOUND_POSITION = -28,         /* sailing to the New World */
+    EUROPE_OUTBOUND_POSITION_2 = -24,
+    EUROPE_INBOUND_POSITION = -16,          /* sailing to Europe */
+    EUROPE_INBOUND_POSITION_2 = -12,
+};
+/* (the market: europe_screen_market.c) */
+/* The market's 9-byte records per cargo (MARKET_SPREADS is the third byte's address): signed bytes.
+ * Purchases push a nation's EUROPEAN_NATION_PRICE_PRESSURE down, sales up, and every turn it moves
+ * by the drift; at -100 * the rise threshold the price goes up, at 100 * the fall threshold down. */
+enum {
+    MARKET_RECORDS = 0x96fe,
+    MARKET_MINIMUM_PRICE = 0,
+    MARKET_MAXIMUM_PRICE = 1,           /* (the AI's target for tools and muskets starts here) */
+    MARKET_SPREAD = 2,
+    MARKET_RISE_THRESHOLD = 3,
+    MARKET_FALL_THRESHOLD = 4,
+    MARKET_DRIFT = 5,                   /* added to the pressure every turn */
+    MARKET_VOLUME_SHIFT = 6,            /* a purchase or sale weighs amount << this */
+    EUROPEAN_NATION_PRICE_PRESSURE = 0x5c,  /* a word per cargo (see above) */
+    EUROPEAN_NATION_TRADE_GOLD = 0x7c,  /* a long per cargo: sales (after tax) less purchases */
+    EUROPEAN_NATION_TRADE_VOLUME = 0xbc,    /* a long per cargo: the amount sold less bought
+                                               (nation_change_tax_rate's choice of goods) */
+    EUROPEAN_NATION_MARKET_VOLUME = 0xfc,   /* a long per cargo: the same (summed over the nations,
+                                               european_market_adjust_prices) */
+    EUROPEAN_NATION_TRADE_INCOME = 0x26,    /* long: sales after tax (the tax goes to the royal fund) */
+    MARKET_FOREIGN_VOLUME = 0x53ea,     /* a word per cargo: added to the nations' volumes; less
+                                           1/128 of the total at each of nation 0's turns */
+    EUROPEAN_SELL_PRICES = 0x84bc,      /* 16 bytes per European nation: its selling prices */
+    /* word: set while europe_screen_run runs (COLONY_SCREEN_OPEN's twin) */
+    EUROPE_SCREEN_OPEN = 0x892,
+    /* LABELS.TXT words of the receipt: "Sold", "Bought", "at", "/ton", "Price", "Tax", "Net" */
+    LABEL_SOLD = 0x2ec8, LABEL_BOUGHT = 0x2eca, LABEL_AT = 0x2ecc, LABEL_PER_TON = 0x2ece,
+    LABEL_PRICE = 0x2ed0, LABEL_TAX = 0x2ed2, LABEL_NET = 0x2ed4,
+    /* strings of the data segment: GAME.TXT sections and punctuation */
+    PRICE_UP_SECTION = 0xfa8,           /* "PRICEUP" */
+    PRICE_DOWN_SECTION = 0xfb0,         /* "PRICEDOWN" */
+    EUROPE_NO_SHIP_MARK = 0xfca,        /* "!" */
+    EUROPE_NO_ROOM_MARK = 0xfcc,        /* "!" */
+    BUY_AMOUNT_SECTION = 0xfce,         /* "HOWMUCH4" */
+    EUROPE_OPEN_PARENTHESIS = 0xfd7,    /* "(" */
+    EUROPE_CLOSE_PARENTHESIS = 0xfd9,   /* ")" */
+    NOT_ENOUGH_GOLD_SECTION = 0xfdb,    /* "TUTORIAL18" */
+    SELL_AMOUNT_SECTION = 0xfe6,        /* "HOWMUCH5" */
+    EUROPE_FULL_STOP = 0xfef,           /* "." */
+    EUROPE_TRANSFER_NO_ROOM_MARK = 0xff1,   /* "!" */
+    EUROPE_TRANSFER_AMOUNT_SECTION = 0xff3, /* "HOWMUCH3" */
+    LIFT_BOYCOTT_SECTION = 0x1033,      /* "KISSUP" */
+    LIFT_BOYCOTT_UNAFFORDABLE_SECTION = 0x103a, /* "KISSSORRY" */
+    TAX_OPTIONS_SECTION = 0x105f,       /* "TAXOPTIONS" */
+    TEA_PARTY_SECTION = 0x106a,         /* "TEAPARTY" */
+};
+/* (clicks, menus, keys: europe_screen_input.c) */
+/* What europe_screen_area_at_mouse finds under the mouse (EUROPE_SCREEN_MOUSE_AREA). */
+enum EuropeScreenArea {
+    EUROPE_AREA_MARKET = 0, EUROPE_AREA_PORT = 1,      /* the market's goods; the ships in port */
+    EUROPE_AREA_OUTBOUND = 2, EUROPE_AREA_INBOUND = 3,  /* the ships bound for the New World, expected */
+    EUROPE_AREA_DOCK_UNITS = 4, EUROPE_AREA_BUTTONS = 5,
+    EUROPE_AREA_DRAGGED_SHIP = 8,        /* a ship in port being dragged */
+    EUROPE_AREA_DRAGGED_SHIP_AT_SEA = 9, /* a ship at sea being dragged */
+    EUROPE_AREA_DRAGGED_GOODS = 10,
+    EUROPE_AREA_EXIT = 11,
+    EUROPE_AREA_NONE = 0xf,
+};
+/* The panel with the keyboard focus (EUROPE_SCREEN_FOCUS). */
+enum { EUROPE_FOCUS_MARKET = 0, EUROPE_FOCUS_DOCKS = 1, EUROPE_FOCUS_DOCK_UNITS = 2 };
+enum {
+    EUROPE_DRAGGED_HOLD = 0x9e1e,       /* word: the hold goods are dragged from */
+    EUROPE_DRAG_FROM_MARKET = 0x9e22,   /* word: the goods dragged come from the market (0: a ship) */
+    EUROPE_DRAGGED_CARGO = 0x9e24,      /* word: the goods dragged */
+    EUROPE_DRAGGED_AMOUNT = 0x9e26,     /* word */
+    EUROPE_PORT_PRESS = 0x9e28,         /* word: the press in the port was on the holds (1) or the ships (0) */
+    EUROPE_SCREEN_MOUSE_AREA_COPY = 0x9e3c, /* word */
+    EUROPE_SCREEN_DRAG_TIME = 0x9e34,   /* long: the clock + 8 at the last press */
+    EUROPE_PRESSED_SHIP = 0x1044,       /* word: EUROPE_SELECTED_SHIP at the press on a ship */
+    EUROPE_MARKET_DESCRIBED = 0xfa6,    /* byte: the goods described while hovered (0xfe: none) */
+    EUROPE_MARKET_HOVERED = 0xfa7,      /* byte: set while the mouse hovers over the market (the
+                                           market is not blinked then) */
+    HEADER_FLAGS_HIGH = 0x5383,         /* byte: HEADER_FLAGS' high byte */
+    HEADER_FLAG_CHEAT_MODE = 0x20,      /* in it: the cheat keys work */
+    TUTORIAL_EUROPE = 0x20,             /* HEADER_TUTORIAL_SHOWN: TUTORIAL17 */
+    LABEL_IN = 0x2dc8,                  /* LABELS.TXT: "in" ("English Caravel in London") */
+    /* GAME.TXT sections */
+    SAIL_AWAY_SECTION = 0xffc,          /* "SAILAWAY" */
+    EUROPE_SHIP_CLICK_SECTION = 0x1005, /* "EUROPESHIPCLICK" */
+    EUROPE_SHIP_OPTIONS_SECTION = 0x1015,   /* "EUROPESHIPOPTIONS" */
+    SOME_BOYCOTT_SECTION = 0x1027,      /* "SOMEBOYCOTT" */
+    EUROPE_ARM_SECTION = 0x104a,        /* "EUROPEARM" */
+    ARM_OPTIONS_SECTION = 0x1054,       /* "ARMOPTIONS" */
+    EUROPE_TUTORIAL_SECTION = 0x1129,   /* "TUTORIAL17" */
+    EUROPE_ARM_OPEN_PARENTHESIS = 0x1046,   /* "(" (the dock unit's description) */
+    EUROPE_ARM_CLOSE_PARENTHESIS = 0x1048,  /* ")" */
+};
+/* (the king, recruiting, the Europe turn: europe_screen_king.c) */
+enum {
+    /* The European nation's record (EUROPEAN_NATIONS), more fields. */
+    EUROPEAN_NATION_FLAGS = 0x00,           /* byte */
+    EUROPEAN_NATION_FLAG_NO_WAR = 0x04,     /* the king declares no war on it (less certain) */
+    EUROPEAN_NATION_FLAG_20 = 0x20,         /* cleared at each Europe turn */
+    EUROPEAN_NATION_FLAG_IMMIGRATED = 0x40, /* an immigrant came (nation_europe_turn); then units in
+                                               Europe with a job cost crosses (nation_crosses_needed) */
+    EUROPEAN_NATION_DOCK_RECRUITS = 0x02,   /* 3 bytes: the specialties waiting on the docks (recruits;
+                                               NO_SPECIALTY: a free colonist) */
+    DOCK_RECRUIT_COUNT = 3,
+    EUROPEAN_NATION_TAX_DEMANDS = 0x05,     /* byte: the king's demands for money met with a tax rise
+                                               (king_demand_tax_increase) */
+    EUROPEAN_NATION_RECRUITS_BOUGHT = 0x06, /* byte: recruits paid for (up to 180): the price rises */
+    EUROPEAN_NATION_TAX_CHANGE = 0x10,      /* word: the last change king_raise_tax made */
+    EUROPEAN_NATION_ARTILLERY_BOUGHT = 0x1e,    /* word: artillery bought: each costs 100 more */
+    EUROPEAN_NATION_CROSSES = 0x2e,         /* word: crosses toward the next immigrant */
+    EUROPEAN_NATION_CROSSES_NEEDED = 0x30,  /* word: nation_crosses_needed's last result */
+    EUROPEAN_NATION_NEW_UNIT_09 = 0x32,     /* 2 bytes: copied to the bytes 9 and 10 of the units bought
+                                               in Europe (europe_purchase) (less certain) */
+    RELATION_WAR = 0x10,                    /* the king declared war (king_declare_war: instead of
+                                               RELATION_PEACE) (less certain) */
+    WAR_DECLARED_TURNS = 0x53c8,            /* a word per European nation: the TURN the king last
+                                               declared war on it */
+    KING_WIFE_ORDINAL = 0x53a7,             /* signed byte: the king's marriages (KINGWIFE, ORDINAL) */
+    KING_WAR_COUNTRY = 0x53a8,              /* signed byte: the country the king fights (COUNTRIES's
+                                               line, from 1: KINGWAR, KINGVICTORY) */
+    /* nation_gather_statistics's bytes and words per European nation (less certain) */
+    NATION_TAX_FACTOR = 0x9410,             /* byte: adds to king_raise_tax's roll */
+    NATION_WAR_FACTOR = 0x941c,             /* word: king_declare_war sums it over the nations at war */
+    NATION_MILITARY = 0x942c,               /* byte: the bigger, the more units the king sends to a war */
+    EUROPE_HUMAN_HAS_SHIP = 0x14c,          /* word: set by nation_europe_turn when the human player
+                                               has a ship in Europe (less certain) */
+    MARKET_INITIAL_PRICE_LOW = 0x96fc,      /* bytes, in MARKET_RECORD_SIZE records per cargo: the */
+    MARKET_INITIAL_PRICE_HIGH = 0x96fd,     /* range of a new game's prices (european_nations_init) */
+    PURCHASES = 0x978d,                     /* 6 records of 6 bytes: what Europe sells (europe_purchase) */
+    PURCHASE_SIZE = 6,
+    PURCHASE_COUNT = 6,
+    PURCHASE_UNIT_TYPE = 0,                 /* byte */
+    PURCHASE_PRICE = 3,                     /* word */
+    LABEL_COST = 0x2dd4,                    /* word: LABELS.TXT "(Cost:" */
+    LABEL_COST_END = 0x2dd6,                /* ")" */
+    COST_SEPARATOR = 0x107f,                /* "|   " (the train menu's lines) */
+    COST_SEPARATOR_2 = 0x111a,              /* "|   " (the purchase menu's) */
+    /* GAME.TXT sections */
+    KING_RECRUIT_SECTION = 0x1073,          /* "KINGRECRUIT": the train menu */
+    KING_NO_SECTION = 0x1084,               /* "KINGNO" */
+    KING_FUND_SECTION = 0x108b,             /* "KINGFUND" */
+    KING_TAX_SECTION = 0x1094,              /* "KINGTAX" */
+    KING_NOTHING_SECTION = 0x109c,          /* "KINGNOTHING" */
+    KING_LOWER_SECTION = 0x10a8,            /* "KINGLOWER" */
+    KING_RAISE_SECTION = 0x10b2,            /* "KINGRAISE" */
+    LOST_CITY_RECRUIT_SECTION = 0x10f1,     /* "LOSTCITY0" */
+    RECRUIT_CHOOSE_SECTION = 0x10fb,        /* "RECRUITCHOOSE" */
+    RECRUIT_SECTION = 0x1109,               /* "RECRUIT" */
+    PURCHASE_SECTION = 0x1111,              /* "PURCHASE" */
+    REALLY_BUY_SECTION = 0x111f,            /* "REALLYBUY" */
+    KING_NEW_WAR_SECTION = 0x1134,          /* "KINGNEWWAR" */
+    KING_VICTORY_SECTION = 0x113f,          /* "KINGVICTORY" */
+    COUNTRIES_SECTION = 0x114b,             /* "COUNTRIES" */
+    KING_WIFE_SECTION = 0x1155,             /* "KINGWIFE" */
+    ORDINAL_SECTION = 0x115e,               /* "ORDINAL" */
+    KING_WAR_SECTION = 0x1166,              /* "KINGWAR" */
+    COUNTRIES_SECTION_2 = 0x116e,           /* "COUNTRIES" */
+    KING_NAVIGATION_ACT_SECTION = 0x1178,   /* "KINGNAVACT" */
+    KING_STAMP_ACT_SECTION = 0x1183,        /* "KINGSTAMPACT" */
+    UNREST_SECTION = 0x1190,                /* "UNREST" */
+    IMMIGRANT_TUTORIAL_SECTION = 0x1197,    /* "TUTORIAL5" */
+    TUTORIAL_IMMIGRANT = 0x01,              /* HEADER_TUTORIAL_SHOWN_2: TUTORIAL5 */
+    /* message_add_element's lines of the train menu beyond the specialties */
+    MENU_PREVIOUS_PAGE = 0x62,
+    MENU_NEXT_PAGE = 0x63,
+};
+
 #endif
