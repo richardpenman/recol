@@ -682,6 +682,16 @@ void dos_init(void)
     WW(PSP_SEG, 0x2C, ENV_SEG);
     WB(PSP_SEG, 0x80, 0);
     WB(PSP_SEG, 0x81, 0x0D);
+    /* The command line's tail (" -k -m:map": the game's options, program_main), for tests. */
+    const char *tail = getenv("RECOL_COMMAND_LINE");
+    if (tail) {
+        size_t n = strlen(tail) < 126 ? strlen(tail) : 126;
+        WB(PSP_SEG, 0x80, (uint8_t)(n + 1));
+        WB(PSP_SEG, 0x81, ' ');
+        for (size_t i = 0; i < n; i++)
+            WB(PSP_SEG, (uint16_t)(0x82 + i), (uint8_t)tail[i]);
+        WB(PSP_SEG, (uint16_t)(0x82 + n), 0x0D);
+    }
     for (int i = 0; i < 20; i++)
         WB(PSP_SEG, (uint16_t)(0x18 + i), (uint8_t)(i < 5 ? i : 0xFF));
     WW(PSP_SEG, 0x32, 20);

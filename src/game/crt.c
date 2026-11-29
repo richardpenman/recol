@@ -177,7 +177,8 @@ LIFTED_FAR(crt_memset) /* void *memset(void *dst, int c, size_t n) */
 
 LIFTED_FAR(crt_srand) /* void srand(unsigned seed) */
 {
-    set_data_word(RAND_STATE, arg_far(0));
+    AX = arg_far(0);    /* (left in AX, as the original does) */
+    set_data_word(RAND_STATE, AX);
     set_data_word(RAND_STATE + 2, 0);
 }
 

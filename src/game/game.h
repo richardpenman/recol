@@ -1871,4 +1871,88 @@ enum {
     FATHER_FERDINAND_MAGELLAN = 5,          /* the voyages are shorter */
 };
 
+/* ---- overlay 25 ---- */
+/* The start of the program (program_start.c: the command line, CONFIG.COL), the new game's
+ * choices (new_game_choices.c: CUSTOMIZE NEW WORLD, the difficulty level, the European power) and
+ * the map file and layers (map_layers.c). */
+enum {
+    /* word: the row the keyboard moves among on the choice screens (world_options_choose: the
+       option drawn in yellow); reset to 0 by each *_choose */
+    CHOICE_CURSOR = 0xa60a,
+    /* the pictures, and the GAME.TXT sections shown instead when they are missing */
+    WORLD_OPTIONS_PICTURE = 0x2022,         /* "CUSTOMIZ" */
+    DIFFICULTY_PICTURE = 0x202d,            /* "DIFFICUL" */
+    DIFFICULTY_SECTION = 0x2036,            /* "DIFFICULTY" */
+    PLAYER_NATION_PICTURE = 0x2043,         /* "NATIONS" */
+    PLAYER_NATION_SECTION = 0x204b,         /* "PICKNATION" (both in GAME_TEXT_FILE) */
+    WORLD_OPTION_COLON = 0x2020,            /* ":" after a world option's name (and after the */
+    DIFFICULTY_COLON = 0x202b,              /* difficulty's and the nation's) */
+    PLAYER_NATION_COLON = 0x2041,
+    /* words: LABELS.TXT */
+    LABEL_CUSTOMIZE_NEW_WORLD = 0x2efa,     /* "CUSTOMIZE NEW WORLD" */
+    LABEL_CLICK_WHEN_FINISHED = 0x2efc,     /* "Click Here When Finished" */
+    LABEL_CHOOSE = 0x2efe,                  /* "Choose" */
+    LABEL_DIFFICULTY_LEVEL = 0x2f00,        /* "Difficulty Level" */
+    DIFFICULTY_DESCRIPTIONS = 0x2f04,       /* a word per level: "Easiest" ... "Toughest" */
+    LABEL_SELECT = 0x2f0e,                  /* "Select" */
+    LABEL_EUROPEAN_POWER = 0x2f10,          /* "European Power" */
+    NATION_ADVANTAGES = 0x2f14,             /* a word per nation: "Immigration", "Cooperation",
+                                               "Conquest", "Trade" */
+
+    /* CONFIG.COL: 7 words read in turn (config_load): sound_initialize's DX (the first) and stack
+       arguments; the second is the sound card (sound_card_driver_letter: SOUND_DRIVER_LETTER) */
+    SOUND_CONFIG = 0x260a,
+    SOUND_CONFIG_CARD = 0x260c,
+    SOUND_CONFIG_WORDS = 7,
+    CONFIG_FILE_NAME = 0x2059,              /* "CONFIG.COL" */
+    CONFIG_READ_MODE = 0x2056,              /* "rb" */
+    /* program_main: COLONIZE=MULTI in the environment sets MULTI_ENVIRONMENT */
+    ENVIRONMENT_NAME = 0x2064,              /* "COLONIZE" */
+    ENVIRONMENT_MULTI = 0x206d,             /* "MULTI" */
+    OPTION_PREFIXES = 0x2073,               /* "-/": what starts an argument of options */
+    PROGRAM_MAP_NAME = 0x2076,              /* "viceroy": MAP_FILE_NAME before program_run */
+    EXIT_VALUE_FORMAT = 0x207e,             /* "Exit value: %d\n" */
+    /* word: set by program_main: xms_initialize does not look for XMS (XMS_AVAILABLE stays 0) */
+    XMS_DISABLED = 0x26e6,
+    UNKNOWN_081C = 0x081c,                  /* word: cleared by program_main (nothing else uses it) */
+    /* the command line's options (command_line_option: a letter, upper or lower case) */
+    OPTION_L = 0x2606,                      /* word: -L, passed on as "l" to OPENING.EXE and CLOSING.EXE */
+    OPTION_MAP_GIVEN = 0x081e,              /* word: -M or -M:name (the name in MAP_FILE_NAME, which
+                                               program_main then replaces with "viceroy") */
+    OPTION_O = 0x082a,                      /* byte: -O (program_run and new_game_create test it) */
+    /* word: -W (also set in overlay 03): program_run reloads save 10 and game_loop shows the
+       score (less certain: the game resumed after CLOSING.EXE) */
+    OPTION_W = 0x0104,
+
+    /* The map file: MAP_FILE_NAME with the extension "mp": the width and height (words), a version
+       word, then the terrain, flags and occupation layers (MAP_TILE_COUNT bytes each). */
+    MAP_FILE_EXTENSION = 0x0154,            /* "mp" */
+    MAP_LOAD_MODE = 0x208e,                 /* "rb" (map_load) */
+    MAP_SAVE_MODE = 0x2091,                 /* "wb" (map_save) */
+    MAP_SIZE_READ_MODE = 0x2094,            /* "rb" (map_load_size_and_allocate) */
+    MAP_FILE_VERSION = 4,
+    /* MAP_ERROR's values (overlay 26's names: MAP_ERROR, MAP_TILE_COUNT, MAP_GENERATED) */
+    MAP_ERROR_NOT_OPENED = 1,
+    MAP_ERROR_HEADER = 2,                   /* the size or the version not read (written) */
+    MAP_ERROR_VERSION = 3,
+    MAP_ERROR_TERRAIN = 4,                  /* a layer not read (written) */
+    MAP_ERROR_FLAGS = 5,
+    MAP_ERROR_OCCUPATION = 6,
+    MAP_ERROR_NO_MEMORY = 0x13,
+    MAP_ERROR_TOO_LARGE = 9999,             /* map_update_large_flag */
+    /* word: the map file's version (map_load accepts another than 4 only while it is negative) */
+    MAP_VERSION = 0x0152,
+    MAP_LARGE_TILES = 12000,                /* more tiles in MAP_TILE_COUNT: MAP_LARGE */
+    /* map_allocate_layers: each layer's bytes when MAP_LARGE is set, and when its AX argument is */
+    MAP_LARGE_LAYER_BYTES = 0x2eb4,
+    MAP_SMALL_LAYER_BYTES = 0x2ee0,
+    MAP_DEFAULT_WIDTH = 0x78,               /* map_load_size_and_allocate without a map file */
+    MAP_DEFAULT_HEIGHT = 0x4b,
+    /* surface records over the layers (map_layers_init_surfaces): TERRAIN_LAYER_SURFACE (0x85a8),
+       these two, MAPGEN_SCRATCH_SURFACE (0x85c0, the visibility layer) */
+    FLAGS_LAYER_SURFACE = 0x85b0,
+    OCCUPATION_LAYER_SURFACE = 0x85b8,
+    MAP_EMPTY_TERRAIN = 0x19,               /* map_create_empty fills the terrain layer with it */
+};
+
 #endif
