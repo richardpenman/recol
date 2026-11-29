@@ -164,15 +164,9 @@ enum {
 
 /* Data of the natives' code. */
 enum {
-    /* words: string table indices of the lines of the menu shown entering a village: trade,
-       hostile trade, establish a mission, denounce (a format for the mission's people), learn,
-       speak with the chief, incite, demand tribute, attack, leave */
-    VILLAGE_ACTION_LABELS = 0x932a,
     /* per tribe level 3 words: string table indices; the first the settlements' name */
     SETTLEMENT_NAMES = 0x9634,
     SETTLEMENT_NAMES_SIZE = 6,
-    /* a word per European nation: string table indices (MISSION0's first string) */
-    MISSION_NATION_NAMES = 0x97f8,
 };
 
 #endif

@@ -142,7 +142,8 @@ static inline void return_nothing(void) { lift_result_void = 1; }
 /* A far pointer result (DX:AX). */
 static inline void return_far(FarPointer pointer) { return_long((uint32_t)pointer.segment << 16 | pointer.offset); }
 int lift_verifying(const char *name);
-/* With RECOL_ORIGINAL (a comma-separated list of names), the unchecked replacements named run the
+/* With RECOL_ORIGINAL (a comma-separated list of names), the replacements named (LIFTED_FAR,
+ * LIFTED_NEAR and their _POPPING forms, LIFTED_FAR_UNCHECKED, LIFTED_FAR_CHECKED_WHEN) run the
  * original instead: two runs of a scripted game, with and without, can be compared. */
 int lift_running_original(const char *name);
 
@@ -158,7 +159,9 @@ void lift_poll(void);
     static void lifted_ret_##name(void) { lifted_##name(); ret; }                \
     void name(void)                                                              \
     {                                                                            \
-        static int verify = -1;                                                  \
+        static int verify = -1, original = -1;                                   \
+        if (original < 0) original = lift_running_original(#name);               \
+        if (original) { orig_##name(); return; }                                 \
         LIFT_POLL();                                                             \
         if (verify < 0) verify = lift_verifying(#name);                          \
         if (verify) lift_verify_call(#name, orig_##name, lifted_ret_##name, far); \

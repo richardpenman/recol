@@ -53,7 +53,6 @@ enum {
 /* map_cursor_blink's and unit_animate_move's data. */
 enum {
     CURSOR_SPRITE = 0x13,               /* ICONS.SS: the cursor at zoom 0 (+ the zoom level) */
-    UNIT_SLIDE_SAVE_SURFACE = 0x8330,   /* a surface record: what is under a sliding unit */
     HEADER_FLAG_FAST_SLIDE = 0x1000,    /* HEADER_FLAGS: 8 ticks a step instead of 10 */
 };
 

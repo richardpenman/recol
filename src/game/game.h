@@ -159,6 +159,12 @@ enum {
     TRIBE_NAME_ADJECTIVE = 0x02,    /* "Inca" */
     TRIBE_NAME_TREASURE = 0x04,     /* "Jewelled Relics" */
     COUNTRY_NAMES = 0x8d42,         /* the 4 Europeans' @COUNTRY ("England") */
+    /* (NAMES.TXT @ACTIONS) words: string table indices of the lines of the menu shown entering a village: trade,
+       hostile trade, establish a mission, denounce (a format for the mission's people), learn,
+       speak with the chief, incite, demand tribute, attack, leave */
+    VILLAGE_ACTION_LABELS = 0x932a,
+    /* a word per European nation: string table indices (NAMES.TXT @MISSION; MISSION0's first string) */
+    MISSION_NATION_NAMES = 0x97f8,
     OTHER_NAMES = 0x2db0,           /* NAMES.TXT @OTHER_NAMES: Forest, River, Major River, Minor
                                        River, Unexplored (LABELS.TXT's words follow at 0x2dba) */
     LABEL_END_OF_TURN = 0x2dbe,
@@ -1869,6 +1875,191 @@ enum {
     EUROPE_HUMAN_SHIP = 0x14e,              /* word: the ship EUROPE_HUMAN_HAS_SHIP is about */
     FATHER_PETER_MINUIT = 2,                /* nation_has_founding_father: the natives' land is free */
     FATHER_FERDINAND_MAGELLAN = 5,          /* the voyages are shorter */
+};
+
+/* ---- saving and loading (overlay 26, saves.c) ----
+ * A save file (COLONY00.SAV ... COLONY09.SAV) holds the signature "COLONIZE", the version (a
+ * word), the map's width and height, the game header, the players, the nations' views, the
+ * colonies, units, European nations, villages and tribes, the tables of the nations and regions
+ * (the blocks of saves.c), the map's four layers, the path finding's grids, the seeds and the
+ * trade routes. */
+enum {
+    SAVE_VERSION = 0x81a,                   /* word: a file of another version is refused */
+    TRADE_ROUTES_SEGMENT = 0x1c32,          /* the trade routes' records (12 of 0x4a bytes) are at
+                                               its offset 0 */
+    TRADE_ROUTES_SIZE = 0x378,
+    GAME_HEADER = 0x5380,                   /* the game header: 0x8e bytes (YEAR, SEASON ...) */
+    GAME_HEADER_SIZE = 0x8e,
+    PLAYERS_SIZE = 4 * PLAYER_SIZE,
+    SAVED_AI_STATE = 0x9184,                /* 8 bytes kept with the computer players' tables (less certain) */
+    AI_REGION_PLANS = 0x91cc,               /* 8 x 16 bytes: per nation and land region (the computer
+                                               players', less certain) */
+    SAVE_SLOT_FILLED = 0xa60c,              /* a byte per slot: the save slots' list found a game there */
+    SAVE_SLOTS = 8,                         /* the slots offered when saving (10 when loading: the */
+    LOAD_SLOTS = 10,                        /*   last two are the autosaves) */
+    /* strings and GAME.TXT sections */
+    SAVE_FILE_PREFIX = 0x20e2,              /* "COLONY" */
+    SAVE_FILE_SUFFIX = 0x20e9,              /* ".SAV" */
+    SAVE_SLOT_EMPTY = 0x20ee,               /* "(EMPTY)" */
+    SAVE_GAME_SECTION = 0x20f6,             /* "SAVEGAME": the save slots' list */
+    SAVE_GOOD_SECTION = 0x20ff,             /* "SAVEGOOD" */
+    SAVE_MEMORY_SECTION = 0x2108,           /* "SAVEMEM" */
+    SAVE_ERROR_SECTION = 0x2110,            /* "SAVEERROR" */
+    LOAD_GAME_SECTION = 0x211a,             /* "LOADGAME" */
+    LOAD_GOOD_SECTION = 0x2123,             /* "LOADGOOD" */
+    LOAD_NOT_SECTION = 0x212c,              /* "LOADNOT": not a save file (or a newer one) */
+    LOAD_OLD_SECTION = 0x2134,              /* "LOADOLD": an older version's */
+    LOAD_SIZE_SECTION = 0x213c,             /* "LOADSIZE": a map of another size */
+    LOAD_MEMORY_SECTION = 0x2145,           /* "SAVEMEM" */
+    LOAD_ERROR_SECTION = 0x214d,            /* "LOADERROR" */
+    FILE_LIST_PREVIOUS = 0x2158,            /* "(More)": file_choose_dialog's previous page */
+    FILE_LIST_NEXT = 0x215f,                /* "(More)": its next page */
+    FILE_MODE_WRITE = 0x2176,               /* "wb" */
+    SAVE_FILE_SIGNATURE = 0x217a,           /* "COLONIZE" */
+    FILE_MODE_READ = 0x2183,                /* "rb" */
+    FILE_MODE_READ_2 = 0x2186,              /* "rb" */
+    /* game_save_file's and game_load_file's results */
+    SAVE_OK = 0, SAVE_FAILED = 1, SAVE_NO_MEMORY = 2,
+    LOAD_OK = 0, LOAD_FAILED = 1, LOAD_NOT_A_SAVE = 2, LOAD_OLD_VERSION = 3, LOAD_WRONG_SIZE = 4,
+    LOAD_NO_MEMORY = 5,
+};
+
+/* ---- the names read at the start (names.c): NAMES.TXT's, LABELS.TXT's and PEDIA.TXT's sections ---- */
+enum {
+    NAMES_TEXT_FILE = 0x882,                /* "NAMES" */
+    LABELS_TEXT_FILE = 0x888,               /* "LABELS" */
+    PEDIA_TEXT_FILE_2 = 0x22ec,             /* "PEDIA" (names_load's) */
+    STRING_TABLE_SIZE = 0x1a2c,             /* string_table_create's: the bytes of the names */
+    TERRAIN_TYPE_SIZE = 16,
+    TERRAIN_TYPE_BEST_YIELD = 0x06,         /* byte: the most a colonist makes there of the goods 1 to 8,
+                                               weighted by the goods' MARKET_INITIAL_PRICE_HIGH */
+    NATION_ABBREVIATIONS = 0x97f0,          /* words: @NATIONABBREV */
+    UNIT_CLASSES = 0x9602,                  /* 8 records of 4 bytes: @CLASS's name, a number */
+    ORDER_NAMES = 0x9804,                   /* 13 words: @ORDERS */
+    ORDER_LETTERS = 0x54de,                 /* 13 bytes: their keys */
+    VALUE_NAMES = 0x9340,                   /* 4 words: @VALUES */
+    ATTITUDE_NAMES = 0x9348,                /* 5 words: @ATTITUDE */
+    ATTITUDINAL_NAMES = 0x9352,             /* 5 words: @ATTITUDINAL */
+    GAME_COLORS = 0x830,                    /* 10 bytes: @COLORS (TEXT_COLOR_DEFAULT ...; +6 unused) */
+    INFO_LABELS = 0x96f4,                   /* 4 words: LABELS.TXT @INFO */
+    ROUTE_LABELS = 0x93de,                  /* 9 words: @ROUTE */
+    COLONY_MISC_LABELS = 0x9398,            /* 3 words: @CMISC */
+    COLONY_TITLE_LABELS = 0x939e,           /* 10 words: @CTITLE */
+    NAMES_SEASONS_SECTION = 0x21ac,         /* "SEASONS" */
+    NAMES_UNFORESTED_SECTION = 0x21b4,      /* "UNFORESTED" */
+    NAMES_FORESTED_SECTION = 0x21bf,        /* "FORESTED" */
+    NAMES_OTHER_SECTION = 0x21c8,           /* "OTHER" */
+    NAMES_OTHER_NAMES_SECTION = 0x21ce,     /* "OTHER_NAMES" */
+    NAMES_RESOURCE_SECTION = 0x21da,        /* "RESOURCE" */
+    NAMES_COUNTRY_SECTION = 0x21e3,         /* "COUNTRY" */
+    NAMES_NATIONALITY_SECTION = 0x21eb,     /* "NATIONALITY" */
+    NAMES_NATION_ABBREVIATION_SECTION = 0x21f7, /* "NATIONABBREV" */
+    NAMES_HOME_PORT_SECTION = 0x2204,       /* "HOMEPORT" */
+    NAMES_COLONY_NAME_SECTION = 0x220d,     /* "COLONYNAME" */
+    NAMES_LEADER_NAME_SECTION = 0x2218,     /* "LEADERNAME" */
+    NAMES_MISSION_SECTION = 0x2223,         /* "MISSION" */
+    NAMES_DIFFICULTY_SECTION = 0x222b,      /* "DIFFICULTY" */
+    NAMES_CLASS_SECTION = 0x2236,           /* "CLASS" */
+    NAMES_BUILDING_SECTION = 0x223c,        /* "BUILDING" */
+    NAMES_SCENARIO_SECTION = 0x2245,        /* "SCENARIO" */
+    NAMES_JOB_SECTION = 0x224e,             /* "JOB" */
+    NAMES_CARGO_SECTION = 0x2252,           /* "CARGO" */
+    NAMES_UNIT_SECTION = 0x2258,            /* "UNIT" */
+    NAMES_ORDERS_SECTION = 0x225d,          /* "ORDERS" */
+    NAMES_ACTIONS_SECTION = 0x2264,         /* "ACTIONS" */
+    NAMES_VALUES_SECTION = 0x226c,          /* "VALUES" */
+    NAMES_ATTITUDE_SECTION = 0x2273,        /* "ATTITUDE" */
+    NAMES_ATTITUDINAL_SECTION = 0x227c,     /* "ATTITUDINAL" */
+    NAMES_LEVELS_SECTION = 0x2288,          /* "LEVELS" */
+    NAMES_TRIBES_SECTION = 0x228f,          /* "TRIBES" */
+    NAMES_FOUNDING_SECTION = 0x2296,        /* "FOUNDING" */
+    NAMES_FATHERS_SECTION = 0x229f,         /* "FATHERS" */
+    NAMES_COLORS_SECTION = 0x22a7,          /* "COLORS" */
+    LABELS_INFO_SECTION = 0x22ae,           /* "INFO" */
+    LABELS_MISC_SECTION = 0x22b3,           /* "MISC" */
+    LABELS_ROUTE_SECTION = 0x22b8,          /* "ROUTE" */
+    LABELS_COLONY_MISC_SECTION = 0x22be,    /* "CMISC" */
+    LABELS_COLONY_TITLE_SECTION = 0x22c4,   /* "CTITLE" */
+    LABELS_COLONY_MESSAGE_SECTION = 0x22cb, /* "CMESSAGE" */
+    LABELS_EUROPE_SECTION = 0x22d4,         /* "EUROLABEL" */
+    PEDIA_MISCELLANEOUS_SECTION = 0x22de,   /* "MISCELLANEOUS" */
+};
+
+/* ---- starting the program and a game (overlay 26, start.c) ---- */
+enum {
+    UNIT_SLIDE_SAVE_SURFACE = 0x8330,       /* a surface record (32 x 32): what is under a sliding unit */
+    MAP_GENERATED = 0x18c,                  /* word: the map is generated (its size not read from a .MP file) */
+    MAP_TILE_COUNT = 0x85a4,                /* long: the map's width x height */
+    MAP_ERROR = 0x158,                      /* word: map_load's failing step (new_game_create copies it to
+                                               STARTUP_ERROR) */
+    NEW_WORLD_MAP_WIDTH = 0x3a,             /* a generated map's size */
+    NEW_WORLD_MAP_HEIGHT = 0x48,
+    AMERICA_MAP_NAME = 0x2166,              /* chars: "AMER2.MP", or the .MP file the player chose */
+    MAP_FILE_CHOSEN = 0x2174,               /* word: another map file than AMER2.MP was chosen */
+    CONTINUE_SAVED_GAME = 0x104,            /* word: opening_menu loads COLONY10.SAV instead of showing the
+                                               menu (a command line option; set again by
+                                               game_check_end_conditions) */
+    GAME_LOADED = 0x829,                    /* byte: the game was loaded, not created (game_loop clears it) */
+    KEEP_VIDEO_MODE = 0x82a,                /* byte: a command line option: the video mode is not set
+                                               (and the opening's palette kept) (less certain) */
+    EXTRA_RANDOM_SEED = 0x83a8,             /* word: a third seed program_run takes from the clock */
+    MESSAGE_STYLE_COLORS = 0x1f40,          /* words 0x1f40-0x1f52: the message boxes' colours (MESSAGE_TEXT_COLORS
+                                               at 0x1f4a among them) */
+    MESSAGE_GAME_STYLE = 0x1f64,            /* word: 1 with the game's style, 0 with the opening's */
+    MESSAGE_BOX_BACKGROUND = 0x1f6c,        /* word: the surface record tiled behind a message (the
+                                               message boxes' MESSAGE_BACKGROUND) */
+    GAME_MESSAGE_BACKGROUND = 0x93f0,       /* surface records of 32 x 24: "woodtile", */
+    PARCHMENT_BACKGROUND = 0x93f8,          /*   "parch", */
+    OPENING_MESSAGE_BACKGROUND = 0x9400,    /*   "opentile" (its pixels in UNIT_SLIDE_SAVE_SURFACE's) */
+    BACKGROUND_PATTERN_2 = 0x82e,           /* word: a surface record (PARCHMENT_BACKGROUND) */
+    SOUND_SETTINGS = 0x260a,                /* words 0x260a-0x2616: the sound card's settings for
+                                               sound_initialize (command line options) (less certain) */
+    TEXT_INPUT = 0x9820,                    /* chars: what message_show_text_input's player typed */
+    MULTIPLAYER_FLAG = 0x80,                /* in MULTIPLAYER_FLAGS */
+    PLAYER_CONTROL_COMPUTER = 1,            /* PLAYER_CONTROL: (0 the human player) */
+    PLAYER_CONTROL_WITHDRAWN = 2,           /*   not in the game */
+    PLAYER_UNKNOWN_30 = 0x30,               /* byte: cleared for a new game */
+    NATION_CHOICE_MULTIPLAYER = 4,          /* player_nation_choose's choice after the four nations */
+    /* the opening's choices (BEGINMENU) */
+    BEGIN_NEW_WORLD = 1, BEGIN_CUSTOM_WORLD = 3, BEGIN_AMERICA = 2, BEGIN_LOAD = 4, BEGIN_HALL_OF_FAME = 5,
+    CONTINUE_SLOT = 10,                     /* COLONY10.SAV */
+    DEMONSTRATION_SLOT = 5,                 /* COLONY05.SAV: loaded when the game runs by itself (a game
+                                               before 1700) */
+    /* strings, file names and GAME.TXT sections */
+    TERRAIN_SHEET_NAME = 0x20da,            /* "terrain" */
+    WOOD_PANEL_PICTURE_3 = 0x2189,          /* "WOODPANL" (new_game_choose_settings') */
+    WOOD_PANEL_PICTURE_2 = 0x236b,          /* "WOODPANL" */
+    LEADER_NAME_SECTION = 0x2192,           /* "LEADERNAME" */
+    NATION_INTRODUCTION_SECTION = 0x219d,   /* "NATION0A": the nation's digit and the letter (A, B) added */
+    MULTIPLAYER_SECTION = 0x21a6,           /* "MULTI" */
+    KING_BACKGROUND_PICTURE = 0x22f2,       /* "KINGLSS" (and the first argument) */
+    KING_COUNTRY_SHEETS = 0x22fa,           /* "ENGLND", "FRANCE" (0x2301), "SPAIN" (0x2308), "DUTCH" (0x230e) */
+    KING_SHEET = 0x2314,                    /* "KING1" */
+    KING_LOSE_SHEET = 0x231a,               /* "KINGLOSE" */
+    KING_WIN_SHEET = 0x2323,                /* "KINGWIN" */
+    KING_FONT_NAME = 0x232b,                /* "FONTKING" */
+    VICEROY_SECTION = 0x2334,               /* "VICEROY" (the Dutch: "VICEROY2") */
+    OPENING_PICTURE = 0x233c,               /* "OPENMENU" */
+    OPENING_PICTURE_2 = 0x2374,             /* "OPENMENU" */
+    BEGIN_MENU_SECTION = 0x2345,            /* "BEGINMENU" */
+    AMERICA_SECTION = 0x234f,               /* "AMERICA": the America map or another file */
+    MAP_FILE_PATTERN = 0x2357,              /* "*.MP" */
+    MAP_TO_LOAD_SECTION = 0x235c,           /* "MAPTOLOAD" */
+    GAME_TEXT_FILE_2 = 0x2366,              /* "GAME" */
+    PALETTE_FILE_NAME = 0x237d,             /* "viceroy.pal" */
+    LARGE_FONT_NAME = 0x2389,               /* "fontintr" */
+    TINY_FONT_NAME = 0x2392,                /* "fonttiny" */
+    MOUSE_ARROW_SHEET_NAME = 0x239b,        /* "cursor" */
+    WOOD_TILE_SHEET_NAME = 0x23a2,          /* "woodtile" */
+    PARCHMENT_SHEET_NAME = 0x23ab,          /* "parch" */
+    OPENING_TILE_SHEET_NAME = 0x23b1,       /* "opentile" */
+    SOUND_DRIVER_FILE_NAME = 0x23ba,        /* "#SOUND.COL" */
+    /* STARTUP_ERROR's values */
+    STARTUP_NO_PALETTE = 0x13, STARTUP_NO_SURFACE = 0x14, STARTUP_NO_LARGE_FONT = 0x15,
+    STARTUP_NO_TINY_FONT = 0x16, STARTUP_NO_MOUSE_ARROW = 0x17, STARTUP_NO_SPRITE_ARENA = 0x18,
+    STARTUP_NO_SPRITES = 0x19, STARTUP_NO_WOOD_TILE = 0x1a, STARTUP_NO_PARCHMENT = 0x1b,
+    STARTUP_NO_WOOD_TILE_SHEET = 0x1c, STARTUP_NO_PARCHMENT_SHEET = 0x1d, STARTUP_NO_OPENING_TILE_SHEET = 0x1e,
+    STARTUP_NO_TILE_MEMORY = 0x321, STARTUP_NO_TILE_SHEET = 0x322,
 };
 
 #endif
