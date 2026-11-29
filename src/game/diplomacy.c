@@ -98,12 +98,12 @@ LIFTED_FAR(message_set_great_text) /* void (int slot, char *suffix, int line) */
     uint16_t saved = SP;
     SP = (uint16_t)(bp - 0x54);
     CALLF(crt_strcpy, name, GREAT_SECTION);
-    CALLF(crt_strcat, name, arg_far(1));
+    CALLF(crt_strcat, name, entry_arg(saved, 1));
     uint16_t text = name;
     if (!CALLF(text_file_open_section, GAME_TEXT_FILE, name))
-        for (int16_t i = 0; i <= S16(arg_far(2)); i++)
+        for (int16_t i = 0; i <= S16(entry_arg(saved, 2)); i++)
             text = CALLF0(text_file_read_line);
-    CALLF(message_set_string, arg_far(0), text, DS);
+    CALLF(message_set_string, entry_arg(saved, 0), text, DS);
     CALLF0(text_file_close);
     SP = saved;
     return_nothing();
@@ -117,11 +117,11 @@ LIFTED_FAR(message_set_meekness_text) /* void (int slot, int meek) */
     uint16_t saved = SP;
     SP = (uint16_t)(bp - 0x56);
     if (!CALLF(text_file_open_section, GAME_TEXT_FILE, MEEKNESS_SECTION)) {
-        int16_t lines = arg_far(1) == 0 ? 2 : 1;
+        int16_t lines = entry_arg(saved, 1) == 0 ? 2 : 1;
         for (int16_t i = 0; lines > i; i++)
             text = CALLF0(text_file_read_line);
     }
-    CALLF(message_set_string, arg_far(0), text, DS);
+    CALLF(message_set_string, entry_arg(saved, 0), text, DS);
     CALLF0(text_file_close);
     SP = saved;
     return_nothing();

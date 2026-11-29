@@ -59,11 +59,11 @@ static void calm_tribe(int16_t nation, int16_t change)
  * for the computer players. */
 LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /* int (int nation, int tribe nation, int unit, int d) */
 {
-    int16_t nation = S16(arg_far(0)), tribe = S16(arg_far(1));
-    int16_t mover = S16(arg_far(2));
+    uint16_t saved = SP;
+    int16_t nation = S16(entry_arg(saved, 0)), tribe = S16(entry_arg(saved, 1));
+    int16_t mover = S16(entry_arg(saved, 2));
     int16_t wagon = -1, colony = -1, result = 0, angry = 0, gave = 0;
     int human = is_human_european(nation);
-    uint16_t saved = SP;
     uint16_t bp = (uint16_t)(SP - 2);
     uint16_t order = (uint16_t)(bp - 0x2a);    /* 16 bytes: the goods by worth (sort_keys_with_bytes) */
     SP = (uint16_t)(bp - 0x56);
@@ -108,35 +108,35 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
     }
     x = unit_byte(mover, UNIT_X);
     y = unit_byte(mover, UNIT_Y);
-    nx = S16(x + direction_dx(S16(arg_far(3))));
-    ny = S16(y + direction_dy(S16(arg_far(3))));
+    nx = S16(x + direction_dx(S16(entry_arg(saved, 3))));
+    ny = S16(y + direction_dy(S16(entry_arg(saved, 3))));
     if (unit_byte(mover, UNIT_STATUS) & UNIT_STATUS_NATIVE_VISITING)
         goto done;
     if (S16(CALLF(map_village_nation, U16(x), U16(y))) >= 0)
         goto done;
     {
         int16_t stack = ai_stack_at(nx, ny);
-        set_arg_far(2, U16(stack));
+        set_entry_arg(saved, 2, U16(stack));
         if (unit_nation_of(mover) < EUROPEAN_NATION_COUNT) {
             /* a European unit moved next to the brave: only a wagon train counts */
             if (unit_type_of(stack) != WAGON_TRAIN)
                 goto done;
             wagon = mover;
-            set_arg_far(3, arg_far(3) ^ 4);
-            if (S16(arg_far(2)) < 0)
+            set_entry_arg(saved, 3, entry_arg(saved, 3) ^ 4);
+            if (S16(entry_arg(saved, 2)) < 0)
                 goto done;
         } else {
             if (stack >= 0 && unit_type_of(stack) == WAGON_TRAIN)
                 wagon = stack;
             colony = S16(CALLF(colony_at, U16(nx), U16(ny)));
-            set_arg_far(2, U16(mover));
+            set_entry_arg(saved, 2, U16(mover));
         }
     }
-    int16_t brave = S16(arg_far(2));
+    int16_t brave = S16(entry_arg(saved, 2));
     x = unit_byte(brave, UNIT_X);
     y = unit_byte(brave, UNIT_Y);
-    nx = S16(x + direction_dx(S16(arg_far(3))));
-    ny = S16(y + direction_dy(S16(arg_far(3))));
+    nx = S16(x + direction_dx(S16(entry_arg(saved, 3))));
+    ny = S16(y + direction_dy(S16(entry_arg(saved, 3))));
     if ((int8_t)unit_byte(brave, UNIT_HOME_VILLAGE) < 0)
         goto done;
     CALLF(village_select, U16((int8_t)unit_byte(brave, UNIT_HOME_VILLAGE)));
@@ -186,7 +186,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
                     set_message_number(0, asked);
                     set_message_number(1, colony_goods(FOOD));
                     if (human) {
-                        redraw_unit_tile(S16(arg_far(2)));
+                        redraw_unit_tile(S16(entry_arg(saved, 2)));
                         choice = show_leader(INDIAN_BEG_FOOD_SECTION);
                     } else
                         choice = nation == 2 ? 1 : 2;
@@ -240,7 +240,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
                 }
                 int16_t convert = S16(CALLF(unit_create, COLONIST, data_byte(colony_field(COLONY_NATION)),
                                             data_byte(colony_field(COLONY_X)), data_byte(colony_field(COLONY_Y))));
-                set_arg_far(2, U16(convert));
+                set_entry_arg(saved, 2, U16(convert));
                 if (convert < 0)
                     goto done;
                 set_unit_byte(convert, UNIT_SPECIALTY, INDIAN_CONVERT);
@@ -252,7 +252,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
             set_message_number(0, given);
             add_colony_goods(FOOD, given);
             if (human) {
-                redraw_unit_tile(S16(arg_far(2)));
+                redraw_unit_tile(S16(entry_arg(saved, 2)));
                 show_leader(INDIAN_GIVE_FOOD_SECTION);
             }
             goto happened;
@@ -296,7 +296,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         CALLF(message_set_table_string, 2, cargo_name(cargo));
         add_colony_goods(cargo, amount);
         if (human) {
-            redraw_unit_tile(S16(arg_far(2)));
+            redraw_unit_tile(S16(entry_arg(saved, 2)));
             show_leader(INDIAN_GIVE_STUFF_SECTION);
         }
         goto happened;
@@ -347,7 +347,7 @@ again:
         set_message_number(0, amount);
         if (human) {
             CALLF(music_change_mood, tribe_mood_music());
-            redraw_unit_tile(S16(arg_far(2)));
+            redraw_unit_tile(S16(entry_arg(saved, 2)));
             choice = show_leader(INDIAN_CITY_SECTION);
         } else {
             choice = 2;
@@ -361,7 +361,7 @@ again:
         set_data_word(village_alarm_field, 0);
         calm_tribe(nation, S16(S16(best << 2) / -100));
         add_colony_goods(cargo, S16(-amount));
-        brave = S16(arg_far(2));
+        brave = S16(entry_arg(saved, 2));
         if (cargo == MUSKETS) {
             if (!CALLF(unit_is_armed, U16(brave)))
                 set_unit_byte(brave, UNIT_TYPE, (uint8_t)(unit_type_of(brave) + 1));
@@ -390,7 +390,7 @@ again:
         CALLF(map_view_centre_on, U16(nx), U16(ny), 0);
         CALLF(unit_animate_move, U16(mover), 0xc0, 0xffff, U16(x), U16(y), U16(nx), U16(ny));
         CALLF(map_view_draw_area, U16(nx), U16(ny), 2, 2, 1);
-        redraw_unit_tile(S16(arg_far(2)));
+        redraw_unit_tile(S16(entry_arg(saved, 2)));
         choice = show_leader(INDIAN_WAGONS_SECTION);
     } else
         choice = 1;

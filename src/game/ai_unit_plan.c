@@ -1682,7 +1682,17 @@ L_5a78:
     return V(0xb6);
 }
 
-LIFTED_FAR(ai_unit_plan) /* int (int unit) */
+static int any_human_player(void)
+{
+    for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++)
+        if (is_human_player(nation))
+            return 1;
+    return 0;
+}
+
+/* (checked while a human player plays: in the automated game the news of what the unit does is
+ * shown and times out on the clock) */
+LIFTED_FAR_CHECKED_WHEN(ai_unit_plan, any_human_player()) /* int (int unit) */
 {
     uint16_t entry_sp = SP;
     /* (kept for a call within a call: the original's locals are on its stack) */

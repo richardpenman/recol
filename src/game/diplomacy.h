@@ -20,6 +20,11 @@ static inline uint16_t frame_open(uint16_t bytes)
     return saved;
 }
 
+/* A far function's argument n (and its change in place) once its frame has moved the stack
+ * pointer: from the stack pointer at the entry. */
+static inline uint16_t entry_arg(uint16_t entry, int n) { return RW(SS, (uint16_t)(entry + 4 + 2 * n)); }
+static inline void set_entry_arg(uint16_t entry, int n, uint16_t value) { WW(SS, (uint16_t)(entry + 4 + 2 * n), value); }
+
 /* What nations_update_relations will do for two nations: 0 nothing, else the section of the news
  * it shows (and waits): with NATION_RANK_ORDER as it is, or as european_nations_rank may leave it
  * (the human player ranked first or not). */

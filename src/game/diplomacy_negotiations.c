@@ -52,10 +52,10 @@ static void great_text(uint16_t slot, uint16_t suffix, int16_t nation) { CALLF(m
 
 /* The nation's units near the other's colonies leave for Europe, bound back for its landing
  * place (armed: only units with an attack above 1). */
-static void units_near_colonies_to_europe(int16_t nation, int16_t colony_nation, int armed)
+static void units_near_colonies_to_europe(uint16_t entry, int16_t nation, int16_t colony_nation, int armed)
 {
     for (int16_t unit = 0; unit < S16(data_word(UNIT_COUNT)); unit++) {
-        set_arg_far(2, U16(unit));
+        set_entry_arg(entry, 2, U16(unit));
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) != (uint8_t)nation)
             continue;
         if (is_ship_type(unit_type_of(unit)))
@@ -75,7 +75,7 @@ static void units_near_colonies_to_europe(int16_t nation, int16_t colony_nation,
             set_unit_byte(unit, UNIT_GOTO_Y, data_byte((uint16_t)(nation_record(nation) + EUROPEAN_NATION_LANDING_Y)));
         }
     }
-    set_arg_far(2, data_word(UNIT_COUNT));
+    set_entry_arg(entry, 2, data_word(UNIT_COUNT));
 }
 
 /* A European nation's unit meets another's (or a scout visits its colony: `talk`). A computer
@@ -103,8 +103,8 @@ static int negotiation_quiet(int16_t nation, int16_t other)
 
 LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S16(arg_far(1)))) /* int (int nation, int other, int unit, int d, int talk) */
 {
-    int16_t nation = S16(arg_far(0)), other = S16(arg_far(1));
     uint16_t saved = SP;
+    int16_t nation = S16(entry_arg(saved, 0)), other = S16(entry_arg(saved, 1));
     uint16_t bp = (uint16_t)(SP - 2);
     uint16_t text = (uint16_t)(bp - 0x5a), tone = (uint16_t)(bp - 0x7e);
     uint16_t strongest_p = (uint16_t)(bp - 0x90), own_p = (uint16_t)(bp - 4), total_p = (uint16_t)(bp - 0xc2);
@@ -123,7 +123,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     }
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
         goto end;
-    talk = S16(arg_far(4));
+    talk = S16(entry_arg(saved, 4));
     if (!(relation(nation, other) & RELATION_MET)) {
         talk = 1;
         CALLF(first_event_show, 10);
@@ -257,11 +257,11 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         manly = 1;
     war_wanted = war;
     /* goods the other wants from the player's colony next to his unit */
-    if ((unit_byte(S16(arg_far(2)), UNIT_NATION) & 0x0f) == (uint8_t)other) {
-        int16_t unit = S16(arg_far(2));
+    if ((unit_byte(S16(entry_arg(saved, 2)), UNIT_NATION) & 0x0f) == (uint8_t)other) {
+        int16_t unit = S16(entry_arg(saved, 2));
         nearest = S16(CALLF(colony_find_nearest, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), U16(other), 0xffff));
-        int16_t cx = S16(unit_byte(unit, UNIT_X) + direction_dx(S16(arg_far(3))));
-        int16_t cy = S16(unit_byte(unit, UNIT_Y) + direction_dy(S16(arg_far(3))));
+        int16_t cx = S16(unit_byte(unit, UNIT_X) + direction_dx(S16(entry_arg(saved, 3))));
+        int16_t cy = S16(unit_byte(unit, UNIT_Y) + direction_dy(S16(entry_arg(saved, 3))));
         int16_t colony = S16(CALLF(colony_at, U16(cx), U16(cy)));
         if (colony >= 0 && nearest >= 0) {
             CALLF(colony_select, U16(nearest));
@@ -320,7 +320,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         if (CALLF(random_between, 0, 1))
             demand = 0;
     }
-    if (arg_far(4) == 0 && !war && threat && (relation(nation, other) & RELATION_PEACE))
+    if (entry_arg(saved, 4) == 0 && !war && threat && (relation(nation, other) & RELATION_PEACE))
         goto end;
     if (war && (relation(nation, other) & RELATION_PEACE) && (mutual || attack(other) < attack(nation))) {
         yields = 1;
@@ -339,7 +339,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     great_text(3, DEEDS_SUFFIX, other);
     CALLF(crt_strcpy, text, HELLO_SECTION);
     if (!(relation(nation, other) & RELATION_MET))
-        CALLF(crt_strcat, text, is_ship_type(unit_type_of(S16(arg_far(2)))) ? AHOY_SUFFIX : FIRST_SUFFIX);
+        CALLF(crt_strcat, text, is_ship_type(unit_type_of(S16(entry_arg(saved, 2)))) ? AHOY_SUFFIX : FIRST_SUFFIX);
     else
         CALLF(crt_strcat, text, tone);
     if (usa)
@@ -388,10 +388,10 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         }
         choice = show(text, other);
         if (choice == 2) {
-            uint16_t unit_argument = arg_far(2);
+            uint16_t unit_argument = entry_arg(saved, 2);
             int16_t at_sea = 0;
             for (int16_t unit = 0; unit < S16(data_word(UNIT_COUNT)); unit++) {
-                set_arg_far(2, U16(unit));
+                set_entry_arg(saved, 2, U16(unit));
                 if ((unit_byte(unit, UNIT_NATION) & 0x0f) != (uint8_t)nation || unit_type_of(unit) != PRIVATEER)
                     continue;
                 if ((uint8_t)(unit_byte(unit, UNIT_X) - (uint8_t)nation) != 0xec)
@@ -405,7 +405,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
             if (at_sea && CALLF(random_between, 0, U16(at_sea)))
                 war = 0;
             demand = S16(demand / (at_sea + 1));
-            set_arg_far(2, unit_argument);
+            set_entry_arg(saved, 2, unit_argument);
         }
     }
     /* sieges */
@@ -428,7 +428,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
                 demand = 0;
             sieged = 1;
             war = 0;
-            units_near_colonies_to_europe(nation, other, 1);
+            units_near_colonies_to_europe(saved, nation, other, 1);
         }
     }
     /* tribute */
@@ -604,7 +604,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         }
         if (withdraw) {
             set_data_word(AI_UNKNOWN_1740, 1);
-            units_near_colonies_to_europe(other, nation, 0);
+            units_near_colonies_to_europe(saved, other, nation, 0);
         }
     }
     if (choice == 3) {
