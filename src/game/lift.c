@@ -29,11 +29,16 @@ int lift_verifying(const char *name)
         return 0;
     if (strcmp(list, "all") == 0)
         return 1;
-    size_t n = strlen(name);
-    for (const char *p = list; (p = strstr(p, name)) != NULL; p += n)
-        if ((p == list || p[-1] == ',') && (p[n] == 0 || p[n] == ','))
-            return 1;
-    return 0;
+    /* "all,-name,-name...": all but those (callers left unchecked so that what they call is
+     * checked on its own calls: a call made while one is checked is not) */
+    if (strncmp(list, "all,", 4) == 0) {
+        size_t n = strlen(name);
+        for (const char *p = list; (p = strstr(p, name)) != NULL; p += n)
+            if (p > list && p[-1] == '-' && p[-2] == ',' && (p[n] == 0 || p[n] == ','))
+                return 0;
+        return 1;
+    }
+    return name_listed(list, name);
 }
 
 uint16_t far_string_length(FarPointer string)
