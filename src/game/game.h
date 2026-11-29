@@ -760,6 +760,9 @@ enum {
 enum {
     TRIBE_VILLAGE_COUNTS = 0x962a,      /* a byte per tribe (0: extinct) */
     VILLAGE_CARGO_SCORES = 0x9e78,      /* a word per cargo: what the selected village pays */
+    /* selected_village_compute_trade_values: a word per cargo, from the land around, the people
+       and the tribe; VILLAGE_CARGO_SCORES grows with what the village has, this with its needs */
+    VILLAGE_CARGO_DEMAND = 0x9e58,
 };
 
 /* Trade routes (overlay 18): 74-byte records (the name, +0x21 the stop count, from +0x22 stops of
@@ -1197,6 +1200,9 @@ enum {
     UNIT_UNKNOWN_12 = 0x12,     /* byte 0xff when created (a native unit: the TURN it was made) */
     UNIT_TOOLS = 0x15,          /* byte: a pioneer's tools (100 when created; the last hold's amount) */
     UNIT_UNKNOWN_16 = 0x16,     /* byte: 0 when created */
+    UNIT_NATIVE_TRIES = 0x16,   /* a brave's moves tried this turn (at most 20) */
+    UNIT_NATIVE_VISIT_TURN = 0x12,  /* word: the TURN a brave set out to visit a nation */
+    UNIT_STATUS_NATIVE_VISITING = 0x08, /* a brave visiting: it meets the nation's units next */
     UNIT_SPECIALTY = 0x17,      /* byte: the order of @JOB in NAMES.TXT (enum Specialty); a ship's
                                    trade route (low nibble) and next stop (high nibble) */
     UNIT_PREVIOUS_ON_TILE = 0x18,   /* word: unit index, or -1 */
@@ -1349,6 +1355,20 @@ enum {
     VILLAGE_NATION = 0x02,      /* byte: the tribe's nation (4 to 11) */
     VILLAGE_FLAGS = 0x03,       /* byte */
     VILLAGE_POPULATION = 0x04,  /* byte: village_create sets village_max_population; summed per tribe */
+    VILLAGE_FLAGS_WANTS_BRAVE = 0x01,   /* VILLAGE_FLAGS: its next growth trains a brave */
+    VILLAGE_FLAGS_CAPITAL = 0x04,       /* the tribe's capital (more people, more weight) */
+    VILLAGE_MISSION = 0x05,     /* signed byte: the nation of its mission (low 4 bits), -1: none */
+    VILLAGE_MISSION_JESUIT = 0x10,      /* its missionary is a Jesuit */
+    VILLAGE_GROWTH = 0x06,      /* signed byte: grows by the population each turn, up to 20 */
+    VILLAGE_FLAGS_TAUGHT = 0x02,        /* it taught a colonist its skill */
+    VILLAGE_FLAGS_VISITED = 0x08,       /* a scout spoke with its chief */
+    VILLAGE_FLAGS_ROBBED = 0x10,        /* it paid a tribute */
+    VILLAGE_HAGGLED_CARGO = 0x07,   /* signed byte: the cargo last haggled over (-2: haggling
+                                       refused, -1: none) */
+    VILLAGE_LAST_SOLD = 0x08,   /* signed byte: the cargo a European last sold it (-1: none) */
+    VILLAGE_LAST_BOUGHT = 0x09, /* signed byte: the cargo a European last bought there */
+    VILLAGE_ALARM = 0x0a,       /* a word per European nation: the village's own alarm */
+    MAXIMUM_VILLAGE_COUNT = 84,
     SELECTED_VILLAGE = 0x8d4c,  /* word: the index village_select was given */
     SELECTED_VILLAGE_RECORD = 0x8d4a,   /* word */
 };
@@ -1383,6 +1403,17 @@ enum {
     TRIBE_SIZE = 0x4e,
     TRIBE_LEVEL = 0x02,             /* byte: @TRIBES' fourth column (0: nomadic to 3: the Incas) */
     TRIBE_LAND_SALES = 0x05,        /* byte: land bought from the tribe, added to the price (less certain) */
+    TRIBE_FLAGS = 0x03,             /* byte: */
+    TRIBE_FLAGS_SIDED_WITH_KING = 0x20, /* has sided with the King after independence (INDIANGRUDGE) */
+    TRIBE_FLAGS_SIDES_WITH_KING = 0x40, /* will side with him whatever its alarm */
+    TRIBE_FLAGS_EXTINCT = 0x80,     /* its last village destroyed */
+    TRIBE_MUSKETS = 0x07,           /* signed byte: an armed brave uses one up (1 in difficulty+1) */
+    TRIBE_HORSE_HERDS = 0x08,       /* signed byte: the horses added each turn */
+    TRIBE_HORSES = 0x0a,            /* word: 50 make a brave mounted */
+    TRIBE_SILVER = 0x0c,            /* word: shared among its villages' silver to trade (less certain) */
+    TRIBE_GOODS_TRADED = 0x0e,      /* a word per cargo: fades by the level + 1 each turn */
+    TRIBE_UNKNOWN_2E = 0x2e,        /* a word per European nation: cleared each natives' turn */
+    TRIBE_TENSION = 0x36,           /* a signed byte per European nation: each 8 move the alarm */
     TRIBE_RELATIONS = 0x3a,
     TRIBE_ALARM = 0x46,             /* a word per European nation: the alarm, in percent (the
                                        leader's mood in messages is its quarter) */
