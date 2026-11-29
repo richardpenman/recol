@@ -926,7 +926,6 @@ enum {
     COLONY_SCREEN_MOUSE_AREA_COPY = 0x8d56, /* word */
     LAND_PANEL_PATTERN = 0x835,             /* byte: the pattern behind the land panel (less certain) */
     MOUSE_ARROW_SPRITES = 0x83a,            /* far pointer: the sheet whose sprite 1 is the pointer */
-    MESSAGE_INPUT_TEXT = 0x9820,            /* chars: what message_show_text_input returns */
     COLONY_NAME_SECTION = 0xd30,            /* "RENAMECOLONY" (GAME.TXT) */
     COLONY_SHORTAGE_SECTION = 0xbad,        /* "TUTORIAL16" (GAME.TXT): goods running short */
     CUSTOM_HOUSE_SECTION = 0xcb9,           /* "CUSTOM" (GAME.TXT) */
