@@ -12,6 +12,7 @@ res_0d1d_07e4 crt_strcpy
 res_0d1d_0816 crt_strcmp
 res_0d1d_0842 crt_strlen
 res_0d1d_08bc crt_strncmp
+res_0d1d_0c28 crt_memmax
 res_0d1d_0c56 crt_strchr
 res_0d1d_0c80 crt_stricmp
 res_0d1d_0cc2 crt_strnicmp
@@ -765,8 +766,8 @@ ovl01_0000_33ce mouse_screen_area
 ovl01_0000_3462 map_view_handle_click
 ovl01_0000_36e6 minimap_handle_click
 ovl01_0000_3752 status_panel_handle_click
-ovl01_0000_32ee view_mode_key_enter
-ovl01_0000_3344 move_mode_key_enter_or_space
+ovl01_0000_32ee move_mode_key_enter
+ovl01_0000_3344 view_mode_key_enter_or_space
 ovl01_0000_0e52 unit_select_next
 ovl01_0000_0fda selected_unit_wait
 ovl01_0000_0902 view_mode_enter
