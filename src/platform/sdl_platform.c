@@ -215,7 +215,10 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         SDL_RenderClear(P.renderer);
         extend_picture_edges(fitted, out_w, out_h, width, height);
         SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &fitted);
+        plat_profile_stop("present: draw (320x200)", profile);
+        profile = plat_profile_start();
         SDL_RenderPresent(P.renderer);
+        plat_profile_stop("present: swap", profile);
         return;
     }
     /* the scale, or less when the picture would not fit */
@@ -242,8 +245,10 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         if (borders[i].w > 0 && borders[i].h > 0)
             SDL_RenderFillRect(P.renderer, &borders[i]);
     SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &rect);
+    plat_profile_stop("present: draw", profile);
+    profile = plat_profile_start();
     SDL_RenderPresent(P.renderer);
-    plat_profile_stop("present: render", profile);
+    plat_profile_stop("present: swap", profile);
 }
 
 static void set_dirs(const char *game_dir)
@@ -429,12 +434,37 @@ static int translate_key(const SDL_KeyboardEvent *e)
     }
 }
 
+#ifdef __EMSCRIPTEN__
+/* The browser's turn (its events, the canvas shown), coming back at once: a message posted to
+ * ourselves. (emscripten_sleep(0) is a setTimeout, which browsers stretch to 4 ms once timeouts
+ * nest: 4 ms lost at every poll.) In a hidden tab, a timeout: the browser slows those down, and
+ * the game with them, as before. */
+EM_ASYNC_JS(void, yield_to_browser, (void), {
+    await new Promise((resolve) => {
+        if (document.hidden) {
+            setTimeout(resolve, 0);
+            return;
+        }
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => resolve();
+        channel.port2.postMessage(0);
+    });
+});
+#endif
+
+static void poll_events(void);
+
 void plat_poll(void)
 {
-    SDL_Event e;
 #ifdef __EMSCRIPTEN__
-    emscripten_sleep(0); /* ASYNCIFY: let the browser run */
+    yield_to_browser();
 #endif
+    poll_events();
+}
+
+static void poll_events(void)
+{
+    SDL_Event e;
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT:
@@ -642,8 +672,13 @@ void plat_delay(uint32_t ms)
 {
     uint32_t end = SDL_GetTicks() + ms;
     do {
+#ifdef __EMSCRIPTEN__
+        /* (a real wait: plat_poll's yield comes back at once) */
+        int32_t left = (int32_t)(end - SDL_GetTicks());
+        emscripten_sleep(left > 1 ? (unsigned)left : 1);
+        poll_events();
+#else
         plat_poll();
-#ifndef __EMSCRIPTEN__
         SDL_Delay(1);
 #endif
     } while ((int32_t)(end - SDL_GetTicks()) > 0 && !P.quit);
