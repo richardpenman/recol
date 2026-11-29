@@ -217,6 +217,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     ports_state_load(ports_before);
     sound_state_save(cards_after);
     sound_state_load(cards_before);
+    ems_verify_between();
     cpu = before;
     ret_sp = ret_before;
     lift_result_long = 0;
@@ -262,4 +263,5 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
         sound_state_load(cards_after);
         cpu = orig;
     }
+    ems_verify_end(len != 0);
 }

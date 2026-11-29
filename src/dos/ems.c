@@ -25,10 +25,92 @@ static int verbose;
 
 static uint8_t *frame(int p) { return mem + EMS_FRAME_SEG * 16u + (uint32_t)p * PAGE; }
 
+/* ---- the state for the replacement verification (src/game/lift.c): the frame is in the memory
+ * snapshot, the mapping and the pages written while a call is checked are kept here ---- */
+typedef struct { int handle, page; uint8_t *before, *after; } Written;
+static struct {
+    int recording;
+    Written *written;           /* the pages written by the run: their contents before */
+    int count, capacity;
+} runs[2];
+static int run;                 /* 0 the original's, 1 the replacement's */
+static struct { int handle, page; } slot_before[4], slot_after_original[4];
+
+static void note_written(int h, int page)
+{
+    if (!runs[run].recording)
+        return;
+    for (int i = 0; i < runs[run].count; i++)
+        if (runs[run].written[i].handle == h && runs[run].written[i].page == page)
+            return;
+    if (runs[run].count == runs[run].capacity) {
+        runs[run].capacity = runs[run].capacity ? runs[run].capacity * 2 : 4;
+        runs[run].written = realloc(runs[run].written, sizeof(Written) * (size_t)runs[run].capacity);
+    }
+    Written *w = &runs[run].written[runs[run].count++];
+    w->handle = h;
+    w->page = page;
+    w->before = malloc(PAGE);
+    w->after = NULL;
+    memcpy(w->before, handles[h].pages[page], PAGE);
+}
+
+static void forget(int r)
+{
+    for (int i = 0; i < runs[r].count; i++) {
+        free(runs[r].written[i].before);
+        free(runs[r].written[i].after);
+    }
+    runs[r].count = 0;
+    runs[r].recording = 0;
+}
+
+static void restore_before(int r)
+{
+    for (int i = runs[r].count - 1; i >= 0; i--)
+        memcpy(handles[runs[r].written[i].handle].pages[runs[r].written[i].page], runs[r].written[i].before, PAGE);
+}
+
+void ems_verify_begin(void)
+{
+    memcpy(slot_before, slot, sizeof slot);
+    run = 0;
+    runs[0].recording = 1;
+}
+
+void ems_verify_between(void)
+{
+    memcpy(slot_after_original, slot, sizeof slot);
+    for (int i = 0; i < runs[0].count; i++) {
+        Written *w = &runs[0].written[i];
+        w->after = malloc(PAGE);
+        memcpy(w->after, handles[w->handle].pages[w->page], PAGE);
+    }
+    restore_before(0);
+    memcpy(slot, slot_before, sizeof slot);
+    run = 1;
+    runs[1].recording = 1;
+}
+
+void ems_verify_end(int keep_original)
+{
+    if (keep_original) {
+        restore_before(1);
+        for (int i = 0; i < runs[0].count; i++)
+            memcpy(handles[runs[0].written[i].handle].pages[runs[0].written[i].page], runs[0].written[i].after, PAGE);
+        memcpy(slot, slot_after_original, sizeof slot);
+    }
+    forget(0);
+    forget(1);
+    run = 0;
+}
+
 static void unmap(int p)
 {
-    if (slot[p].handle >= 0)
+    if (slot[p].handle >= 0) {
+        note_written(slot[p].handle, slot[p].page);
         memcpy(handles[slot[p].handle].pages[slot[p].page], frame(p), PAGE);
+    }
     slot[p].handle = -1;
 }
 
