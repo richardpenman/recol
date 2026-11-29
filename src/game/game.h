@@ -734,7 +734,63 @@ enum {
     PEDIA_ENTRY_SUBTYPES = 0x1eae,  /* a byte per entry: which of its kind */
     PEDIA_ENTRY_COUNT = 0xa5aa,     /* word */
     PEDIA_FIRST_COLUMN = 0xa5ac,    /* word: the first of the 3 columns of 24 shown */
+    PEDIA_MISC_NAMES = 0x935c,      /* a word per "other" entry (the concepts): string table indices */
+    PEDIA_MISC_COUNT = 0x846,       /* word: their number */
+    /* the overlay's strings */
+    PEDIA_TEXT_SECTION = 0x1eb2,    /* "PEDIA": the categories' names in PEDIA.TXT */
+    PEDIA_TEXT_FILE = 0x1eb8,       /* "PEDIA" */
+    PEDIA_MESSAGE_FILE = 0x1ebe,    /* "PEDIA": the pages' texts */
+    WOOD_PANEL_PICTURE = 0x1ec4,    /* "WOODPANL" */
+    PEDIA_SECTION_CARGO = 0x1ecd,   /* "CARGO", "UNIT" ...: the pages' messages, with the number */
+    PEDIA_SECTION_UNIT = 0x1ed3,
+    PEDIA_SLASH = 0x1ed8,           /* "/" (twice) */
+    PEDIA_SLASH_2 = 0x1eda,
+    PEDIA_SECTION_TERRAIN = 0x1edc,
+    PEDIA_FOREST_SPRITES = 0x1ee4,  /* 3x3 bytes: the PHYS0.SS forest (hills, mountains) sprite of each
+                                       place of the terrain page's picture, from 0x41 (0x31, 0x21) */
+    PEDIA_SECTION_JOB = 0x1eed,
+    PEDIA_SECTION_BUILDING = 0x1ef1,
+    PEDIA_SECTION_FATHER = 0x1efa,
+    PEDIA_SECTION_MISC = 0x1f01,
+    WOODCUT_PICTURE_PREFIX = 0x1f06,    /* "WDCUT" (the event's number in 2 digits follows) */
+    WOODCUT_PICTURE_EXTENSION = 0x1f0c, /* "SS" */
+    WOODCUT_FONT_NAME = 0x1f0f,     /* "FONT-NP" */
+    WOODCUT_FRAME_NAME = 0x1f17,    /* "WOODFRAM" */
+    WOODCUT_PLATE_NAME = 0x1f20,    /* "NAMEPLAT" */
+    WOODCUT_TEXT_SECTION = 0x1f29,  /* "WOODCUT" */
+    WOODCUT_TEXT_FILE = 0x1f31,     /* "WOODCUT" */
+    WOODCUT_YEAR_SEPARATOR = 0x1f39,    /* ": " */
+    /* LABELS.TXT words (string table indices) */
+    LABEL_AND = 0x2e8e,
+    LABEL_PEDIA_TITLE = 0x2e92,     /* "ENCYCLOPEDIA OF COLONIZATION" */
+    LABEL_PEDIA_MORE = 0x2e94,      /* "(More)" */
+    LABEL_PEDIA_EXIT = 0x2e96,      /* "(Exit)" */
+    LABEL_FISH = 0x2f1c,
+    LABEL_WITH = 0x2f1e,
+    LABEL_COMBAT = 0x2f20,
+    LABEL_ATTACK = 0x2f22,
+    LABEL_CARGO_HOLDS = 0x2f24,
+    LABEL_MOVES = 0x2f26,
+    LABEL_PLOW = 0x2f28,
+    LABEL_RIVER = 0x2f2a,
+    LABEL_COAST = 0x2f2c,
+    LABEL_MOVE_COST = 0x2f2e,
+    LABEL_DEFENCE_BONUS = 0x2f30,   /* "Defense or Ambush Bonus" */
+    LABEL_PREREQUISITE = 0x2f32,
+    LABEL_PRIME = 0x2f4a,           /* (the name of special resource 4) */
+    LABEL_DAMAGED = 0x2f4c,
+    RESOURCE_NAMES = 0x930c,        /* a word per special resource: string table indices */
+    /* colours (bytes) */
+    TEXT_COLOR_DEFAULT = 0x830,
+    TEXT_COLOR_HIGHLIGHT = 0x831,
+    FRAME_COLOR_INNER = 0x837,      /* the terrain page's picture's double frame */
+    FRAME_COLOR_OUTER = 0x839,
+    /* the terrain types' records (TERRAIN_TYPES) */
+    TERRAIN_TYPE_MOVE_COST = 0x02,  /* byte */
+    TERRAIN_TYPE_DEFENCE = 0x03,    /* byte: the defence bonus in quarters */
 };
+/* The woodcuts (widescreen.c lifts woodcut_show and runs this, pedia_woodcut.c). */
+void woodcut_show_body(void);
 
 /* Colonies, founding fathers, independence (overlays 03, 06). */
 enum {

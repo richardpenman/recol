@@ -596,5 +596,5 @@ void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y, int 
 LIFTED_FAR_UNCHECKED(woodcut_show) /* int (int event) */
 {
     wide_leave_map_mode();
-    RUN_ORIGINAL(woodcut_show, 0);
+    woodcut_show_body();
 }
