@@ -171,7 +171,7 @@ LIFTED_FAR(pedia_entry_name) /* void (int n, char *text) */
     pedia_frame_leave();
 }
 
-/* The entries of a kind (left out: the arctic's forests, the expert teacher, the second and third
+/* The entries of a kind (left out: the terrain types 16 to 23, the expert teacher, the second and third
  * town halls, the capitol and its expansion). */
 LIFTED_FAR(pedia_fill_category) /* void (int kind) */
 {

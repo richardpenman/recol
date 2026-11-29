@@ -4,11 +4,11 @@ GAME_DIR
 
 A new game (England, the defaults, a fixed seed). On the map: F1 (the terrain under the cursor's
 page), then the COLONIZOPEDIA menu's categories one after the other: each index browsed (the
-arrows, Tab, the keypad's digits), entries opened with Return and with a click, their pages closed
-with a key; Escape and "(Exit)" leave. The caravel then
-sails west to the coast, the soldier lands (the first landing's woodcut) and the pioneer founds a
-colony (the first colony's woodcut). The reports (F1-F10) come at the end (reports()).
-RECOL_KEEP=dir keeps the game folder, the script and its screenshots in dir."""
+arrows, Tab, the keypad's keys), entries opened with Return and with a click, their pages closed
+with a key; Escape and "(Exit)" leave. The caravel then sails west to the coast, the soldier lands
+and the pioneer founds a colony (the woodcuts of these firsts). The reports (F1-F10) come at the
+end (reports()). Then the same game again with only the entries' helpers checked (LEAVES).
+RECOL_KEEP=dir keeps the script and the screenshots of the first game in dir."""
 import os
 import shutil
 import subprocess
@@ -39,7 +39,7 @@ def shot(name):
 # option chosen where the button is let go) shows Cargo Types, Unit Types, Terrain Types, a line,
 # Colonist Skills, Colony Buildings, Founding Fathers (Miscellaneous and Complete are hidden).
 PEDIA_MENU = (290, 3)
-CATEGORIES = [('cargo', 16), ('units', 23), ('terrain', 30), ('skills', 44), ('buildings', 51), ('fathers', 58)]
+CATEGORIES = [('cargo', 17), ('units', 24), ('terrain', 31), ('skills', 48), ('buildings', 58), ('fathers', 65)]
 
 
 def open_category(y):
@@ -58,14 +58,11 @@ lines += keys('F1', wait=2.5) + shot('f1_terrain') + keys('space', wait=2.5)
 for name, y in CATEGORIES:
     lines += open_category(y) + shot('index_' + name)
     lines += page(name + '_first')                       # the first entry
-    # down a few (the keypad's 2 too), open; to the second column and around the ends, open
-    lines += keys('Down', '2', 'Down', wait=0.5) + page(name + '_second')
-    lines += keys('Down', 'Down', 'Down', 'Down', 'Down', 'Down', '8', wait=0.3) + page(name + '_third')
-    lines += keys('Right', 'Down', '6', wait=0.5) + shot(name + '_moved') + page(name + '_fourth')
-    lines += keys('Up', 'Up', 'Left', '4', 'Tab', wait=0.3) + page(name + '_fifth')
-    # an entry clicked (the second row of the first column), the last one (up from the first)
+    # down a few (the keypad's 2 and 8 too), open; to the next column and around the ends, open
+    lines += keys('Down', '2', 'Down', 'Down', '8', wait=0.3) + page(name + '_second')
+    lines += keys('Up', 'Up', 'Right', 'Left', '4', 'Tab', '6', wait=0.3) + shot(name + '_moved') + page(name + '_third')
+    # an entry clicked (the second row of the first column)
     lines += click(50, 33, wait=4) + shot(name + '_clicked') + keys('space', wait=4)
-    lines += keys('Up', wait=0.5) + page(name + '_last')
     if name == 'buildings':
         lines += ['move 300 8\nwait 2\n'] + shot('exit_pointed') + click(300, 8, wait=4)     # (Exit)
     else:
@@ -93,29 +90,43 @@ def reports():
 
 lines += reports()
 lines.append('quit\n')
+assert len([l for l in ''.join(lines).splitlines() if l.split('#')[0].strip()]) <= 512, 'the script runner reads 512 lines'
 
-os.makedirs(os.path.join(REPO, 'build'), exist_ok=True)
-with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # not /tmp: often small
-    copy = os.path.join(work, 'game')      # the game saves (autosaves) into its folder
-    shutil.copytree(game, copy)
-    script = os.path.join(work, 'script.txt')
-    open(script, 'w').writelines(lines)
-    env = dict(os.environ, RECOL_VERIFY=os.environ.get('RECOL_VERIFY', 'all'), RECOL_SEED='1',
-               RECOL_VCLOCK='1', RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
-               SDL_VIDEODRIVER='offscreen', RECOL_SCREEN='320x200', RECOL_RESIZABLE='0')
-    limit = int(os.environ.get("RECOL_LIMIT", 2400))
-    try:
-        result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol')), copy], env=env,
-                                stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
-    except subprocess.TimeoutExpired as expired:
-        stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''
-        result = subprocess.CompletedProcess(expired.cmd, -9, stderr=stderr)
-        print('the game did not finish within %d s: killed' % limit)
-    if os.environ.get('RECOL_KEEP'):
-        shutil.rmtree(os.environ['RECOL_KEEP'], ignore_errors=True)
-        shutil.copytree(work, os.environ['RECOL_KEEP'], ignore=shutil.ignore_patterns('game'))
-report = [l for l in result.stderr.splitlines() if l.startswith('verif')]
+# The entries' helpers that only the checked index functions call (whose checks run the callees'
+# replacements alone) are checked in a second, shorter game where only they are (unless RECOL_VERIFY
+# names what to check).
+LEAVES = 'pedia_add_entry,pedia_swap_entries,pedia_entry_position,pedia_entry_name'
+
+
+def run(verify, keep):
+    os.makedirs(os.path.join(REPO, 'build'), exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # not /tmp: often small
+        copy = os.path.join(work, 'game')      # the game saves (autosaves) into its folder
+        shutil.copytree(game, copy)
+        script = os.path.join(work, 'script.txt')
+        open(script, 'w').writelines(lines)
+        env = dict(os.environ, RECOL_VERIFY=verify, RECOL_SEED='1',
+                   RECOL_VCLOCK='1', RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
+                   SDL_VIDEODRIVER='offscreen', RECOL_SCREEN='320x200', RECOL_RESIZABLE='0')
+        limit = int(os.environ.get('RECOL_LIMIT', 2400))
+        try:
+            result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol')), copy],
+                                    env=env, stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
+        except subprocess.TimeoutExpired as expired:
+            stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''
+            result = subprocess.CompletedProcess(expired.cmd, -9, stderr=stderr)
+            print('the game did not finish within %d s: killed' % limit)
+        if keep:
+            shutil.rmtree(keep, ignore_errors=True)
+            shutil.copytree(work, keep, ignore=shutil.ignore_patterns('game'))
+    return result.returncode, [l for l in result.stderr.splitlines() if l.startswith('verif')]
+
+
+returncode, report = run(os.environ.get('RECOL_VERIFY', 'all'), os.environ.get('RECOL_KEEP'))
+if 'RECOL_VERIFY' not in os.environ and not returncode:
+    returncode, more = run(LEAVES, None)
+    report += more
 print('\n'.join(report[-400:]))
 differing = [l for l in report if l.startswith('verify ')]
-print('exit code %d, %d differing calls' % (result.returncode, len(differing)))
-sys.exit(1 if differing or result.returncode else 0)
+print('exit code %d, %d differing calls' % (returncode, len(differing)))
+sys.exit(1 if differing or returncode else 0)

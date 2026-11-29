@@ -629,8 +629,8 @@ LIFTED_FAR(form_item_draw_dropdown) /* void (MenuItem far *item, MenuOption far 
 }
 
 /* A click on the bar (the mouse pressed on it): 1 if on a menu, which is pulled down when AX is
- * set. */
-LIFTED_FAR_POPPING(form_check_click, 4) /* int (int pull_down in AX, Form far *form) */
+ * set. Not checked: the menu pulled down waits for the player (the check holds the clock). */
+LIFTED_FAR_UNCHECKED_POPPING(form_check_click, 4) /* int (int pull_down in AX, Form far *form) */
 {
     uint16_t pull_down = AX;
     FarPointer form = far_argument(0);
@@ -655,8 +655,8 @@ LIFTED_FAR_POPPING(form_check_click, 4) /* int (int pull_down in AX, Form far *f
     AX = found;
 }
 
-/* Alt and an item's hotkey pull its menu down: 1, else 0. */
-LIFTED_FAR_POPPING(form_check_menu_hotkey, 4) /* int (int key in AX, Form far *form) */
+/* Alt and an item's hotkey pull its menu down: 1, else 0. Not checked (as form_check_click). */
+LIFTED_FAR_UNCHECKED_POPPING(form_check_menu_hotkey, 4) /* int (int key in AX, Form far *form) */
 {
     uint16_t key = AX;
     FarPointer form = far_argument(0);
