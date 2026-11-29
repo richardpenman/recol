@@ -797,6 +797,70 @@ enum {
     AI_LOCAL_GOALS = 0x9eaa,            /* 4 nations x 16 */
     AI_CANDIDATES = 0xa0dc,             /* 16 of 6 bytes: word key (-1: none), word priority */
     NATION_RANKS = 0x917c,              /* a byte per European nation: its place */
+    AI_GOAL_SIZE = 4,
+    AI_GOAL_X = 0, AI_GOAL_Y = 1, AI_GOAL_KIND = 2, AI_GOAL_PRIORITY = 3,  /* bytes (priority signed) */
+    AI_CANDIDATE_SIZE = 6,
+    AI_CANDIDATE_KEY = 0, AI_CANDIDATE_PRIORITY = 2,                       /* words */
+    /* NAMES.TXT @LEADERNAME's three columns: per European nation 3 signed bytes */
+    LEADER_TRAITS = 0x9566,
+    LEADER_TRAITS_SIZE = 3,
+    LEADER_AGGRESSION = 0,              /* 1 aggressive, -1 friendly */
+    LEADER_EXPANSION = 1,               /* 1 expansionist, -1 perfectionist */
+    LEADER_MILITARISM = 2,              /* 1 militaristic, -1 civilizing */
+    /* nation_gather_statistics: a byte per nation (capped at 255) unless said; the "region"
+       arrays are per nation 16 bytes, one per land region */
+    NATION_COLONIST_UNITS = 0x9408,     /* its units of the Colonist type */
+    NATION_POPULATION = 0x940c,         /* the colonists in its colonies */
+    NATION_PEOPLE = 0x9410,             /* those and its units with a job (colonists, soldiers ...) */
+    NATION_SHIP_HOLDS = 0x9414,
+    NATION_SHIP_COUNT = 0x9418,
+    NATION_ATTACK = 0x941c,             /* word: unit_combat_strength(unit, 1) summed */
+    NATION_WARSHIPS = 0x9424,           /* ships with an attack */
+    NATION_FIELD_STRENGTH = 0x942c,     /* that of its units outside settlements */
+    NATION_AVERAGE_COLONY_SIZE = 0x944e,    /* word */
+    NATION_SHIPS_TO_EUROPE = 0x9456,    /* its ships sailing to or from Europe */
+    REGION_UNIT_COUNTS = 0x94a6,
+    REGION_COLONY_COUNTS = 0x94e6,
+    REGION_PEOPLE = 0x9526,
+    REGION_ATTACK = 0x9572,
+    REGION_FIELD_STRENGTH = 0x95b2,
+    REGION_FLAGS = 0x95f2,              /* a byte per region, for the nation gathered last: 1
+                                           villages, 2 other Europeans' units, 4 other nations'
+                                           colonies, 8 its armed units fortified outside colonies */
+    EUROPEAN_NATION_LAST_COLONY_TURN = 0x46,    /* word: TURN when it last founded a colony */
+    AI_ADJACENT_EUROPEAN_SETTLEMENT = 0x9ea8,   /* word: ai_find_adjacent_enemy's (-1: none) */
+    EUROPEAN_NATION_LANDING_X = 0x32,   /* bytes: where the units it buys in Europe are bound */
+    EUROPEAN_NATION_LANDING_Y = 0x33,
+    AI_PURCHASES = 0x978d,              /* what a computer player may buy in Europe: 6-byte records */
+    AI_PURCHASE_SIZE = 6,
+    AI_PURCHASE_TYPE = 0,               /* byte: the unit type */
+    AI_PURCHASE_PRICE = 3,              /* word */
+    AI_STUCK_UNIT = 0x2d12,             /* word: the unit ai_nation_turn moved last (-1 at first) */
+    AI_STUCK_COUNT = 0x2d14,            /* word: how often in a row: past 20 its moves are used up */
+    AI_UNKNOWN_1740 = 0x1740,           /* word: cleared at each computer player's turn */
+    AI_CARGO_NEEDS = 0xa0cc,            /* a signed byte per cargo: the nation's colonies wanting it
+                                           (and lacking muskets, horses, tools) less what its ships
+                                           carry (and its pioneers, tools) */
+    AI_CARGO_NEEDS_BEFORE_SHIPS = 0xa0bc,   /* the same before the ships' cargo is counted */
+    AI_FORTIFIED_REGIONS = 0xa89c,      /* byte: regions with REGION_FLAGS 8 */
+    AI_DEMONSTRATION_KEEP_GOING = 0x82b,    /* byte: J was pressed during the demonstration */
+    EUROPEAN_NATION_AI_STANCES = 0x3c,  /* a byte per European nation (flags; less certain) */
+    EUROPEAN_NATION_AI_COUNTDOWNS = 0x48,   /* a byte per European nation: counted down each turn */
+    AI_COLONIES_NEAR_SHIPS = 0xa89a,    /* bytes: nation_gather_statistics: the nation's colonies */
+    AI_COLONIES_NEAR_PRIVATEERS = 0xa89b,   /* with foreign ships (privateers) within 5 tiles */
+    AI_POPULATION_NEAR_SHIPS = 0x9e54,  /* words: their colonists */
+    AI_POPULATION_NEAR_PRIVATEERS = 0x9e52,
+    AI_VETERAN_CHANCES = 0x9428,        /* a byte per European nation: a soldier recruited with a
+                                           college is a veteran if this is at least a random number
+                                           up to its soldiers and dragoons (less certain) */
+    AI_EXPANDING = 0xa0b8,              /* a byte per European nation: set by ai_nation_turn (less
+                                           certain) */
+};
+
+/* What a computer player's unit is doing (UNIT_AI_PLAN): letters. */
+enum AiPlan {
+    AI_PLAN_SAIL_TO_EUROPE = 'E',
+    AI_PLAN_NONE = 'X',                 /* (new units) */
 };
 
 /* Making the map (overlay 20). */
@@ -881,11 +945,18 @@ enum {
     COLONY_STORAGE_LEVEL = 0x95,        /* byte: the goods kept are 100 * (this + 1) (warehouses) */
     COLONY_HAMMERS = 0x92,              /* word */
     COLONY_FLAGS = 0x1c,                /* byte: COLONY_FLAG_* */
+    COLONY_FLAG_WAGON_TRAIN = 0x20,     /* a computer player's wagon train belongs to it */
+    COLONY_AI_FLAGS = 0x1b,             /* byte: 1 a ship near it, 2 a privateer near it
+                                           (nation_gather_statistics), 0x10 ... */
     COLONY_FLAG_COASTAL = 0x40,
     COLONY_FLAG_CHOOSE_PRODUCTION = 0x80,   /* the colony screen's CHANGE button blinks (cleared when
                                                the production is chosen) (less certain) */
     COLONY_HAMMERS_BOUGHT = 0x98,       /* word: hammers paid for (selected_colony_buy_production)
                                            (less certain) */
+    COLONY_UNKNOWN_8C = 0x8c,           /* signed byte: a computer player's colony builds a road
+                                           step only on terrain costing at most this - 2 */
+    COLONY_AI_WANTED_CARGO = 0x8d,      /* byte: the cargo a computer player's colony wants brought
+                                           (0xff: none) */
     COLONY_UNKNOWN_96 = 0x96,           /* byte: a level drawn on building 30 (the capitol) */
     COLONY_POPULATION_SEEN = 0xba,      /* a byte per nation: the population it last saw */
     COLONY_STOCKADE_SEEN = 0xbe,        /* a byte per nation: the stockade level it last saw */
@@ -1074,6 +1145,8 @@ enum {
     UNIT_HOME_VILLAGE = 0x06,   /* signed byte: a native unit's village, or -1 (when created: the
                                    colony on its tile, or -1) */
     UNIT_UNKNOWN_07 = 0x07,     /* byte: 0x58 when created */
+    UNIT_AI_PLAN = 0x07,        /* the same byte for the computer players: what the unit is doing
+                                   (enum AiPlan) */
     UNIT_ORDERS = 0x08,         /* byte: the order of @ORDERS in NAMES.TXT (0: none) */
     ORDERS_NONE = 0,
     ORDERS_SENTRY = 1,
@@ -1081,6 +1154,12 @@ enum {
     ORDERS_GO_TO = 3,
     ORDERS_FORTIFY = 5,
     ORDERS_FORTIFIED = 6,
+    ORDERS_BUILD_COLONY = 7,
+    ORDERS_PLOW = 8,
+    ORDERS_ROAD = 9,
+    ORDERS_AI_GO_TO = 11,       /* (NAMES.TXT: "reserved for AI") towards UNIT_GOTO_X, UNIT_GOTO_Y */
+    UNIT_GOTO_X = 0x09,         /* bytes: where a unit going somewhere goes */
+    UNIT_GOTO_Y = 0x0a,
     UNIT_CARGO_COUNT = 0x0c,    /* byte: the holds in use */
     UNIT_CARGO_TYPES = 0x0d,    /* 4 bits per hold (enum Cargo): the low ones first */
     UNIT_CARGO_AMOUNTS = 0x10,  /* a byte per hold (6), up to 100 */

@@ -960,6 +960,7 @@ ovl13_0000_20e6 ai_unit_plan
 ovl13_0000_5b66 ai_unit_turn
 ovl13_0000_5d04 ai_nation_buy_in_europe
 ovl13_0000_5c3c ai_buy_unit
+ovl13_0000_5c38 ai_purchase_allowed
 ovl13_0000_5cf6 ai_colony_turn
 ovl13_0000_20c6 unit_set_ai_goto
 ovl13_0000_0000 ai_goal_clear
