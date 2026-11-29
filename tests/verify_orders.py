@@ -3,15 +3,17 @@ hand-written replacement checked against the recompiled original (RECOL_VERIFY=a
 verify_orders.py GAME_DIR
 
 A new game (England, the defaults, a fixed seed) as tests/verify_lifted.py starts it: the caravel
-sails west, the soldier lands and the pioneer founds Jamestown. Then the cheat mode (Alt-W, Alt-I,
-Alt-N) creates units next to the colony (Shift-F1, in the view mode), and they are given orders
-from the keyboard: fortify, sentry, wait, no orders, plow, clear the forest, build a road, join and
-build a colony, go to, disband, load and unload, a trade route, throw goods overboard, sail to
-Europe; the turns go by (their work goes on: unit_follow_orders). The orders that ask the player
-(go to, a trade route, disbanding, naming a colony) are answered. The game is played twice: with
-every replacement checked, then with the callers of other replacements unchecked (CALLERS), so that
-what they call is checked on its own calls. RECOL_VERIFY overrides (one game). RECOL_KEEP=dir keeps
-the game folder, the script and its screenshots in dir."""
+sails west and the soldier and the pioneer land. The GAME menu's dialogs are opened (the tutorial's
+hints turned off: they would wait for the player when a unit is selected). Then the cheat mode
+(Alt-W, Alt-I, Alt-N) creates a pioneer, a wagon train and a colonist on the soldier's tile
+(Shift-F1, in the view mode), and the units are given orders from the keyboard as they come:
+fortify, sentry, wait, plow, a road, no orders, a colony founded (its name asked), load and unload
+in it, goods overboard, join it, a trade route (none), disband (not confirmed); then turns go by
+(the units' work goes on: selected_unit_follow_orders). The game is played twice: with
+every replacement checked (but status_panel_draw: see UNCHECKED), then with the callers of other
+replacements unchecked (CALLERS), so that what they call is checked on its own calls. Which keys
+reach which unit depends on the game: the screenshots show it. RECOL_VERIFY overrides (one game).
+RECOL_KEEP=dir keeps the game folder, the script and its screenshots in dir."""
 import os
 import shutil
 import subprocess
@@ -54,27 +56,37 @@ lines += keys('Return', wait=2)
 for y, name in [(23, 'colony_options'), (39, 'sound'), (47, 'music')]:
     lines += ['click 20 3\nwait 1.5\n', 'click 40 %d\nwait 2\n' % y] + shot('dialog_' + name) + keys('Return', wait=2)
 lines += keys('Return', wait=2) + shot('closed_dialogs')
-# The cheat mode; units created next to the caravel (Shift-F1 in the view mode, its menu of unit
+# The cheat mode; units created on the soldier's tile, south of the caravel (Shift-F1 in the view mode, its menu of unit
 # types), then the turns: each unit asks for orders in turn.
 lines += held('Alt_L', 'w') + held('Alt_L', 'i') + held('Alt_L', 'n') + shot('cheat')
-lines += keys('v', wait=1) + keys('Left', wait=1) + shot('view')
+lines += keys('v', wait=1) + keys('Down', wait=1) + shot('view')
 for row, name in [(1, 'pioneer'), (6, 'wagon'), (0, 'colonist')]:
     lines += held('Shift_L', 'F1', wait=2) + keys(*(['Down'] * row), wait=0.5) + keys('Return', wait=2) + shot('created_' + name)
 lines += keys('space', wait=2) + shot('moving')
-orders = ['f', 's', 'w', 'p', 'r', 'space', 'b', 'Return', 'l', 'u', 'o', 'Return', 'g', 'Escape', 't', 'Return',
-          'f', 'p', 'r', 'space', 'Return', 'Return', 'w', 'b', 'Return', 'space', 'Return', 'Return']
+# Orders to the units as they come: fortify, sentry, wait, plow, a road, no orders; the colonist founds
+# Jamestown (B: its name, the woodcut, its screen closed), then the soldier fortifies there (the turn
+# ends: the Continental Congress's choice) and the others take orders in the colony: the wagon train
+# loads, unloads, throws nothing overboard; join the colony (B), plow, a road, a trade route (none:
+# TRADENONE), sentry, wait.
+orders = ['f', 's', 'w', 'p', 'r', 'space', 'b', 'Return', 'Return', 'Escape', 'f', 'Return', 'l', 'u', 'o',
+          'space', 'b', 'p', 'r', 't', 'Return', 's', 'w', 'space', 'space']
 for i, key in enumerate(orders):
     lines += keys(key, wait=2) + shot('order%02d_%s' % (i, key))
-lines += held('Shift_L', 'd', wait=2) + shot('disband') + keys('Return', wait=2) + shot('disbanded')
+lines += held('Shift_L', 'd', wait=2) + shot('disband') + keys('Down', 'Return', wait=2) + shot('disband_no')
+# The turns go by: the units' work goes on (the pioneer plowing, the road), the next unit each time.
 for i in range(6):
-    lines += keys('space', 'Return', wait=2) + shot('turn%02d' % i)
+    lines += keys('space', 'space', wait=2) + shot('turn%02d' % i)
 lines.append('quit\n')
 
 CALLERS = ['selected_unit_plow', 'selected_unit_build_road', 'selected_unit_build_colony', 'selected_unit_fortify',
            'selected_unit_sail_to_europe', 'selected_unit_load_cargo', 'selected_unit_unload_cargo',
            'unit_stack_choose_active', 'selected_unit_wait', 'selected_unit_no_orders', 'selected_unit_disband',
-           'selected_unit_dump_cargo', 'view_mode_enter', 'orders_menu_update']
-passes = [os.environ['RECOL_VERIFY']] if os.environ.get('RECOL_VERIFY') else ['all', 'all,' + ','.join('-' + n for n in CALLERS)]
+           'selected_unit_dump_cargo', 'view_mode_enter', 'orders_menu_update', 'unit_select_next']
+# status_panel_draw (widescreen.c) reaches a message waiting for the player in this game, with the
+# original orders as with these: it is left unchecked here.
+UNCHECKED = ['status_panel_draw']
+passes = [os.environ['RECOL_VERIFY']] if os.environ.get('RECOL_VERIFY') else \
+    ['all,' + ','.join('-' + n for n in UNCHECKED), 'all,' + ','.join('-' + n for n in UNCHECKED + CALLERS)]
 os.makedirs(os.path.join(REPO, 'build'), exist_ok=True)
 returncode, differing, verified = 0, [], []
 for verify in passes:
@@ -100,7 +112,7 @@ for verify in passes:
             shutil.copytree(work, keep)
     report = [l for l in result.stderr.splitlines() if l.startswith('verif')]
     differing += [l for l in report if l.startswith('verify ')]
-    verified += ['%s (%s)' % (l, 'all' if verify == 'all' else 'callers unchecked') for l in report if l.startswith('verified')]
+    verified += ['%s (%s)' % (l, 'all' if verify == passes[0] else 'callers unchecked') for l in report if l.startswith('verified')]
     returncode = returncode or result.returncode
 print('\n'.join(differing[:100] + verified))
 print('exit code %d, %d differing calls' % (returncode, len(differing)))

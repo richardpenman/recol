@@ -240,7 +240,7 @@ LIFTED_FAR_UNCHECKED(debug_test_routine) /* void (void) */
 }
 
 /* The cheat menu's memory display (DEBUG.TXT's MEMORY): the largest free block, the menu bar's
- * long at +0x4a, the C library's free memory, the stack never used and the word at 0x27b2. */
+ * long at +0x4a, the near heap's largest free block (_memmax), the stack never used and the word at 0x27b2. */
 LIFTED_FAR_UNCHECKED(debug_show_memory) /* void (void) */
 {
     CALLF0(memory_largest_free);
@@ -249,7 +249,7 @@ LIFTED_FAR_UNCHECKED(debug_show_memory) /* void (void) */
     FarPointer form = data_far_pointer(CURRENT_FORM);
     set_data_word(MESSAGE_NUMBERS + 4, far_word(form, 0x4a));
     set_data_word(MESSAGE_NUMBERS + 6, far_word(form, 0x4c));
-    set_data_word(MESSAGE_NUMBERS + 8, CALLF0(res_0d1d_0c28));
+    set_data_word(MESSAGE_NUMBERS + 8, CALLF0(crt_memmax));
     set_data_word(MESSAGE_NUMBERS + 10, 0);
     int16_t unused = S16(CALLF0(stack_measure_unused));
     set_data_word(MESSAGE_NUMBERS + 12, U16(unused));

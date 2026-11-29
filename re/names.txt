@@ -12,6 +12,7 @@ res_0d1d_07e4 crt_strcpy
 res_0d1d_0816 crt_strcmp
 res_0d1d_0842 crt_strlen
 res_0d1d_08bc crt_strncmp
+res_0d1d_0c28 crt_memmax
 res_0d1d_0c56 crt_strchr
 res_0d1d_0c80 crt_stricmp
 res_0d1d_0cc2 crt_strnicmp
