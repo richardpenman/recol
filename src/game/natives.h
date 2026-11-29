@@ -34,6 +34,20 @@ static inline int16_t random_number(int16_t low, int16_t high)
     return (int16_t)CALLF(random_between, U16(low), U16(high));
 }
 
+/* The result (none, a word), and no 32-bit or byte result left claimed by a callee replacement. */
+static inline void return_void(void)
+{
+    return_nothing();
+    lift_result_long = 0;
+    lift_result_byte = 0;
+}
+static inline void return_word(uint16_t value)
+{
+    AX = value;
+    lift_result_long = 0;
+    lift_result_byte = 0;
+}
+
 /* Space on the emulated stack for locals that callees get pointers to (released in reverse). */
 static inline uint16_t stack_reserve(uint16_t bytes)
 {

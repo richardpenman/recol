@@ -142,7 +142,7 @@ static int learn_quiet(int16_t unit, int16_t nation, int16_t query)
 LIFTED_FAR_CHECKED_WHEN(unit_learn_from_village, learn_quiet((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(3)))
 /* int (int unit, int nation, int tribe_nation, int query) */
 {
-    AX = (uint16_t)learn((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3));
+    return_word((uint16_t)((uint16_t)learn((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3))));
 }
 
 /* ---- speaking with the chief ---- */
@@ -258,7 +258,7 @@ bored:
 
 LIFTED_FAR_CHECKED_WHEN(unit_speak_with_chief, !human_nation((int16_t)arg_far(1))) /* int (int unit, int nation, int tribe_nation) */
 {
-    AX = (uint16_t)speak((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    return_word((uint16_t)((uint16_t)speak((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2))));
 }
 
 /* ---- missions ---- */
@@ -325,7 +325,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_establish_mission, !human_nation((int16_t)arg_far(1
         set_selected_village_byte(VILLAGE_MISSION, (uint8_t)(selected_village_byte(VILLAGE_MISSION) | VILLAGE_MISSION_JESUIT));
     CALLF(unit_delete, U16(unit));
     change_alarm(nation, change);
-    return_nothing();
+    return_void();
 }
 
 /* A missionary denounces another nation's mission: the weight of each nation's missions and
@@ -408,7 +408,7 @@ LIFTED_FAR_UNCHECKED(unit_denounce_heresy) /* (int unit, int nation, int tribe_n
     CALLF(unit_delete, U16(unit));
     change_alarm(other, their_change);
     change_alarm(nation, our_change);
-    return_nothing();
+    return_void();
 }
 
 /* ---- hostile trade, tribute, incitement ---- */
@@ -424,17 +424,17 @@ LIFTED_FAR_UNCHECKED(unit_trade_with_hostile_village) /* int (int unit, int vill
     if (roll <= alarm) {
         show_with_advisor(KILL_WAGONS_SECTION, 3);
         CALLF(unit_delete, U16(unit));
-        AX = 1;
+        return_word((uint16_t)(1));
         return;
     }
     if ((int16_t)(alarm * 2) >= roll) {
         show_with_leader(MAD_AT_WAGONS_SECTION);
-        AX = 0;
+        return_word((uint16_t)(0));
         return;
     }
     show_with_leader(GRUDGE_WAGONS_SECTION);
     CALLF(unit_trade_with_village, U16(unit), arg_far(1), U16(nation), U16(tribe_nation));
-    AX = 0;
+    return_word((uint16_t)(0));
 }
 
 /* A soldier demands tribute: the nation's strength in the region (more for the Spanish ... nation
@@ -514,7 +514,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_demand_tribute, !human_nation((int16_t)arg_far(1)))
         set_data_word(stored, (uint16_t)(data_word(stored) + amount));
     }
     change_alarm(nation, anger);
-    return_nothing();
+    return_void();
 }
 
 static int16_t player_relation_known(int16_t tribe_nation)
@@ -621,7 +621,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_incite_natives, incite_quiet((int16_t)arg_far(1), (
     change_alarm(target, 100);
     set_nation_gold_long(nation, nation_gold_long(nation) - price);
 done:
-    return_nothing();
+    return_void();
 }
 
 /* ---- entering a village ---- */
@@ -810,10 +810,10 @@ LIFTED_FAR_CHECKED_WHEN(unit_enter_village, entering_quiet((int16_t)arg_far(0)))
 end:
     CALLF(map_view_redraw, 1);
     if ((int16_t)data_word(UNIT_COUNT) != units) {
-        AX = 2;
+        return_word((uint16_t)(2));
         return;
     }
     if (result == 1)
         CALLF(unit_use_up_moves, U16(unit));
-    AX = (uint16_t)result;
+    return_word((uint16_t)((uint16_t)result));
 }

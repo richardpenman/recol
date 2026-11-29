@@ -211,7 +211,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_village_compute_trade_values, !(data_byte(DEBUG
         CALLF(screen_show_rectangle, 0xc8, 0x140, 0);
         CALLF0(key_read);
     }
-    return_nothing();
+    return_void();
 }
 
 /* ---- trading ---- */
@@ -633,5 +633,5 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_village, !human_nation((int16_t)arg_far(
 /* (int unit, int village, int nation, int tribe_nation) */
 {
     trade((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3));
-    return_nothing();
+    return_void();
 }
