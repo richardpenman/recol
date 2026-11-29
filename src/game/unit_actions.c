@@ -400,13 +400,14 @@ static void follow_goto_body(void)
 /* Whether the step is checked: a computer player's unit whose turn is not drawn (its move is
  * animated otherwise, on the clock, as the status line of a ship sailing for Europe), while a
  * human player plays (in the automated game, the news of what the move brings, a battle or a
- * meeting, is shown and times out on the clock), away from the human players' units and
- * settlements (meeting them is news for the player). */
+ * meeting, is shown and times out on the clock), away from other nations' units and
+ * settlements (meeting them, a battle or a village destroyed and looted, is news for the
+ * player). */
 static int follow_goto_checked(int16_t unit)
 {
     int16_t nation = S16(unit_nation_of(unit));
     return !actions_human(nation) && nation != (int16_t)data_byte(VIEWING_NATION) && !data_word(REVEAL_MAP) &&
-           any_human_player_playing() && !human_near(unit_x(unit), unit_y(unit), 2);
+           any_human_player_playing() && !foreign_near(unit_x(unit), unit_y(unit), nation, 2);
 }
 
 LIFTED_FAR_CHECKED_WHEN(unit_follow_goto, follow_goto_checked(S16(arg_far(0)))) /* void (int unit) */

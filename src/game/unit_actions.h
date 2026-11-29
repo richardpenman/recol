@@ -67,16 +67,17 @@ static inline int status_line_waits(void)
     return data_byte(STATUS_VISIBLE) && !data_word(MOUSE_PREVIOUS_BUTTONS);
 }
 
-/* Whether a human player's units or settlements are within `reach` tiles of x, y (a unit moving
- * there may meet them: the news is shown to the player). */
-static inline int human_near(int16_t x, int16_t y, int16_t reach)
+/* Whether another nation's units or settlements (European or native) are within `reach` tiles
+ * of x, y: a unit moving there may meet them or fight (news shown to the human player). */
+static inline int foreign_near(int16_t x, int16_t y, int16_t nation, int16_t reach)
 {
     for (int16_t dy = (int16_t)-reach; dy <= reach; dy++)
         for (int16_t dx = (int16_t)-reach; dx <= reach; dx++) {
             int16_t at_x = (int16_t)(x + dx), at_y = (int16_t)(y + dy);
             if (at_x < 0 || at_y < 0 || at_x >= (int16_t)data_word(MAP_WIDTH) || at_y >= (int16_t)data_word(MAP_HEIGHT))
                 continue;
-            if (actions_human(occupant_nation(at_x, at_y)))
+            int16_t occupant = occupant_nation(at_x, at_y);
+            if (occupant >= 0 && occupant != nation)
                 return 1;
         }
     return 0;
