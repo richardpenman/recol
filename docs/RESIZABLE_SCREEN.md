@@ -56,7 +56,7 @@ the tile under the pointer from the view's layout, as it does now.
 
 On by default (`RECOL_RESIZABLE=0` keeps the 320 x 200 screen at 4:3, which is also the default
 while the replacements are verified, `RECOL_VERIFY`, since the checks compare the emulated memory
-only; `RECOL_SCREEN=WxH` forces a screen size). The game's screen is the window's size over the
+only; `RECOL_SCREEN=WxH` forces a screen size; `RECOL_WINDOW=WxH` is the window's first size). The game's screen is the window's size over the
 scale (3 window pixels per game pixel, as wide as today's pixels), at least 320 x 200: at first
 960 x 720, a 320 x 240 screen; 1920 x 1080 gives 640 x 360.
 
@@ -68,7 +68,7 @@ scale (3 window pixels per game pixel, as wide as today's pixels), at least 320 
 - **The map mode** (`widescreen.c`): `screen_redraw_all` starts it (the screen and background
   records become host surfaces of the window's size); a picture loaded into either
   (`picture_load*`: the colony, Europe, the reports, the Colonizopedia) or a woodcut
-  (`woodcut_show`) ends it, and the 320 x 200 VGA is then shown centred over black. The display
+  (`woodcut_show`) ends it, and the 320 x 200 VGA is then shown at 4:3 fitted to the window, its background carried on to the window's edges (the 16-pixel strip at each edge repeated outwards, mirrored and plain in turn: `extend_picture_edges`). The display
   (what `surface_copy_to_vga` copies to) is the window's size; `screen_dissolve` from a host
   surface shows it at once.
 - **Layout**: `map_view_layout` fills the screen with tiles: the view's width is a whole number of
