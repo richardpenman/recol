@@ -7,6 +7,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int name_listed(const char *list, const char *name)
+{
+    size_t n = strlen(name);
+    for (const char *p = list; (p = strstr(p, name)) != NULL; p += n)
+        if ((p == list || p[-1] == ',') && (p[n] == 0 || p[n] == ','))
+            return 1;
+    return 0;
+}
+
+int lift_running_original(const char *name)
+{
+    const char *list = getenv("RECOL_ORIGINAL");
+    return list && name_listed(list, name);
+}
+
 int lift_verifying(const char *name)
 {
     const char *list = getenv("RECOL_VERIFY");
