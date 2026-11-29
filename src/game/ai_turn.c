@@ -95,7 +95,12 @@ LIFTED_FAR(ai_buy_unit) /* int (int purchase) */
 
 LIFTED_FAR(ai_colony_turn) /* int (int colony) */
 {
-    CALLF(ai_colony_plan, arg_far(0));
+    /* ai_colony_plan's frame where the original's call puts it (after its saved BP): the plan reads
+     * locals it has not set, whatever the stack held there */
+    uint16_t colony = arg_far(0), saved = SP;
+    PUSH(BP);
+    CALLF(ai_colony_plan, colony);
+    SP = saved;
 }
 
 static void adjust_byte(uint16_t offset, int delta) { set_data_byte(offset, (uint8_t)(data_byte(offset) + delta)); }

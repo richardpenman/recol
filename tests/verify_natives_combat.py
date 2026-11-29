@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # n
         shutil.rmtree(os.environ['RECOL_KEEP'], ignore_errors=True)
         shutil.copytree(work, os.environ['RECOL_KEEP'])
 report = [l for l in result.stderr.splitlines() if l.startswith('verif')]
-print('\n'.join(report[-400:]))
 differing = [l for l in report if l.startswith('verify ')]
+print('\n'.join(differing[:100] + [l for l in report if l.startswith('verified')]))
 print('exit code %d, %d differing calls' % (result.returncode, len(differing)))
 sys.exit(1 if differing or result.returncode else 0)
