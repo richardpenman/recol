@@ -329,7 +329,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
             if (lv(F_ROADS) != 0)
                 inc(F_ROADED);
             if (ls(F_TERRAIN) <= 7) {
-                if (flags_at(F_TX, F_TY) & TILE_UNKNOWN_40)
+                if (flags_at(F_TX, F_TY) & TILE_PLOWED)
                     inc(F_ROAD_TILE_FOUND);
                 else
                     inc(F_UNPLOWED);
@@ -594,10 +594,10 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
             if (worker >= 0) {
                 sv(F_JOB, CALLF(selected_colony_colonist_job, U16(worker)));
                 uint16_t flags = flags_at(F_TX, F_TY);
-                if (!(flags & (ls(F_JOB) < 4 ? TILE_UNKNOWN_40 : TILE_HAS_SETTLEMENT | TILE_ROAD)))
+                if (!(flags & (ls(F_JOB) < 4 ? TILE_PLOWED : TILE_HAS_SETTLEMENT | TILE_ROAD)))
                     sv(F_SCORE, ls(F_SCORE) << 1);
             }
-            if ((flags_at(F_TX, F_TY) & (TILE_HAS_SETTLEMENT | TILE_ROAD)) && (flags_at(F_TX, F_TY) & TILE_UNKNOWN_40))
+            if ((flags_at(F_TX, F_TY) & (TILE_HAS_SETTLEMENT | TILE_ROAD)) && (flags_at(F_TX, F_TY) & TILE_PLOWED))
                 continue;
         }
         sv(F_CLAIMANT, (int8_t)data_byte((uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + ls(F_X) * 5 + ls(F_Y))));
@@ -647,18 +647,18 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     if ((int8_t)cb(COLONY_UNKNOWN_8C) < (int8_t)(uint8_t)lv(F_POOR))
         goto colonists;
     sv(F_UNIT, CALLF(colony_gun_unit_create, unit_type_byte(PIONEER, UNIT_TYPE_ICON), lv(F_TX), lv(F_TY), cb(COLONY_NATION), 0));
-    set_unit_byte(ls(F_UNIT), UNIT_UNKNOWN_16, 0x63);
+    set_unit_byte(ls(F_UNIT), UNIT_WORK_TURNS, 0x63);
     if (lv(F_PLOW))
         goto plow;
     sv(F_JOB, -1);
     if ((int8_t)cb((uint16_t)(COLONY_TILE_WORKERS + ls(F_BEST))) >= 0)
         sv(F_JOB, CALLF(selected_colony_colonist_job, U16((int8_t)cb((uint16_t)(COLONY_TILE_WORKERS + ls(F_BEST))))));
-    if (ls(F_JOB) >= 0 && ls(F_JOB) < 4 && !(flags_at(F_TX, F_TY) & TILE_UNKNOWN_40))
+    if (ls(F_JOB) >= 0 && ls(F_JOB) < 4 && !(flags_at(F_TX, F_TY) & TILE_PLOWED))
         goto plow;
     if (ls(F_JOB) >= 4 && !(flags_at(F_TX, F_TY) & (TILE_HAS_SETTLEMENT | TILE_ROAD)))
         goto road;
     if (ls(F_TERRAIN) >= 2 && ls(F_TERRAIN) <= 7) {
-        if (flags_at(F_TX, F_TY) & TILE_UNKNOWN_40)
+        if (flags_at(F_TX, F_TY) & TILE_PLOWED)
             goto pioneer_done;
         goto plow;
     }

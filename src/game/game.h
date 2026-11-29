@@ -116,8 +116,8 @@ enum {
     TILE_ROAD = 0x08,                /* a road (drawn joining others and settlements; path finding
                                         costs it 1) */
     TILE_WORKED = 0x10,              /* a colonist works it (selected_colony_tile_worked) */
-    TILE_UNKNOWN_40 = 0x40,          /* drawn with PHYS0 sprite 0x96; adds to the crops (0 to 3) a
-                                        tile makes (selected_colony_tile_production): plowed */
+    TILE_PLOWED = 0x40,              /* a pioneer plowed the tile: drawn with PHYS0 sprite 0x96; adds
+                                        to the crops (0 to 3) a tile makes (selected_colony_tile_production) */
 };
 
 /* Occupation layer: the low 4 bits are the land region (water: 0), the high 4 bits the nation
@@ -1255,7 +1255,8 @@ enum {
     UNIT_CARGO_AMOUNTS = 0x10,  /* a byte per hold (6), up to 100 */
     UNIT_UNKNOWN_12 = 0x12,     /* byte 0xff when created (a native unit: the TURN it was made) */
     UNIT_TOOLS = 0x15,          /* byte: a pioneer's tools (100 when created; the last hold's amount) */
-    UNIT_UNKNOWN_16 = 0x16,     /* byte: 0 when created */
+    UNIT_WORK_TURNS = 0x16,     /* byte: 0 when created; a pioneer's turns of work on its tile (also
+                                   UNIT_VOYAGE_TURNS) */
     UNIT_NATIVE_TRIES = 0x16,   /* a brave's moves tried this turn (at most 20) */
     UNIT_NATIVE_VISIT_TURN = 0x12,  /* word: the TURN a brave set out to visit a nation */
     UNIT_STATUS_NATIVE_VISITING = 0x08, /* a brave visiting: it meets the nation's units next */
@@ -1823,11 +1824,9 @@ enum {
  * routes, loading and unloading), the voyages to and from Europe, and the statistics the
  * computer players and the advisers use (unit_actions.c, trade_routes.c, voyages.c, statistics.c). */
 enum {
-    UNIT_WORK_TURNS = 0x16,         /* byte: a pioneer's turns of work on its tile */
     UNIT_VOYAGE_TURNS = 0x16,       /* byte: the turns left of a voyage leg to or from Europe */
     UNIT_HOME_COLONY = 0x06,        /* signed byte: a European unit's colony (colony_at its tile when
                                        nation_gather_statistics finds -1) */
-    TILE_PLOWED = 0x40,             /* (TILE_UNKNOWN_40) a pioneer plowed the tile */
     TERRAIN_TYPE_WORK_TURNS = 0x04, /* byte: a pioneer's turns of work for a road (plowing: 2 more) */
     PLAYER_COLONY_NAMES_USED = 0x32,    /* word: the COLONY.TXT names the nation has given */
     EUROPE_ARRIVING_POSITION = -32, /* where the ships back from Europe wait to be landed (with

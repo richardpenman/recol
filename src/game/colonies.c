@@ -1449,7 +1449,7 @@ LIFTED_FAR(selected_colony_tile_production) /* int (int dx_plus_2, int dy_plus_2
         if ((call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & (TILE_ROAD | TILE_HAS_SETTLEMENT)) &&
             job > MASTER_COTTON_PLANTER)
             added = (int16_t)(added + step);
-        if ((call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_UNKNOWN_40) && job <= MASTER_COTTON_PLANTER)
+        if ((call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_PLOWED) && job <= MASTER_COTTON_PLANTER)
             added = (int16_t)(added + step);
         if (terrain & TERRAIN_RIVER) {
             added = (int16_t)(added + step);
@@ -1509,7 +1509,7 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
         food = (uint8_t)(food + 2);
     if (data_byte(DIFFICULTY) == 1)
         food++;
-    if (call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_UNKNOWN_40)
+    if (call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_PLOWED)
         food++;
     int16_t resource = (int16_t)call_far_function(map_special_resource, 2, (uint16_t)x, (uint16_t)y);
     uint8_t terrain = (uint8_t)call_far_function(map_terrain, 2, (uint16_t)x, (uint16_t)y);

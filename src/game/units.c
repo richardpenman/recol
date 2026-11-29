@@ -265,7 +265,7 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
     set_data_byte((uint16_t)(record + UNIT_NATION), (uint8_t)nation);
     set_data_byte((uint16_t)(record + UNIT_MOVES_USED), 0);
     set_data_byte((uint16_t)(record + UNIT_UNKNOWN_07), 0x58);
-    static const uint8_t cleared[] = {UNIT_STATUS, UNIT_ORDERS, UNIT_CARGO_COUNT, UNIT_UNKNOWN_16,
+    static const uint8_t cleared[] = {UNIT_STATUS, UNIT_ORDERS, UNIT_CARGO_COUNT, UNIT_WORK_TURNS,
                                       UNIT_CARGO_AMOUNTS, UNIT_CARGO_AMOUNTS + 1};
     for (unsigned i = 0; i < sizeof cleared; i++)
         set_data_byte((uint16_t)(record + cleared[i]), 0);

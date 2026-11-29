@@ -52,7 +52,7 @@ enum {
     SPRITE_MAJOR_RIVER_MOUTH = 0x8d,    /* + the side */
     SPRITE_MINOR_RIVER_MOUTH = 0x91,
     SPRITE_UNEXPLORED = 0x95,
-    SPRITE_PLOWED = 0x96,           /* TILE_UNKNOWN_40 */
+    SPRITE_PLOWED = 0x96,           /* TILE_PLOWED */
     SPRITE_COAST_BAY = 0x97,        /* + the bay's shape (coast_bay_shape) */
 };
 
@@ -398,7 +398,7 @@ static void draw_terrain_tile(int hidden)
     if (land != TERRAIN_DESERT && is_forested(data_byte(DRAW_TILE_TYPE)))
         draw_phys0_sprite((uint16_t)(SPRITE_FOREST +
                                      side_neighbours(DRAW_TILE_TERRAIN, FORESTS_MAX_ZOOM, has_forest, 0)));
-    if (data_byte(DRAW_TILE_FLAG_BITS) & TILE_UNKNOWN_40)
+    if (data_byte(DRAW_TILE_FLAG_BITS) & TILE_PLOWED)
         draw_phys0_sprite(SPRITE_PLOWED);
     terrain = data_byte(DRAW_TILE_TERRAIN_BITS);
     if ((terrain & TERRAIN_RAISED) && !coast) {

@@ -152,7 +152,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, !fortify_asks()) /* void (void) *
     }
     sound_effect(SOUND_FORTIFY);
     set_unit_orders(unit, ORDERS_FORTIFY);
-    set_unit_byte(unit, UNIT_UNKNOWN_16, 0);
+    set_unit_byte(unit, UNIT_WORK_TURNS, 0);
     CALLF(unit_use_up_moves, U16(unit));
     orders_frame_close();
     orders_return_void();
@@ -263,7 +263,7 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
 
 /* P: plow (or clear the forest). Already plowed: NOPLOW. Then the natives' claim, then the work
  * (unit_work_plow: the order PLOW). Checked when nothing is asked. */
-LIFTED_FAR_CHECKED_WHEN(selected_unit_plow, !work_asks(TILE_UNKNOWN_40, 1)) /* void (void) */
+LIFTED_FAR_CHECKED_WHEN(selected_unit_plow, !work_asks(TILE_PLOWED, 1)) /* void (void) */
 {
     orders_frame_open(0x16, 0);
     set_local_word(4, 0);
@@ -272,7 +272,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_plow, !work_asks(TILE_UNKNOWN_40, 1)) /* v
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
     int16_t region = S16(CALLF(map_land_region, U16(x), U16(y)));
     int16_t terrain = S16(CALLF(map_terrain_type, U16(x), U16(y)));
-    if (CALLF(map_flags, U16(x), U16(y)) & TILE_UNKNOWN_40)
+    if (CALLF(map_flags, U16(x), U16(y)) & TILE_PLOWED)
         show_with_advisor(NO_PLOW_SECTION, 3);
     else if (natives_claim_settled(unit, x, y, region, terrain, 1)) {
         set_unit_orders(unit, ORDERS_PLOW);

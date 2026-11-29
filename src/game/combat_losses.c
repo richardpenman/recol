@@ -313,7 +313,7 @@ ships:
         } else
             set_message_string(2, (uint16_t)(colony_record_of(best) + COLONY_NAME));
         set_unit_byte(loser, UNIT_STATUS, (uint8_t)(unit_byte(loser, UNIT_STATUS) | UNIT_STATUS_DAMAGED));
-        set_unit_byte(loser, UNIT_UNKNOWN_16, 0);
+        set_unit_byte(loser, UNIT_WORK_TURNS, 0);
         set_unit_byte(loser, UNIT_CARGO_COUNT, 0);
         set_unit_byte(loser, UNIT_ORDERS, ORDERS_NONE);
         set_unit_byte(loser, UNIT_GOTO_X, data_byte(nation_field(loser_nation, COMBAT_NATION_REPAIR_PLACE)));
@@ -324,11 +324,11 @@ ships:
             strength = (int16_t)(strength << 1);
         uint8_t own = unit_type_byte(unit_type_of(loser), UNIT_TYPE_COMBAT);
         if (own > strength)
-            set_unit_byte(loser, UNIT_UNKNOWN_16, (uint8_t)(own - (uint8_t)strength));
-        if (unit_type_of(loser) == FRIGATE && unit_byte(loser, UNIT_UNKNOWN_16) < 4)
-            set_unit_byte(loser, UNIT_UNKNOWN_16, 4);
-        if (unit_type_of(loser) == MAN_O_WAR && unit_byte(loser, UNIT_UNKNOWN_16) < 8)
-            set_unit_byte(loser, UNIT_UNKNOWN_16, 8);
+            set_unit_byte(loser, UNIT_WORK_TURNS, (uint8_t)(own - (uint8_t)strength));
+        if (unit_type_of(loser) == FRIGATE && unit_byte(loser, UNIT_WORK_TURNS) < 4)
+            set_unit_byte(loser, UNIT_WORK_TURNS, 4);
+        if (unit_type_of(loser) == MAN_O_WAR && unit_byte(loser, UNIT_WORK_TURNS) < 8)
+            set_unit_byte(loser, UNIT_WORK_TURNS, 8);
         unit_take_off(loser);
         unit_put_on(loser, repair_x, repair_y);
         if (show)

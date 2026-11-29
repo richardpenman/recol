@@ -157,7 +157,7 @@ LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
         /* (the pioneer type's icon is passed where a unit type is expected) */
         int16_t pioneer = (int16_t)CALLF(colony_gun_unit_create, unit_type_byte(PIONEER, UNIT_TYPE_ICON), U16(x), U16(y),
                                         U16(nation), 0);
-        set_unit_byte(pioneer, UNIT_UNKNOWN_16, 0x63);
+        set_unit_byte(pioneer, UNIT_WORK_TURNS, 0x63);
         CALLF(unit_work_road, U16(pioneer));
         CALLF0(colony_gun_unit_delete);
         AX = 1;

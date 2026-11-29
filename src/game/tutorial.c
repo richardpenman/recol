@@ -206,7 +206,7 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
         }
     }
     if (!given(HEADER_TUTORIAL_SHOWN_2, SHOWN_PLOW) && type == PIONEER && next_to_own_colony(x, y, nation) &&
-        !(CALLF(map_flags, U16(x), U16(y)) & TILE_UNKNOWN_40) && plow_hint(x, y)) {
+        !(CALLF(map_flags, U16(x), U16(y)) & TILE_PLOWED) && plow_hint(x, y)) {
         show_with_advisor(TUTORIAL10_SECTION, 3);
         mark_given(HEADER_TUTORIAL_SHOWN_2, SHOWN_PLOW);
         goto done;

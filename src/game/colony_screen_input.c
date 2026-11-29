@@ -966,7 +966,7 @@ LIFTED_FAR(colony_screen_describe_tile) /* void (int tile) */
         call_far_function(crt_strcat, 2, text, DESCRIPTION_SEPARATOR_ROAD);
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_ROAD));
     }
-    if (call_far_function(map_flags, 2, (uint16_t)map_x, (uint16_t)map_y) & TILE_UNKNOWN_40) {
+    if (call_far_function(map_flags, 2, (uint16_t)map_x, (uint16_t)map_y) & TILE_PLOWED) {
         call_far_function(crt_strcat, 2, text, DESCRIPTION_SEPARATOR_PLOWED);
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_PLOWED));
     }

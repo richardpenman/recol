@@ -513,8 +513,8 @@ L_2e70:
     if (type == WAGON_TRAIN && V(0xd0) > 1)
         V(0xd0) = 1;
     if (V(0x32) && (data_byte((uint16_t)(selected_record() + COLONY_AI_FLAGS)) & 2) && utype(UNIT) < GALLEON) {
-        set_ub(UNIT, UNIT_UNKNOWN_16, (uint8_t)(ub(UNIT, UNIT_UNKNOWN_16) + 1));
-        if ((int16_t)(10 - tb(utype(UNIT), UNIT_TYPE_CARGO)) > ub(UNIT, UNIT_UNKNOWN_16)) {
+        set_ub(UNIT, UNIT_WORK_TURNS, (uint8_t)(ub(UNIT, UNIT_WORK_TURNS) + 1));
+        if ((int16_t)(10 - tb(utype(UNIT), UNIT_TYPE_CARGO)) > ub(UNIT, UNIT_WORK_TURNS)) {
             set_ub(UNIT, UNIT_AI_PLAN, 'C');
             goto L_5899;
         }
