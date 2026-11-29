@@ -31,19 +31,6 @@ static inline void set_entry_arg(uint16_t entry, int n, uint16_t value) { WW(SS,
 enum { RANKING_AS_IS, RANKING_PLAYER_FIRST, RANKING_PLAYER_NOT_FIRST };
 uint16_t nations_relations_change(int16_t nation, int16_t other, int ranking);
 
-/* Village and tribe fields (overlay 12's names; temporary copies until the natives' game.h merges). */
-enum {
-    VILLAGE_FLAGS_CAPITAL = 0x04,
-    VILLAGE_MISSION = 0x05,
-    VILLAGE_MISSION_JESUIT = 0x10,
-    VILLAGE_ALARM = 0x0a,
-    TRIBE_MUSKETS = 0x07,
-    TRIBE_HORSE_HERDS = 0x08,
-    TRIBE_HORSES = 0x0a,
-    TRIBE_MOOD = 0x2e,
-    VILLAGE_CARGO_DEMAND = 0x9e58,
-    UNIT_STATUS_NATIVE_VISITING = 0x08,
-};
 /* The settlements' names per TRIBE_LEVEL: 6-byte records (natives.h's), the plural at +2. */
 enum { SETTLEMENT_NAMES = 0x9634, SETTLEMENT_NAMES_SIZE = 6, SETTLEMENT_NAME_PLURAL = 2 };
 
