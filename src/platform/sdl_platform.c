@@ -91,6 +91,11 @@ void plat_set_screen_size(int width, int height)
 
 void plat_present_indexed(const uint8_t *pixels, int width, int height)
 {
+    plat_present_indexed_rows(pixels, width, height, 0, height - 1);
+}
+
+void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int top, int bottom)
+{
     size_t size = (size_t)width * (size_t)height;
     if (!P.picture_texture || width != P.texture_width || height != P.texture_height) {
         if (P.picture_texture)
@@ -109,20 +114,52 @@ void plat_present_indexed(const uint8_t *pixels, int width, int height)
     }
     int out_w, out_h;
     SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
-    /* the same picture as last time, on the same window: nothing to do (converting and uploading
-     * a large picture takes a while) */
-    if (!P.stale && width == P.shown_width && height == P.shown_height && out_w == P.shown_out_w &&
-        out_h == P.shown_out_h && memcmp(P.shown, pixels, size) == 0)
+    uint64_t profile = plat_profile_start();
+    /* Only the rows that differ from the picture shown last are converted and uploaded (converting
+     * and uploading a large picture takes a while); the same picture on the same window is not
+     * shown again. After a change of size, palette or window, all of it. */
+    int first = height, last = -1;
+    if (P.stale || width != P.shown_width || height != P.shown_height || out_w != P.shown_out_w ||
+        out_h != P.shown_out_h) {
+        first = 0;
+        last = height - 1;
+        memcpy(P.shown, pixels, size);
+        for (size_t i = 0; i < size; i++)
+            P.picture_pixels[i] = P.palette[pixels[i]];
+    } else {
+        if (top < 0)
+            top = 0;
+        if (bottom > height - 1)
+            bottom = height - 1;
+        for (int row = top; row <= bottom; row++) {
+            size_t at = (size_t)row * (size_t)width;
+            if (memcmp(P.shown + at, pixels + at, (size_t)width) == 0)
+                continue;
+            memcpy(P.shown + at, pixels + at, (size_t)width);
+            uint32_t *to = P.picture_pixels + at;
+            const uint8_t *from = pixels + at;
+            for (int i = 0; i < width; i++)
+                to[i] = P.palette[from[i]];
+            if (first > row)
+                first = row;
+            last = row;
+        }
+    }
+    if (first > last) {
+        plat_profile_stop("present: unchanged", profile);
         return;
+    }
     P.stale = 0;
     P.shown_out_w = out_w;
     P.shown_out_h = out_h;
-    memcpy(P.shown, pixels, size);
     P.shown_width = width;
     P.shown_height = height;
-    for (size_t i = 0; i < size; i++)
-        P.picture_pixels[i] = P.palette[pixels[i]];
-    SDL_UpdateTexture(P.picture_texture, NULL, P.picture_pixels, width * 4);
+    plat_profile_stop("present: convert", profile);
+    profile = plat_profile_start();
+    SDL_Rect band = {0, first, width, last - first + 1};
+    SDL_UpdateTexture(P.picture_texture, &band, P.picture_pixels + (size_t)first * width, width * 4);
+    plat_profile_stop("present: upload", profile);
+    profile = plat_profile_start();
     /* A picture smaller than the screen (the 320x200 screens: the title, the menus, a colony,
      * Europe, the reports) fills the window's height or width at mode 13h's 4:3, so it is not a
      * small box in a large window. */
@@ -155,10 +192,19 @@ void plat_present_indexed(const uint8_t *pixels, int width, int height)
         rect.y = (out_h - rect.h) / 2;
     }
     P.shown_rect = rect;
+    /* black around it: only the borders are filled (clearing all of a large window first doubles
+     * what is drawn) */
     SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
-    SDL_RenderClear(P.renderer);
+    SDL_Rect borders[4] = {{0, 0, out_w, rect.y},
+                           {0, rect.y + rect.h, out_w, out_h - rect.y - rect.h},
+                           {0, rect.y, rect.x, rect.h},
+                           {rect.x + rect.w, rect.y, out_w - rect.x - rect.w, rect.h}};
+    for (int i = 0; i < 4; i++)
+        if (borders[i].w > 0 && borders[i].h > 0)
+            SDL_RenderFillRect(P.renderer, &borders[i]);
     SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &rect);
     SDL_RenderPresent(P.renderer);
+    plat_profile_stop("present: render", profile);
 }
 
 static void set_dirs(const char *game_dir)
@@ -235,8 +281,53 @@ int plat_init_files_only(const char *game_dir)
     return 0;
 }
 
+/* ---- development timing ---- */
+
+enum { PROFILE_SLOTS = 48 };
+static struct {
+    int enabled;    /* 0 unknown, 1 on, -1 off */
+    struct {
+        const char *name;
+        uint64_t ticks, count;
+    } slots[PROFILE_SLOTS];
+} Profile;
+
+uint64_t plat_profile_start(void)
+{
+    if (!Profile.enabled)
+        Profile.enabled = getenv("RECOL_PROFILE") ? 1 : -1;
+    return Profile.enabled > 0 ? SDL_GetPerformanceCounter() : 0;
+}
+
+void plat_profile_stop(const char *name, uint64_t start)
+{
+    if (Profile.enabled <= 0)
+        return;
+    uint64_t ticks = SDL_GetPerformanceCounter() - start;
+    for (int i = 0; i < PROFILE_SLOTS; i++)
+        if (!Profile.slots[i].name || Profile.slots[i].name == name) {
+            Profile.slots[i].name = name;
+            Profile.slots[i].ticks += ticks;
+            Profile.slots[i].count++;
+            return;
+        }
+}
+
+static void profile_report(void)
+{
+    if (Profile.enabled <= 0)
+        return;
+    double frequency = (double)SDL_GetPerformanceFrequency();
+    fprintf(stderr, "profile: %-28s %10s %8s %10s\n", "", "total ms", "count", "each ms");
+    for (int i = 0; i < PROFILE_SLOTS && Profile.slots[i].name; i++)
+        fprintf(stderr, "profile: %-28s %10.1f %8llu %10.3f\n", Profile.slots[i].name,
+                Profile.slots[i].ticks * 1000.0 / frequency, (unsigned long long)Profile.slots[i].count,
+                Profile.slots[i].ticks * 1000.0 / frequency / (double)Profile.slots[i].count);
+}
+
 void plat_shutdown(void)
 {
+    profile_report();
     if (P.texture)
         SDL_DestroyTexture(P.texture);
     if (P.renderer)

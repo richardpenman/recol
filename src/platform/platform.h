@@ -38,6 +38,15 @@ void plat_screen_size(int *width, int *height);
 /* Show an indexed picture (the palette of plat_set_palette), centred in the window at the scale;
  * the mouse position (plat_mouse) is then given in its pixels. */
 void plat_present_indexed(const uint8_t *pixels, int width, int height);
+/* The same picture as the last one shown except (perhaps) in rows top to bottom: only those are
+ * looked at (all of them when the picture's size, the palette or the window changed). */
+void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int top, int bottom);
+
+/* Development timing (RECOL_PROFILE set): the time between plat_profile_start and
+ * plat_profile_stop is added up under the name (a string literal), and the sums are listed on
+ * stderr at the end. Without RECOL_PROFILE they do nothing. */
+uint64_t plat_profile_start(void);
+void plat_profile_stop(const char *name, uint64_t start);
 
 /* Input. */
 enum {

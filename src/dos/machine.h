@@ -57,8 +57,8 @@ void bios_int(uint8_t n);
 void video_present(void);
 /* The resizable screen's map mode (src/game/widescreen.c): its display, if on, and the game's
  * mouse pointer drawn on a copy of it. */
-int wide_display(const uint8_t **pixels, int *width, int *height);
-void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y);
+int wide_display(const uint8_t **pixels, int *width, int *height, int *dirty_top, int *dirty_bottom);
+void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y, int *top, int *bottom);
 /* In a view of the screen that takes the mouse (a message box centred): its origin and size. */
 int wide_mouse_origin(int *x, int *y, int *width, int *height);
 /* ports.c */

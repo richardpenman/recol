@@ -350,12 +350,12 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     int wide = wide_map_mode() && !word_at(VIEW_SMALL);
     int tile = 16 >> zoom;
     if (wide) {
-        /* (zoomed between the original levels, zoom.c: tiles of other sizes; the pixels left
-         * between the view and the panel stay empty) */
+        /* (zoomed between the original levels, zoom.c: tiles of other sizes, the last column
+         * then partly shown too) */
         tile = zoom_tile_pixels();
-        width = (int16_t)(wide_view_pixel_width() / tile);
+        width = (int16_t)((wide_view_pixel_width() + tile - 1) / tile);
         height = (int16_t)((wide_view_pixel_height() + tile - 1) / tile);
-        set_word(VIEW_PIXEL_WIDTH, (int16_t)(width * tile));
+        set_word(VIEW_PIXEL_WIDTH, (int16_t)wide_view_pixel_width());
         set_word(VIEW_PIXEL_HEIGHT, (int16_t)wide_view_pixel_height());
     }
     int fine = wide && zoom_is_fine();

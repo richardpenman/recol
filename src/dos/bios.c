@@ -74,7 +74,32 @@ void machine_exit(int code)
 }
 
 /* ---- video ---- */
+static void present(void);
+
+/* Rows top to bottom (none when top > bottom) and those of another such range. */
+static void rows_union(int *top, int *bottom, int other_top, int other_bottom)
+{
+    if (other_top > other_bottom)
+        return;
+    if (*top > *bottom) {
+        *top = other_top;
+        *bottom = other_bottom;
+        return;
+    }
+    if (other_top < *top)
+        *top = other_top;
+    if (other_bottom > *bottom)
+        *bottom = other_bottom;
+}
+
 void video_present(void)
+{
+    uint64_t profile = plat_profile_start();
+    present();
+    plat_profile_stop("video_present", profile);
+}
+
+static void present(void)
 {
     uint8_t *screen = plat_screen();
     if (video_mode == 0x13) {
@@ -97,21 +122,35 @@ void video_present(void)
      * the VGA's 320x200 */
     const uint8_t *pixels;
     int width, height;
-    if (wide_display(&pixels, &width, &height)) {
+    int top, bottom;
+    if (wide_display(&pixels, &width, &height, &top, &bottom)) {
+        /* the display with the pointer drawn over it, kept between presents: only the rows
+         * changed since (and those of the pointer, before and now) are copied and shown again */
         static uint8_t *frame;
-        static size_t frame_size;
-        size_t size = (size_t)width * (size_t)height;
-        if (size > frame_size) {
+        static int frame_width, frame_height, pointer_top, pointer_bottom = -1;
+        if (width != frame_width || height != frame_height) {
             free(frame);
-            frame = malloc(size);
-            frame_size = frame ? size : 0;
+            frame = malloc((size_t)width * (size_t)height);
+            frame_width = frame ? width : 0;
+            frame_height = frame ? height : 0;
+            top = 0;
+            bottom = height - 1;
+            pointer_bottom = -1;
         }
         if (frame) {
-            memcpy(frame, pixels, size);
+            rows_union(&top, &bottom, pointer_top, pointer_bottom);
+            if (top < 0)
+                top = 0;
+            if (bottom > height - 1)
+                bottom = height - 1;
+            if (top <= bottom)
+                memcpy(frame + (size_t)top * width, pixels + (size_t)top * width, (size_t)(bottom - top + 1) * width);
             int origin_x = 0, origin_y = 0, view_width, view_height;
             wide_mouse_origin(&origin_x, &origin_y, &view_width, &view_height);
-            wide_draw_pointer(frame, width, height, (mouse.x >> 1) + origin_x, mouse.y + origin_y);
-            plat_present_indexed(frame, width, height);
+            wide_draw_pointer(frame, width, height, (mouse.x >> 1) + origin_x, mouse.y + origin_y, &pointer_top,
+                              &pointer_bottom);
+            rows_union(&top, &bottom, pointer_top, pointer_bottom);
+            plat_present_indexed_rows(frame, width, height, top, bottom);
             return;
         }
     }

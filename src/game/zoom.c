@@ -22,6 +22,7 @@
 
 #include "game.h"
 #include "lift.h"
+#include "platform/platform.h"
 
 static const int16_t ZOOM_TILE_SIZES[] = {16, 14, 12, 10, 8, 6, 4, 2};
 enum {
@@ -29,6 +30,7 @@ enum {
     FULL_TILE = 16,
     FULL_SCALE = 100,
     MAX_ZOOM = 3,
+    NAMED_TILE = 10,    /* the smallest tile size the colonies' names are shown at */
 };
 
 /* menu_command_execute's commands (MENU.TXT's VIEW menu). */
@@ -97,6 +99,8 @@ int zoom_is_fine(void) { return wide_map_mode() && zoom_tile_pixels() != FULL_TI
 
 int zoom_full_size(void) { return Zoom.full_size; }
 
+int zoom_colonies_named(void) { return zoom_is_fine() ? zoom_tile_pixels() >= NAMED_TILE : view_zoom() == 0; }
+
 uint16_t zoom_sprite_scale(int tile) { return (uint16_t)((tile * FULL_SCALE + FULL_TILE / 2) / FULL_TILE); }
 
 static void set_tile(int16_t tile)
@@ -147,7 +151,9 @@ static void write_record(uint16_t record, const uint16_t words[4])
  * (x, y). */
 typedef void (*FullSizeDrawing)(const uint16_t record[4], void *context);
 
-static void draw_reduced(const Surface *to, int16_t x, int16_t y, FullSizeDrawing draw, void *context)
+/* What `draw` draws at full size, on colour 0 and on colour 255 (Zoom.sprite[0] and [1]: where
+ * the two agree, it drew). */
+static void draw_full_size_twice(FullSizeDrawing draw, void *context)
 {
     uint16_t record[4] = {SPRITE_SURFACE_HEIGHT, SPRITE_SURFACE_WIDTH, HANDLE_FULL_SIZE_SPRITE, HOST_SEGMENT};
     uint16_t ax = AX, bx = BX, cx = CX, dx = DX;
@@ -158,7 +164,36 @@ static void draw_reduced(const Surface *to, int16_t x, int16_t y, FullSizeDrawin
         draw(record, context);
     }
     Zoom.sprite_pass = 0;
+}
+
+/* How far right the map's surfaces are drawn on: the view's right edge (its last column of tiles
+ * may be partly shown, the panel beyond it). */
+static int view_right_limit(const Surface *to)
+{
+    int limit = to->width;
+    if (wide_map_mode() && word_at(VIEW_PIXEL_WIDTH) < limit)
+        limit = word_at(VIEW_PIXEL_WIDTH);
+    return limit;
+}
+
+static void put_clipped(const Surface *to, int x, int y, int right_limit, uint8_t colour)
+{
+    if (x >= right_limit)
+        return;
+    if (to->host) {
+        if (x >= 0 && y >= 0 && y < to->height)
+            to->host[(int32_t)y * to->stride + x] = colour;
+    } else {
+        surface_put_pixel(to, (int16_t)x, (int16_t)y, colour);
+    }
+}
+
+static void draw_reduced(const Surface *to, int16_t x, int16_t y, FullSizeDrawing draw, void *context)
+{
+    uint64_t profile = plat_profile_start();
+    draw_full_size_twice(draw, context);
     int tile = zoom_tile_pixels();
+    int right_limit = view_right_limit(to);
     const uint8_t *on_black = Zoom.sprite[0], *on_white = Zoom.sprite[1];
     for (int row = -SPRITE_TILE_Y; row < SPRITE_SURFACE_HEIGHT - SPRITE_TILE_Y; row++) {
         int from_y = SPRITE_TILE_Y + full_size_offset(row, tile);
@@ -174,9 +209,10 @@ static void draw_reduced(const Surface *to, int16_t x, int16_t y, FullSizeDrawin
                 break;
             int at = from_y * SPRITE_SURFACE_WIDTH + from_x;
             if (on_black[at] == on_white[at])   /* drawn */
-                surface_put_pixel(to, (int16_t)(x + column), (int16_t)(y + row), on_black[at]);
+                put_clipped(to, x + column, y + row, right_limit, on_black[at]);
         }
     }
+    plat_profile_stop("zoom: reduced sprite", profile);
 }
 
 /* Whether a sprite scale asks for drawing reduced: the map mode's VIEW_SPRITE_SCALE at a fine
@@ -203,7 +239,7 @@ void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width,
         bottom = word_at(VIEW_BOTTOM);
 
     /* the view at full size */
-    int view_width = (word_at(VIEW_PIXEL_WIDTH) / tile + 2) * FULL_TILE;
+    int view_width = ((word_at(VIEW_PIXEL_WIDTH) + tile - 1) / tile + 2) * FULL_TILE;
     int view_height = ((word_at(VIEW_PIXEL_HEIGHT) + tile - 1) / tile + 2) * FULL_TILE;
     if (!Zoom.view || view_width != Zoom.view_width || view_height != Zoom.view_height) {
         free(Zoom.view);
@@ -227,21 +263,50 @@ void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width,
     if (right < left || bottom < top)
         return;
 
+    uint64_t profile = plat_profile_start();
     Surface to = surface_record(DS, BACKGROUND_SURFACE);
+    if (!to.host)
+        return;
+    /* (with the tiles drawn beyond the map's edges, terrain.c) */
+    terrain_beyond_map_extent(&left, &top, &right, &bottom);
     int first_x = (left - word_at(VIEW_LEFT) + word_at(VIEW_MARGIN_X)) * tile;
     int first_y = (top - word_at(VIEW_TOP) + word_at(VIEW_MARGIN_Y)) * tile;
     int end_x = first_x + (right - left + 1) * tile, end_y = first_y + (bottom - top + 1) * tile;
+    /* within the surface and the view (its last column may be partly shown) */
+    if (first_x < 0)
+        first_x = 0;
+    if (first_y < 0)
+        first_y = 0;
+    if (end_x > view_right_limit(&to))
+        end_x = view_right_limit(&to);
+    if (end_y > to.height)
+        end_y = to.height;
+    if (end_x <= first_x)
+        return;
+    /* each column's full-size pixel, once */
+    static int *columns;
+    static int column_count;
+    if (end_x > column_count) {
+        free(columns);
+        columns = malloc(sizeof *columns * (size_t)end_x);
+        column_count = columns ? end_x : 0;
+        if (!columns)
+            return;
+    }
+    for (int pixel_x = first_x; pixel_x < end_x; pixel_x++) {
+        int from_x = full_size_offset(pixel_x, tile);
+        columns[pixel_x] = from_x < 0 ? 0 : from_x >= view_width ? view_width - 1 : from_x;
+    }
     for (int pixel_y = first_y; pixel_y < end_y; pixel_y++) {
         int from_y = full_size_offset(pixel_y, tile);
         if (from_y < 0 || from_y >= view_height)
             continue;
         const uint8_t *row = Zoom.view + (size_t)from_y * view_width;
-        for (int pixel_x = first_x; pixel_x < end_x; pixel_x++) {
-            int from_x = full_size_offset(pixel_x, tile);
-            if (from_x >= 0 && from_x < view_width)
-                surface_put_pixel(&to, (int16_t)pixel_x, (int16_t)pixel_y, row[from_x]);
-        }
+        uint8_t *out = to.host + (int32_t)pixel_y * to.stride;
+        for (int pixel_x = first_x; pixel_x < end_x; pixel_x++)
+            out[pixel_x] = row[columns[pixel_x]];
     }
+    plat_profile_stop("zoom: reduce terrain", profile);
 }
 
 /* ---- units, colonies, villages ---- */
@@ -312,6 +377,45 @@ LIFTED_FAR_POPPING(village_draw, 10) /* void (int village in AX, int x in DX, in
     return_nothing();
 }
 
+/* A colony's name at full size (readable), centred under the reduced colony, at the same height in
+ * the tile as at full size: what the labelled drawing has that the plain one has not. */
+static void draw_colony_name(const Surface *to, int16_t x, int16_t y, uint16_t colony, uint16_t labelled)
+{
+    static uint8_t named[2][SPRITE_SURFACE_WIDTH * SPRITE_SURFACE_HEIGHT];
+    SettlementDrawing drawing = {colony, labelled};
+    draw_full_size_twice(draw_colony_full_size, &drawing);
+    memcpy(named, Zoom.sprite, sizeof named);
+    drawing.labelled = 0;
+    draw_full_size_twice(draw_colony_full_size, &drawing);
+    const uint8_t *plain_black = Zoom.sprite[0], *plain_white = Zoom.sprite[1];
+    int left = SPRITE_SURFACE_WIDTH, right = -1, top = SPRITE_SURFACE_HEIGHT, bottom = -1;
+    static uint8_t is_name[SPRITE_SURFACE_WIDTH * SPRITE_SURFACE_HEIGHT];
+    for (int row = 0; row < SPRITE_SURFACE_HEIGHT; row++)
+        for (int column = 0; column < SPRITE_SURFACE_WIDTH; column++) {
+            int at = row * SPRITE_SURFACE_WIDTH + column;
+            int drawn = named[0][at] == named[1][at], plain = plain_black[at] == plain_white[at];
+            is_name[at] = (uint8_t)(drawn && (!plain || named[0][at] != plain_black[at]));
+            if (!is_name[at])
+                continue;
+            left = column < left ? column : left;
+            right = column > right ? column : right;
+            top = row < top ? row : top;
+            bottom = row > bottom ? row : bottom;
+        }
+    if (right < left)
+        return;
+    int tile = zoom_tile_pixels();
+    int shift_x = x + tile / 2 - (left + right + 1) / 2;
+    int shift_y = y + (top - SPRITE_TILE_Y) * tile / FULL_TILE - top;
+    int right_limit = view_right_limit(to);
+    for (int row = top; row <= bottom; row++)
+        for (int column = left; column <= right; column++) {
+            int at = row * SPRITE_SURFACE_WIDTH + column;
+            if (is_name[at])
+                put_clipped(to, column + shift_x, row + shift_y, right_limit, named[0][at]);
+        }
+}
+
 LIFTED_FAR_POPPING(colony_draw, 14) /* void (int colony in AX, int x in DX, int y in BX, int labelled,
                                        int labelled, int scale, Surface) */
 {
@@ -319,9 +423,14 @@ LIFTED_FAR_POPPING(colony_draw, 14) /* void (int colony in AX, int x in DX, int 
         RUN_ORIGINAL(colony_draw, 14);
         return;
     }
-    SettlementDrawing drawing = {AX, arg_far(0)};
+    uint16_t colony = AX, labelled = arg_far(0);
+    int16_t x = (int16_t)DX, y = (int16_t)BX;
     Surface to = surface_record(SS, (uint16_t)(SP + 4 + 2 * 3));
-    draw_reduced(&to, (int16_t)DX, (int16_t)BX, draw_colony_full_size, &drawing);
+    /* (the name at full size: draw_colonies labels the colonies from NAMED_TILE pixels) */
+    SettlementDrawing drawing = {colony, 0};
+    draw_reduced(&to, x, y, draw_colony_full_size, &drawing);
+    if (labelled)
+        draw_colony_name(&to, x, y, colony, labelled);
     return_nothing();
 }
 
@@ -362,9 +471,13 @@ void zoom_cursor_blink(void)
         return;
     int16_t pixel_x = (int16_t)((x - word_at(VIEW_LEFT) + word_at(VIEW_MARGIN_X)) * word_at(VIEW_TILE_PIXELS_COPY));
     int16_t pixel_y = (int16_t)((y - word_at(VIEW_TOP) + word_at(VIEW_MARGIN_Y)) * word_at(VIEW_TILE_PIXELS));
+    /* (the view's last column may be partly shown) */
+    int16_t width = word_at(VIEW_TILE_PIXELS_COPY);
+    if (pixel_x + width > word_at(VIEW_PIXEL_WIDTH))
+        width = (int16_t)(word_at(VIEW_PIXEL_WIDTH) - pixel_x);
     AX = BX = (uint16_t)pixel_x;
     DX = (uint16_t)pixel_y;
-    call_far_function_popping(surface_blit, 11, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY),
+    call_far_function_popping(surface_blit, 11, data_word(VIEW_TILE_PIXELS), (uint16_t)width,
                               (uint16_t)(pixel_y + VIEW_SCREEN_TOP), data_word(SCREEN_SURFACE),
                               data_word(SCREEN_SURFACE + 2), data_word(SCREEN_SURFACE + 4),
                               data_word(SCREEN_SURFACE + 6), data_word(BACKGROUND_SURFACE),

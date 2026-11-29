@@ -212,6 +212,9 @@ int wide_height(void);
 int wide_view_pixel_width(void);        /* the map view's area (from y = VIEW_SCREEN_TOP) */
 int wide_view_pixel_height(void);
 int wide_panel_shift(void);             /* how far right of its 320x200 place the panel is (0 outside the map mode) */
+/* The screen surface's size as drawn on now (the map mode's, a view's within it), else 320x200. */
+int wide_screen_width(void);
+int wide_screen_height(void);
 void wide_enter_map_mode(void);
 void wide_leave_map_mode(void);
 /* Copies a rectangle of a host surface to the display (surface_copy_to_vga). */
@@ -236,6 +239,13 @@ void wide_panel_end(void);
 int zoom_tile_pixels(void);             /* the map mode's tile size (16 >> VIEW_ZOOM unless zoomed finer) */
 int zoom_is_fine(void);                 /* the map mode at a tile size of no original zoom level */
 int zoom_full_size(void);               /* the terrain is being drawn at full size, to be reduced */
+/* The resizable screen's map mode, the view larger than the map: the sea beyond the map's edges is
+ * drawn in the margins (terrain.c). */
+int terrain_beyond_map_shown(void);
+/* A rectangle of tiles drawn (clipped to the view), widened to the tiles beyond the map's edges
+ * drawn with it (those of the margins beside it, where it reaches the view's edges). */
+void terrain_beyond_map_extent(int16_t *left, int16_t *top, int16_t *right, int16_t *bottom);
+int zoom_colonies_named(void);          /* the colonies' names are shown on the map (zoom 0, or tiles of 10 pixels or more) */
 uint16_t zoom_sprite_scale(int tile);   /* VIEW_SPRITE_SCALE for a tile size */
 /* The terrain of the tiles x, y, width x height drawn at full size, then reduced onto the
  * background surface (terrain.c's draw_terrain, which it calls back). */

@@ -8,8 +8,11 @@
  * map mode's sizes between the levels, zoom.c, drawn at zoom 0 on a full-size picture and reduced). Its
  * neighbours are read through the DRAW_TILE_* pointers into the map's layers, a row being
  * VIEW_DRAW_WIDTH bytes long. */
+#include <string.h>
+
 #include "game.h"
 #include "lift.h"
+#include "platform/platform.h"
 
 /* The 4 sides of a tile: north, east, south, west (signed bytes). */
 enum {
@@ -427,6 +430,117 @@ static void draw_terrain_tile(int hidden)
         draw_coast(water, rivers);
 }
 
+/* ---- beyond the map's edges ----
+ * In the resizable screen's map mode the view can be wider or taller than the map (zoomed out):
+ * the margins left show the sea that surrounds the world instead of the background pattern. A
+ * tile there is drawn as the nearest tile inside the map's edge looks: unexplored where that one
+ * is (for the nation drawn for), else its water (ocean, or high seas), else ocean. The tiles are
+ * alike, so each kind is drawn once and copied. */
+
+int terrain_beyond_map_shown(void)
+{
+    return wide_map_mode() && !word_at(VIEW_SMALL) && (word_at(VIEW_MARGIN_X) || word_at(VIEW_MARGIN_Y));
+}
+
+/* The tiles of the whole view, the margins included (relative to the map). */
+static void view_with_margins(int16_t *left, int16_t *top, int16_t *right, int16_t *bottom)
+{
+    int16_t tile = (int16_t)zoom_tile_pixels();
+    *left = (int16_t)(word_at(VIEW_LEFT) - word_at(VIEW_MARGIN_X));
+    *top = (int16_t)(word_at(VIEW_TOP) - word_at(VIEW_MARGIN_Y));
+    *right = (int16_t)(*left + (word_at(VIEW_PIXEL_WIDTH) + tile - 1) / tile - 1);
+    *bottom = (int16_t)(*top + (word_at(VIEW_PIXEL_HEIGHT) + tile - 1) / tile - 1);
+}
+
+void terrain_beyond_map_extent(int16_t *left, int16_t *top, int16_t *right, int16_t *bottom)
+{
+    if (!terrain_beyond_map_shown() || *right < *left || *bottom < *top)
+        return;
+    int16_t all_left, all_top, all_right, all_bottom;
+    view_with_margins(&all_left, &all_top, &all_right, &all_bottom);
+    if (*left == word_at(VIEW_LEFT))
+        *left = all_left;
+    if (*top == word_at(VIEW_TOP))
+        *top = all_top;
+    if (*right == word_at(VIEW_RIGHT))
+        *right = all_right;
+    if (*bottom == word_at(VIEW_BOTTOM))
+        *bottom = all_bottom;
+}
+
+enum { BEYOND_UNEXPLORED, BEYOND_OCEAN, BEYOND_SEA_LANE, BEYOND_KINDS, BEYOND_MAX_TILE = 16 };
+
+static int beyond_kind(int16_t x, int16_t y)
+{
+    if (word_at(MAP_LARGE))     /* (its layers hold the drawn area only) */
+        return BEYOND_OCEAN;
+    int16_t width = word_at(MAP_WIDTH), height = word_at(MAP_HEIGHT);
+    int16_t nearest_x = x < 1 ? 1 : x > width - 2 ? (int16_t)(width - 2) : x;
+    int16_t nearest_y = y < 1 ? 1 : y > height - 2 ? (int16_t)(height - 2) : y;
+    uint16_t at = (uint16_t)(nearest_y * width + nearest_x);
+    if (unseen(far_byte(data_far_pointer(MAP_VISIBILITY_LAYER), at)))
+        return BEYOND_UNEXPLORED;
+    uint8_t type = shown_type(far_byte(data_far_pointer(MAP_TERRAIN_LAYER), at));
+    return type == TERRAIN_SEA_LANE ? BEYOND_SEA_LANE : BEYOND_OCEAN;
+}
+
+/* The tiles beyond the map's edges that go with the tiles left..right, top..bottom of the view
+ * (drawn as they are now), on the background surface. */
+static void draw_beyond_map(int16_t left, int16_t top, int16_t right, int16_t bottom)
+{
+    int16_t first_x = left, first_y = top, last_x = right, last_y = bottom;
+    terrain_beyond_map_extent(&first_x, &first_y, &last_x, &last_y);
+    if (first_x == left && first_y == top && last_x == right && last_y == bottom)
+        return;
+    Surface surface = surface_record(DS, BACKGROUND_SURFACE);
+    int16_t tile_width = word_at(VIEW_TILE_PIXELS_COPY), tile_height = word_at(VIEW_TILE_PIXELS);
+    if (!surface.host || tile_width > BEYOND_MAX_TILE || tile_height > BEYOND_MAX_TILE)
+        return;
+    uint8_t pictures[BEYOND_KINDS][BEYOND_MAX_TILE * BEYOND_MAX_TILE];
+    int drawn[BEYOND_KINDS] = {0};
+    uint16_t pixel_x = data_word(DRAW_TILE_PIXEL_X), pixel_y = data_word(DRAW_TILE_PIXEL_Y);
+    for (int16_t y = first_y; y <= last_y; y++)
+        for (int16_t x = first_x; x <= last_x; x++) {
+            if (x >= left && x <= right && y >= top && y <= bottom)
+                continue;
+            int at_x = (word_at(VIEW_MARGIN_X) + x - word_at(VIEW_LEFT)) * tile_width;
+            int at_y = (word_at(VIEW_MARGIN_Y) + y - word_at(VIEW_TOP)) * tile_height;
+            int kind = beyond_kind(x, y);
+            if (!drawn[kind]) {
+                /* drawn once, at the surface's top left (redrawn after), and kept */
+                uint8_t kept[BEYOND_MAX_TILE * BEYOND_MAX_TILE];
+                for (int row = 0; row < tile_height; row++)
+                    memcpy(kept + row * tile_width, surface.host + (int32_t)row * surface.stride, (size_t)tile_width);
+                for (int row = 0; row < tile_height; row++)
+                    memset(surface.host + (int32_t)row * surface.stride, 0, (size_t)tile_width);
+                set_data_word(DRAW_TILE_PIXEL_X, (uint16_t)(tile_width >> 1));
+                set_data_word(DRAW_TILE_PIXEL_Y, (uint16_t)(tile_height - 1));
+                if (kind == BEYOND_UNEXPLORED)
+                    draw_phys0_sprite(SPRITE_UNEXPLORED);
+                else
+                    draw_terrain_sprite(kind == BEYOND_SEA_LANE ? TERRAIN_SEA_LANE : TERRAIN_OCEAN, 0);
+                for (int row = 0; row < tile_height; row++) {
+                    memcpy(pictures[kind] + row * tile_width, surface.host + (int32_t)row * surface.stride,
+                           (size_t)tile_width);
+                    memcpy(surface.host + (int32_t)row * surface.stride, kept + row * tile_width, (size_t)tile_width);
+                }
+                drawn[kind] = 1;
+            }
+            /* (clipped to the surface) */
+            int columns = tile_width, skip = 0;
+            if (at_x < 0)
+                skip = -at_x;
+            if (at_x + columns > surface.width)
+                columns = surface.width - at_x;
+            for (int row = 0; row < tile_height && at_y + row < surface.height; row++)
+                if (at_y + row >= 0 && columns > skip)
+                    memcpy(surface.host + (int32_t)(at_y + row) * surface.stride + at_x + skip,
+                           pictures[kind] + row * tile_width + skip, (size_t)(columns - skip));
+        }
+    set_data_word(DRAW_TILE_PIXEL_X, pixel_x);
+    set_data_word(DRAW_TILE_PIXEL_Y, pixel_y);
+}
+
 static void set_draw_pointer(uint16_t global, FarPointer pointer)
 {
     set_data_word(global, pointer.offset);
@@ -517,15 +631,19 @@ static void draw_terrain(int16_t x, int16_t y, int16_t width, int16_t nation, in
             visibility.offset = (uint16_t)(visibility.offset + stride);
         }
     }
+    if (terrain_beyond_map_shown())
+        draw_beyond_map(x, y, right, bottom);
 }
 
 LIFTED_FAR_POPPING(map_view_draw_terrain, 4) /* void (int x: AX, int y: DX, int width: BX, int nation, int height) */
 {
+    uint64_t profile = plat_profile_start();
     if (zoom_is_fine() && !zoom_full_size())
         zoom_draw_terrain_reduced(draw_terrain, (int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0),
                                   (int16_t)arg_far(1));
     else
         draw_terrain((int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0), (int16_t)arg_far(1));
+    plat_profile_stop("map_view_draw_terrain", profile);
     /* (the functions called may have set these) */
     lift_result_byte = 0;
     lift_result_long = 0;

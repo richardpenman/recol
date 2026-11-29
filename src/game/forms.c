@@ -238,10 +238,12 @@ LIFTED_FAR(form_item_dropdown_rectangle) /* int (MenuItem far *item, int *x, int
                                              spacing) * shown) + spacing + 2);
     set_data_word(arg_far(5), height);
     int16_t bottom = (int16_t)(height + data_word(y_at) - 1);
-    if (right >= SCREEN_WIDTH - 2)
-        set_data_word(x_at, (uint16_t)(data_word(x_at) + (SCREEN_WIDTH - 3 - right)));
-    if (bottom >= 0xc6)
-        set_data_word(y_at, (uint16_t)(data_word(y_at) + (0xc7 - bottom)));
+    /* (on the resizable screen's real size) */
+    int16_t screen_width = (int16_t)wide_screen_width(), screen_height = (int16_t)wide_screen_height();
+    if (right >= screen_width - 2)
+        set_data_word(x_at, (uint16_t)(data_word(x_at) + (screen_width - 3 - right)));
+    if (bottom >= screen_height - 2)
+        set_data_word(y_at, (uint16_t)(data_word(y_at) + (screen_height - 1 - bottom)));
     set_data_word(arg_far(6), (uint16_t)(data_word(x_at) + 1));
     AX = (uint16_t)(spacing + data_word(y_at) + 1);
     set_data_word(arg_far(7), AX);
@@ -371,12 +373,57 @@ static void set_flag(FarPointer at, uint8_t flag, int on)
     set_far_byte(at, 0, on ? (uint8_t)(far_byte(at, 0) | flag) : (uint8_t)(far_byte(at, 0) & ~flag));
 }
 
+/* The resizable screen: the menu bar goes across the whole width, and an item at the right edge of
+ * its first 320 pixels (COLONIZOPEDIA) would stand alone in the middle of it: it follows the items
+ * shown before it instead, as they follow each other (placed again when one is hidden or shown). */
+enum { FOLLOWING_MAX = 4 };
+static struct {
+    FarPointer form, item;
+    uint16_t id;
+} Following[FOLLOWING_MAX];
+
+static int same_pointer(FarPointer a, FarPointer b) { return a.offset == b.offset && a.segment == b.segment; }
+
+static void place_following_items(FarPointer form)
+{
+    for (int i = 0; i < FOLLOWING_MAX; i++) {
+        FarPointer item = Following[i].item;
+        if (far_pointer_is_null(item) || !same_pointer(Following[i].form, form) ||
+            !same_pointer(far_pointer_at(item, ITEM_FORM), form) || far_word(item, ITEM_ID) != Following[i].id)
+            continue;
+        uint16_t x = 0;
+        for (FarPointer before = far_pointer_at(form, FORM_FIRST_ITEM);
+             !far_pointer_is_null(before) && !same_pointer(before, item); before = far_pointer_at(before, ITEM_NEXT))
+            if (!(far_byte(before, ITEM_FLAGS) & ITEM_HIDDEN))
+                x = (uint16_t)(far_word(before, ITEM_X) + far_word(before, ITEM_WIDTH));
+        set_far_word(item, ITEM_X, (uint16_t)(x + far_word(form, FORM_LEFT_MARGIN)));
+    }
+}
+
+static void follow_shown_items(FarPointer form, FarPointer item)
+{
+    if (!wide_enabled())
+        return;
+    int free_slot = 0;
+    for (int i = 0; i < FOLLOWING_MAX; i++)
+        if (same_pointer(Following[i].item, item) || far_pointer_is_null(Following[i].item)) {
+            free_slot = i;
+            break;
+        }
+    Following[free_slot].form = form;
+    Following[free_slot].item = item;
+    Following[free_slot].id = far_word(item, ITEM_ID);
+    place_following_items(form);
+}
+
 /* (These leave the item or option found in DX:AX.) */
 LIFTED_FAR(form_item_set_hidden) /* void (Form far *form, int id, int hidden) */
 {
     FarPointer item = find_item(far_argument(0), arg_far(2));
     if (!far_pointer_is_null(item))
         set_flag(far_pointer_add(item, ITEM_FLAGS), ITEM_HIDDEN, arg_far(3));
+    if (wide_enabled())
+        place_following_items(far_argument(0));
     AX = item.offset;
     DX = item.segment;
 }
@@ -472,6 +519,8 @@ LIFTED_FAR(form_add_item) /* MenuItem far *(Form far *form, char far *text, int 
     set_far_word(item, ITEM_ID, id);
     set_far_word(item, ITEM_FLAGS, 0);
     set_far_word(form, FORM_ITEM_COUNT, (uint16_t)(far_word(form, FORM_ITEM_COUNT) + 1));
+    if (right)
+        follow_shown_items(form, item);
     return_far(item);
 }
 

@@ -7,6 +7,7 @@
  * straight on the screen surface, a pixel per tile, to the right of the view. */
 #include "game.h"
 #include "lift.h"
+#include "platform/platform.h"
 
 enum {
     SELECTED_UNIT = HEADER_UNIT_INDEX,  /* word: the unit selected (with orders to give) */
@@ -195,7 +196,9 @@ static void draw_colonies(TileRect *rect)
             continue;
         if (!(visibility_at(x, y) & seen) && !word_at(REVEAL_MAP))
             continue;
-        uint16_t labelled = word_at(VIEW_ZOOM) == 0 && !word_at(COLONY_SCREEN_OPEN);
+        /* (the resizable screen's finer zoom: from 10-pixel tiles, zoom.c) */
+        uint16_t labelled = (zoom_is_fine() ? zoom_colonies_named() : word_at(VIEW_ZOOM) == 0) &&
+                            !word_at(COLONY_SCREEN_OPEN);
         AX = (uint16_t)i;
         DX = (uint16_t)tile_pixel_x(x);
         BX = (uint16_t)tile_pixel_y(y);
@@ -303,11 +306,16 @@ static void draw_units(TileRect rect)
  * screen surface. */
 static void copy_background_area(TileArea area)
 {
-    int16_t y = tile_pixel_y(area.y);
-    AX = BX = (uint16_t)tile_pixel_x(area.x);
+    int16_t y = tile_pixel_y(area.y), x = tile_pixel_x(area.x);
+    int16_t width = (int16_t)(area.width * word_at(VIEW_TILE_PIXELS_COPY));
+    /* (the resizable screen: the view's last column of tiles may be partly shown, the panel
+     * beyond it) */
+    if (wide_map_mode() && x + width > word_at(VIEW_PIXEL_WIDTH))
+        width = (int16_t)(word_at(VIEW_PIXEL_WIDTH) - x);
+    AX = BX = (uint16_t)x;
     DX = (uint16_t)y;
     call_far_function_popping(surface_blit, 11, (uint16_t)(area.height * word_at(VIEW_TILE_PIXELS)),
-                              (uint16_t)(area.width * word_at(VIEW_TILE_PIXELS_COPY)), (uint16_t)(y + VIEW_SCREEN_TOP),
+                              (uint16_t)width, (uint16_t)(y + VIEW_SCREEN_TOP),
                               surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
                               surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3),
                               surface_word(BACKGROUND_SURFACE, 0), surface_word(BACKGROUND_SURFACE, 1),
@@ -548,7 +556,9 @@ static void minimap_redraw_all(int show, int16_t nation)
 static void draw_view(int16_t nation)
 {
     call_far_function(map_view_layout, 0);
-    if (word_at(VIEW_MARGIN_X) || word_at(VIEW_MARGIN_Y)) {
+    /* (in the resizable screen's map mode the margins show the sea beyond the map's edges,
+     * terrain.c) */
+    if ((word_at(VIEW_MARGIN_X) || word_at(VIEW_MARGIN_Y)) && !terrain_beyond_map_shown()) {
         uint16_t pattern = data_word(BACKGROUND_PATTERN);
         if (pattern) {
             call_far_function(surface_blit_tiled, 14, surface_word(BACKGROUND_SURFACE, 0),
@@ -591,27 +601,6 @@ static void draw_area(TileArea *area, int show)
         show_area(*area);
 }
 
-/* In the map mode, zoomed between the original levels (zoom.c): the pixels left between the
- * view's last whole column of tiles and the panel, black. */
-static void clear_beside_view(int show)
-{
-    int16_t left = (int16_t)(word_at(VIEW_PIXEL_WIDTH) + 1), right = (int16_t)wide_view_pixel_width();
-    if (!wide_map_mode() || left >= right)
-        return;
-    AX = (uint16_t)left;
-    DX = VIEW_SCREEN_TOP;
-    BX = (uint16_t)(right - left);
-    call_far_function_popping(fill_rectangle, 6, 0, data_word(VIEW_PIXEL_HEIGHT), surface_word(SCREEN_SURFACE, 0),
-                              surface_word(SCREEN_SURFACE, 1), surface_word(SCREEN_SURFACE, 2),
-                              surface_word(SCREEN_SURFACE, 3));
-    if (show) {
-        AX = BX = (uint16_t)left;
-        DX = VIEW_SCREEN_TOP;
-        call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_PIXEL_HEIGHT), (uint16_t)(right - left),
-                                  VIEW_SCREEN_TOP);
-    }
-}
-
 /* map_view_redraw: the whole view (its frame, the terrain, villages, colonies and units; at
  * the widest zoom the viewing nation's country name over it) and the minimap; if `show` on the
  * display. */
@@ -624,7 +613,6 @@ static void redraw(int show)
                               surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
                               surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3));
     draw_view(nation_drawn_for());
-    clear_beside_view(show);
     TileArea view = whole_view();
     TileRect rect = tile_rect(view.x, view.y, view.width, view.height);
     draw_villages(&rect);
@@ -750,7 +738,9 @@ LIFTED_FAR(map_view_draw_small) /* void (int nation in AX, int radius in DX) */
 LIFTED_FAR(map_view_draw_area) /* void (int x, int y, int width, int height, int show): clipped */
 {
     TileArea area = {(int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)};
+    uint64_t profile = plat_profile_start();
     draw_area(&area, arg_far(4) != 0);
+    plat_profile_stop("map_view_draw_area", profile);
     set_arg_far(0, (uint16_t)area.x);
     set_arg_far(1, (uint16_t)area.y);
     set_arg_far(2, (uint16_t)area.width);
@@ -760,9 +750,11 @@ LIFTED_FAR(map_view_draw_area) /* void (int x, int y, int width, int height, int
 
 LIFTED_FAR(map_view_redraw) /* void (int show) */
 {
+    uint64_t profile = plat_profile_start();
     int whole = wide_whole_screen_begin();     /* (the resizable screen: under a message box) */
     redraw(arg_far(0) != 0);
     wide_whole_screen_end(whole);
+    plat_profile_stop("map_view_redraw", profile);
     finish_void();
 }
 

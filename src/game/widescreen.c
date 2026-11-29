@@ -46,6 +46,7 @@ static struct {
     uint16_t saved[2][4];               /* the game's own surface records */
     uint16_t saved_pointer_drawn;       /* MOUSE_POINTER_DRAWN */
     int view_depth;                     /* views of the screen (wide_view_begin) */
+    int dirty_top, dirty_bottom;        /* the display's rows changed since it was last presented */
     struct {
         uint16_t saved[2][4];
         int origin_x, origin_y, mouse;
@@ -67,6 +68,9 @@ int wide_view_pixel_width(void)
 }
 
 int wide_view_pixel_height(void) { return W.map_mode ? W.height - VIEW_SCREEN_TOP : ORIGINAL_VIEW_PIXEL_HEIGHT; }
+
+int wide_screen_width(void) { return W.map_mode ? (int16_t)data_word(SCREEN_SURFACE + 2) : 320; }
+int wide_screen_height(void) { return W.map_mode ? (int16_t)data_word(SCREEN_SURFACE) : 200; }
 
 int wide_panel_shift(void) { return W.map_mode ? wide_view_pixel_width() - PANEL_X : 0; }
 
@@ -139,6 +143,8 @@ void wide_enter_map_mode(void)
         }
         W.width = width;
         W.height = height;
+        W.dirty_top = 0;
+        W.dirty_bottom = height - 1;
     }
     if (getenv("RECOL_WIDE_DEBUG"))
         fprintf(stderr, "map mode %dx%d\n", width, height);
@@ -199,19 +205,35 @@ void wide_show(const Surface *surface, int x, int y, int to_x, int to_y, int wid
     if (y + height > surface->height) height = surface->height - y;
     if (to_x + width > W.width) width = W.width - to_x;
     if (to_y + height > W.height) height = W.height - to_y;
-    for (int row = 0; row < height && width > 0; row++)
+    if (width <= 0 || height <= 0)
+        return;
+    for (int row = 0; row < height; row++)
         memcpy(W.display + (size_t)(to_y + row) * W.width + to_x, pixels + (size_t)(y + row) * stride + x,
                (size_t)width);
+    if (W.dirty_top > W.dirty_bottom) {
+        W.dirty_top = to_y;
+        W.dirty_bottom = to_y + height - 1;
+    } else {
+        if (to_y < W.dirty_top)
+            W.dirty_top = to_y;
+        if (to_y + height - 1 > W.dirty_bottom)
+            W.dirty_bottom = to_y + height - 1;
+    }
 }
 
-/* video_present (src/dos/bios.c): the display, in the map mode. */
-int wide_display(const uint8_t **pixels, int *width, int *height)
+/* video_present (src/dos/bios.c): the display, in the map mode, and the rows changed since the
+ * last call (top > bottom: none). */
+int wide_display(const uint8_t **pixels, int *width, int *height, int *dirty_top, int *dirty_bottom)
 {
     if (!W.map_mode)
         return 0;
     *pixels = W.display;
     *width = W.width;
     *height = W.height;
+    *dirty_top = W.dirty_top;
+    *dirty_bottom = W.dirty_bottom;
+    W.dirty_top = W.height;
+    W.dirty_bottom = -1;
     return 1;
 }
 
@@ -308,6 +330,7 @@ static void fill_with_pattern(int x, int y, int width, int height, int origin_x)
 /* The map screen's full redraw: the map mode starts (or the screen takes the window's new size). */
 LIFTED_FAR(screen_redraw_all) /* void (void) */
 {
+    uint64_t profile = plat_profile_start();
     wide_enter_map_mode();
     int whole = wide_whole_screen_begin();     /* (redrawn under a message: the whole screen) */
     if (W.map_mode && !whole) {
@@ -316,6 +339,7 @@ LIFTED_FAR(screen_redraw_all) /* void (void) */
     }
     RUN_ORIGINAL(screen_redraw_all, 0);
     wide_whole_screen_end(whole);
+    plat_profile_stop("screen_redraw_all", profile);
 }
 
 /* A picture loaded into the screen or background surface: the map mode ends (the original reads
@@ -546,12 +570,16 @@ enum {
     POINTER_TRANSPARENT = 0xff,
 };
 
-void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y)
+void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y, int *top, int *bottom)
 {
+    *top = 0;
+    *bottom = -1;
     if (!game_ds || (int8_t)RB(game_ds, MOUSE_POINTER_LEVEL) < 0)
         return;
     x -= (int16_t)RW(game_ds, POINTER_HOT_X);
     y -= (int16_t)RW(game_ds, POINTER_HOT_Y);
+    *top = y < 0 ? 0 : y;
+    *bottom = y + POINTER_SIZE - 1 >= height ? height - 1 : y + POINTER_SIZE - 1;
     for (int row = 0; row < POINTER_SIZE; row++)
         for (int column = 0; column < POINTER_SIZE; column++) {
             uint8_t colour = RB(game_ds, (uint16_t)(POINTER_PIXELS + row * POINTER_SIZE + column));
