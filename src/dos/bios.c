@@ -452,6 +452,8 @@ static void bios_int8(void)
 }
 
 int cpu_irq_hold;
+const char *cpu_irq_hold_owner;
+long cpu_irq_hold_polls;
 
 static int vclock;            /* RECOL_VCLOCK */
 static double vclock_ms;
@@ -471,7 +473,17 @@ void machine_wait(uint32_t ms)
 void cpu_irq_service(void)
 {
     cpu.irq_countdown = 2000;
-    if (in_irq || cpu_irq_hold)
+    if (cpu_irq_hold && !in_irq) {
+        /* a checked replacement's call (the clock held) that loops this long waits for the clock
+         * (a message timing out, an animation): it would never return */
+        if (++cpu_irq_hold_polls > 2000000) {
+            fprintf(stderr, "verify %s: waits for the clock while checked (at %04x:%04x): not checkable\n",
+                    cpu_irq_hold_owner ? cpu_irq_hold_owner : "?", cpu_where >> 16, cpu_where & 0xFFFF);
+            machine_exit(1);
+        }
+        return;
+    }
+    if (in_irq)
         return;
     if (vclock)
         vclock_ms += 0.2;   /* 2000 loop iterations of a 386 */
