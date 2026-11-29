@@ -33,7 +33,7 @@ LIFTED_NEAR(woodcut_draw_centred) /* void (SpriteSheet far *sheet) */
 enum {
     W_RESULT = 0xa4,        /* word: 1 until shown */
     W_NAME = 0xa2,          /* chars: the picture's name, then the event's line */
-    W_TEXT = 0x50,          /* chars: "1600: ..." */
+    W_TEXT = 0x50,          /* chars: "1600: ..." built, then the line alone (the original copies it back over) */
     W_PALETTE = 0x3a4,      /* 768 bytes */
 };
 
@@ -117,7 +117,7 @@ void woodcut_show_body(void)
     call_far_function(crt_itoa, 3, data_word(YEAR), text, 10);
     call_far_function(crt_strcat, 2, text, WOODCUT_YEAR_SEPARATOR);
     call_far_function(crt_strcat, 2, text, name);
-    call_far_function(crt_strcpy, 2, name, text);
+    call_far_function(crt_strcpy, 2, text, name);
     AX = 0;
     int16_t width = (int16_t)call_far_function_popping(font_text_width, 4, text, SS, font.offset, font.segment);
 
