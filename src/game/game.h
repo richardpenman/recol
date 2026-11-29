@@ -1644,4 +1644,14 @@ enum {
     MENU_NEXT_PAGE = 0x63,
 };
 
+/* ---- diplomacy (overlay 15, diplomacy*.c) ---- */
+enum {
+    NATION_RANK_ORDER = 0xa150,         /* 4 bytes: the European nations by rank (european_nations_rank);
+                                           the last: the one nation_wants_war_with never fights */
+    EUROPEAN_NATION_PEACE_TERM = 0x40,  /* a byte per European nation: 1 after a treaty between computer
+                                           players, 0 after a war (nations_update_relations); after a
+                                           talk in peace with the human player, (6 - difficulty) * 2
+                                           (halved with Franklin) (less certain) */
+};
+
 #endif
