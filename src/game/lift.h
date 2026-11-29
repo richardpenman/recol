@@ -146,12 +146,20 @@ int lift_verifying(const char *name);
  * original instead: two runs of a scripted game, with and without, can be compared. */
 int lift_running_original(const char *name);
 
+/* Each call of a replacement counts down to a look at the host's clock (machine_host_poll): the
+ * window's events and the screen, when due, in the long stretches of the program that are all C
+ * (the computer players' turns), which the interpreter's polls do not reach. */
+extern int lift_poll_countdown;
+void lift_poll(void);
+#define LIFT_POLL() (--lift_poll_countdown < 0 ? lift_poll() : (void)0)
+
 #define LIFTED_(name, far, ret)                                                  \
     static void lifted_##name(void);                                             \
     static void lifted_ret_##name(void) { lifted_##name(); ret; }                \
     void name(void)                                                              \
     {                                                                            \
         static int verify = -1;                                                  \
+        LIFT_POLL();                                                             \
         if (verify < 0) verify = lift_verifying(#name);                          \
         if (verify) lift_verify_call(#name, orig_##name, lifted_ret_##name, far); \
         else lifted_ret_##name();                                                \
@@ -171,14 +179,15 @@ int lift_running_original(const char *name);
         static int original = -1;                                  \
         if (original < 0) original = lift_running_original(#name); \
         if (original) { orig_##name(); return; }                   \
+        LIFT_POLL();                                               \
         lifted_##name();                                           \
         RET_FAR(0);                                                \
     }                                                              \
     static void lifted_##name(void)
 /* The same for one that removes its `bytes` of stack arguments itself (retf n). */
-#define LIFTED_FAR_UNCHECKED_POPPING(name, bytes)          \
-    static void lifted_##name(void);                       \
-    void name(void) { lifted_##name(); RET_FAR(bytes); }   \
+#define LIFTED_FAR_UNCHECKED_POPPING(name, bytes)                      \
+    static void lifted_##name(void);                                   \
+    void name(void) { LIFT_POLL(); lifted_##name(); RET_FAR(bytes); }  \
     static void lifted_##name(void)
 /* A far replacement checked only on the calls where `condition` holds at the entry (it may look at
  * the arguments, arg_far): for functions that wait for the player only in some cases (a battle or
@@ -193,6 +202,7 @@ int lift_running_original(const char *name);
         if (verify < 0) verify = lift_verifying(#name);                            \
         if (original < 0) original = lift_running_original(#name);                 \
         if (original) { orig_##name(); return; }                                   \
+        LIFT_POLL();                                                               \
         if (verify && lifted_when_##name())                                        \
             lift_verify_call(#name, orig_##name, lifted_ret_##name, 1);            \
         else lifted_ret_##name();                                                  \
@@ -200,9 +210,9 @@ int lift_running_original(const char *name);
     static void lifted_##name(void)
 #define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
 /* A near replacement that is never checked (as LIFTED_FAR_UNCHECKED). */
-#define LIFTED_NEAR_UNCHECKED(name)                        \
-    static void lifted_##name(void);                       \
-    void name(void) { lifted_##name(); RET_NEAR(0); }      \
+#define LIFTED_NEAR_UNCHECKED(name)                                    \
+    static void lifted_##name(void);                                   \
+    void name(void) { LIFT_POLL(); lifted_##name(); RET_NEAR(0); }     \
     static void lifted_##name(void)
 /* A near function that removes its `bytes` of stack arguments itself (ret n). */
 #define LIFTED_NEAR_POPPING(name, bytes) LIFTED_(name, 0, RET_NEAR(bytes))

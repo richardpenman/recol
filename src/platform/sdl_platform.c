@@ -153,17 +153,21 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
     int out_w, out_h;
     SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
     uint64_t profile = plat_profile_start();
-    /* Only the rows that differ from the picture shown last are converted and uploaded (converting
-     * and uploading a large picture takes a while); the same picture on the same window is not
-     * shown again. After a change of size, palette or window, all of it. */
-    int first = height, last = -1;
+    /* Only the pixels that differ from the picture shown last are converted and uploaded
+     * (converting and uploading a large picture takes a while): in each changed row, from its first
+     * changed pixel to its last; the changed rows near each other make one rectangle, uploaded on
+     * its own (a moving unit and the status panel are two small ones, not the band of rows between
+     * them). The same picture on the same window is not shown again. After a change of size,
+     * palette or window, all of it. */
+    enum { MAX_CHANGES = 32, ROWS_APART = 16 };
+    SDL_Rect changes[MAX_CHANGES];
+    int change_count = 0;
     if (P.stale || width != P.shown_width || height != P.shown_height || out_w != P.shown_out_w ||
         out_h != P.shown_out_h) {
-        first = 0;
-        last = height - 1;
         memcpy(P.shown, pixels, size);
         for (size_t i = 0; i < size; i++)
             P.picture_pixels[i] = P.palette[pixels[i]];
+        changes[change_count++] = (SDL_Rect){0, 0, width, height};
     } else {
         if (top < 0)
             top = 0;
@@ -171,19 +175,32 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
             bottom = height - 1;
         for (int row = top; row <= bottom; row++) {
             size_t at = (size_t)row * (size_t)width;
-            if (memcmp(P.shown + at, pixels + at, (size_t)width) == 0)
-                continue;
-            memcpy(P.shown + at, pixels + at, (size_t)width);
-            uint32_t *to = P.picture_pixels + at;
             const uint8_t *from = pixels + at;
-            for (int i = 0; i < width; i++)
+            uint8_t *shown = P.shown + at;
+            if (memcmp(shown, from, (size_t)width) == 0)
+                continue;
+            int left = 0, right = width - 1;
+            while (shown[left] == from[left])
+                left++;
+            while (shown[right] == from[right])
+                right--;
+            memcpy(shown + left, from + left, (size_t)(right - left + 1));
+            uint32_t *to = P.picture_pixels + at;
+            for (int i = left; i <= right; i++)
                 to[i] = P.palette[from[i]];
-            if (first > row)
-                first = row;
-            last = row;
+            SDL_Rect *last = change_count ? &changes[change_count - 1] : NULL;
+            if (!last || (row - (last->y + last->h - 1) > ROWS_APART && change_count < MAX_CHANGES)) {
+                changes[change_count++] = (SDL_Rect){left, row, right - left + 1, 1};
+                continue;
+            }
+            int last_right = last->x + last->w - 1;
+            if (left < last->x)
+                last->x = left;
+            last->w = (right > last_right ? right : last_right) - last->x + 1;
+            last->h = row - last->y + 1;
         }
     }
-    if (first > last) {
+    if (!change_count) {
         plat_profile_stop("present: unchanged", profile);
         return;
     }
@@ -194,8 +211,9 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
     P.shown_height = height;
     plat_profile_stop("present: convert", profile);
     profile = plat_profile_start();
-    SDL_Rect band = {0, first, width, last - first + 1};
-    SDL_UpdateTexture(P.picture_texture, &band, P.picture_pixels + (size_t)first * width, width * 4);
+    for (int i = 0; i < change_count; i++)
+        SDL_UpdateTexture(P.picture_texture, &changes[i],
+                          P.picture_pixels + (size_t)changes[i].y * width + changes[i].x, width * 4);
     plat_profile_stop("present: upload", profile);
     profile = plat_profile_start();
     /* A picture smaller than the screen (the 320x200 screens: the title, the menus, a colony,
@@ -215,7 +233,10 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         SDL_RenderClear(P.renderer);
         extend_picture_edges(fitted, out_w, out_h, width, height);
         SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &fitted);
+        plat_profile_stop("present: draw (320x200)", profile);
+        profile = plat_profile_start();
         SDL_RenderPresent(P.renderer);
+        plat_profile_stop("present: swap", profile);
         return;
     }
     /* the scale, or less when the picture would not fit */
@@ -242,8 +263,10 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         if (borders[i].w > 0 && borders[i].h > 0)
             SDL_RenderFillRect(P.renderer, &borders[i]);
     SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &rect);
+    plat_profile_stop("present: draw", profile);
+    profile = plat_profile_start();
     SDL_RenderPresent(P.renderer);
-    plat_profile_stop("present: render", profile);
+    plat_profile_stop("present: swap", profile);
 }
 
 static void set_dirs(const char *game_dir)
@@ -260,6 +283,12 @@ int plat_init(const char *game_dir, int scale)
 {
     set_dirs(game_dir);
     read_screen_settings();
+#ifdef __EMSCRIPTEN__
+    /* SDL would give the browser its turn after every picture shown (emscripten_sleep(0): 4 ms
+     * at least, often a whole frame); plat_poll gives it one at every poll already, which shows
+     * the picture. */
+    SDL_SetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0");
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return -1;
@@ -429,12 +458,37 @@ static int translate_key(const SDL_KeyboardEvent *e)
     }
 }
 
+#ifdef __EMSCRIPTEN__
+/* The browser's turn (its events, the canvas shown), coming back at once: a message posted to
+ * ourselves. (emscripten_sleep(0) is a setTimeout, which browsers stretch to 4 ms once timeouts
+ * nest: 4 ms lost at every poll.) In a hidden tab, a timeout: the browser slows those down, and
+ * the game with them, as before. */
+EM_ASYNC_JS(void, yield_to_browser, (void), {
+    await new Promise((resolve) => {
+        if (document.hidden) {
+            setTimeout(resolve, 0);
+            return;
+        }
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => resolve();
+        channel.port2.postMessage(0);
+    });
+});
+#endif
+
+static void poll_events(void);
+
 void plat_poll(void)
 {
-    SDL_Event e;
 #ifdef __EMSCRIPTEN__
-    emscripten_sleep(0); /* ASYNCIFY: let the browser run */
+    yield_to_browser();
 #endif
+    poll_events();
+}
+
+static void poll_events(void)
+{
+    SDL_Event e;
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT:
@@ -642,8 +696,13 @@ void plat_delay(uint32_t ms)
 {
     uint32_t end = SDL_GetTicks() + ms;
     do {
+#ifdef __EMSCRIPTEN__
+        /* (a real wait: plat_poll's yield comes back at once) */
+        int32_t left = (int32_t)(end - SDL_GetTicks());
+        emscripten_sleep(left > 1 ? (unsigned)left : 1);
+        poll_events();
+#else
         plat_poll();
-#ifndef __EMSCRIPTEN__
         SDL_Delay(1);
 #endif
     } while ((int32_t)(end - SDL_GetTicks()) > 0 && !P.quit);

@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "machine.h"
 
@@ -513,21 +514,49 @@ static RecompFn find_linear(uint32_t lin)
     return lo < linear_count && linear_index[lo].lin == lin ? linear_index[lo].fn : NULL;
 }
 
+/* The two searches' results by segment:offset, found or not, kept for the calls to come: the
+ * interpreter looks up every call it makes (most of them to code it goes on interpreting), and
+ * the binary searches took a sixth of its time. Emptied when the table changes. */
+enum { CALL_CACHE_SIZE = 4096 };
+static struct CallCacheEntry {
+    uint32_t key;               /* seg << 16 | off, + 1 (0: empty) */
+    RecompFn exact, linear;
+} call_cache[CALL_CACHE_SIZE];
+static int call_cache_made_for = -1;
+
+static const struct CallCacheEntry *call_lookup(uint16_t seg, uint16_t off)
+{
+    if (call_cache_made_for != recomp_table_count) {
+        memset(call_cache, 0, sizeof call_cache);
+        call_cache_made_for = recomp_table_count;
+    }
+    uint32_t key = ((uint32_t)seg << 16 | off) + 1;
+    struct CallCacheEntry *e = &call_cache[(key * 2654435761u) >> 20];
+    if (e->key != key) {
+        e->key = key;
+        e->exact = find_exact(seg, off);
+        e->linear = e->exact ? NULL : find_linear(LIN(seg, off));
+    }
+    return e;
+}
+
 int cpu_interpret_only;
 
 RecompFn recomp_find(uint16_t seg, uint16_t off)
 {
     if (cpu_interpret_only)
         return NULL;
-    RecompFn fn = find_exact(seg, off);
+    const struct CallCacheEntry *e = call_lookup(seg, off);
+    RecompFn fn = e->exact;
     if (!fn && seg != BIOS_SEG)
-        fn = find_linear(LIN(seg, off));
+        fn = e->linear;
     return fn;
 }
 
 void cpu_call_far(uint16_t seg, uint16_t off)
 {
-    RecompFn fn = cpu_interpret_only ? NULL : find_exact(seg, off);
+    const struct CallCacheEntry *e = cpu_interpret_only ? NULL : call_lookup(seg, off);
+    RecompFn fn = e ? e->exact : NULL, linear = e ? e->linear : NULL;
     if (!fn && seg == BIOS_SEG) {
         /* a chained-to original interrupt vector: iret frame (flags) is on the stack */
         machine_builtin_vector(off);
@@ -536,7 +565,7 @@ void cpu_call_far(uint16_t seg, uint16_t off)
     if (!fn && machine_foreign_call(seg, off))
         return;
     if (!fn && !cpu_interpret_only)
-        fn = find_linear(LIN(seg, off));
+        fn = linear;
     if (!fn && unwind_to_return(seg, off))
         return;
     if (!fn) {
