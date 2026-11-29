@@ -10,8 +10,17 @@ LIFTED_FAR(sound_command) /* void (int command in AX) */
     uint16_t command = AX;
     int always = (int16_t)command < 0x10;
     int effect = (command & SOUND_EFFECT) != 0, event = (command & SOUND_EVENT_MUSIC) != 0;
-    if (always || (event && data_word(EVENT_MUSIC_ON)) || (effect && data_word(SOUND_EFFECTS_ON)))
+    if (always || (event && data_word(EVENT_MUSIC_ON)) || (effect && data_word(SOUND_EFFECTS_ON))) {
+        /* the driver is entered with the original's registers: some of its commands read them
+         * (CX the command, BX DX DI the three conditions) */
+        uint16_t saved_di = DI;
+        CX = command;
+        BX = (uint16_t)always;
+        DX = (uint16_t)event;
+        DI = (uint16_t)effect;
         call_far_function(sound_driver_command, 1, command);
+        DI = saved_di;
+    }
     return_nothing();
 }
 

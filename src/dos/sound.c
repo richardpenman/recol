@@ -351,6 +351,33 @@ int sound_port_out(uint16_t port, uint8_t v)
     return 0;
 }
 
+static struct {
+    uint8_t mpu_queue[sizeof mpu_queue];
+    int mpu_n, dma_flipflop;
+    __typeof__(dma) dma;
+    __typeof__(sb) sb;
+} kept;
+
+void sound_state_keep(void)
+{
+    memcpy(kept.mpu_queue, mpu_queue, sizeof mpu_queue);
+    kept.mpu_n = mpu_n;
+    kept.dma_flipflop = dma_flipflop;
+    memcpy(&kept.dma, &dma, sizeof dma);
+    kept.sb = sb;
+    opl_state_keep();
+}
+
+void sound_state_restore(void)
+{
+    memcpy(mpu_queue, kept.mpu_queue, sizeof mpu_queue);
+    mpu_n = kept.mpu_n;
+    dma_flipflop = kept.dma_flipflop;
+    memcpy(&dma, &kept.dma, sizeof dma);
+    sb = kept.sb;
+    opl_state_restore();
+}
+
 void sound_init(void)
 {
     verbose = getenv("RECOL_TRACE_SOUND") ? atoi(getenv("RECOL_TRACE_SOUND")) : 0;

@@ -1,6 +1,7 @@
 /* Verification of the hand-written replacements against the recompiled originals (lift.h). */
 #include "lift.h"
 #include "dos/machine.h"
+#include "dos/sound.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -170,6 +171,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     Cpu before = cpu;
     int ret_before = ret_sp;
     memcpy(snapshot, mem, MEM_SIZE);
+    sound_state_keep();     /* (the sound driver's ports answer from it) */
     depth++;
     dos_journal_record();
     original();
@@ -182,6 +184,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     lift_result_byte = 0;
     lift_result_void = 0;
     dos_journal_replay();
+    sound_state_restore();
     replacement();
     char journal_diff[64] = "";
     int journal_differs = dos_journal_end(journal_diff, sizeof journal_diff);

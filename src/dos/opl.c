@@ -219,6 +219,27 @@ void opl_init(int r, int audio)
     status = 0;
 }
 
+static struct {
+    uint8_t regs[256], index_reg, status;
+    Channel ch[9];
+} kept;
+
+void opl_state_keep(void)
+{
+    memcpy(kept.regs, regs, sizeof regs);
+    kept.index_reg = index_reg;
+    kept.status = status;
+    memcpy(kept.ch, ch, sizeof ch);
+}
+
+void opl_state_restore(void)
+{
+    memcpy(regs, kept.regs, sizeof regs);
+    index_reg = kept.index_reg;
+    status = kept.status;
+    memcpy(ch, kept.ch, sizeof ch);
+}
+
 void opl_index(uint8_t reg) { index_reg = reg; }
 
 void opl_write(uint8_t v)

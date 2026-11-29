@@ -1422,6 +1422,71 @@ enum FoundingFather {
     FOUNDING_FATHER_COUNT
 };
 
+/* ---- the advisers' reports (overlay 05, reports*.c) ---- */
+enum {
+    REPORT_PICTURE_NAME = 0x11a2,           /* "REPORT": REPORTn.PIK */
+    REPORT_OF_FORMAT = 0x11a9,              /* "(%d of %d)" */
+    REPORT_DOLLAR = 0x11b4,                 /* "$" */
+    FOREIGN_NOT_AVAILABLE_SECTION = 0x11b6, /* "FOREIGNNOTAVAIL" (GAME.TXT) */
+    /* LABELS.TXT words */
+    LABEL_WORD_IN = 0x2dee,                 /* "in" */
+    LABEL_MISSION = 0x2df0,
+    LABEL_MISSIONS = 0x2df2,
+    LABEL_INDIAN_ADVISER_REPORT = 0x2df4,
+    LABEL_RELIGIOUS_ADVISER_REPORT = 0x2df6,
+    LABEL_CONTINENTAL_CONGRESS_ACTIVITIES = 0x2e04,
+    LABEL_HORSE_HERDS = 0x2e14,
+    LABEL_OK = 0x2e16,
+    LABEL_LABOR_ADVISER_REPORT = 0x2e1c,
+    LABEL_ECONOMIC_ADVISER_REPORT = 0x2e1e,
+    LABEL_COLONY_ADVISER_REPORT = 0x2e20,
+    LABEL_NAVAL_ADVISER_REPORT = 0x2e22,
+    LABEL_OFF_MAPBOARD = 0x2e24,            /* then "On Mapboard", "In Colonies" */
+    LABEL_CLICK_TO_ZOOM = 0x2e2a,           /* "(Click on item to zoom)" */
+    LABEL_THOUSANDS = 0x2e2c,               /* "K" */
+    LABEL_GOLD = 0x2e30,
+    LABEL_SHIP = 0x2e34,
+    LABEL_CARGO = 0x2e36,
+    LABEL_LOCATION = 0x2e38,                /* (also named LABEL_AI_PLAN) */
+    LABEL_DESTINATION = 0x2e3a,
+    LABEL_SENTIMENT = 0x2e48,
+    LABEL_EXPEDITIONARY_FORCE = 0x2e64,
+    LABEL_FOUNDING_FATHERS = 0x2e6c,
+    LABEL_FOREIGN_AFFAIRS_REPORT = 0x2e74,
+    LABEL_POSSESSIVE = 0x2e76,              /* "'s" */
+    LABEL_COLONIES = 0x2e78,
+    LABEL_POPULATION = 0x2e7a,
+    LABEL_AVERAGE_COLONY = 0x2e7c,
+    LABEL_MILITARY_POWER = 0x2e7e,
+    LABEL_NAVAL_POWER = 0x2e80,
+    LABEL_MERCHANT_MARINE = 0x2e82,
+    LABEL_WAR = 0x2e84,
+    LABEL_PEACE = 0x2e86,
+    LABEL_INTERVENTION_FORCE = 0x2e98,
+    LABEL_NEXT_CONGRESS_SESSION = 0x2e9a,
+    LABEL_INTERVENTION = 0x2e9c,
+    LABEL_EXTINCT = 0x2ebe,
+    LABEL_WITHDRAWN = 0x2f36,               /* "(Withdrawn from New World)" */
+    LABEL_FREE = 0x2f38,                    /* "Free" (before an independent nation's name) */
+    LABEL_PRESS = 0x2f4e,
+    LABEL_BID_PRICE = 0x2f50,
+    LABEL_ASK_PRICE = 0x2f52,
+    LABEL_EUROPEAN_TRADE = 0x2f56,
+    LABEL_CARGO_IN_PORT = 0x2f58,
+    LABEL_MILITARY_GARRISONS = 0x2f5a,
+    LABEL_SONS_OF_LIBERTY = 0x2f5c,
+    /* NAMES.TXT @LEVELS: per tribe level the level's name, a settlement, settlements (words) */
+    TRIBE_LEVEL_NAMES = 0x9632,
+    TRIBE_LEVEL_NAMES_SIZE = 6,
+    /* the tribes' and villages' records, more fields */
+    TRIBE_FLAGS = 0x03,                     /* byte */
+    TRIBE_FLAG_EXTINCT = 0x80,
+    TRIBE_MUSKETS = 0x07,                   /* signed byte: muskets, in 50s (with the armed braves) */
+    TRIBE_HORSES = 0x08,                    /* signed byte: horse herds */
+    VILLAGE_MISSION = 0x05,                 /* byte: low 4 bits the nation of its mission */
+    INTERVENTION_UNIT_COUNTS = 0x53e2,      /* 4 words: the intervention force (as REF_UNIT_COUNTS) */
+};
+
 /* ---- the Europe screen (overlay 04, europe_screen*.c) ---- */
 /* (drawing: europe_screen_draw.c) */
 enum {
@@ -1611,6 +1676,57 @@ enum {
     /* message_add_element's lines of the train menu beyond the specialties */
     MENU_PREVIOUS_PAGE = 0x62,
     MENU_NEXT_PAGE = 0x63,
+};
+
+/* The score and the Hall of Fame (overlay 05, reports_score.c) */
+enum {
+    TEXT_COLOR_DEFAULT = 0x830,              /* byte: the usual text colour (text.c's DEFAULT_TEXT_COLOR) */
+    TEXT_COLOR_HIGHLIGHT = 0x831,           /* byte: highlighted text (titles, the total) */
+    TEXT_COLOR_SHADOW = 0x833,              /* byte: the large font's shadow */
+    SCORE_BAR_BACKGROUND_COLOR = 0x835,     /* byte: behind the score's bar (also LAND_PANEL_PATTERN) */
+    /* the year independence was declared (less certain): a signed byte of hundreds and one of
+       the rest (the same bytes as KING_WIFE_ORDINAL and KING_WAR_COUNTRY) */
+    INDEPENDENCE_YEAR_HIGH = 0x53a7,
+    INDEPENDENCE_YEAR_LOW = 0x53a8,
+    HEADER_FLAG_INDEPENDENCE_WON = 0x08,    /* HEADER_FLAGS: independence achieved (less certain) */
+    HEADER_FLAG_SCORING_COMPLETE = 0x10,    /* HEADER_FLAGS: the score is final ("SCORING COMPLETE") */
+    EUROPEAN_NATION_VILLAGES_BURNED = 0x18, /* byte */
+    /* LABELS.TXT words */
+    LABEL_OF_THE = 0x2de0,
+    LABEL_COLONIZATION_SCORE = 0x2e9e,
+    LABEL_CITIZENS = 0x2ea0,
+    LABEL_INDEPENDENCE = 0x2ea2,
+    LABEL_VILLAGES_BURNED = 0x2ea4,
+    LABEL_ACHIEVED = 0x2ea8,
+    LABEL_TOTAL_SCORE = 0x2eac,
+    LABEL_SCORING_COMPLETE = 0x2eb6,
+    LABEL_CONTINENTAL_CONGRESS = 0x2ec6,
+    LABEL_EARLY_REVOLUTION = 0x2ed6,
+    LABEL_PRIOR_NATIONS = 0x2ed8,
+    LABEL_HALL_OF_FAME = 0x2f3a,            /* "COLONIZATION HALL OF FAME" */
+    LABEL_TO = 0x2f3c,
+    LABEL_AD = 0x2f3e,                      /* "A.D." */
+    LABEL_PRESIDENT = 0x2f40,
+    LABEL_GENERAL = 0x2f42,                 /* "General, Continental Army" */
+    LABEL_LEADER = 0x2f44,
+    LABEL_SCORE = 0x2f46,
+    LABEL_COLONIZATION_RATING = 0x2f48,
+    /* strings */
+    SCORE_PICTURE_NAME = 0x11c6,            /* "WOODPANL" */
+    EXPLOITS_SPRITE_PREFIX = 0x11cf,        /* "SCORE": SCORE01.SS to SCORE24.SS */
+    EXPLOITS_SPRITE_ZERO = 0x11d5,          /* "0" */
+    EXPLOITS_PICTURE_NAME = 0x11d7,         /* "WOODPAN2" */
+    EXPLOITS_SECTION = 0x11e0,              /* "EXPLOITS" (GAME.TXT) */
+    EXPLOITS_RANKS_SECTION = 0x11e9,        /* "SCORE" (GAME.TXT): the 24 ranks */
+    HALL_OF_FAME_READ_MODE = 0x11ef,        /* "rb" */
+    HALL_OF_FAME_FILE = 0x11f2,             /* "HALLFAME.DAT" */
+    HALL_OF_FAME_PICTURE_NAME = 0x11ff,     /* "WOODPANL" */
+    INDEPENDENT_SECTION = 0x1208,           /* "INDEPENDENT" (NAMES.TXT) */
+    NAMES_FILE_NAME = 0x1214,               /* "NAMES" */
+    HALL_OF_FAME_RATING_BEFORE = 0x121a,    /* "--- " */
+    HALL_OF_FAME_RATING_AFTER = 0x121f,     /* " ---" */
+    HALL_OF_FAME_WRITE_MODE = 0x1224,       /* "wb" */
+    HALL_OF_FAME_FILE_2 = 0x1227,           /* "HALLFAME.DAT" */
 };
 
 #endif
