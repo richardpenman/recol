@@ -194,12 +194,15 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     int ret_before = ret_sp;
     memcpy(snapshot, mem, MEM_SIZE);
     /* the sound chip and the ports too: the sound driver reads them into memory */
-    static unsigned char *opl_before, *opl_after;
+    static unsigned char *opl_before, *opl_after, *cards_before, *cards_after;
     if (!opl_before) {
         opl_before = malloc(opl_state_size());
         opl_after = malloc(opl_state_size());
+        cards_before = malloc(sound_state_size());
+        cards_after = malloc(sound_state_size());
     }
     opl_state_save(opl_before);
+    sound_state_save(cards_before);
     int ports_before[5], ports_after[5];
     ports_state_save(ports_before);
     depth++;
@@ -212,6 +215,8 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     opl_state_load(opl_before);
     ports_state_save(ports_after);
     ports_state_load(ports_before);
+    sound_state_save(cards_after);
+    sound_state_load(cards_before);
     cpu = before;
     ret_sp = ret_before;
     lift_result_long = 0;
@@ -254,6 +259,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
         memcpy(mem, after_original, MEM_SIZE);
         opl_state_load(opl_after);
         ports_state_load(ports_after);
+        sound_state_load(cards_after);
         cpu = orig;
     }
 }
