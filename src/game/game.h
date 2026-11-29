@@ -1819,4 +1819,57 @@ enum {
     HALL_OF_FAME_FILE_2 = 0x1227,           /* "HALLFAME.DAT" */
 };
 
+/* Overlay 08: the units' actions (pioneers' work, colonies founded, going somewhere, trade
+ * routes, loading and unloading), the voyages to and from Europe, and the statistics the
+ * computer players and the advisers use (unit_actions.c, trade_routes.c, voyages.c, statistics.c). */
+enum {
+    UNIT_WORK_TURNS = 0x16,         /* byte: a pioneer's turns of work on its tile */
+    UNIT_VOYAGE_TURNS = 0x16,       /* byte: the turns left of a voyage leg to or from Europe */
+    UNIT_HOME_COLONY = 0x06,        /* signed byte: a European unit's colony (colony_at its tile when
+                                       nation_gather_statistics finds -1) */
+    TILE_PLOWED = 0x40,             /* (TILE_UNKNOWN_40) a pioneer plowed the tile */
+    TERRAIN_TYPE_WORK_TURNS = 0x04, /* byte: a pioneer's turns of work for a road (plowing: 2 more) */
+    PLAYER_COLONY_NAMES_USED = 0x32,    /* word: the COLONY.TXT names the nation has given */
+    EUROPE_ARRIVING_POSITION = -32, /* where the ships back from Europe wait to be landed (with
+                                       EUROPE_POSITION, relative to the nation's index) */
+    HEADER_FLAG_SHOW_EUROPEAN_TURNS = 0x4000,   /* HEADER_FLAGS: with REVEAL_MAP, the European */
+    HEADER_FLAG_SHOW_NATIVE_TURNS = 0x8000,     /* and the natives' turns are drawn */
+    TRADE_ROUTE_EUROPE = 999,       /* a trade route's stop in Europe (instead of a colony) */
+    TRADE_ROUTE_NAME = 0x00,        /* the trade route's record: its name */
+    TRADE_ROUTE_STOP_COUNT = 0x21,  /* byte */
+    TRADE_ROUTE_STOPS = 0x22,       /* 10-byte records: the first word the stop's colony */
+    TRADE_ROUTE_STOP_SIZE = 10,
+    CARGO_LOADING_FIRST = 6,        /* trade_route_stop_cargo: the goods to load from here */
+    /* LABELS.TXT @MISC lines (status_append_label, status_show_label) */
+    STATUS_LABEL_NO_CARGO_READY = 0x14,     /* "No cargo ready for transport!" */
+    STATUS_LABEL_NO_HOLDS = 0x15,           /* "No cargo holds available!" */
+    STATUS_LABEL_NO_CARGO = 0x16,           /* "No cargo on board!" */
+    STATUS_LABEL_LOADING = 0x17,            /* "Loading" */
+    STATUS_LABEL_UNLOADING = 0x18,          /* "Unloading" */
+    STATUS_LABEL_ONTO = 0x19,               /* "onto" */
+    STATUS_LABEL_IN = 0x1a,                 /* "in" */
+    STATUS_LABEL_KIND = 3,                  /* status_show_label's kind */
+    /* strings and GAME.TXT sections */
+    COLONY_NAME_UNKNOWN = 0x1434,           /* "?": a colony's name when COLONY.TXT has none */
+    COLONY_NAMES_ENGLISH = 0x1436,          /* "ENGLISH": the sections of COLONY.TXT */
+    COLONY_NAMES_FRENCH = 0x143e,
+    COLONY_NAMES_SPANISH = 0x1445,
+    COLONY_NAMES_DUTCH = 0x144d,
+    COLONY_NAMES_FILE = 0x1453,             /* "COLONY": COLONY.TXT */
+    USED_UP_TOOLS_SECTION = 0x145a,         /* "USEDUPTOOLS" */
+    CLEAR_CUT_SECTION = 0x1466,             /* "CLEARCUT": lumber from the forest cleared */
+    NAME_COLONY_SECTION = 0x146f,           /* "COLONY": the new colony's name asked */
+    ROUTE_LOOP_SECTION = 0x1476,            /* "ROUTELOOP": a trade route with one stop */
+    WAREHOUSE_FULL_SECTION_2 = 0x1480,      /* "WAREHOUSEFULL" (WAREHOUSE_FULL_SECTION: the colony screen's) */
+    LOOT_CASH_SECTION = 0x148e,             /* "LOOTCASH": a treasure arrives in Europe */
+    COLONY_NAME_LENGTH = 0x17,              /* the characters of a colony's name (and the 0) */
+    TREASURE_MUSIC = 0x24,                  /* music_play_track's track for a treasure cashed */
+    FOUND_COLONY_SOUND = 0x54,              /* sound_command */
+    FIRST_EVENT_COLONY = 2,                 /* first_event_show: the first colony founded */
+    FIRST_EVENT_CARGO_IN_EUROPE = 9,        /* a ship with cargo arrived in Europe */
+    EUROPE_HUMAN_SHIP = 0x14e,              /* word: the ship EUROPE_HUMAN_HAS_SHIP is about */
+    FATHER_PETER_MINUIT = 2,                /* nation_has_founding_father: the natives' land is free */
+    FATHER_FERDINAND_MAGELLAN = 5,          /* the voyages are shorter */
+};
+
 #endif

@@ -1,0 +1,79 @@
+"""Exercise the units' actions and the voyages (overlay 08) with the hand-written replacements
+checked against the recompiled original: verify_unit_actions.py GAME_DIR [TURNS]
+
+A new game (England, the defaults, a fixed seed) as tests/verify_lifted.py starts it: the caravel
+sails west, the soldier lands and the pioneer founds Jamestown. Then TURNS turns (default 16) in
+which the active unit is told to plow, build a road or fortify, while the computer players' units
+work, go somewhere, found colonies and sail to and from Europe. A human player plays, so that the computer players' turns are not shown and their
+units' moves are checked; the replacements that call those of overlay 08 are left unchecked
+(CALLERS: a call made while another is checked is not checked itself). RECOL_VERIFY overrides.
+RECOL_KEEP=dir keeps the game folder, the script and its screenshots in dir."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
+game = sys.argv[1]
+turns = int(sys.argv[2]) if len(sys.argv) > 2 else 16
+
+lines = [line for line in open(os.path.join(REPO, 'harness', 'scripts', 'newgame.txt'))
+         if not line.startswith('shot')]
+lines = lines[:lines.index(next(l for l in lines if l.startswith('wait 50'))) + 1]
+
+
+def keys(*names, wait=1.5):
+    return ['key %s\nwait %s\n' % (name, wait) for name in names]
+
+
+def shot(name):
+    return ['shot %s\n' % name]
+
+
+# As tests/verify_lifted.py: four turns west, the soldier lands, the pioneer founds Jamestown.
+lines += keys('Return', wait=1)
+for turn in range(4):
+    lines += keys('Left', 'Left', 'Left', 'Left', wait=0.5) + keys('Return', 'Return', wait=1)
+lines += keys('Left', 'Down', wait=2) + ['click 90 161\nwait 2\n'] + keys('Down', 'Return', wait=2)
+lines += keys('space', wait=3) + keys('Return', 'Return', 'Return', 'Return') + keys('b', wait=2)
+lines += keys('Return', wait=4) + keys('Escape', wait=2) + shot('colony')
+# Then turns: the messages dismissed, the active unit plows (p), builds a road (r) or fortifies
+# (f), or the order is refused; the other units wait (space).
+for turn in range(turns):
+    order = 'p' if turn % 3 == 0 else 'r' if turn % 3 == 1 else 'f'
+    lines += keys('Return', order, 'Return', 'space', 'space', 'Return')
+    lines += shot('turn%02d' % turn)
+lines.append('quit\n')
+
+# The replacements calling overlay 08's functions (checked, they would hide them).
+CALLERS = ['ai_unit_turn', 'ai_unit_plan', 'ai_nation_plan', 'ai_colony_plan', 'ai_colony_turn',
+           'ai_colony_build_road_to_neighbour', 'ai_nation_buy_in_europe', 'europe_ship_set_sail',
+           'natives_process_turn', 'tribe_process_turn', 'village_process_turn', 'unit_attack',
+           'unit_check_contacts', 'nations_negotiate', 'colony_screen_handle_key', 'europe_screen_handle_key']
+verify = os.environ.get('RECOL_VERIFY') or 'all,' + ','.join('-' + n for n in CALLERS)
+os.makedirs(os.path.join(REPO, 'build'), exist_ok=True)
+with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # not /tmp: often small
+    copy = os.path.join(work, 'game')      # the game saves (autosaves) into its folder
+    shutil.copytree(game, copy)
+    script = os.path.join(work, 'script.txt')
+    open(script, 'w').writelines(lines)
+    env = dict(os.environ, RECOL_VERIFY=verify, RECOL_SEED='1', RECOL_VCLOCK='1',
+               RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
+               SDL_VIDEODRIVER='offscreen')
+    limit = 300 + 60 * turns
+    try:
+        result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol')), copy], env=env,
+                                stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
+    except subprocess.TimeoutExpired as expired:
+        stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''
+        result = subprocess.CompletedProcess(expired.cmd, -9, stderr=stderr)
+        print('the game did not finish within %d s: killed' % limit)
+    if os.environ.get('RECOL_KEEP'):
+        shutil.rmtree(os.environ['RECOL_KEEP'], ignore_errors=True)
+        shutil.copytree(work, os.environ['RECOL_KEEP'])
+report = [l for l in result.stderr.splitlines() if l.startswith('verif')]
+print('\n'.join(report[-400:]))
+differing = [l for l in report if l.startswith('verify ')]
+print('exit code %d, %d differing calls' % (result.returncode, len(differing)))
+sys.exit(1 if differing or result.returncode else 0)
