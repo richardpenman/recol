@@ -8,26 +8,6 @@
  * below is the word at bp - offset), so that every path reads what the original would. */
 #include "ai.h"
 
-/* Bitmasks of land regions: foreign colonies the nation may take over, or settle next to. */
-enum {
-    AI_REGIONS_TO_TAKE = 0x173c,        /* word: a bit per land region */
-    AI_REGIONS_TO_SETTLE = 0x173e,      /* word */
-    AI_COLONIES_WITH_GOODS = 0x1734,    /* a word per European nation: colonies with goods to carry */
-    AI_COARSE_MAP = 0x9faa,             /* 15 x 18 bytes, a byte per 4 x 4 tiles ((x >> 2) * 18 +
-                                           (y >> 2)): 1 the nation's units, 4 colonists, 2 colonies */
-    AI_COARSE_MAP_SIZE = 0x10e,
-    AI_UNKNOWN_A13C = 0xa13c,           /* 16 bytes cleared by ai_nation_plan */
-    AI_REGION_THREATS = 0x9e98,         /* a byte per land region: the largest foreign colony there,
-                                           or the foreign units (at most 4) */
-    AI_CARGO_VALUES = 0x84bc,           /* per European nation a byte per cargo: what it is worth
-                                           carrying */
-    COLONY_UNKNOWN_1E = 0x1e,           /* byte: counted down with COLONY_AI_DEFENDERS_WANTED */
-    COLONY_AI_DEFENDERS_WANTED = 0x8e,  /* signed byte: soldiers a computer player's colony wants */
-    COLONY_AI_GOODS_BONUS = 0x8f,       /* signed byte: added (x 8) to its goods' worth */
-    COLONY_KEPT_GOODS = 0x90,           /* word: a bit per cargo (tools, muskets: kept, not sold) */
-    GOAL_KIND_SHIP = 0, GOAL_KIND_SETTLE = 1, GOAL_KIND_STACK = 2, GOAL_KIND_DEFEND = 3,
-    GOAL_KIND_ATTACK = 4, GOAL_KIND_CAPTURE = 7,
-};
 
 #define L(offset) ((int16_t)RW(SS, (uint16_t)(BP - (offset))))
 #define SET(offset, value) WW(SS, (uint16_t)(BP - (offset)), (uint16_t)(value))
@@ -77,7 +57,7 @@ static void own_colony(int16_t nation)
     if (!(data_byte((uint16_t)(COLONIES + L(0x3c) * COLONY_SIZE + COLONY_FLAGS)) & COLONY_FLAG_COASTAL))
         return;
     if (col_byte(COLONY_AI_FLAGS) & 3)
-        CALLF(ai_goal_add, U16(nation), col_byte(COLONY_X), col_byte(COLONY_Y), GOAL_KIND_SHIP,
+        CALLF(ai_goal_add, U16(nation), col_byte(COLONY_X), col_byte(COLONY_Y), AI_GOAL_KIND_SHIP,
               (col_byte(COLONY_AI_FLAGS) & 2) ? 8 : 5);
     SET(0x16, 0);
     SET(0x18, 0);
@@ -155,7 +135,7 @@ static void own_colony(int16_t nation)
     if (wanted > L(0x26)) {
         SET(0x1e2, wanted);
         SET(0x1e4, col_byte(COLONY_NATION) == (uint8_t)nation ? (int16_t)(wanted - L(0x26) + 2) : 2);
-        CALLF(ai_goal_add, U16(nation), col_byte(COLONY_X), col_byte(COLONY_Y), GOAL_KIND_DEFEND, U16(L(0x1e4)));
+        CALLF(ai_goal_add, U16(nation), col_byte(COLONY_X), col_byte(COLONY_Y), AI_GOAL_KIND_DEFEND, U16(L(0x1e4)));
     }
     keep_defenders(L(0x14), ARTILLERY, -1);
     keep_defenders(L(0x14), SOLDIER, 0);
@@ -243,7 +223,7 @@ static int foreign_colony_goals(int16_t nation)
     }
     if (!L(0x2c) && !L(0x1da))
         return 0;
-    CALLF(ai_goal_add, U16(nation), U16(L(0x22)), U16(L(0x2a)), L(0x2c) ? GOAL_KIND_CAPTURE : GOAL_KIND_SETTLE,
+    CALLF(ai_goal_add, U16(nation), U16(L(0x22)), U16(L(0x2a)), L(0x2c) ? AI_GOAL_KIND_CAPTURE : AI_GOAL_KIND_SETTLE,
           U16(L(0xc)));
     return 0;
 }
@@ -289,7 +269,7 @@ static void blockade_goal(int16_t nation)
         int16_t priority = (int16_t)(((int8_t)col_byte(COLONY_POPULATION) + 4) >> 3);
         if (priority > 2)
             priority = 2;
-        CALLF(ai_goal_add, U16(nation), U16(L(0x22)), U16(L(0x2a)), GOAL_KIND_SHIP, U16(priority + 2));
+        CALLF(ai_goal_add, U16(nation), U16(L(0x22)), U16(L(0x2a)), AI_GOAL_KIND_SHIP, U16(priority + 2));
     }
 }
 
@@ -340,7 +320,7 @@ static void colony_stack_goal(int16_t nation, int16_t peace)
     SET(0xe, (int16_t)(CALLF(unit_stack_total, U16(L(0x152)), STACK_UNITS) + (int8_t)col_byte(COLONY_POPULATION)));
     if ((int16_t)((int16_t)data_word(TURN) / -50 + 6) >= L(0xe))
         return;
-    CALLF(ai_goal_add, U16(nation), col_byte(COLONY_X), col_byte(COLONY_Y), GOAL_KIND_ATTACK, peace ? 3 : 5);
+    CALLF(ai_goal_add, U16(nation), col_byte(COLONY_X), col_byte(COLONY_Y), AI_GOAL_KIND_ATTACK, peace ? 3 : 5);
 }
 
 /* The units are marked and their orders reset; foreign ships seen become goals. */
@@ -358,7 +338,7 @@ static void mark_units(int16_t nation)
                 continue;
             if ((CALLF(nation_relation, U16(nation), U16(seen & 0x0f)) & 0x60) != 0x20 && unit_type_of(unit) != PRIVATEER)
                 continue;
-            CALLF(ai_goal_add, U16(nation), unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), GOAL_KIND_SHIP, 3);
+            CALLF(ai_goal_add, U16(nation), unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), AI_GOAL_KIND_SHIP, 3);
             continue;
         }
         SET(0x34, unit_byte(unit, UNIT_X));
@@ -447,7 +427,7 @@ static void village_goals(int16_t nation)
         if (region_byte(REGION_COLONY_COUNTS, nation, region) + region_byte(REGION_UNIT_COUNTS, nation, region) != 0 &&
             (L(0x1dc) >= 75 || (CALLF(nation_relation, U16(nation), data_word(SELECTED_TRIBE_NATION)) & 2))) {
             village = data_word(SELECTED_VILLAGE_RECORD);
-            CALLF(ai_goal_add, U16(nation), data_byte(village), data_byte((uint16_t)(village + 1)), GOAL_KIND_ATTACK,
+            CALLF(ai_goal_add, U16(nation), data_byte(village), data_byte((uint16_t)(village + 1)), AI_GOAL_KIND_ATTACK,
                   (int8_t)data_byte((uint16_t)(village + 5)) < 0 ? 2 : 4);
         }
         if ((data_word(AI_REGIONS_TO_TAKE) & region_bit(L(0x12))) || (data_word(AI_REGIONS_TO_SETTLE) & region_bit(L(0x12))) ||
@@ -478,7 +458,7 @@ static void village_goals(int16_t nation)
         }
         if (L(0x22) <= 0)
             continue;
-        CALLF(ai_goal_add, U16(nation), U16(L(0x22)), U16(L(0x2a)), GOAL_KIND_SETTLE, 2);
+        CALLF(ai_goal_add, U16(nation), U16(L(0x22)), U16(L(0x2a)), AI_GOAL_KIND_SETTLE, 2);
         set_data_word(AI_REGIONS_TO_SETTLE, data_word(AI_REGIONS_TO_SETTLE) | region_bit(L(0x12)));
     }
 }
@@ -599,9 +579,9 @@ static void assign_goals(int16_t nation)
             int16_t gx = (int8_t)data_byte((uint16_t)(record + AI_GOAL_X)), gy = (int8_t)data_byte((uint16_t)(record + AI_GOAL_Y));
             if ((int16_t)CALLF(map_land_region, U16(gx), U16(gy)) != L(0x12) && !is_ship_type(unit_type_of(unit)))
                 continue;
-            if (kind == GOAL_KIND_SETTLE && !(unit_byte(unit, UNIT_STATUS) & 4))
+            if (kind == AI_GOAL_KIND_SETTLE && !(unit_byte(unit, UNIT_STATUS) & 4))
                 continue;
-            if (kind == GOAL_KIND_CAPTURE && !(unit_byte(unit, UNIT_STATUS) & 8))
+            if (kind == AI_GOAL_KIND_CAPTURE && !(unit_byte(unit, UNIT_STATUS) & 8))
                 continue;
             int16_t distance = (int16_t)CALLF(map_distance_between, U16(L(0x34)), U16(L(0x38)), U16(gx), U16(gy));
             int16_t priority = (int8_t)data_byte((uint16_t)(record + AI_GOAL_PRIORITY));
@@ -629,14 +609,14 @@ static void assign_goals(int16_t nation)
             continue;
         uint16_t record = goal_record(nation, L(0x4c));
         set_unit_byte(unit, UNIT_AI_PLAN, '1');
-        if (data_byte((uint16_t)(record + AI_GOAL_KIND)) == GOAL_KIND_SETTLE)
+        if (data_byte((uint16_t)(record + AI_GOAL_KIND)) == AI_GOAL_KIND_SETTLE)
             set_unit_byte(unit, UNIT_AI_PLAN, 't');
-        else if (data_byte((uint16_t)(record + AI_GOAL_KIND)) == GOAL_KIND_CAPTURE)
+        else if (data_byte((uint16_t)(record + AI_GOAL_KIND)) == AI_GOAL_KIND_CAPTURE)
             set_unit_byte(unit, UNIT_AI_PLAN, 'i');
         set_unit_byte(unit, UNIT_ORDERS, ORDERS_AI_GO_TO);
         set_unit_byte(unit, UNIT_GOTO_X, data_byte((uint16_t)(record + AI_GOAL_X)));
         set_unit_byte(unit, UNIT_GOTO_Y, data_byte((uint16_t)(record + AI_GOAL_Y)));
-        if (data_byte((uint16_t)(record + AI_GOAL_KIND)) != GOAL_KIND_ATTACK)
+        if (data_byte((uint16_t)(record + AI_GOAL_KIND)) != AI_GOAL_KIND_ATTACK)
             WW(SS, WORDS_1D8(L(0x4c)), (uint16_t)(RW(SS, WORDS_1D8(L(0x4c))) + 1));
     }
 }
@@ -650,7 +630,7 @@ LIFTED_FAR(ai_nation_plan) /* void (int nation) */
     PUSH(SI);
     CALLF(european_nation_select, U16(nation));
     CALLF(crt_memset, AI_COARSE_MAP, 0, AI_COARSE_MAP_SIZE);
-    CALLF(crt_memset, AI_UNKNOWN_A13C, 0, 16);
+    CALLF(crt_memset, AI_REGION_SETTLERS, 0, 16);
     CALLF(crt_memset, AI_REGION_THREATS, 0, 16);
     CALLF(crt_memset, (uint16_t)(BP - 0x14c), 0, 0x100);
     SET(0x3a, CALLF(clamp, data_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation)) >> 3, 3, 99));

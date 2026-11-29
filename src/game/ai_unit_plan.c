@@ -10,28 +10,6 @@
 
 #include "ai.h"
 
-/* Data the plan uses (less certain names; to be moved into game.h). */
-enum {
-    AI_REGION_SETTLERS = 0xa13c,        /* a byte per land region: the settlers sent there this turn
-                                           (cleared by ai_nation_plan) */
-    AI_REGION_SEARCHES = 0x9e98,        /* a byte per land region (cleared by ai_nation_plan): adds 8
-                                           each to how far a settler looks */
-    AI_COARSE_GRID = 0x9faa,            /* 18 x 15 bytes, one per 4 x 4 tiles (cleared by
-                                           ai_nation_plan): 2 and 4 kept from settlers, 0 unexplored */
-    AI_CARGO_VALUES = 0x84bc,           /* per European nation 16 bytes: what each cargo is worth */
-    AI_SHIP_WAIT_TURNS = 0x1734,        /* a word per European nation: passengers are taken on when
-                                           it is below 25 (reset when they are) */
-    AI_SETTLER_REGIONS = 0x173e,        /* words: a bit per land region where settlers are wanted */
-    AI_SOLDIER_REGIONS = 0x173c,        /* and soldiers (both cleared by ai_nation_plan) */
-    AI_FREE_REGION_COUNT = 0x9650,      /* word (nation_gather_statistics): regions with farmland
-                                           and none of the nation's colonies */
-    UNIT_AI_DIRECTION = 0x0b,           /* byte: the direction the plan last chose (8: none) */
-    UNIT_AI_SEARCH_SCORE = 0x10,        /* bytes of a computer player's settler: how long it has
-                                           searched, */
-    UNIT_AI_SEARCH_WAIT = 0x11,         /* turns left before it searches again, */
-    UNIT_AI_SEARCH_DIRECTION = 0x12,    /* the colony tile direction it searches farther in (-1) */
-    UNIT_AI_CARRIES = 0x14,             /* byte: a wagon train carries goods for trade */
-};
 
 static int16_t frame_locals[0x78];
 static uint8_t loads[16];           /* a ship's goods, by cargo (the original's local at bp - 0xc6) */
@@ -210,7 +188,7 @@ static int16_t plan(void)
     if (!V(0x32) && tb(utype(UNIT), UNIT_TYPE_ATTACK) > 1 && utype(UNIT) != DRAGOON && utype(UNIT) != CAVALRY &&
         V(0x2c) == 0) {
         CALLF(colony_select, U16(V(0x60)));
-        if ((int8_t)data_byte((uint16_t)(selected_record() + 0x8e)) > 0 || ub(UNIT, UNIT_AI_PLAN) == 'A') {
+        if ((int8_t)data_byte((uint16_t)(selected_record() + COLONY_AI_DEFENDERS_WANTED)) > 0 || ub(UNIT, UNIT_AI_PLAN) == 'A') {
             V(0x56) = 0;
             V(0xa4) = UNIT;
             AX = (uint16_t)UNIT;
@@ -282,7 +260,7 @@ L_2947:
         set_ub(UNIT, UNIT_AI_SEARCH_DIRECTION, 0xff);
         if (V(0x12) && ub(UNIT, UNIT_AI_SEARCH_SCORE) < 0x7f)
             set_ub(UNIT, UNIT_AI_SEARCH_SCORE, (uint8_t)(ub(UNIT, UNIT_AI_SEARCH_SCORE) + 1));
-        V(0x10) = (int16_t)((data_byte((uint16_t)(AI_REGION_SEARCHES + V(0x36))) << 3) + ub(UNIT, UNIT_AI_SEARCH_SCORE));
+        V(0x10) = (int16_t)((data_byte((uint16_t)(AI_REGION_THREATS + V(0x36))) << 3) + ub(UNIT, UNIT_AI_SEARCH_SCORE));
     }
     if (!V(0x68))
         goto L_2e70;
@@ -529,7 +507,7 @@ L_2e70:
     if (V(0x32))
         set_ub(UNIT, UNIT_HOME_VILLAGE, 0xff);
     if (V(0x32))
-        set_data_byte((uint16_t)(selected_record() + 0x8f), 0);
+        set_data_byte((uint16_t)(selected_record() + COLONY_AI_GOODS_BONUS), 0);
     type = utype(UNIT);
     V(0xd0) = (int16_t)(tb(type, UNIT_TYPE_CARGO) - ub(UNIT, UNIT_CARGO_COUNT));
     if (type == WAGON_TRAIN && V(0xd0) > 1)
@@ -547,7 +525,7 @@ L_2e70:
     V(0xa4) = UNIT;
     AX = (uint16_t)UNIT;
     for (set_unit((int16_t)CALLF0(unit_first_on_tile)); UNIT >= 0; set_unit(ai_next_on_tile(UNIT))) {
-        if ((int16_t)data_word((uint16_t)(AI_SHIP_WAIT_TURNS + NATION * 2)) >= 0x19)
+        if ((int16_t)data_word((uint16_t)(AI_COLONIES_WITH_GOODS + NATION * 2)) >= 0x19)
             break;
         if (is_ship_type(utype(UNIT)))
             continue;
@@ -568,7 +546,7 @@ L_2e70:
         }
     }
     set_unit(V(0xa4));
-    set_data_word((uint16_t)(AI_SHIP_WAIT_TURNS + NATION * 2), 0);
+    set_data_word((uint16_t)(AI_COLONIES_WITH_GOODS + NATION * 2), 0);
     goto L_354e;
     /* goods: what the colony has most of, weighed by what the nation's market pays */
 L_330c:
@@ -592,7 +570,7 @@ L_330c:
         if (V(0xb4) == TOOLS || V(0xb4) == MUSKETS) {
             if (!V(0x32))
                 continue;
-            if (!(data_word((uint16_t)(record + 0x90)) & (uint16_t)(1 << (V(0xb4) & 0xff))))
+            if (!(data_word((uint16_t)(record + COLONY_KEPT_GOODS)) & (uint16_t)(1 << (V(0xb4) & 0xff))))
                 continue;
             V(0x34) = (int16_t)(V(0x34) - 100);
         }
@@ -746,7 +724,7 @@ L_37a8:
             if (data_word(AI_FREE_REGION_COUNT) != 0 &&
                 (int16_t)((data_byte((uint16_t)(REGION_COLONY_COUNTS + NATION * 16 + V(0x5e))) << 2) +
                           data_byte((uint16_t)(REGION_UNIT_COUNTS + NATION * 16 + V(0x5e)))) > V(0x56) &&
-                (int16_t)data_word((uint16_t)(AI_SHIP_WAIT_TURNS + NATION * 2)) < 0x14)
+                (int16_t)data_word((uint16_t)(AI_COLONIES_WITH_GOODS + NATION * 2)) < 0x14)
                 V(0x9a) &= ~0x40;
         }
         if (V(0x7e) && data_byte((uint16_t)(AI_REGION_SETTLERS + V(0x5e))) > 1)
@@ -755,7 +733,7 @@ L_37a8:
             V(0x9a) |= 0x40;
         if (V(0xea))
             V(0x9a) |= 0x40;
-        if (data_word(AI_SETTLER_REGIONS) & (uint16_t)(1u << (V(0x5e) & 0x1f)))
+        if (data_word(AI_REGIONS_TO_SETTLE) & (uint16_t)(1u << (V(0x5e) & 0x1f)))
             V(0x9a) |= 0x40;
     }
     if (V(0x46) && (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) &&
@@ -769,7 +747,7 @@ L_37a8:
             if (data_word(AI_FREE_REGION_COUNT) != 0 &&
                 (int16_t)((data_byte((uint16_t)(REGION_COLONY_COUNTS + NATION * 16 + V(0x5e))) << 2) +
                           data_byte((uint16_t)(REGION_UNIT_COUNTS + NATION * 16 + V(0x5e)))) > V(0x56) &&
-                (int16_t)data_word((uint16_t)(AI_SHIP_WAIT_TURNS + NATION * 2)) < 0x14)
+                (int16_t)data_word((uint16_t)(AI_COLONIES_WITH_GOODS + NATION * 2)) < 0x14)
                 V(0x9a) &= ~0x10;
         }
         if (data_byte((uint16_t)(REGION_COLONY_COUNTS + NATION * 16 + V(0x5e))) == 0 &&
@@ -783,7 +761,7 @@ L_37a8:
             V(0x9a) |= 0x10;
         if (CALLF(ai_goal_priority, U16(NATION), U16(X), U16(Y), 1))
             V(0x9a) |= 0x10;
-        if (data_word(AI_SOLDIER_REGIONS) & (uint16_t)(1u << (V(0x5e) & 0x1f)))
+        if (data_word(AI_REGIONS_TO_TAKE) & (uint16_t)(1u << (V(0x5e) & 0x1f)))
             V(0x9a) |= 0x10;
     }
 L_3a2d:
@@ -861,7 +839,7 @@ L_3c47:
     if (V(0x4) != 0)
         goto L_3f50;
     if (V(0x80) == 0) {
-        if (V(0x48) == V(0xa6) && (int16_t)data_word((uint16_t)(AI_SHIP_WAIT_TURNS + NATION * 2)) < 0x19)
+        if (V(0x48) == V(0xa6) && (int16_t)data_word((uint16_t)(AI_COLONIES_WITH_GOODS + NATION * 2)) < 0x19)
             goto L_3f50;
         if (V(0x9a) != 0)
             goto L_3f50;
@@ -909,7 +887,7 @@ L_3c47:
             if (data_byte((uint16_t)(selected_record() + COLONY_AI_FLAGS)) & 0x40)
                 V(0x26) = (int16_t)(V(0x26) + 0x3c);
             else if ((int16_t)data_word(AI_FREE_REGION_COUNT) > 1 &&
-                     (int16_t)data_word((uint16_t)(AI_SHIP_WAIT_TURNS + NATION * 2)) < 0x14)
+                     (int16_t)data_word((uint16_t)(AI_COLONIES_WITH_GOODS + NATION * 2)) < 0x14)
                 V(0x26) = (int16_t)(V(0x26) - 0x2d);
             else if (data_byte((uint16_t)(selected_record() + COLONY_AI_FLAGS)) & 8)
                 V(0x26) = (int16_t)(V(0x26) + 0x2d);
@@ -917,7 +895,7 @@ L_3c47:
                 V(0x26) = (int16_t)(V(0x26) - 0xf);
         }
         record = selected_record();
-        V(0x26) = (int16_t)(V(0x26) + (int8_t)data_byte((uint16_t)(record + 0x8f)));
+        V(0x26) = (int16_t)(V(0x26) + (int8_t)data_byte((uint16_t)(record + COLONY_AI_GOODS_BONUS)));
         if (data_byte((uint16_t)(record + COLONY_AI_FLAGS)) & 2) {
             if (utype(UNIT) != FRIGATE)
                 V(0x26) = (int16_t)(V(0x26) - 0x32);
@@ -1004,7 +982,7 @@ L_3ff2:
                 continue;
             record = selected_record();
             uint16_t goods = (uint16_t)(record + COLONY_GOODS + V(0xb4) * 2);
-            if ((data_word((uint16_t)(record + 0x90)) & (uint16_t)(1 << (V(0xb4) & 0xff))) &&
+            if ((data_word((uint16_t)(record + COLONY_KEPT_GOODS)) & (uint16_t)(1 << (V(0xb4) & 0xff))) &&
                 (int16_t)data_word(goods) >= 100) {
                 V(0x8) = 0;
                 break;
@@ -1016,7 +994,7 @@ L_3ff2:
                 V(0x26) = (int16_t)(V(0x26) + (int16_t)(r << 2));
             }
             if (data_byte((uint16_t)(record + COLONY_AI_WANTED_CARGO)) == (uint8_t)V(0xb4))
-                V(0x26) = (int16_t)(V(0x26) + (((int8_t)data_byte((uint16_t)(record + 0x8f)) + 8) << 2));
+                V(0x26) = (int16_t)(V(0x26) + (((int8_t)data_byte((uint16_t)(record + COLONY_AI_GOODS_BONUS)) + 8) << 2));
             V(0x26) = (int16_t)(V(0x26) + (int16_t)(V(0x20) - data_word(goods) - 1));
         }
         if (V(0x8) == 0)
@@ -1285,7 +1263,7 @@ L_4393:
             V(0x1a) = (int16_t)(((int8_t)data_byte((uint16_t)(COLONY_TILE_DY + V(0x4e))) << 2) + Y);
         }
         if (CALLF(map_is_inner_tile, U16(V(0x16)), U16(V(0x1a))) &&
-            !(data_byte((uint16_t)(AI_COARSE_GRID + (V(0x16) >> 2) * 0x12 + (V(0x1a) >> 2))) & 6) &&
+            !(data_byte((uint16_t)(AI_COARSE_MAP + (V(0x16) >> 2) * 0x12 + (V(0x1a) >> 2))) & 6) &&
             (int16_t)CALLF(map_land_region, U16(V(0x16)), U16(V(0x1a))) == V(0x36) &&
             (int16_t)CALLF(map_owner_nation, U16(V(0x16)), U16(V(0x1a))) < 0) {
             int16_t dy = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DY + V(0x4e))) << 2);
@@ -1306,12 +1284,12 @@ L_4393:
             CALLF(colony_select, U16((int8_t)ub(UNIT, UNIT_HOME_VILLAGE)));
             uint16_t record = selected_record();
             if ((data_byte((uint16_t)(record + COLONY_AI_FLAGS)) & 4) &&
-                !(data_byte((uint16_t)(record + 0x1e)) == 0 && data_byte(type_address) == DRAGOON) &&
+                !(data_byte((uint16_t)(record + COLONY_UNKNOWN_1E)) == 0 && data_byte(type_address) == DRAGOON) &&
                 (int16_t)CALLF(map_land_region, data_byte(record), data_byte((uint16_t)(record + 1))) == V(0x36)) {
                 record = selected_record();
                 set_data_byte((uint16_t)(record + COLONY_AI_FLAGS), data_byte((uint16_t)(record + COLONY_AI_FLAGS)) & 0xfb);
-                if (data_byte((uint16_t)(record + 0x1e)) != 0)
-                    set_data_byte((uint16_t)(record + 0x1e), (uint8_t)(data_byte((uint16_t)(record + 0x1e)) - 1));
+                if (data_byte((uint16_t)(record + COLONY_UNKNOWN_1E)) != 0)
+                    set_data_byte((uint16_t)(record + COLONY_UNKNOWN_1E), (uint8_t)(data_byte((uint16_t)(record + COLONY_UNKNOWN_1E)) - 1));
                 record = selected_record();
                 set_goto(UNIT, 'W', data_byte(record), data_byte((uint16_t)(record + 1)));
                 goto L_5a78;
@@ -1574,7 +1552,7 @@ L_54f5:
             /* exploring: unseen land four tiles on counts */
             V(0x1a) = (int16_t)((direction_dy(V(0x4e)) << 2) + Y);
             V(0x16) = (int16_t)((direction_dx(V(0x4e)) << 2) + X);
-            if (data_byte((uint16_t)(AI_COARSE_GRID + (V(0x16) >> 2) * 0x12 + (V(0x1a) >> 2))) == 0 &&
+            if (data_byte((uint16_t)(AI_COARSE_MAP + (V(0x16) >> 2) * 0x12 + (V(0x1a) >> 2))) == 0 &&
                 !CALLF(map_is_water, U16(V(0x16)), U16(V(0x1a))) && CALLF(map_is_inner_tile, U16(V(0x16)), U16(V(0x1a))))
                 V(0x26) = (int16_t)(V(0x26) + 8);
             if (V(0x32) && V(0x4e) >= 5 && V(0x4e) <= 7 && ((int16_t)data_word(MAP_WIDTH) >> 1) < X)
@@ -1655,7 +1633,7 @@ L_47b9:
     CALLF(unit_delete, U16(UNIT));
     return V(0xb6);
 L_5888:
-    set_data_byte((uint16_t)(selected_record() + 0x8e), (uint8_t)(data_byte((uint16_t)(selected_record() + 0x8e)) - 1));
+    set_data_byte((uint16_t)(selected_record() + COLONY_AI_DEFENDERS_WANTED), (uint8_t)(data_byte((uint16_t)(selected_record() + COLONY_AI_DEFENDERS_WANTED)) - 1));
     set_ub(UNIT, UNIT_AI_PLAN, 'G');
 L_5899:
     DIRECTION = 8;

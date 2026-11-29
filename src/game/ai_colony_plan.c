@@ -10,16 +10,7 @@
  * would. The locals are named by their offsets below BP. */
 #include "ai.h"
 
-/* Data of the computer players this file reads. */
-enum {
-    AI_NATION_CARGO_VALUES = 0x84bc,    /* 16 bytes per European nation: what each cargo is worth
-                                           to it (less certain) */
-    AI_NATION_CARGO_COSTS = 0x84b4,     /* read as nation * 16 + cargo from here (8 bytes before the
-                                           values: their previous nation's 8 last; less certain) */
-    RESOURCE_TILE_VALUES = 0x97b2,      /* a byte per special resource: its tile's worth */
-    JOB_CARGOS = 0x2b6,                 /* a signed byte per job: the goods it makes (-1: none) */
-    JOB_SIZE_SHIFT = 3,
-};
+enum { JOB_SIZE_SHIFT = 3 };
 
 /* The frame's locals (offsets below BP). */
 enum {
@@ -533,7 +524,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     v = (int16_t)(((int8_t)data_byte((uint16_t)(LEADER_TRAITS + ls(F_NATION) * LEADER_TRAITS_SIZE + LEADER_AGGRESSION)) + 2) * 50);
     CALLF(selected_colony_set_wanted_cargo, MUSKETS, U16(v > goods(MUSKETS)));
     sv(F_WANTS_MUSKETS, cb(COLONY_AI_WANTED_CARGO) == MUSKETS);
-    sv(F_WANT_1BE, goods(TRADE_GOODS) < 100 && data_byte((uint16_t)(AI_NATION_CARGO_VALUES + ls(F_NATION) * 16 + TRADE_GOODS)) <= 3 &&
+    sv(F_WANT_1BE, goods(TRADE_GOODS) < 100 && data_byte((uint16_t)(AI_CARGO_VALUES + ls(F_NATION) * 16 + TRADE_GOODS)) <= 3 &&
                        (cb(COLONY_FLAGS) & COLONY_FLAG_WAGON_TRAIN));
     CALLF(selected_colony_set_wanted_cargo, TRADE_GOODS, lv(F_WANT_1BE));
     CALLF(selected_colony_set_wanted_cargo, HORSES, U16(goods(HORSES) < 50));
@@ -558,7 +549,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
 
     /* tools bought; a road toward a neighbour */
     if (((cb(COLONY_AI_FLAGS) & 0x80) || (int16_t)data_word(TURN) % 10 == 0) && lv(F_HAS_TOOLS) == 0) {
-        sv(F_PRICE, 20 * data_byte((uint16_t)(AI_NATION_CARGO_VALUES + cb(COLONY_NATION) * 16 + TOOLS)));
+        sv(F_PRICE, 20 * data_byte((uint16_t)(AI_CARGO_VALUES + cb(COLONY_NATION) * 16 + TOOLS)));
         if ((int32_t)(int16_t)lv(F_PRICE) <= gold()) {
             add_gold(-(int32_t)(int16_t)lv(F_PRICE));
             CALLF(european_market_record_purchase, TOOLS, 20);
@@ -934,9 +925,9 @@ experts:
             if (ls(F_BEST) < 0x10) {
                 int16_t c = ls(F_BEST);
                 uint16_t index = (uint16_t)(cb(COLONY_NATION) * 16 + c);
-                sv(F_DIVISOR, data_byte((uint16_t)(AI_NATION_CARGO_VALUES + index)));
+                sv(F_DIVISOR, data_byte((uint16_t)(AI_CARGO_VALUES + index)));
                 if (c != MUSKETS && c != TOOLS)
-                    sv(F_DIVISOR, ls(F_DIVISOR) - data_byte((uint16_t)(AI_NATION_CARGO_COSTS + index)));
+                    sv(F_DIVISOR, ls(F_DIVISOR) - data_byte((uint16_t)(AI_CARGO_COSTS + index)));
                 if (ls(F_BEST) == TOOLS || ls(F_BEST) == MUSKETS) {
                     sv(F_DIVISOR, ls(F_DIVISOR) + 4);
                     if ((int16_t)data_word(TURN) >= 0x32 &&
@@ -1075,7 +1066,7 @@ experts:
         goto school;
     if (pop() < 6)
         cor(0x1d, 0x80);
-    v = (int16_t)(data_byte((uint16_t)(AI_NATION_CARGO_VALUES + ls(F_NATION) * 16 + MUSKETS)) + (data_byte(DIFFICULTY) >> 1));
+    v = (int16_t)(data_byte((uint16_t)(AI_CARGO_VALUES + ls(F_NATION) * 16 + MUSKETS)) + (data_byte(DIFFICULTY) >> 1));
     if (((v >= 4 || (int16_t)data_word(TURN) > 0x50) && pop() >= 6 && (goods(TOOLS) >= 0x28 || prod(TOOLS) != 0)) ||
         la(F_SPECIALTY_COUNTS, MASTER_GUNSMITH) != 0)
         if (!try_build(ARMORY))
@@ -1084,7 +1075,7 @@ experts:
         goto school;
     if (!try_build(LUMBER_MILL) || !try_build(FORT))
         goto school;
-    if (data_byte((uint16_t)(AI_NATION_CARGO_VALUES + ls(F_NATION) * 16 + MUSKETS)) >= 4 && pop() >= 4 &&
+    if (data_byte((uint16_t)(AI_CARGO_VALUES + ls(F_NATION) * 16 + MUSKETS)) >= 4 && pop() >= 4 &&
         (goods(ORE) >= 0x28 || prod(ORE) != 0) && !try_build(BLACKSMITHS_SHOP))
         goto school;
     if (cb(COLONY_STORAGE_LEVEL) < (uint8_t)lv(F_STORAGE) && !try_build(WAREHOUSE_EXPANSION))

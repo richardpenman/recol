@@ -853,6 +853,28 @@ enum {
     AI_VETERAN_CHANCES = 0x9428,        /* a byte per European nation: a soldier recruited with a
                                            college is a veteran if this is at least a random number
                                            up to its soldiers and dragoons (less certain) */
+    AI_REGIONS_TO_TAKE = 0x173c,        /* words: a bit per land region: foreign colonies the nation
+                                           may take over (soldiers wanted), */
+    AI_REGIONS_TO_SETTLE = 0x173e,      /* or settle next to (settlers wanted) */
+    AI_COLONIES_WITH_GOODS = 0x1734,    /* a word per European nation: counted up for each colony
+                                           with goods to carry; ai_unit_plan takes passengers on
+                                           while it is below 25 and resets it */
+    AI_COARSE_MAP = 0x9faa,             /* 18 x 15 bytes, a byte per 4 x 4 tiles ((x >> 2) * 18 +
+                                           (y >> 2)): 1 the nation's units, 4 colonists, 2 colonies */
+    AI_COARSE_MAP_SIZE = 0x10e,
+    AI_REGION_SETTLERS = 0xa13c,        /* a byte per land region: settlers sent there this turn */
+    AI_REGION_THREATS = 0x9e98,         /* a byte per land region: the largest foreign colony there,
+                                           or the foreign units (at most 4); adds 8 each to how far
+                                           a settler looks */
+    AI_CARGO_VALUES = 0x84bc,           /* per European nation a byte per cargo: what it is worth */
+    AI_CARGO_COSTS = 0x84b4,            /* read as nation * 16 + cargo from here, subtracted from the
+                                           values (less certain) */
+    AI_FREE_REGION_COUNT = 0x9650,      /* word (nation_gather_statistics): regions with farmland
+                                           and none of the nation's colonies */
+    RESOURCE_TILE_VALUES = 0x97b2,      /* a byte per special resource: its tile's worth */
+    JOB_CARGOS = 0x2b6,                 /* a signed byte per job: the goods it makes (-1: none) */
+    AI_GOAL_KIND_SHIP = 0, AI_GOAL_KIND_SETTLE = 1, AI_GOAL_KIND_STACK = 2, AI_GOAL_KIND_DEFEND = 3,
+    AI_GOAL_KIND_ATTACK = 4, AI_GOAL_KIND_CAPTURE = 7,  /* AI_GOAL_KIND values */
     AI_EXPANDING = 0xa0b8,              /* a byte per European nation: set by ai_nation_turn (less
                                            certain) */
 };
@@ -953,6 +975,10 @@ enum {
                                                the production is chosen) (less certain) */
     COLONY_HAMMERS_BOUGHT = 0x98,       /* word: hammers paid for (selected_colony_buy_production)
                                            (less certain) */
+    COLONY_UNKNOWN_1E = 0x1e,           /* byte: counted down with COLONY_AI_DEFENDERS_WANTED */
+    COLONY_AI_DEFENDERS_WANTED = 0x8e,  /* signed byte: soldiers a computer player's colony wants */
+    COLONY_AI_GOODS_BONUS = 0x8f,       /* signed byte: added (x 8) to its goods' worth */
+    COLONY_KEPT_GOODS = 0x90,           /* word: a bit per cargo (tools, muskets) kept, not sold */
     COLONY_UNKNOWN_8C = 0x8c,           /* signed byte: a computer player's colony builds a road
                                            step only on terrain costing at most this - 2 */
     COLONY_AI_WANTED_CARGO = 0x8d,      /* byte: the cargo a computer player's colony wants brought
@@ -1158,6 +1184,11 @@ enum {
     ORDERS_PLOW = 8,
     ORDERS_ROAD = 9,
     ORDERS_AI_GO_TO = 11,       /* (NAMES.TXT: "reserved for AI") towards UNIT_GOTO_X, UNIT_GOTO_Y */
+    UNIT_AI_DIRECTION = 0x0b,   /* byte: the direction a computer player's plan last chose (8: none) */
+    UNIT_AI_SEARCH_SCORE = 0x10,    /* bytes of a computer player's settler: how long it has searched, */
+    UNIT_AI_SEARCH_WAIT = 0x11,     /* turns left before it searches again, */
+    UNIT_AI_SEARCH_DIRECTION = 0x12,    /* the colony tile direction it searches farther in (-1) */
+    UNIT_AI_CARRIES = 0x14,     /* byte: a computer player's wagon train carries goods for trade */
     UNIT_GOTO_X = 0x09,         /* bytes: where a unit going somewhere goes */
     UNIT_GOTO_Y = 0x0a,
     UNIT_CARGO_COUNT = 0x0c,    /* byte: the holds in use */
