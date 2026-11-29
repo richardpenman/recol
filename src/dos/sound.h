@@ -14,6 +14,10 @@ void opl_init(int rate, int audio);
 void opl_index(uint8_t reg);
 void opl_write(uint8_t value);
 uint8_t opl_status(void);
+#include <stddef.h>
+size_t opl_state_size(void);
+void opl_state_save(void *to);
+void opl_state_load(const void *from);
 void opl_tick(uint32_t now_ms);
 /* add n samples of the FM output to buf */
 void opl_render(int32_t *buf, int n);

@@ -1,6 +1,7 @@
 /* Verification of the hand-written replacements against the recompiled originals (lift.h). */
 #include "lift.h"
 #include "dos/machine.h"
+#include "dos/sound.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -192,12 +193,21 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     Cpu before = cpu;
     int ret_before = ret_sp;
     memcpy(snapshot, mem, MEM_SIZE);
+    /* the sound chip too: the driver reads its status into memory */
+    static unsigned char *opl_before, *opl_after;
+    if (!opl_before) {
+        opl_before = malloc(opl_state_size());
+        opl_after = malloc(opl_state_size());
+    }
+    opl_state_save(opl_before);
     depth++;
     dos_journal_record();
     original();
     Cpu orig = cpu;
     memcpy(after_original, mem, MEM_SIZE);
     memcpy(mem, snapshot, MEM_SIZE);
+    opl_state_save(opl_after);
+    opl_state_load(opl_before);
     cpu = before;
     ret_sp = ret_before;
     lift_result_long = 0;
@@ -238,6 +248,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
         fprintf(stderr, "verify %s (call %ld, %ld differing):%s\n", name, calls, failures, diffs);
         /* go on with the original's results */
         memcpy(mem, after_original, MEM_SIZE);
+        opl_state_load(opl_after);
         cpu = orig;
     }
 }
