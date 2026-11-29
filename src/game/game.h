@@ -1819,4 +1819,76 @@ enum {
     HALL_OF_FAME_FILE_2 = 0x1227,           /* "HALLFAME.DAT" */
 };
 
+/* ---- trade routes (overlay 18, trade_routes.c) ---- */
+enum {
+    /* the routes' records (SELECTED_TRADE_ROUTE's segment): VICEROY.EXE's paragraph 0x1b22 */
+    TRADE_ROUTES_SEGMENT = 0x1c32,
+    TRADE_ROUTE_SIZE = 0x4a,
+    TRADE_ROUTE_MAXIMUM = 12,
+    TRADE_ROUTE_NAME = 0x00,            /* 32 chars (TRADENAME's input: up to 31) */
+    TRADE_ROUTE_BY_SEA = 0x20,          /* byte: 1 a route of ships, 0 one of wagon trains */
+    TRADE_ROUTE_STOP_COUNT = 0x21,      /* byte: up to 4 (the editor's rows) */
+    TRADE_ROUTE_STOPS = 0x22,           /* the stops, 10 bytes each: */
+    TRADE_STOP_SIZE = 10,
+    TRADE_STOP_COLONY = 0x00,           /* word: a colony, or TRADE_STOP_EUROPE */
+    TRADE_STOP_EUROPE = 999,
+    TRADE_STOP_CARGO_COUNTS = 0x02,     /* byte: the low nibble the cargo unloaded, the high one loaded */
+    TRADE_STOP_LOAD_CARGO = 0x03,       /* 3 bytes: the cargo loaded (slots 6 to 11), a nibble each,
+                                           the low nibble first */
+    TRADE_STOP_UNLOAD_CARGO = 0x06,     /* 3 bytes: the cargo unloaded (slots 0 to 5) */
+    TRADE_STOP_LOAD_SLOTS = 6,          /* the first slot of the cargo loaded */
+    TRADE_ROUTE_EDITOR_UNIT = 0xa160,   /* word: the unit display_unit_create made for the editor's
+                                           menus of stops (deleted when the editor closes) */
+    TRADE_ROUTE_LAST_EDITED = 0x1d69,   /* signed byte: the route the editor last opened */
+    /* LABELS.TXT words: the editor's title, "Name", "Type", "by sea" ... (TRADE_ROUTE_LABEL_*) */
+    TRADE_ROUTE_LABELS = 0x93de,
+    TRADE_ROUTE_LABEL_TITLE = 0,
+    TRADE_ROUTE_LABEL_NAME = 1,
+    TRADE_ROUTE_LABEL_TYPE = 2,
+    TRADE_ROUTE_LABEL_SEA = 3,
+    TRADE_ROUTE_LABEL_LAND = 4,
+    TRADE_ROUTE_LABEL_STOP = 5,         /* the columns' headings: the stop, the cargo unloaded, loaded */
+    TRADE_ROUTE_LABEL_UNLOAD = 6,
+    TRADE_ROUTE_LABEL_LOAD = 7,
+    LABEL_DELETE_STOP = 0x93ee,         /* the menu of destinations' line removing the stop (less certain) */
+    /* unit_choose_destination's menu lines besides the colonies (their numbers, 1 more than the
+       results) */
+    DESTINATION_PREVIOUS_PAGE = 0x3e5,
+    DESTINATION_NEXT_PAGE = 0x3e6,
+    DESTINATION_EUROPE = 0x3e8,
+    DESTINATION_DELETE_STOP = 0x3e9,
+    /* GAME.TXT sections */
+    SAIL_PORT_SECTION = 0x1cee,         /* "SAILPORT": a ship's destination */
+    TRAVEL_PLACE_SECTION = 0x1cf7,      /* "TRAVELPLACE": a land unit's */
+    TRADE_START_SECTION = 0x1d03,       /* "TRADESTART": a new route's stops */
+    TRADE_NONE_SECTION = 0x1d0e,        /* "TRADENONE" */
+    TRADE_NONE_OF_TYPE_SECTION = 0x1d18,    /* "TRADENONE2" */
+    STOP_SAIL_PORT_SECTION = 0x1d23,    /* "SAILPORT" again (trade_route_choose_stop) */
+    STOP_TRAVEL_PLACE_SECTION = 0x1d2c, /* "TRAVELPLACE" again */
+    TRADE_STOP_NUMBER_WIDTH_TEXT = 0x1d38,  /* "0.  ": the stop numbers' width */
+    CARGO_LOAD_SECTION = 0x1d3d,        /* "CARGOLOAD" */
+    CARGO_UNLOAD_SECTION = 0x1d47,      /* "CARGOUNLOAD" */
+    TRADE_RENAME_SECTION = 0x1d53,      /* "TRADENAME" (the editor's name clicked) */
+    TRADE_SELECT_SECTION = 0x1d5d,      /* "TRADESELECT" */
+    TRADE_MANY_SECTION = 0x1d6a,        /* "TRADEMANY" */
+    TRADE_TYPE_SECTION = 0x1d74,        /* "TRADETYPE" */
+    TRADE_NAMES_SECTION = 0x1d7e,       /* "TRADENAMES": the names given to new routes */
+    TRADE_NAME_SUFFIX = 0x1d89,         /* " A": after a name already taken (then B, C ...) */
+    TRADE_NAME_SECTION = 0x1d8c,        /* "TRADENAME" */
+    TRADE_DELETE_SECTION = 0x1d96,      /* "TRADEDELETE" */
+    SURE_DELETE_SECTION = 0x1da2,       /* "SUREDELETE" */
+};
+
+/* ---- the Lost City Rumours (overlay 18, rumours.c) ---- */
+enum {
+    RUMOURS_EXPLORED = 0x1dc6,          /* byte: the rumours explored (and rolls again), all nations */
+    LOST_CITIES_FOUND = 0x1dc7,         /* byte: the treasures of lost cities found (at most 7) */
+    PLAYER_FLAGS = 0x30,                /* byte of a PLAYERS record */
+    PLAYER_FLAG_MOUNDS_FOUND = 0x40,    /* a rumour has turned into burial mounds (LOSTCITY4): the
+                                           first that would have lost the unit (LOSTCITY5) does */
+    LOST_CITY_SECTION = 0x1dae,         /* "LOSTCITY": LOSTCITY1 to LOSTCITY9 (GAME.TXT) */
+    BURIAL_SECTION = 0x1db7,            /* "BURIAL": BURIAL1 to BURIAL3, the mounds dug */
+    SCREWED_SECTION = 0x1dbe,           /* "SCREWED": the mounds were the natives' */
+};
+
 #endif
