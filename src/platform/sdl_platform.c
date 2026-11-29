@@ -94,6 +94,44 @@ void plat_present_indexed(const uint8_t *pixels, int width, int height)
     plat_present_indexed_rows(pixels, width, height, 0, height - 1);
 }
 
+/* A 320x200 screen fitted in a window of another shape: its background carries on to the window's
+ * edges instead of black bars. The strip of the picture at each edge is repeated outwards,
+ * mirrored and plain in turn, so wood, parchment, borders and landscapes continue without a seam.
+ * Only one side pair has room: the fit fills the window's width or its height. */
+enum { EDGE_STRIP = 16 };   /* the picture's pixels repeated at each edge */
+
+static void extend_picture_edges(SDL_Rect fitted, int out_w, int out_h, int width, int height)
+{
+    if (fitted.x > 0) {
+        double step = (double)EDGE_STRIP * fitted.w / width;
+        for (int k = 0; fitted.x - k * step > 0; k++) {
+            SDL_RendererFlip flip = k % 2 == 0 ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+            int near = (int)(k * step + 0.5), far = (int)((k + 1) * step + 0.5);
+            SDL_Rect left_source = {0, 0, EDGE_STRIP, height};
+            SDL_Rect right_source = {width - EDGE_STRIP, 0, EDGE_STRIP, height};
+            SDL_Rect left = {fitted.x - far, fitted.y, far - near, fitted.h};
+            SDL_Rect right = {fitted.x + fitted.w + near, fitted.y, far - near, fitted.h};
+            SDL_RenderCopyEx(P.renderer, P.picture_texture, &left_source, &left, 0, NULL, flip);
+            if (right.x < out_w)
+                SDL_RenderCopyEx(P.renderer, P.picture_texture, &right_source, &right, 0, NULL, flip);
+        }
+    }
+    if (fitted.y > 0) {
+        double step = (double)EDGE_STRIP * fitted.h / height;
+        for (int k = 0; fitted.y - k * step > 0; k++) {
+            SDL_RendererFlip flip = k % 2 == 0 ? SDL_FLIP_VERTICAL : SDL_FLIP_NONE;
+            int near = (int)(k * step + 0.5), far = (int)((k + 1) * step + 0.5);
+            SDL_Rect top_source = {0, 0, width, EDGE_STRIP};
+            SDL_Rect bottom_source = {0, height - EDGE_STRIP, width, EDGE_STRIP};
+            SDL_Rect top = {fitted.x, fitted.y - far, fitted.w, far - near};
+            SDL_Rect bottom = {fitted.x, fitted.y + fitted.h + near, fitted.w, far - near};
+            SDL_RenderCopyEx(P.renderer, P.picture_texture, &top_source, &top, 0, NULL, flip);
+            if (bottom.y < out_h)
+                SDL_RenderCopyEx(P.renderer, P.picture_texture, &bottom_source, &bottom, 0, NULL, flip);
+        }
+    }
+}
+
 void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int top, int bottom)
 {
     size_t size = (size_t)width * (size_t)height;
@@ -175,6 +213,7 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         P.shown_rect = fitted;
         SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
         SDL_RenderClear(P.renderer);
+        extend_picture_edges(fitted, out_w, out_h, width, height);
         SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &fitted);
         SDL_RenderPresent(P.renderer);
         return;
@@ -234,6 +273,10 @@ int plat_init(const char *game_dir, int scale)
         window_w = P.forced_width * scale;
         window_h = P.forced_height * scale;
     }
+    /* RECOL_WINDOW=WxH: the window's first size (trying a large window where nothing resizes it) */
+    const char *first_size = getenv("RECOL_WINDOW");
+    if (first_size && !P.forced_width)
+        sscanf(first_size, "%dx%d", &window_w, &window_h);
     P.window = SDL_CreateWindow("reCol", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                 window_w, window_h, SDL_WINDOW_RESIZABLE);
     if (!P.window) {
