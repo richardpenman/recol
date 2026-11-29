@@ -48,22 +48,30 @@ static inline void return_word(uint16_t value)
     lift_result_byte = 0;
 }
 
-/* Space on the emulated stack for locals that callees get pointers to (released in reverse). */
-static inline uint16_t stack_reserve(uint16_t bytes)
+/* The original's stack frame (enter locals, 0 and the registers it saves), so that the calls
+ * made from the replacement find the stack where the original's do (callees that read locals they
+ * have not set see the same); its arguments and locals (bp - offset) are reached through BP. */
+static inline void frame_open(uint16_t locals, int saved_registers)
 {
-    SP = (uint16_t)(SP - bytes);
-    return SP;
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - locals - 2 * saved_registers);
 }
-static inline void stack_release(uint16_t bytes) { SP = (uint16_t)(SP + bytes); }
-
-/* A string copied into space reserved on the emulated stack (a GAME.TXT section's name built
- * from parts): its near pointer. */
-static inline uint16_t stack_string(uint16_t bytes, const char *text)
+static inline void frame_close(void)
 {
-    uint16_t buffer = stack_reserve(bytes);
+    SP = BP;
+    BP = POP();
+}
+static inline uint16_t frame_arg(int n) { return RW(SS, (uint16_t)(BP + 6 + 2 * n)); }
+static inline uint16_t frame_local(uint16_t offset) { return (uint16_t)(BP - offset); }
+/* A string written to the local at bp - offset (a GAME.TXT section's name built from parts): its
+ * near pointer. */
+static inline uint16_t frame_string(uint16_t offset, const char *text)
+{
+    uint16_t buffer = frame_local(offset);
     uint16_t i = 0;
     do
-        set_far_byte(far_pointer(SS, buffer), i, (uint8_t)text[i]);
+        WB(SS, (uint16_t)(buffer + i), (uint8_t)text[i]);
     while (text[i++]);
     return buffer;
 }

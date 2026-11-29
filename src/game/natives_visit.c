@@ -127,9 +127,8 @@ tell:
             section[5 + i] = outcome[i];
             section[6 + i] = 0;
         }
-        uint16_t text = stack_string(0x2a, section);
+        uint16_t text = frame_string(0x34, section);
         show_with_leader(text);
-        stack_release(0x2a);
     }
     return skill;
 }
@@ -139,10 +138,17 @@ static int learn_quiet(int16_t unit, int16_t nation, int16_t query)
     return query || (!human_nation(nation) && unit_byte(unit, UNIT_SPECIALTY) != INDIAN_CONVERT);
 }
 
+static void unit_learn_from_village_body(void)
+{
+    return_word((uint16_t)((uint16_t)learn((int16_t)frame_arg(0), (int16_t)frame_arg(1), (int16_t)frame_arg(2), (int16_t)frame_arg(3))));
+}
+
 LIFTED_FAR_CHECKED_WHEN(unit_learn_from_village, learn_quiet((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(3)))
 /* int (int unit, int nation, int tribe_nation, int query) */
 {
-    return_word((uint16_t)((uint16_t)learn((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3))));
+    frame_open(0x36, 1);
+    unit_learn_from_village_body();
+    frame_close();
 }
 
 /* ---- speaking with the chief ---- */
@@ -165,9 +171,9 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
         random_number(0, (int16_t)((8 - data_byte(DIFFICULTY)) << seasoned)) == 0)
         goto angry;
     if (human_nation(nation)) {
-        int16_t skill = learn(unit, nation, tribe_nation, 1);
+        int16_t skill = (int16_t)CALLF(unit_learn_from_village, U16(unit), U16(nation), U16(tribe_nation), 1);
         CALLF(unit_trade_with_village, U16(unit), data_word(SELECTED_VILLAGE), U16(-1), U16(tribe_nation));
-        uint16_t keys = stack_reserve(16);
+        uint16_t keys = frame_local(0x12);
         for (int i = 0; i < 16; i++)
             WB(SS, (uint16_t)(keys + i), (uint8_t)i);
         if ((int8_t)selected_village_byte(VILLAGE_LAST_SOLD) >= 0)
@@ -179,7 +185,6 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
         set_message_string(0, data_word((uint16_t)(JOBS + skill * JOB_SIZE + JOB_EXPERT_NAME)));
         for (int i = 0; i < 3; i++)
             set_message_string((uint16_t)(1 + i), data_word((uint16_t)(CARGO_NAMES + RB(SS, (uint16_t)(keys + 15 - i)) * 2)));
-        stack_release(16);
         show_with_leader(CHIEF_HOWDY_SECTION);
     }
     set_message_string(0, adjective(tribe_nation));
@@ -256,9 +261,16 @@ bored:
     return 0;
 }
 
+static void unit_speak_with_chief_body(void)
+{
+    return_word((uint16_t)((uint16_t)speak((int16_t)frame_arg(0), (int16_t)frame_arg(1), (int16_t)frame_arg(2))));
+}
+
 LIFTED_FAR_CHECKED_WHEN(unit_speak_with_chief, !human_nation((int16_t)arg_far(1))) /* int (int unit, int nation, int tribe_nation) */
 {
-    return_word((uint16_t)((uint16_t)speak((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2))));
+    frame_open(0x24, 2);
+    unit_speak_with_chief_body();
+    frame_close();
 }
 
 /* ---- missions ---- */
@@ -267,9 +279,9 @@ LIFTED_FAR_CHECKED_WHEN(unit_speak_with_chief, !human_nation((int16_t)arg_far(1)
  * moves by the nation's missions in the tribe (more with de Sepulveda, less with de las Casas,
  * Pocahontas or for the Dutch ... nation 1) against its present alarm; a Jesuit or de Brebeuf
  * makes it a Jesuit mission. */
-LIFTED_FAR_CHECKED_WHEN(unit_establish_mission, !human_nation((int16_t)arg_far(1))) /* (int unit, int nation, int tribe_nation) */
+static void unit_establish_mission_body(void)
 {
-    int16_t unit = (int16_t)arg_far(0), nation = (int16_t)arg_far(1), tribe_nation = (int16_t)arg_far(2);
+    int16_t unit = (int16_t)frame_arg(0), nation = (int16_t)frame_arg(1), tribe_nation = (int16_t)frame_arg(2);
     int16_t tribe = (int16_t)data_word(SELECTED_TRIBE), village = (int16_t)data_word(SELECTED_VILLAGE);
     int16_t missions = 0, change;
     for (int16_t other = 0; other < (int16_t)data_word(VILLAGE_COUNT); other++) {
@@ -303,7 +315,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_establish_mission, !human_nation((int16_t)arg_far(1
         quarter = 3;
     char name[10] = "MISSION0";
     name[7] = (char)(name[7] + (uint8_t)quarter);
-    uint16_t section = stack_string(0x28, name);
+    uint16_t section = frame_string(0x28, name);
     int16_t colony = (int16_t)CALLF(colony_find_nearest, selected_village_byte(VILLAGE_X), selected_village_byte(VILLAGE_Y),
                                     U16(nation), U16(-1));
     set_message_string(0, data_word((uint16_t)(MISSION_NATION_NAMES + nation * 2)));
@@ -319,7 +331,6 @@ LIFTED_FAR_CHECKED_WHEN(unit_establish_mission, !human_nation((int16_t)arg_far(1
         CALLF0(sound_command);
         show_with_advisor(section, 4);
     }
-    stack_release(0x28);
     set_selected_village_byte(VILLAGE_MISSION, (uint8_t)nation);
     if (specialty_of(unit) == JESUIT_MISSIONARY || has_father(nation, JEAN_DE_BREBEUF))
         set_selected_village_byte(VILLAGE_MISSION, (uint8_t)(selected_village_byte(VILLAGE_MISSION) | VILLAGE_MISSION_JESUIT));
@@ -328,17 +339,24 @@ LIFTED_FAR_CHECKED_WHEN(unit_establish_mission, !human_nation((int16_t)arg_far(1
     return_void();
 }
 
+LIFTED_FAR_CHECKED_WHEN(unit_establish_mission, !human_nation((int16_t)arg_far(1))) /* (int unit, int nation, int tribe_nation) */
+{
+    frame_open(0x38, 0);
+    unit_establish_mission_body();
+    frame_close();
+}
+
 /* A missionary denounces another nation's mission: the weight of each nation's missions and
  * presence in the tribe (Jesuits, capitals and alarm count) decides who keeps it (HERESY0: the
  * denouncer's now, HERESY1: not); the loser's standing with the tribe drops. Not checked: the
  * message is shown whoever denounces. */
-LIFTED_FAR_UNCHECKED(unit_denounce_heresy) /* (int unit, int nation, int tribe_nation) */
+static void unit_denounce_heresy_body(void)
 {
-    int16_t unit = (int16_t)arg_far(0), nation = (int16_t)arg_far(1), tribe_nation = (int16_t)arg_far(2);
+    int16_t unit = (int16_t)frame_arg(0), nation = (int16_t)frame_arg(1), tribe_nation = (int16_t)frame_arg(2);
     int16_t other = selected_village_byte(VILLAGE_MISSION) & 0x0f;
     int16_t village = (int16_t)data_word(SELECTED_VILLAGE);
     int16_t ours = 0, theirs = 0, their_change = 0, our_change = 0;
-    uint16_t threat = stack_reserve(2);
+    uint16_t threat = frame_local(6);
     for (int16_t index = 0; index < (int16_t)data_word(VILLAGE_COUNT); index++) {
         CALLF(village_select, U16(index));
         if (selected_village_byte(VILLAGE_NATION) != (uint8_t)tribe_nation)
@@ -365,7 +383,6 @@ LIFTED_FAR_UNCHECKED(unit_denounce_heresy) /* (int unit, int nation, int tribe_n
         else
             theirs = (int16_t)(theirs + weight);
     }
-    stack_release(2);
     CALLF(village_select, U16(village));
     int preacher = specialty_of(unit) == 3;
     int jesuit = (selected_village_byte(VILLAGE_MISSION) & VILLAGE_MISSION_JESUIT) != 0;
@@ -411,13 +428,20 @@ LIFTED_FAR_UNCHECKED(unit_denounce_heresy) /* (int unit, int nation, int tribe_n
     return_void();
 }
 
+LIFTED_FAR_UNCHECKED(unit_denounce_heresy) /* (int unit, int nation, int tribe_nation) */
+{
+    frame_open(0x20, 1);
+    unit_denounce_heresy_body();
+    frame_close();
+}
+
 /* ---- hostile trade, tribute, incitement ---- */
 
 /* A wagon train or ship trades with a hostile village: it may be destroyed (1), turned away, or
  * allowed to trade. Not checked: the messages are shown whoever trades. */
-LIFTED_FAR_UNCHECKED(unit_trade_with_hostile_village) /* int (int unit, int village, int nation, int tribe_nation) */
+static void unit_trade_with_hostile_village_body(void)
 {
-    int16_t unit = (int16_t)arg_far(0), nation = (int16_t)arg_far(2), tribe_nation = (int16_t)arg_far(3);
+    int16_t unit = (int16_t)frame_arg(0), nation = (int16_t)frame_arg(2), tribe_nation = (int16_t)frame_arg(3);
     int16_t alarm = alarm_of(nation);
     int16_t roll = random_number(0, 500);
     set_message_string(0, adjective(tribe_nation));
@@ -433,17 +457,24 @@ LIFTED_FAR_UNCHECKED(unit_trade_with_hostile_village) /* int (int unit, int vill
         return;
     }
     show_with_leader(GRUDGE_WAGONS_SECTION);
-    CALLF(unit_trade_with_village, U16(unit), arg_far(1), U16(nation), U16(tribe_nation));
+    CALLF(unit_trade_with_village, U16(unit), frame_arg(1), U16(nation), U16(tribe_nation));
     return_word((uint16_t)(0));
+}
+
+LIFTED_FAR_UNCHECKED(unit_trade_with_hostile_village) /* int (int unit, int village, int nation, int tribe_nation) */
+{
+    frame_open(0x6, 0);
+    unit_trade_with_hostile_village_body();
+    frame_close();
 }
 
 /* A soldier demands tribute: the nation's strength in the region (more for the Spanish ... nation
  * 2 and with Cortes) against the tribe's and its alarm; a refusal (EXTORTLAUGH, EXTORTNO), a poor
  * or already robbed village (EXTORTPOOR), or goods for the nearest colony (EXTORTSTUFF, the
  * village's most plentiful); the alarm rises the more, the more is taken. */
-LIFTED_FAR_CHECKED_WHEN(unit_demand_tribute, !human_nation((int16_t)arg_far(1))) /* (int unit, int nation, int tribe_nation) */
+static void unit_demand_tribute_body(void)
 {
-    int16_t unit = (int16_t)arg_far(0), nation = (int16_t)arg_far(1), tribe_nation = (int16_t)arg_far(2);
+    int16_t unit = (int16_t)frame_arg(0), nation = (int16_t)frame_arg(1), tribe_nation = (int16_t)frame_arg(2);
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
     int16_t region = (int16_t)CALLF(map_land_region, U16(x), U16(y));
     int16_t alarm = alarm_of(nation);
@@ -485,13 +516,12 @@ LIFTED_FAR_CHECKED_WHEN(unit_demand_tribute, !human_nation((int16_t)arg_far(1)))
         anger = (int16_t)(anger << 1);
         set_selected_village_byte(VILLAGE_FLAGS, (uint8_t)(selected_village_byte(VILLAGE_FLAGS) | VILLAGE_FLAGS_ROBBED));
         CALLF0(selected_village_compute_trade_values);
-        uint16_t keys = stack_reserve(16);
+        uint16_t keys = frame_local(0x16);
         for (int i = 0; i < 16; i++)
             WB(SS, (uint16_t)(keys + i), (uint8_t)i);
         AX = 16;
         call_far_function_popping(sort_keys_with_bytes, 4, VILLAGE_CARGO_SCORES, DS, keys, SS);
         int16_t cargo = RB(SS, (uint16_t)(keys + 15));
-        stack_release(16);
         CALLF(colony_select, U16(colony));
         int16_t room = (int16_t)CALLF0(selected_colony_storage_capacity);
         uint16_t stored = (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_GOODS + cargo * 2);
@@ -517,6 +547,13 @@ LIFTED_FAR_CHECKED_WHEN(unit_demand_tribute, !human_nation((int16_t)arg_far(1)))
     return_void();
 }
 
+LIFTED_FAR_CHECKED_WHEN(unit_demand_tribute, !human_nation((int16_t)arg_far(1))) /* (int unit, int nation, int tribe_nation) */
+{
+    frame_open(0x2a, 1);
+    unit_demand_tribute_body();
+    frame_close();
+}
+
 static int16_t player_relation_known(int16_t tribe_nation)
 {
     return (CALLF(nation_relation, U16(tribe_nation), data_word(PLAYER_NATION)) & RELATION_MET) != 0;
@@ -535,10 +572,9 @@ static int incite_quiet(int16_t nation, int16_t tribe_nation)
  * player) for a price: the tribe's alarm at the inciter and its strength, less the inciter's
  * missions there (Jesuit ones more), a Jesuit and a capital; at least 500 (the Dutch ... nation 1
  * pay two thirds). The tribe's alarm at the target becomes war. */
-LIFTED_FAR_CHECKED_WHEN(unit_incite_natives, incite_quiet((int16_t)arg_far(1), (int16_t)arg_far(2)))
-/* (int unit, int nation, int tribe_nation) */
+static void unit_incite_natives_body(void)
 {
-    int16_t unit = (int16_t)arg_far(0), nation = (int16_t)arg_far(1), tribe_nation = (int16_t)arg_far(2);
+    int16_t unit = (int16_t)frame_arg(0), nation = (int16_t)frame_arg(1), tribe_nation = (int16_t)frame_arg(2);
     int32_t factor = (int16_t)(alarm_of(nation) + 75);
     uint16_t tribe = data_word(SELECTED_TRIBE);
     uint8_t villages = data_byte((uint16_t)(TRIBE_VILLAGE_COUNTS + tribe));
@@ -624,6 +660,14 @@ done:
     return_void();
 }
 
+LIFTED_FAR_CHECKED_WHEN(unit_incite_natives, incite_quiet((int16_t)arg_far(1), (int16_t)arg_far(2)))
+/* (int unit, int nation, int tribe_nation) */
+{
+    frame_open(0x14, 1);
+    unit_incite_natives_body();
+    frame_close();
+}
+
 /* ---- entering a village ---- */
 
 static int is_ship(int16_t unit) { return is_ship_type(unit_type_of(unit)); }
@@ -645,12 +689,12 @@ static void add_label_line(FarPointer menu, int label, uint16_t line)
  * unit does what its kind does (a missionary founds, denounces or incites, a soldier attacks, a
  * scout speaks, a wagon train trades, a free colonist learns). 2 when units were created or
  * removed (or the action asks), otherwise 1 (the unit's moves used up) or 0 (an attack). */
-LIFTED_FAR_CHECKED_WHEN(unit_enter_village, entering_quiet((int16_t)arg_far(0))) /* int (int unit, int x, int y) */
+static void unit_enter_village_body(void)
 {
-    int16_t unit = (int16_t)arg_far(0);
+    int16_t unit = (int16_t)frame_arg(0);
     int16_t result = 1, armed = 0, choice = 0;
     int16_t units = (int16_t)data_word(UNIT_COUNT);
-    int16_t village = (int16_t)CALLF(village_at, arg_far(1), arg_far(2));
+    int16_t village = (int16_t)CALLF(village_at, frame_arg(1), frame_arg(2));
     CALLF(village_select, U16(village));
     int16_t nation = (int16_t)unit_nation_of(unit);
     int16_t tribe_nation = selected_village_byte(VILLAGE_NATION);
@@ -728,12 +772,10 @@ LIFTED_FAR_CHECKED_WHEN(unit_enter_village, entering_quiet((int16_t)arg_far(0)))
             mood = "VILLAGEHAPPY";
         if (alarm >= 50)
             CALLF(music_change_mood, tribe_music_mood());
-        uint16_t section = stack_string(0x52, mood);
+        uint16_t section = frame_string(0x52, mood);
         FarPointer menu = load_game_message(section);
-        if (far_pointer_is_null(menu)) {
-            stack_release(0x52);
+        if (far_pointer_is_null(menu))
             goto end;
-        }
         uint8_t attack = unit_type_byte(type, UNIT_TYPE_ATTACK);
         if (type == WAGON_TRAIN || is_ship_type(type))
             add_label_line(menu, alarm < 75 ? 0 : 1, alarm < 75 ? 1 : 2);
@@ -748,13 +790,12 @@ LIFTED_FAR_CHECKED_WHEN(unit_enter_village, entering_quiet((int16_t)arg_far(0)))
                 if (mission_of_selected() < 0)
                     add_label_line(menu, 2, 3);
                 else if ((mission_of_selected() & 0x0f) != nation) {
-                    uint16_t format = stack_reserve(0x66);
+                    uint16_t format = frame_local(0xb8);
                     FarPointer label = table_string(data_word((uint16_t)(VILLAGE_ACTION_LABELS + 3 * 2)));
                     CALLF(crt_far_strcpy, section, SS, label.offset, label.segment);
                     FarPointer people = table_string(people_name(mission_of_selected() & 0x0f));
                     CALLF(crt_sprintf, format, section, people.offset, people.segment);
                     add_message_line(menu, far_pointer(SS, format), 4);
-                    stack_release(0x66);
                 }
                 add_label_line(menu, 6, 7);
             } else {
@@ -770,7 +811,6 @@ LIFTED_FAR_CHECKED_WHEN(unit_enter_village, entering_quiet((int16_t)arg_far(0)))
         add_label_line(menu, 9, 10);
         choice = (int16_t)CALLF(message_run, menu.offset, menu.segment);
         call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
-        stack_release(0x52);
     }
     switch (choice) {
     case 1:
@@ -816,4 +856,11 @@ end:
     if (result == 1)
         CALLF(unit_use_up_moves, U16(unit));
     return_word((uint16_t)((uint16_t)result));
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_enter_village, entering_quiet((int16_t)arg_far(0))) /* int (int unit, int x, int y) */
+{
+    frame_open(0xba, 1);
+    unit_enter_village_body();
+    frame_close();
 }

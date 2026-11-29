@@ -20,7 +20,7 @@ static int16_t half_even(int16_t value)
  * game, open land crops, hills ore, mountains silver), its people, its tribe's level, muskets and
  * horses; a capital wants more; the goods the tribe traded lately weigh on both. The debug flag 4
  * lists them on the screen and waits for a key. */
-LIFTED_FAR_CHECKED_WHEN(selected_village_compute_trade_values, !(data_byte(DEBUG_FLAGS) & 4)) /* (void) */
+static void selected_village_compute_trade_values_body(void)
 {
     uint8_t worked[25];
     int16_t hills = 0, mountains = 0, forest_kind = 0, poor_forests = 0, rich_forests = 0, food = 0;
@@ -181,7 +181,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_village_compute_trade_values, !(data_byte(DEBUG
     }
     uint16_t text = 0;
     if (data_byte(DEBUG_FLAGS) & 4)
-        text = stack_reserve(0x54);
+        text = frame_local(0x54);
     for (int cargo = 0; cargo < CARGO_COUNT; cargo++) {
         int16_t had = supply(cargo), wanted = demand(cargo);
         int16_t traded = (int16_t)data_word((uint16_t)(selected_tribe() + TRIBE_GOODS_TRADED + cargo * 2));
@@ -204,7 +204,6 @@ LIFTED_FAR_CHECKED_WHEN(selected_village_compute_trade_values, !(data_byte(DEBUG
         set_demand(cargo, value < least ? least : value);
     }
     if (data_byte(DEBUG_FLAGS) & 4) {
-        stack_release(0x54);
         AX = 0;
         DX = 0;
         BX = 0;
@@ -212,6 +211,13 @@ LIFTED_FAR_CHECKED_WHEN(selected_village_compute_trade_values, !(data_byte(DEBUG
         CALLF0(key_read);
     }
     return_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(selected_village_compute_trade_values, !(data_byte(DEBUG_FLAGS) & 4)) /* (void) */
+{
+    frame_open(0xa4, 2);
+    selected_village_compute_trade_values_body();
+    frame_close();
 }
 
 /* ---- trading ---- */
@@ -283,9 +289,8 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
     }
     if (!is_ship_type(unit_type_of(unit)))
         set_unit_byte(unit, UNIT_AI_CARRIES, 0);
-    uint16_t frame = stack_reserve(0x60);
-    uint16_t sell_keys = frame, buy_keys = (uint16_t)(frame + 0x10), text = (uint16_t)(frame + 0x20);
-    uint16_t section = (uint16_t)(frame + 0x48);
+    uint16_t sell_keys = frame_local(0x96), buy_keys = frame_local(0x7a), text = frame_local(0x56);
+    uint16_t section = frame_local(0xbe);
     for (int i = 0; i < 16; i++) {
         WB(SS, (uint16_t)(buy_keys + i), (uint8_t)i);
         WB(SS, (uint16_t)(sell_keys + i), (uint8_t)i);
@@ -625,13 +630,19 @@ done:
             set_data_word(field, 0);
     }
 finish:
-    stack_release(0x60);
     (void)village;
+}
+
+static void unit_trade_with_village_body(void)
+{
+    trade((int16_t)frame_arg(0), (int16_t)frame_arg(1), (int16_t)frame_arg(2), (int16_t)frame_arg(3));
+    return_void();
 }
 
 LIFTED_FAR_CHECKED_WHEN(unit_trade_with_village, !human_nation((int16_t)arg_far(2)))
 /* (int unit, int village, int nation, int tribe_nation) */
 {
-    trade((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3));
-    return_void();
+    frame_open(0xd8, 2);
+    unit_trade_with_village_body();
+    frame_close();
 }
