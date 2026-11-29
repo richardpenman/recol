@@ -11,8 +11,10 @@ automated, so that the computer plays every nation for a while (TURNS_SECONDS of
 default 150): the natives' turns, their villages growing and moving braves, the Europeans meeting
 the tribes and each other, battles, raids and the destruction of villages, all without waiting
 for the player (so all checked). Escape is pressed every few seconds: it closes what the automated
-game leaves open for the player's nation (the colony screen's first hint). RECOL_KEEP=dir keeps
-the game folder, the script and its screenshots in dir."""
+game leaves open for the player's nation (the colony screen's first hint). The game is played twice:
+with every replacement checked, then with the callers of other replacements unchecked (CALLERS),
+so that what they call is checked on its own calls. RECOL_VERIFY overrides (one game).
+RECOL_KEEP=dir keeps the game folder, the script and its screenshots in dir."""
 import os
 import shutil
 import subprocess
@@ -68,28 +70,40 @@ for i in range(seconds // 3):
         lines += shot('automated%02d' % (i // 10))
 lines.append('quit\n')
 
+# Two games: every replacement checked; then the callers of others left unchecked (a call made
+# while another is checked is not checked itself), so that what they call is checked on its own.
+CALLERS = ['unit_check_contacts', 'nations_negotiate', 'nations_update_relations', 'unit_enter_foreign_colony',
+           'unit_enter_foreign_colony_alias', 'unit_enter_village', 'natives_process_turn', 'tribe_process_turn',
+           'village_process_turn', 'unit_attack', 'unit_lose_battle', 'tribe_raid_colony', 'ai_colony_turn',
+           'ai_nation_plan', 'ai_unit_plan']
+passes = [os.environ['RECOL_VERIFY']] if os.environ.get('RECOL_VERIFY') else ['all', 'all,' + ','.join('-' + n for n in CALLERS)]
 os.makedirs(os.path.join(REPO, 'build'), exist_ok=True)
-with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # not /tmp: often small
-    copy = os.path.join(work, 'game')      # the game saves (autosaves) into its folder
-    shutil.copytree(game, copy)
-    script = os.path.join(work, 'script.txt')
-    open(script, 'w').writelines(lines)
-    env = dict(os.environ, RECOL_VERIFY=os.environ.get('RECOL_VERIFY', 'all'), RECOL_SEED='1',
-               RECOL_VCLOCK='1', RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
-               SDL_VIDEODRIVER='offscreen', RECOL_SCREEN='320x200', RECOL_RESIZABLE='0')
-    limit = 1500
-    try:
-        result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol')), copy], env=env,
-                                stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
-    except subprocess.TimeoutExpired as expired:
-        stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''
-        result = subprocess.CompletedProcess(expired.cmd, -9, stderr=stderr)
-        print('the game did not finish within %d s: killed' % limit)
-    if os.environ.get('RECOL_KEEP'):
-        shutil.rmtree(os.environ['RECOL_KEEP'], ignore_errors=True)
-        shutil.copytree(work, os.environ['RECOL_KEEP'])
-report = [l for l in result.stderr.splitlines() if l.startswith('verif')]
-print('\n'.join(report[-400:]))
-differing = [l for l in report if l.startswith('verify ')]
-print('exit code %d, %d differing calls' % (result.returncode, len(differing)))
-sys.exit(1 if differing or result.returncode else 0)
+returncode, differing, verified = 0, [], []
+for verify in passes:
+    with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # not /tmp: often small
+        copy = os.path.join(work, 'game')      # the game saves (autosaves) into its folder
+        shutil.copytree(game, copy)
+        script = os.path.join(work, 'script.txt')
+        open(script, 'w').writelines(lines)
+        env = dict(os.environ, RECOL_VERIFY=verify, RECOL_SEED='1',
+                   RECOL_VCLOCK='1', RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
+                   SDL_VIDEODRIVER='offscreen', RECOL_SCREEN='320x200', RECOL_RESIZABLE='0')
+        limit = 1500
+        try:
+            result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol')), copy],
+                                    env=env, stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
+        except subprocess.TimeoutExpired as expired:
+            stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''
+            result = subprocess.CompletedProcess(expired.cmd, -9, stderr=stderr)
+            print('the game did not finish within %d s: killed' % limit)
+        if os.environ.get('RECOL_KEEP'):
+            keep = os.environ['RECOL_KEEP'] + ('' if verify == passes[0] else '-callers-unchecked')
+            shutil.rmtree(keep, ignore_errors=True)
+            shutil.copytree(work, keep)
+    report = [l for l in result.stderr.splitlines() if l.startswith('verif')]
+    differing += [l for l in report if l.startswith('verify ')]
+    verified += ['%s (%s)' % (l, 'all' if verify == 'all' else 'callers unchecked') for l in report if l.startswith('verified')]
+    returncode = returncode or result.returncode
+print('\n'.join(differing[:100] + verified))
+print('exit code %d, %d differing calls' % (returncode, len(differing)))
+sys.exit(1 if differing or returncode else 0)

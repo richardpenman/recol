@@ -29,11 +29,16 @@ int lift_verifying(const char *name)
         return 0;
     if (strcmp(list, "all") == 0)
         return 1;
-    size_t n = strlen(name);
-    for (const char *p = list; (p = strstr(p, name)) != NULL; p += n)
-        if ((p == list || p[-1] == ',') && (p[n] == 0 || p[n] == ','))
-            return 1;
-    return 0;
+    /* "all,-name,-name...": all but those (callers left unchecked so that what they call is
+     * checked on its own calls: a call made while one is checked is not) */
+    if (strncmp(list, "all,", 4) == 0) {
+        size_t n = strlen(name);
+        for (const char *p = list; (p = strstr(p, name)) != NULL; p += n)
+            if (p > list && p[-1] == '-' && p[-2] == ',' && (p[n] == 0 || p[n] == ','))
+                return 0;
+        return 1;
+    }
+    return name_listed(list, name);
 }
 
 uint16_t far_string_length(FarPointer string)
@@ -222,8 +227,9 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     for (uint32_t a = 0; a < MEM_SIZE; a++)
         if (after_original[a] != mem[a] && !(a >= scratch_start && a < scratch_end)) {
             if (len < sizeof diffs - 40)
-                len += (size_t)snprintf(diffs + len, sizeof diffs - len, " memory %05x: %02x != %02x",
-                                        (unsigned)a, after_original[a], mem[a]);
+                len += (size_t)snprintf(diffs + len, sizeof diffs - len, " memory %05x (SS:%04x, SP at the call %04x): %02x != %02x",
+                                        (unsigned)a, (unsigned)(a - LIN(before.ss, 0)) & 0xFFFF, (unsigned)before.sp,
+                                        after_original[a], mem[a]);
             break;
         }
     if (len) {

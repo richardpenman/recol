@@ -15,10 +15,20 @@ LIFTED_NEAR_POPPING(unit_set_ai_goto, 2) /* void (int unit in AX, char plan in D
 
 static int turn_shown(int16_t nation);
 
+static int any_human_player(void)
+{
+    for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++)
+        if (is_human_player(nation))
+            return 1;
+    return 0;
+}
+
 /* A unit's turn: units going somewhere for the computer stop to think again when a foreign
  * nation is next to them; the plan (ai_unit_plan) may leave the unit's orders to be carried out.
- * Checked when its nation's turn is not shown (its moves are animated otherwise, on the clock). */
-LIFTED_FAR_CHECKED_WHEN(ai_unit_turn, !turn_shown(S16(unit_nation_of(S16(arg_far(0)))))) /* int (int unit) */
+ * Checked when its nation's turn is not shown (its moves are animated otherwise, on the clock)
+ * and a human player plays (in the automated game, the news of what it does is shown and times
+ * out on the clock: what it calls is checked on its own). */
+LIFTED_FAR_CHECKED_WHEN(ai_unit_turn, !turn_shown(S16(unit_nation_of(S16(arg_far(0))))) && any_human_player()) /* int (int unit) */
 {
     int16_t unit = (int16_t)arg_far(0);
     int plan = 1;
@@ -95,7 +105,12 @@ LIFTED_FAR(ai_buy_unit) /* int (int purchase) */
 
 LIFTED_FAR(ai_colony_turn) /* int (int colony) */
 {
-    CALLF(ai_colony_plan, arg_far(0));
+    /* ai_colony_plan's frame where the original's call puts it (after its saved BP): the plan reads
+     * locals it has not set, whatever the stack held there */
+    uint16_t colony = arg_far(0), saved = SP;
+    PUSH(BP);
+    CALLF(ai_colony_plan, colony);
+    SP = saved;
 }
 
 static void adjust_byte(uint16_t offset, int delta) { set_data_byte(offset, (uint8_t)(data_byte(offset) + delta)); }
