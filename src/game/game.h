@@ -1819,4 +1819,57 @@ enum {
     HALL_OF_FAME_FILE_2 = 0x1227,           /* "HALLFAME.DAT" */
 };
 
+/* ---- the founding fathers, the liberty bells and independence (overlay 06: fathers.c,
+ * independence.c) ---- */
+enum {
+    FATHER_CATEGORY = 0x02,                 /* FATHERS: byte, 0 to 4 (@FOUNDING in NAMES.TXT) */
+    FATHER_WEIGHTS = 0x03,                  /* FATHERS: a byte per era (founding_father_era) */
+    /* word: @FOUNDING's sixth line, "Independence" (a string table index; after the 5 categories) */
+    FATHER_CATEGORY_INDEPENDENCE_NAME = 0x96f2,
+    LABEL_ADVISER = 0x2e88,                 /* LABELS.TXT "Adviser" */
+    CONGRESS_SPRITE_PREFIX = 0x1234,        /* "CC-": CC-00.SS to CC-24.SS, the fathers' portraits */
+    CONGRESS_SPRITE_ZERO = 0x1238,          /* "0" */
+    CONGRESS_PICTURE_NAME = 0x1253,         /* "CCBKGD" */
+    /* GAME.TXT sections */
+    FREEDOM_SECTION = 0x125a,               /* "FREEDOM": a father joins */
+    WHICH_FREEDOM_SECTION = 0x1262,         /* "WHICHFREEDOM": the election's menu */
+    AMBUSH_HINT_SECTION = 0x126f,           /* "AMBUSHHINT" */
+    CONSIDER_SECTION = 0x127a,              /* "CONSIDER" */
+    SEIZURE_SECTION = 0x1284,               /* "SEIZURE": the King seizes a ship in Europe */
+    SUCCESSION_SECTION = 0x128c,            /* "SUCCESSION": the war of succession */
+    SEIZURE_SEA_SECTION = 0x1297,           /* "SEIZURESEA" */
+    SEIZURE_LAND_SECTION = 0x12a2,          /* "SEIZURELAND" */
+    TORY_UPRISING_SECTION = 0x12ae,         /* "TORYUPRISING" */
+    INVASION_SECTION = 0x12bb,              /* "INVASION": the King's force lands */
+    INTERVENE_SECTION = 0x12c4,             /* "INTERVENE": the intervention force lands */
+    MERCS_SECTION = 0x12ce,                 /* "MERCS": the mercenaries land */
+    FRIEND_SECTION = 0x12d4,                /* "FRIEND": a line per nation */
+    INTERVENTION_SECTION = 0x12db,          /* "INTERVENTION": the intervening nation declares war */
+    INDEPENDENCE_SECTION = 0x130b,          /* "INDEPENDENCE": independence declared */
+    KING_BUY_SECTION = 0x1318,              /* "KINGBUY": the King adds to his force */
+    KING_MOBILIZE_SECTION = 0x1320,         /* "KINGMOBILIZE" */
+    MOBILIZE_SECTION = 0x132d,              /* "MOBILIZE": a unit joins the Continental Army */
+    MOBILIZE_2_SECTION = 0x1336,            /* "MOBILIZE2": several */
+    MERCENARIES_SECTION = 0x1340,           /* "MERCENARIES": during the war */
+    MERCENARIES_SECTION_2 = 0x134c,         /* "MERCENARIES": before the declaration */
+    REBEL_UP_50_SECTION = 0x1358,           /* "REBELUP50" */
+    REBEL_UP_SECTION = 0x1362,              /* "REBELUP" */
+    REBEL_DOWN_SECTION = 0x136a,            /* "REBELDOWN" */
+    ALREADY_REVOLUTION_SECTION = 0x1374,    /* "ALREADYREVOLUTION" */
+    TOO_TORY_SECTION = 0x1386,              /* "TOOTORY" */
+    MULTI_REVOLUTION_SECTION = 0x138e,      /* "MULTIREV" */
+    DECLARE_SECTION = 0x1397,               /* "DECLARE": the declaration confirmed */
+    /* the Declaration of Independence's picture and sprites */
+    DECLARATION_PICTURE_NAME = 0x12e8,      /* "DECOIND" */
+    DECLARATION_UPPER_SPRITE = 0x12f0,      /* "DEC-UPP0": DEC-UPPA.SS ... (the 8th character set) */
+    DECLARATION_LOWER_SPRITE = 0x12f9,      /* "DEC-LOW0" */
+    DECLARATION_FLOURISH_SPRITE = 0x1302,   /* "DEC-SQIG" */
+    PLAYER_LEADER_NAME = 0x00,              /* PLAYERS: a string (the leader's name) */
+    COLONY_FLAG_TORY_UPRISING = 0x01,       /* COLONY_FLAGS: the Tories have risen near it */
+    /* EUROPEAN_NATION_FLAGS: the Continental Army mobilized (war_of_independence_turn; the
+       combat's COMBAT_NATION_CONTINENTAL_ARMY) */
+    EUROPEAN_NATION_FLAG_ARMY_MOBILIZED = 0x08,
+    EUROPEAN_NATION_UNKNOWN_16 = 0x16,      /* word: cleared at the declaration (rebels and Tories) */
+};
+
 #endif
