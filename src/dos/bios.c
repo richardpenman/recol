@@ -258,7 +258,11 @@ static void bios_int9(void)
             ch = (uint8_t)(ch - 'a' + 1);
         if (shift_state & 8)
             ch = 0;
-        bios_key_buffer_put((uint16_t)(sc << 8 | ch));
+        uint8_t code = sc;
+        /* F1-F10 with Alt, Ctrl or Shift have scan codes of their own (Shift-F1: 0x54 ...) */
+        if (sc >= 0x3B && sc <= 0x44 && (shift_state & 0x0F))
+            code = (uint8_t)(sc - 0x3B + ((shift_state & 8) ? 0x68 : (shift_state & 4) ? 0x5E : 0x54));
+        bios_key_buffer_put((uint16_t)(code << 8 | ch));
     }
     WB(BDA, 0x17, (uint8_t)shift_state);
 }

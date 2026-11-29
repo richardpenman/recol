@@ -137,6 +137,12 @@ void script_tick(uint32_t now)
                 if (sc >= 0) kbd_push_scancode((uint8_t)(sc | 0x80));
             }
             next_ms = now + 150;
+        } else if (strcmp(cmd, "down") == 0 || strcmp(cmd, "up") == 0) {
+            /* a key held down (a modifier the game reads when it takes the next key), let go */
+            int sc = key_scancode(arg);
+            if (sc < 0) fprintf(stderr, "script: unknown key %s\n", arg);
+            else kbd_push_scancode((uint8_t)(cmd[0] == 'd' ? sc : sc | 0x80));
+            next_ms = now + 150;
         } else if (strcmp(cmd, "type") == 0) {
             for (char *c = arg; *c; c++) {
                 int shift, sc = char_scancode((unsigned char)*c, &shift);
