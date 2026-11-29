@@ -182,6 +182,8 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
         }
     }
     cpu_irq_hold++;
+    cpu_irq_hold_owner = name;
+    cpu_irq_hold_polls = 0;
     Cpu before = cpu;
     int ret_before = ret_sp;
     memcpy(snapshot, mem, MEM_SIZE);
