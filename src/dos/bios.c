@@ -460,6 +460,10 @@ static double vclock_ms;
 
 uint32_t machine_ms(void) { return vclock ? (uint32_t)vclock_ms : plat_ticks(); }
 
+static double kept_vclock_ms;
+void machine_clock_keep(void) { kept_vclock_ms = vclock_ms; }
+void machine_clock_restore(void) { vclock_ms = kept_vclock_ms; }
+
 void machine_wait(uint32_t ms)
 {
     if (vclock) {

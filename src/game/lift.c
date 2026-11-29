@@ -206,6 +206,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     int ports_before[5], ports_after[5];
     ports_state_save(ports_before);
     ems_verify_begin();
+    machine_clock_keep();   /* (the timer's port answers from the clock, which polling advances) */
     depth++;
     dos_journal_record();
     original();
@@ -225,6 +226,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     lift_result_byte = 0;
     lift_result_void = 0;
     dos_journal_replay();
+    machine_clock_restore();
     replacement();
     char journal_diff[64] = "";
     int journal_differs = dos_journal_end(journal_diff, sizeof journal_diff);
