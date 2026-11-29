@@ -10,7 +10,7 @@
 /* Which hold of the losing ship the winner takes (-1: none, the cargo is lost): a human player
  * picks from a menu (when the winner's stack has less room than the loser's cargo), a computer
  * player the most valuable goods. COMBAT_CARGO_REPORTED says whether the capture is told. */
-static int16_t choose_cargo(int16_t loser, int16_t winner)
+static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
 {
     int16_t choice = -1;
     int16_t nation = (int16_t)unit_nation_of(winner);
@@ -22,9 +22,8 @@ static int16_t choose_cargo(int16_t loser, int16_t winner)
     set_data_word(COMBAT_CARGO_REPORTED, 1);
     if ((int16_t)CALLF(unit_stack_find_ship_room, U16(winner), 1, 1) >= count)
         return choice;
-    uint16_t saved = SP;
     if (is_human(nation)) {
-        uint16_t text = frame_reserve(0x50);
+        uint16_t text = frame_local(entry, 0x50);
         AX = COMBAT_PICKACARGO_SECTION;
         BX = GAME_TEXT_FILE;
         DX = 0;
@@ -54,7 +53,7 @@ static int16_t choose_cargo(int16_t loser, int16_t winner)
                 choice = 0;
         }
     } else {
-        uint16_t holds = frame_reserve(6), values = frame_reserve(12);
+        uint16_t holds = frame_local(entry, 0x72), values = frame_local(entry, 0x5c);
         for (int16_t i = 0; i < count; i++) {
             int16_t cargo = (int16_t)CALLF(unit_cargo_type, U16(loser), U16(i));
             int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(loser), U16(i));
@@ -66,14 +65,17 @@ static int16_t choose_cargo(int16_t loser, int16_t winner)
         call_far_function_popping(sort_keys_with_bytes, 4, values, SS, holds, SS);
         choice = (int8_t)RB(SS, (uint16_t)(holds + count - 1));
     }
-    SP = saved;
     return choice;
 }
 
 LIFTED_FAR_CHECKED_WHEN(unit_choose_cargo_to_capture, !is_human((int16_t)unit_nation_of((int16_t)arg_far(1))))
 /* int (int loser, int winner) */
 {
-    return_word(U16(choose_cargo((int16_t)arg_far(0), (int16_t)arg_far(1))));
+    int16_t loser = (int16_t)arg_far(0), winner = (int16_t)arg_far(1);
+    uint16_t entry = frame_open(0x78);
+    int16_t choice = choose_cargo(loser, winner, entry);
+    SP = entry;
+    return_word(U16(choice));
 }
 
 /* ---- losing a battle ---- */
@@ -389,29 +391,38 @@ LIFTED_FAR_CHECKED_WHEN(unit_lose_battle, loss_waits_for_nothing())
 {
     /* the original's variable for the winner's nation, read before it is set when no unit won */
     uint16_t stale_nation = RW(SS, (uint16_t)(SP - 2 - 0x30));
-    return_word(U16(lose_battle((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3),
-                                (int16_t)arg_far(4), stale_nation)));
+    int16_t loser = (int16_t)arg_far(0), winner = (int16_t)arg_far(1), show = (int16_t)arg_far(2);
+    int16_t x = (int16_t)arg_far(3), y = (int16_t)arg_far(4);
+    uint16_t entry = frame_open(0x40);
+    int16_t deleted = lose_battle(loser, winner, show, x, y, stale_nation);
+    SP = entry;
+    return_word(U16(deleted));
 }
 
 /* Every unit of the loser's stack loses (the winner's index, in place, follows the deletions). */
 LIFTED_FAR_CHECKED_WHEN(unit_stack_lose_battle, loss_waits_for_nothing())
 /* void (int unit, int winner, int show, int x, int y) */
 {
-    AX = arg_far(0);
+    uint16_t args = (uint16_t)(SP + 4);
+#define ARG(n) RW(SS, (uint16_t)(args + 2 * (n)))
+    uint16_t entry = frame_open(4);
+    AX = ARG(0);
     int16_t unit = (int16_t)CALLF0(unit_first_on_tile);
     for (;;) {
-        set_arg_far(0, U16(unit));
+        WW(SS, args, U16(unit));
         if (unit < 0)
             break;
         int16_t next = ai_next_on_tile(unit);
-        if (CALLF(unit_lose_battle, U16(unit), arg_far(1), arg_far(2), arg_far(3), arg_far(4))) {
+        if (CALLF(unit_lose_battle, U16(unit), ARG(1), ARG(2), ARG(3), ARG(4))) {
             if (next > unit)
                 next--;
-            if ((int16_t)arg_far(1) > unit)
-                set_arg_far(1, (uint16_t)(arg_far(1) - 1));
+            if ((int16_t)ARG(1) > unit)
+                WW(SS, (uint16_t)(args + 2), (uint16_t)(ARG(1) - 1));
         }
         unit = next;
     }
+#undef ARG
+    SP = entry;
     return_word(U16(unit));
 }
 
@@ -434,13 +445,15 @@ static void change_alarm(int16_t tribe, int16_t owner, int16_t change)
  * raided). The village's alarm toward the nation is spent. */
 LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int village, int forced, int attacker_type) */
 {
-    int16_t nation = (int16_t)arg_far(0), village = (int16_t)arg_far(2);
+    int16_t nation = (int16_t)arg_far(0), colony = (int16_t)arg_far(1), village = (int16_t)arg_far(2);
+    uint16_t forced = arg_far(3);
+    uint16_t entry = frame_open(0x28);
     int16_t tribe = (int16_t)(nation - EUROPEAN_NATION_COUNT);
     int16_t goods = 0, building = 0, ship = 0, outcome;
     int32_t gold = 0;
     return_nothing();
     CALLF(tribe_select, U16(tribe));
-    CALLF(colony_select, arg_far(1));
+    CALLF(colony_select, U16(colony));
     int16_t owner = data_byte((uint16_t)(selected_colony() + COLONY_NATION));
     set_table_string(0, people_name(nation));
     set_message_string(1, (uint16_t)(selected_colony() + COLONY_NAME));
@@ -449,7 +462,7 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
     int16_t roll = (int16_t)(random_number(0, 12) - 1);
     if (is_human(owner))
         roll = (int16_t)(roll + data_byte(DIFFICULTY) - 2);
-    if (roll < defence && !arg_far(3))
+    if (roll < defence && !forced)
         goto nothing;
     outcome = random_number(1, 4);
     if ((int16_t)(-(data_byte(DIFFICULTY) - 2) * 40) > (int16_t)data_word(TURN) && data_byte(DIFFICULTY) <= 1 &&
@@ -656,4 +669,5 @@ told:
         break;
     }
     set_data_word(village_alarm_field(village, owner), 0);
+    SP = entry;
 }

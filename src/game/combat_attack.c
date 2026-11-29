@@ -90,8 +90,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     int16_t x = (int16_t)arg_far(1), y = (int16_t)arg_far(2);
     uint16_t show = arg_far(3), real = arg_far(4);
     uint16_t arg0 = SP;     /* (the unit argument, changed in place, is at arg0 + 4) */
-    uint16_t saved = SP;
-    uint16_t text = frame_reserve(0x10);
+    uint16_t saved = frame_open(0xe4);
+    uint16_t text = frame_local(saved, 0x5e);
     int16_t colony = -1, village = -1, mission = -1;
     int16_t captured = 0, destroyed = 0, gun_defender = 0, fatigue = 0, mounted = 0, armed = 0;
     int16_t raider_won = 0, converted = 0, forced = 0, colonist = 0, specialty = 0, capital = 0;

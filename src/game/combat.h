@@ -137,12 +137,17 @@ static inline uint16_t village_alarm_field(int16_t village, int16_t nation)
     return (uint16_t)(VILLAGES + COMBAT_VILLAGE_ALARM + (village * 9 + nation) * 2);
 }
 
-/* Space on the emulated stack for locals that callees get pointers to (SS = DS). */
-static inline uint16_t frame_reserve(uint16_t bytes)
+/* The original's frame: SP moved down by its locals and saved registers (and the pushed BP), so
+ * that the callees' frames are where the original's calls put them (some read stack words they
+ * did not set). Returns the entry SP (the arguments are read before), to be restored. */
+static inline uint16_t frame_open(uint16_t bytes)
 {
-    SP = (uint16_t)(SP - bytes);
-    return SP;
+    uint16_t entry = SP;
+    SP = (uint16_t)(entry - bytes);
+    return entry;
 }
+/* A local of the original's frame (bp - offset), for the entry SP. */
+static inline uint16_t frame_local(uint16_t entry, uint16_t offset) { return (uint16_t)(entry - 2 - offset); }
 
 static inline void unit_put_on(int16_t unit, int16_t x, int16_t y)
 {

@@ -87,7 +87,10 @@ static void try_promote(int16_t unit, int16_t own, int16_t enemy)
 LIFTED_FAR_CHECKED_WHEN(unit_try_promote, !is_human((int16_t)(unit_byte((int16_t)arg_far(0), UNIT_NATION) & 0x0f)))
 /* void (int unit, int own_strength, int enemy_strength) */
 {
-    try_promote((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    int16_t unit = (int16_t)arg_far(0), own = (int16_t)arg_far(1), enemy = (int16_t)arg_far(2);
+    uint16_t entry = frame_open(0x0a);
+    try_promote(unit, own, enemy);
+    SP = entry;
     return_nothing();
 }
 
@@ -97,8 +100,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_try_promote, !is_human((int16_t)(unit_byte((int16_t
 LIFTED_FAR_UNCHECKED(unit_cash_treasure) /* void (int unit, int nation) */
 {
     int16_t unit = (int16_t)arg_far(0), nation = (int16_t)arg_far(1);
-    uint16_t saved = SP;
-    uint16_t section = frame_reserve(0x50);
+    uint16_t saved = frame_open(0x64);
+    uint16_t section = frame_local(saved, 0x50);
     uint16_t amount = (uint16_t)(100 * unit_byte(unit, UNIT_SPECIALTY));
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) {
         set_message_number(0, amount);

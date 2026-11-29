@@ -14,6 +14,7 @@
 LIFTED_FAR(unit_stack_choose_defender) /* int (int unit, int attacker) */
 {
     int16_t stack = (int16_t)arg_far(0), attacker = (int16_t)arg_far(1);
+    uint16_t entry = frame_open(0x18);
     int16_t best = -1, filter = 0, colony = 0, water = 0;
     uint16_t best_value = 0;
     /* (the colony flag is left unset for a stack of -1: no units are then looked at) */
@@ -46,5 +47,6 @@ LIFTED_FAR(unit_stack_choose_defender) /* int (int unit, int attacker) */
             best = unit;
         }
     }
+    SP = entry;
     return_word(U16(best));
 }
