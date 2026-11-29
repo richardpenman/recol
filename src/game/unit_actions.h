@@ -67,6 +67,21 @@ static inline int status_line_waits(void)
     return data_byte(STATUS_VISIBLE) && !data_word(MOUSE_PREVIOUS_BUTTONS);
 }
 
+/* Whether a human player's units or settlements are within `reach` tiles of x, y (a unit moving
+ * there may meet them: the news is shown to the player). */
+static inline int human_near(int16_t x, int16_t y, int16_t reach)
+{
+    for (int16_t dy = (int16_t)-reach; dy <= reach; dy++)
+        for (int16_t dx = (int16_t)-reach; dx <= reach; dx++) {
+            int16_t at_x = (int16_t)(x + dx), at_y = (int16_t)(y + dy);
+            if (at_x < 0 || at_y < 0 || at_x >= (int16_t)data_word(MAP_WIDTH) || at_y >= (int16_t)data_word(MAP_HEIGHT))
+                continue;
+            if (actions_human(occupant_nation(at_x, at_y)))
+                return 1;
+        }
+    return 0;
+}
+
 static inline int is_ship(uint8_t type) { return type >= CARAVEL && type <= MAN_O_WAR; }
 static inline uint16_t colony_record(void) { return data_word(SELECTED_COLONY_RECORD); }
 static inline uint16_t colony_goods_field(uint16_t cargo) { return (uint16_t)(colony_record() + COLONY_GOODS + 2 * cargo); }

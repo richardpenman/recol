@@ -124,7 +124,7 @@ static int follow_trade_route_checked(int16_t unit)
 {
     int16_t nation = S16(unit_nation_of(unit));
     return !actions_human(nation) && nation != (int16_t)data_byte(VIEWING_NATION) && !data_word(REVEAL_MAP) &&
-           any_human_player_playing();
+           any_human_player_playing() && !human_near(unit_x(unit), unit_y(unit), 2);
 }
 
 /* Checked as unit_follow_goto (the trade routes are the human players'; their units' moves are
