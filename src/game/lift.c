@@ -182,6 +182,8 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
         }
     }
     cpu_irq_hold++;
+    cpu_irq_hold_owner = name;
+    cpu_irq_hold_polls = 0;
     Cpu before = cpu;
     int ret_before = ret_sp;
     memcpy(snapshot, mem, MEM_SIZE);
@@ -220,8 +222,9 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     for (uint32_t a = 0; a < MEM_SIZE; a++)
         if (after_original[a] != mem[a] && !(a >= scratch_start && a < scratch_end)) {
             if (len < sizeof diffs - 40)
-                len += (size_t)snprintf(diffs + len, sizeof diffs - len, " memory %05x: %02x != %02x",
-                                        (unsigned)a, after_original[a], mem[a]);
+                len += (size_t)snprintf(diffs + len, sizeof diffs - len, " memory %05x (SS:%04x, SP at the call %04x): %02x != %02x",
+                                        (unsigned)a, (unsigned)(a - LIN(before.ss, 0)) & 0xFFFF, (unsigned)before.sp,
+                                        after_original[a], mem[a]);
             break;
         }
     if (len) {
