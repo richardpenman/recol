@@ -87,9 +87,9 @@ LIFTED_FAR(message_set_table_string) /* char far *(int slot, int string_index) *
 
 /* The country's name ("England", "the Netherlands"), made in a buffer on the stack as the
  * original does. */
-LIFTED_FAR(message_set_country_name) /* char far *(int slot, int nation, int capitalized) */
+LIFTED_FAR(message_set_country_name) /* char far *(int slot, int capitalized, int nation) */
 {
-    uint16_t slot = arg_far(0), nation = arg_far(1), capitalized = arg_far(2);
+    uint16_t slot = arg_far(0), capitalized = arg_far(1), nation = arg_far(2);
     SP = (uint16_t)(SP - 0x50);
     uint16_t buffer = SP;
     WB(SS, buffer, 0);
