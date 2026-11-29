@@ -28,6 +28,10 @@ int machine_run(void);
 /* The PC's time in ms: the host's clock, or with RECOL_VCLOCK a virtual clock that advances
  * with the program's work and polling, so that runs are reproducible (tests). */
 uint32_t machine_ms(void);
+/* The virtual clock kept, then put back: the verification of the replacements (src/game/lift.c)
+ * runs the original and the replacement from the same time (polls and waits move it). */
+void machine_clock_keep(void);
+void machine_clock_restore(void);
 /* Wait ms milliseconds of the PC's time (sleeping on the host unless the clock is virtual). */
 void machine_wait(uint32_t ms);
 void machine_interrupt(uint8_t n);
@@ -41,6 +45,10 @@ void machine_exit(int code);
 
 /* ems.c */
 void ems_init(void);
+/* The EMS mapping and pages kept, then put back (the verification of the replacements,
+ * src/game/lift.c, restores the memory, the page frame with it). */
+void ems_state_keep(void);
+void ems_state_restore(void);
 void ems_int67(void);
 /* dos.c */
 void dos_init(void);

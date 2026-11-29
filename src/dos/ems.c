@@ -77,6 +77,49 @@ static int resize(int h, int n)
     return 0;
 }
 
+/* The mapping and the pages' contents kept, then put back (machine.h): mapping a page copies it
+ * into the frame, which is in the emulated memory the verification restores, so the mapping must
+ * go back with it. (The handles themselves, allocated at start-up, are not kept.) */
+static struct { int handle, page; } kept_slot[4];
+static uint8_t *kept_pages;
+static size_t kept_size;
+
+static size_t pages_size(void)
+{
+    size_t n = 0;
+    for (int h = 0; h < MAX_HANDLES; h++)
+        if (handles[h].used)
+            n += (size_t)handles[h].npages * PAGE;
+    return n;
+}
+
+void ems_state_keep(void)
+{
+    memcpy(kept_slot, slot, sizeof slot);
+    size_t size = pages_size(), at = 0;
+    if (size > kept_size) {
+        uint8_t *pages = realloc(kept_pages, size);
+        if (!pages)
+            return;
+        kept_pages = pages;
+        kept_size = size;
+    }
+    for (int h = 0; h < MAX_HANDLES; h++)
+        for (int k = 0; handles[h].used && k < handles[h].npages; k++, at += PAGE)
+            memcpy(kept_pages + at, handles[h].pages[k], PAGE);
+}
+
+void ems_state_restore(void)
+{
+    memcpy(slot, kept_slot, sizeof slot);
+    size_t at = 0;
+    if (pages_size() > kept_size)
+        return;
+    for (int h = 0; h < MAX_HANDLES; h++)
+        for (int k = 0; handles[h].used && k < handles[h].npages; k++, at += PAGE)
+            memcpy(handles[h].pages[k], kept_pages + at, PAGE);
+}
+
 void ems_init(void)
 {
     verbose = getenv("RECOL_TRACE_EMS") != NULL;

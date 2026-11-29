@@ -172,6 +172,8 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     int ret_before = ret_sp;
     memcpy(snapshot, mem, MEM_SIZE);
     sound_state_keep();     /* (the sound driver's ports answer from it) */
+    machine_clock_keep();   /* (and the timer's port from the clock) */
+    ems_state_keep();       /* (the EMS page frame is in the memory: its mapping goes with it) */
     depth++;
     dos_journal_record();
     original();
@@ -185,6 +187,8 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     lift_result_void = 0;
     dos_journal_replay();
     sound_state_restore();
+    machine_clock_restore();
+    ems_state_restore();
     replacement();
     char journal_diff[64] = "";
     int journal_differs = dos_journal_end(journal_diff, sizeof journal_diff);
