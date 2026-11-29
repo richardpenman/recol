@@ -205,6 +205,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     sound_state_save(cards_before);
     int ports_before[5], ports_after[5];
     ports_state_save(ports_before);
+    ems_verify_begin();
     depth++;
     dos_journal_record();
     original();
