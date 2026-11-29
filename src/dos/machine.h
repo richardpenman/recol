@@ -42,6 +42,11 @@ void machine_exit(int code);
 /* ems.c */
 void ems_init(void);
 void ems_int67(void);
+/* the replacement verification (src/game/lift.c): the original's run begins, the replacement's,
+ * the check ends (keeping the original's results, or the replacement's) */
+void ems_verify_begin(void);
+void ems_verify_between(void);
+void ems_verify_end(int keep_original);
 /* dos.c */
 void dos_init(void);
 void dos_int21(void);

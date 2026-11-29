@@ -258,7 +258,11 @@ static void bios_int9(void)
             ch = (uint8_t)(ch - 'a' + 1);
         if (shift_state & 8)
             ch = 0;
-        bios_key_buffer_put((uint16_t)(sc << 8 | ch));
+        uint8_t code = sc;
+        /* F1-F10 with Alt, Ctrl or Shift have scan codes of their own (Shift-F1: 0x54 ...) */
+        if (sc >= 0x3B && sc <= 0x44 && (shift_state & 0x0F))
+            code = (uint8_t)(sc - 0x3B + ((shift_state & 8) ? 0x68 : (shift_state & 4) ? 0x5E : 0x54));
+        bios_key_buffer_put((uint16_t)(code << 8 | ch));
     }
     WB(BDA, 0x17, (uint8_t)shift_state);
 }
@@ -448,6 +452,8 @@ static void bios_int8(void)
 }
 
 int cpu_irq_hold;
+const char *cpu_irq_hold_owner;
+long cpu_irq_hold_polls;
 
 static int vclock;            /* RECOL_VCLOCK */
 static double vclock_ms;
@@ -467,7 +473,17 @@ void machine_wait(uint32_t ms)
 void cpu_irq_service(void)
 {
     cpu.irq_countdown = 2000;
-    if (in_irq || cpu_irq_hold)
+    if (cpu_irq_hold && !in_irq) {
+        /* a checked replacement's call (the clock held) that loops this long waits for the clock
+         * (a message timing out, an animation): it would never return */
+        if (++cpu_irq_hold_polls > 2000000) {
+            fprintf(stderr, "verify %s: waits for the clock while checked (at %04x:%04x): not checkable\n",
+                    cpu_irq_hold_owner ? cpu_irq_hold_owner : "?", cpu_where >> 16, cpu_where & 0xFFFF);
+            machine_exit(1);
+        }
+        return;
+    }
+    if (in_irq)
         return;
     if (vclock)
         vclock_ms += 0.2;   /* 2000 loop iterations of a 386 */

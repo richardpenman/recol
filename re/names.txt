@@ -939,6 +939,7 @@ ovl16_0000_0ec0 unit_stack_lose_battle
 ovl16_0000_0f14 tribe_raid_colony
 ovl16_0000_172c unit_try_promote
 ovl16_0000_16ea specialty_after_promotion
+ovl16_0000_1906 nation_empty_hook
 ovl16_0000_1908 unit_cash_treasure
 ovl17_0000_0000 combat_show_analysis
 ovl15_0000_153e nations_negotiate

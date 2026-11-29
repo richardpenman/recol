@@ -257,4 +257,36 @@ void opl_write(uint8_t v)
 
 uint8_t opl_status(void) { return status; }
 
+/* The chip's state, for the replacement verification (src/game/lift.c): both runs of a call start
+ * from the same registers and timer flags (the sound driver reads the status into memory). */
+struct OplState {
+    uint8_t regs[256], index_reg, status;
+    Channel ch[9];
+    double lfo_am_phase, lfo_vib_phase;
+    uint32_t noise;
+};
+size_t opl_state_size(void) { return sizeof(struct OplState); }
+void opl_state_save(void *to)
+{
+    struct OplState *state = to;
+    memcpy(state->regs, regs, sizeof regs);
+    state->index_reg = index_reg;
+    state->status = status;
+    memcpy(state->ch, ch, sizeof ch);
+    state->lfo_am_phase = lfo_am_phase;
+    state->lfo_vib_phase = lfo_vib_phase;
+    state->noise = noise;
+}
+void opl_state_load(const void *from)
+{
+    const struct OplState *state = from;
+    memcpy(regs, state->regs, sizeof regs);
+    index_reg = state->index_reg;
+    status = state->status;
+    memcpy(ch, state->ch, sizeof ch);
+    lfo_am_phase = state->lfo_am_phase;
+    lfo_vib_phase = state->lfo_vib_phase;
+    noise = state->noise;
+}
+
 void opl_tick(uint32_t now) { (void)now; }

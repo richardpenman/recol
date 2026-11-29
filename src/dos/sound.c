@@ -112,6 +112,35 @@ static struct {
     uint8_t mixer_index;
 } sb;
 
+/* The cards' state (the MPU's queue, the DMA controller, the Sound Blaster's DSP), for the
+ * replacement verification (src/game/lift.c): both runs of a call find the same (the driver reads
+ * the cards into memory). */
+struct SoundState {
+    uint8_t mpu_queue[16];
+    int mpu_n, dma_flipflop;
+    struct { uint16_t base_addr, base_count, addr, count; uint8_t page, mode, masked; } dma[4];
+    unsigned char sb[sizeof sb];
+};
+size_t sound_state_size(void) { return sizeof(struct SoundState); }
+void sound_state_save(void *to)
+{
+    struct SoundState *state = to;
+    memcpy(state->mpu_queue, mpu_queue, sizeof mpu_queue);
+    state->mpu_n = mpu_n;
+    state->dma_flipflop = dma_flipflop;
+    memcpy(state->dma, dma, sizeof dma);
+    memcpy(state->sb, &sb, sizeof sb);
+}
+void sound_state_load(const void *from)
+{
+    const struct SoundState *state = from;
+    memcpy(mpu_queue, state->mpu_queue, sizeof mpu_queue);
+    mpu_n = state->mpu_n;
+    dma_flipflop = state->dma_flipflop;
+    memcpy(dma, state->dma, sizeof dma);
+    memcpy(&sb, state->sb, sizeof sb);
+}
+
 static void sb_out(uint8_t v)
 {
     if (sb.nout < (int)sizeof sb.out)

@@ -1,11 +1,27 @@
 /* Verification of the hand-written replacements against the recompiled originals (lift.h). */
 #include "lift.h"
 #include "dos/machine.h"
+#include "dos/sound.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static int name_listed(const char *list, const char *name)
+{
+    size_t n = strlen(name);
+    for (const char *p = list; (p = strstr(p, name)) != NULL; p += n)
+        if ((p == list || p[-1] == ',') && (p[n] == 0 || p[n] == ','))
+            return 1;
+    return 0;
+}
+
+int lift_running_original(const char *name)
+{
+    const char *list = getenv("RECOL_ORIGINAL");
+    return list && name_listed(list, name);
+}
 
 int lift_verifying(const char *name)
 {
@@ -14,11 +30,16 @@ int lift_verifying(const char *name)
         return 0;
     if (strcmp(list, "all") == 0)
         return 1;
-    size_t n = strlen(name);
-    for (const char *p = list; (p = strstr(p, name)) != NULL; p += n)
-        if ((p == list || p[-1] == ',') && (p[n] == 0 || p[n] == ','))
-            return 1;
-    return 0;
+    /* "all,-name,-name...": all but those (callers left unchecked so that what they call is
+     * checked on its own calls: a call made while one is checked is not) */
+    if (strncmp(list, "all,", 4) == 0) {
+        size_t n = strlen(name);
+        for (const char *p = list; (p = strstr(p, name)) != NULL; p += n)
+            if (p > list && p[-1] == '-' && p[-2] == ',' && (p[n] == 0 || p[n] == ','))
+                return 0;
+        return 1;
+    }
+    return name_listed(list, name);
 }
 
 uint16_t far_string_length(FarPointer string)
@@ -167,15 +188,37 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
         }
     }
     cpu_irq_hold++;
+    cpu_irq_hold_owner = name;
+    cpu_irq_hold_polls = 0;
     Cpu before = cpu;
     int ret_before = ret_sp;
     memcpy(snapshot, mem, MEM_SIZE);
+    /* the sound chip and the ports too: the sound driver reads them into memory */
+    static unsigned char *opl_before, *opl_after, *cards_before, *cards_after;
+    if (!opl_before) {
+        opl_before = malloc(opl_state_size());
+        opl_after = malloc(opl_state_size());
+        cards_before = malloc(sound_state_size());
+        cards_after = malloc(sound_state_size());
+    }
+    opl_state_save(opl_before);
+    sound_state_save(cards_before);
+    int ports_before[5], ports_after[5];
+    ports_state_save(ports_before);
+    ems_verify_begin();
     depth++;
     dos_journal_record();
     original();
     Cpu orig = cpu;
     memcpy(after_original, mem, MEM_SIZE);
     memcpy(mem, snapshot, MEM_SIZE);
+    opl_state_save(opl_after);
+    opl_state_load(opl_before);
+    ports_state_save(ports_after);
+    ports_state_load(ports_before);
+    sound_state_save(cards_after);
+    sound_state_load(cards_before);
+    ems_verify_between();
     cpu = before;
     ret_sp = ret_before;
     lift_result_long = 0;
@@ -205,8 +248,9 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     for (uint32_t a = 0; a < MEM_SIZE; a++)
         if (after_original[a] != mem[a] && !(a >= scratch_start && a < scratch_end)) {
             if (len < sizeof diffs - 40)
-                len += (size_t)snprintf(diffs + len, sizeof diffs - len, " memory %05x: %02x != %02x",
-                                        (unsigned)a, after_original[a], mem[a]);
+                len += (size_t)snprintf(diffs + len, sizeof diffs - len, " memory %05x (SS:%04x, SP at the call %04x): %02x != %02x",
+                                        (unsigned)a, (unsigned)(a - LIN(before.ss, 0)) & 0xFFFF, (unsigned)before.sp,
+                                        after_original[a], mem[a]);
             break;
         }
     if (len) {
@@ -215,6 +259,10 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
         fprintf(stderr, "verify %s (call %ld, %ld differing):%s\n", name, calls, failures, diffs);
         /* go on with the original's results */
         memcpy(mem, after_original, MEM_SIZE);
+        opl_state_load(opl_after);
+        ports_state_load(ports_after);
+        sound_state_load(cards_after);
         cpu = orig;
     }
+    ems_verify_end(len != 0);
 }

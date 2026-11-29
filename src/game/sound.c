@@ -4,14 +4,51 @@
 #include "lift.h"
 
 /* Sends a command to the sound driver: those below 16 always, the others if they are event music
- * or a sound effect and that is switched on. */
+ * or a sound effect and that is switched on. The driver gets the original's registers (CX the
+ * command, BX, DX and DI the tests) and flags (it saves them), and its frame where the original
+ * puts it (after the saved DI). */
 LIFTED_FAR(sound_command) /* void (int command in AX) */
 {
-    uint16_t command = AX;
-    int always = (int16_t)command < 0x10;
-    int effect = (command & SOUND_EFFECT) != 0, event = (command & SOUND_EVENT_MUSIC) != 0;
-    if (always || (event && data_word(EVENT_MUSIC_ON)) || (effect && data_word(SOUND_EFFECTS_ON)))
+    uint16_t command = AX, saved = SP, saved_di = DI;
+    uint16_t always = 0, effect = 0, event = 0;
+    PUSH(DI);
+    CX = command;
+    FLAGS(F_SUB16, 0, 0, 0);
+    always = (int16_t)command < 0x10;
+    FLAGS(F_SUB16, command, 0x10, (uint32_t)command - 0x10);
+    FLAGS(F_LOG8, 0, 0, command & SOUND_EFFECT);
+    effect = (command & SOUND_EFFECT) != 0;
+    FLAGS(F_LOG8, 0, 0, command & SOUND_EVENT_MUSIC);
+    event = (command & SOUND_EVENT_MUSIC) != 0;
+    BX = always;
+    DX = event;
+    DI = effect;
+    int send = 0;
+    FLAGS(F_LOG16, 0, 0, always);
+    if (always)
+        send = 1;
+    else {
+        FLAGS(F_LOG16, 0, 0, event);
+        if (event) {
+            FLAGS(F_SUB16, data_word(EVENT_MUSIC_ON), 0, data_word(EVENT_MUSIC_ON));
+            if (data_word(EVENT_MUSIC_ON) != 0)
+                send = 1;
+        }
+        if (!send) {
+            FLAGS(F_LOG16, 0, 0, effect);
+            if (effect) {
+                FLAGS(F_SUB16, data_word(SOUND_EFFECTS_ON), 0, data_word(SOUND_EFFECTS_ON));
+                if (data_word(SOUND_EFFECTS_ON) != 0)
+                    send = 1;
+            }
+        }
+    }
+    if (send) {
         call_far_function(sound_driver_command, 1, command);
+        FLAGS(F_ADD16, (uint16_t)(SP - 2), 2, (uint32_t)(uint16_t)(SP - 2) + 2);
+    }
+    DI = saved_di;
+    SP = saved;
     return_nothing();
 }
 

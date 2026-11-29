@@ -142,6 +142,9 @@ static inline void return_nothing(void) { lift_result_void = 1; }
 /* A far pointer result (DX:AX). */
 static inline void return_far(FarPointer pointer) { return_long((uint32_t)pointer.segment << 16 | pointer.offset); }
 int lift_verifying(const char *name);
+/* With RECOL_ORIGINAL (a comma-separated list of names), the unchecked replacements named run the
+ * original instead: two runs of a scripted game, with and without, can be compared. */
+int lift_running_original(const char *name);
 
 #define LIFTED_(name, far, ret)                                                  \
     static void lifted_##name(void);                                             \
@@ -161,14 +164,39 @@ int lift_verifying(const char *name);
 /* A replacement that is never checked against the original: for functions that wait for the
  * player (running both would show a message twice and take the next key) or for the clock (the
  * check holds the hardware interrupts, so the clock does not move). */
-#define LIFTED_FAR_UNCHECKED(name)                         \
-    static void lifted_##name(void);                       \
-    void name(void) { lifted_##name(); RET_FAR(0); }       \
+#define LIFTED_FAR_UNCHECKED(name)                                 \
+    static void lifted_##name(void);                               \
+    void name(void)                                                \
+    {                                                              \
+        static int original = -1;                                  \
+        if (original < 0) original = lift_running_original(#name); \
+        if (original) { orig_##name(); return; }                   \
+        lifted_##name();                                           \
+        RET_FAR(0);                                                \
+    }                                                              \
     static void lifted_##name(void)
 /* The same for one that removes its `bytes` of stack arguments itself (retf n). */
 #define LIFTED_FAR_UNCHECKED_POPPING(name, bytes)          \
     static void lifted_##name(void);                       \
     void name(void) { lifted_##name(); RET_FAR(bytes); }   \
+    static void lifted_##name(void)
+/* A far replacement checked only on the calls where `condition` holds at the entry (it may look at
+ * the arguments, arg_far): for functions that wait for the player only in some cases (a battle or
+ * a message shown to a human player), checked in the others. */
+#define LIFTED_FAR_CHECKED_WHEN(name, condition)                                   \
+    static void lifted_##name(void);                                               \
+    static int lifted_when_##name(void) { return (condition); }                    \
+    static void lifted_ret_##name(void) { lifted_##name(); RET_FAR(0); }           \
+    void name(void)                                                                \
+    {                                                                              \
+        static int verify = -1, original = -1;                                     \
+        if (verify < 0) verify = lift_verifying(#name);                            \
+        if (original < 0) original = lift_running_original(#name);                 \
+        if (original) { orig_##name(); return; }                                   \
+        if (verify && lifted_when_##name())                                        \
+            lift_verify_call(#name, orig_##name, lifted_ret_##name, 1);            \
+        else lifted_ret_##name();                                                  \
+    }                                                                              \
     static void lifted_##name(void)
 #define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
 /* A near replacement that is never checked (as LIFTED_FAR_UNCHECKED). */

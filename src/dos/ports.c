@@ -15,6 +15,25 @@ uint16_t pit_divisor;
 static int dac_write_index, dac_read_index;
 static int pit_latch_lo, pit_access_lo = 1;
 static uint8_t port61;
+
+/* The ports' state, for the replacement verification (src/game/lift.c), as the sound chip's: the
+ * sound driver reads port 61h (the speaker) into memory. */
+void ports_state_save(int *to)
+{
+    to[0] = dac_write_index;
+    to[1] = dac_read_index;
+    to[2] = pit_latch_lo;
+    to[3] = pit_access_lo;
+    to[4] = port61;
+}
+void ports_state_load(const int *from)
+{
+    dac_write_index = from[0];
+    dac_read_index = from[1];
+    pit_latch_lo = from[2];
+    pit_access_lo = from[3];
+    port61 = (uint8_t)from[4];
+}
 static int verbose;
 uint8_t kbd_port60(void);
 
