@@ -73,7 +73,7 @@ static int16_t choose_cargo(int16_t loser, int16_t winner)
 LIFTED_FAR_CHECKED_WHEN(unit_choose_cargo_to_capture, !is_human((int16_t)unit_nation_of((int16_t)arg_far(1))))
 /* int (int loser, int winner) */
 {
-    AX = U16(choose_cargo((int16_t)arg_far(0), (int16_t)arg_far(1)));
+    return_word(U16(choose_cargo((int16_t)arg_far(0), (int16_t)arg_far(1))));
 }
 
 /* ---- losing a battle ---- */
@@ -389,8 +389,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_lose_battle, loss_waits_for_nothing())
 {
     /* the original's variable for the winner's nation, read before it is set when no unit won */
     uint16_t stale_nation = RW(SS, (uint16_t)(SP - 2 - 0x30));
-    AX = U16(lose_battle((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3),
-                         (int16_t)arg_far(4), stale_nation));
+    return_word(U16(lose_battle((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3),
+                                (int16_t)arg_far(4), stale_nation)));
 }
 
 /* Every unit of the loser's stack loses (the winner's index, in place, follows the deletions). */
@@ -412,7 +412,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_lose_battle, loss_waits_for_nothing())
         }
         unit = next;
     }
-    AX = U16(unit);
+    return_word(U16(unit));
 }
 
 /* ---- the natives' raids ---- */

@@ -36,11 +36,8 @@ LIFTED_FAR(nation_empty_hook) /* void (int nation) */
  * criminals and servants are promoted less. Experts other than veterans are not promoted, veterans
  * only to Continentals after independence when the player's nation allows it. A human player is
  * told. */
-LIFTED_FAR_CHECKED_WHEN(unit_try_promote, !is_human((int16_t)(unit_byte((int16_t)arg_far(0), UNIT_NATION) & 0x0f)))
-/* void (int unit, int own_strength, int enemy_strength) */
+static void try_promote(int16_t unit, int16_t own, int16_t enemy)
 {
-    int16_t unit = (int16_t)arg_far(0), own = (int16_t)arg_far(1), enemy = (int16_t)arg_far(2);
-    return_nothing();
     if (unit_type_of(unit) != SOLDIER && unit_type_of(unit) != DRAGOON)
         return;
     if (unit_byte(unit, UNIT_SPECIALTY) == VETERAN_SOLDIER) {
@@ -85,6 +82,13 @@ LIFTED_FAR_CHECKED_WHEN(unit_try_promote, !is_human((int16_t)(unit_byte((int16_t
         set_table_string(2, CALLF(expert_name, U16(promoted)));
         show_advisor(COMBAT_VALOR_SECTION, ADVISOR_MILITARY);
     }
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_try_promote, !is_human((int16_t)(unit_byte((int16_t)arg_far(0), UNIT_NATION) & 0x0f)))
+/* void (int unit, int own_strength, int enemy_strength) */
+{
+    try_promote((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    return_nothing();
 }
 
 /* A treasure train reaches a colony with a port (or Europe): after independence it is all the

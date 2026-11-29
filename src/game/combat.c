@@ -46,5 +46,5 @@ LIFTED_FAR(unit_stack_choose_defender) /* int (int unit, int attacker) */
             best = unit;
         }
     }
-    AX = U16(best);
+    return_word(U16(best));
 }

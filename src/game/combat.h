@@ -75,6 +75,13 @@ enum {
     COMBAT_UNIT_TAXED = 0x40,           /* its loss lowers its nation's tax (AI_PURCHASES's byte 1) */
 };
 
+/* The result of a replacement as a word (the result flags nested replacements set are cleared). */
+static inline void return_word(uint16_t value)
+{
+    AX = value;
+    lift_result_long = lift_result_byte = lift_result_void = 0;
+}
+
 static inline int is_human(int16_t nation) { return nation < EUROPEAN_NATION_COUNT && is_human_player(nation); }
 
 static inline int16_t random_number(int16_t low, int16_t high)

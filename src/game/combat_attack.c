@@ -89,6 +89,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
 {
     int16_t x = (int16_t)arg_far(1), y = (int16_t)arg_far(2);
     uint16_t show = arg_far(3), real = arg_far(4);
+    uint16_t arg0 = SP;     /* (the unit argument, changed in place, is at arg0 + 4) */
     uint16_t saved = SP;
     uint16_t text = frame_reserve(0x10);
     int16_t colony = -1, village = -1, mission = -1;
@@ -96,9 +97,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     int16_t raider_won = 0, converted = 0, forced = 0, colonist = 0, specialty = 0, capital = 0;
     int16_t rx = 0, ry = 0, rw = 0, rh = 0, treasure = 0;
     int16_t code;
-    if (real)
-        return_nothing();
-    int16_t attacker = (int16_t)arg_far(0);
+    int16_t attacker = (int16_t)RW(SS, (uint16_t)(arg0 + 4));
     int16_t attacker_type = unit_type_of(attacker);
     int16_t moves = (int16_t)((CALLF(unit_movement_points, U16(attacker)) & 0xff) - unit_byte(attacker, UNIT_MOVES_USED));
     if (real)
@@ -246,7 +245,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     if (!real) {
         if (gun_defender)
             CALLF0(colony_gun_unit_delete);
-        AX = U16((int16_t)(attack << 3) / (int16_t)(defence + 1));
+        return_word(U16((int16_t)(attack << 3) / (int16_t)(defence + 1)));
         SP = saved;
         return;
     }
@@ -403,7 +402,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             }
         }
         attacker = lifted_unit();
-        set_arg_far(0, U16(attacker));
+        WW(SS, (uint16_t)(arg0 + 4), U16(attacker));
         CALLF(unit_try_promote, U16(attacker), U16(attack), U16(defence));
         if (nation >= EUROPEAN_NATION_COUNT && defender_nation < EUROPEAN_NATION_COUNT && !gun_defender && !raider_won) {
             /* braves take the horses of dragoons and scouts, the muskets of soldiers */
@@ -428,7 +427,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         } else
             CALLF(unit_stack_delete, U16(attacker));
         if (stack_at(ASIDE_LIFTED, ASIDE_LIFTED) >= 0)
-            CALLF(unit_stack_move_to, arg_far(0), U16(from_x), U16(from_y));
+            CALLF(unit_stack_move_to, RW(SS, (uint16_t)(arg0 + 4)), U16(from_x), U16(from_y));
         if (won && show)
             sound(attacker_ship ? 0x44 : 0x45);
     }
@@ -446,7 +445,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         draw_area(rx, ry, rw, rh, 0);
         show_screen();
     }
-    attacker = (int16_t)arg_far(0);
+    attacker = (int16_t)RW(SS, (uint16_t)(arg0 + 4));
     set_table_string(0, people_name(nation));
     set_table_string(1, adjective(defender_nation));
     int16_t nearest = (int16_t)CALLF(colony_find_nearest, U16(x), U16(y), 0xffff, 0xffff);
@@ -489,7 +488,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             int16_t units = stack_at(x, y);
             CALLF(unit_stack_lose_battle, U16(units), U16(attacker), show, U16(x), U16(y));
             attacker = lifted_unit();
-            set_arg_far(0, U16(attacker));
+            WW(SS, (uint16_t)(arg0 + 4), U16(attacker));
             if (show) {
                 if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
                     CALLF(music_change_mood, 3);
@@ -761,7 +760,10 @@ bad_defence:
             show_screen();
         }
     }
-    AX = last_result;
+    return_word(last_result);
+    SP = saved;
+    return;
 done:
+    return_nothing();   /* (the callers of an attack do not use its result) */
     SP = saved;
 }
