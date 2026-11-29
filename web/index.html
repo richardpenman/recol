@@ -15,7 +15,6 @@
     border-radius: 6px; cursor: pointer; font-weight: 600; }
   input[type=file] { display: none; }
   #play { font-size: 1.25rem; padding: .8rem 1.6rem; }
-  #play + #choose { margin-left: .75rem; background: none; color: var(--muted); border: 1px solid var(--muted); }
   #status { margin-top: 1rem; min-height: 1.5em; }
   #canvas { display: none; width: 100vw; height: 100vh; object-fit: contain; image-rendering: pixelated;
     background: #000; outline: none; }
@@ -24,7 +23,7 @@
 <body>
 <div id="setup">
   <h1>reCol</h1>
-  <p>reCol needs your own copy of Sid Meier's Colonization (DOS). Choose its folder: the one
+  <p id="intro">reCol needs your own copy of Sid Meier's Colonization (DOS). Choose its folder: the one
   with <code>VICEROY.EXE</code> (in GOG's version, <code>MPS/COLONIZE</code>). The files stay in
   this browser; nothing is uploaded.</p>
   <button id="play" class="button" hidden>Click to play</button>
@@ -57,7 +56,9 @@
     status('');
     const play = document.getElementById('play');
     play.hidden = false;
-    document.getElementById('choose').firstChild.textContent = 'Use another folder';
+    // The game's files are in the browser now: nothing more to choose.
+    document.getElementById('intro').style.display = 'none';
+    document.getElementById('choose').style.display = 'none';
     play.onclick = start;
     play.focus();
   }
