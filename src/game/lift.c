@@ -21,6 +21,14 @@ int lift_verifying(const char *name)
     return 0;
 }
 
+int lift_poll_countdown;
+
+void lift_poll(void)
+{
+    lift_poll_countdown = 32;
+    machine_host_poll();
+}
+
 uint16_t far_string_length(FarPointer string)
 {
     uint16_t length = 0;

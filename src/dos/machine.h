@@ -55,6 +55,8 @@ int dos_journal_end(char *buf, size_t size);
 void bios_init(void);
 void bios_int(uint8_t n);
 void video_present(void);
+/* The window's events and the screen, if due (for long stretches of C: bios.c). */
+void machine_host_poll(void);
 /* The resizable screen's map mode (src/game/widescreen.c): its display, if on, and the game's
  * mouse pointer drawn on a copy of it. */
 int wide_display(const uint8_t **pixels, int *width, int *height, int *dirty_top, int *dirty_bottom);

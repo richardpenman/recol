@@ -143,12 +143,20 @@ static inline void return_nothing(void) { lift_result_void = 1; }
 static inline void return_far(FarPointer pointer) { return_long((uint32_t)pointer.segment << 16 | pointer.offset); }
 int lift_verifying(const char *name);
 
+/* Each call of a replacement counts down to a look at the host's clock (machine_host_poll): the
+ * window's events and the screen, when due, in the long stretches of the program that are all C
+ * (the computer players' turns), which the interpreter's polls do not reach. */
+extern int lift_poll_countdown;
+void lift_poll(void);
+#define LIFT_POLL() (--lift_poll_countdown < 0 ? lift_poll() : (void)0)
+
 #define LIFTED_(name, far, ret)                                                  \
     static void lifted_##name(void);                                             \
     static void lifted_ret_##name(void) { lifted_##name(); ret; }                \
     void name(void)                                                              \
     {                                                                            \
         static int verify = -1;                                                  \
+        LIFT_POLL();                                                             \
         if (verify < 0) verify = lift_verifying(#name);                          \
         if (verify) lift_verify_call(#name, orig_##name, lifted_ret_##name, far); \
         else lifted_ret_##name();                                                \
@@ -161,20 +169,20 @@ int lift_verifying(const char *name);
 /* A replacement that is never checked against the original: for functions that wait for the
  * player (running both would show a message twice and take the next key) or for the clock (the
  * check holds the hardware interrupts, so the clock does not move). */
-#define LIFTED_FAR_UNCHECKED(name)                         \
-    static void lifted_##name(void);                       \
-    void name(void) { lifted_##name(); RET_FAR(0); }       \
+#define LIFTED_FAR_UNCHECKED(name)                                     \
+    static void lifted_##name(void);                                   \
+    void name(void) { LIFT_POLL(); lifted_##name(); RET_FAR(0); }      \
     static void lifted_##name(void)
 /* The same for one that removes its `bytes` of stack arguments itself (retf n). */
-#define LIFTED_FAR_UNCHECKED_POPPING(name, bytes)          \
-    static void lifted_##name(void);                       \
-    void name(void) { lifted_##name(); RET_FAR(bytes); }   \
+#define LIFTED_FAR_UNCHECKED_POPPING(name, bytes)                      \
+    static void lifted_##name(void);                                   \
+    void name(void) { LIFT_POLL(); lifted_##name(); RET_FAR(bytes); }  \
     static void lifted_##name(void)
 #define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
 /* A near replacement that is never checked (as LIFTED_FAR_UNCHECKED). */
-#define LIFTED_NEAR_UNCHECKED(name)                        \
-    static void lifted_##name(void);                       \
-    void name(void) { lifted_##name(); RET_NEAR(0); }      \
+#define LIFTED_NEAR_UNCHECKED(name)                                    \
+    static void lifted_##name(void);                                   \
+    void name(void) { LIFT_POLL(); lifted_##name(); RET_NEAR(0); }     \
     static void lifted_##name(void)
 /* A near function that removes its `bytes` of stack arguments itself (ret n). */
 #define LIFTED_NEAR_POPPING(name, bytes) LIFTED_(name, 0, RET_NEAR(bytes))

@@ -74,7 +74,7 @@ void machine_exit(int code)
 }
 
 /* ---- video ---- */
-static void present(void);
+static void present(int pointer_x, int pointer_y);
 
 /* Rows top to bottom (none when top > bottom) and those of another such range. */
 static void rows_union(int *top, int *bottom, int other_top, int other_bottom)
@@ -95,11 +95,12 @@ static void rows_union(int *top, int *bottom, int other_top, int other_bottom)
 void video_present(void)
 {
     uint64_t profile = plat_profile_start();
-    present();
+    present(mouse.x, mouse.y);
     plat_profile_stop("video_present", profile);
 }
 
-static void present(void)
+/* (the pointer, in the map mode, at pointer_x, pointer_y: the driver's coordinates) */
+static void present(int pointer_x, int pointer_y)
 {
     uint8_t *screen = plat_screen();
     if (video_mode == 0x13) {
@@ -147,7 +148,7 @@ static void present(void)
                 memcpy(frame + (size_t)top * width, pixels + (size_t)top * width, (size_t)(bottom - top + 1) * width);
             int origin_x = 0, origin_y = 0, view_width, view_height;
             wide_mouse_origin(&origin_x, &origin_y, &view_width, &view_height);
-            wide_draw_pointer(frame, width, height, (mouse.x >> 1) + origin_x, mouse.y + origin_y, &pointer_top,
+            wide_draw_pointer(frame, width, height, (pointer_x >> 1) + origin_x, pointer_y + origin_y, &pointer_top,
                               &pointer_bottom);
             rows_union(&top, &bottom, pointer_top, pointer_bottom);
             plat_present_indexed_rows(frame, width, height, top, bottom);
@@ -309,7 +310,8 @@ static void int16(void)
 }
 
 /* ---- mouse ---- */
-static void mouse_update(void)
+/* Where the mouse is, in the driver's coordinates, and its buttons. */
+static void mouse_position(int *driver_x, int *driver_y, int *buttons)
 {
     int x, y, b;
     if (!script_mouse(&x, &y, &b))
@@ -322,8 +324,15 @@ static void mouse_update(void)
         y = y < 0 ? 0 : y >= view_height ? view_height - 1 : y;
     }
     /* the driver's coordinates: x over 0..639 in mode 13h, clipped to the program's range */
-    int nx = mouse.min_x + x * (mouse.max_x - mouse.min_x + 1) / SCREEN_W;
-    int ny = mouse.min_y + y * (mouse.max_y - mouse.min_y + 1) / SCREEN_H;
+    *driver_x = mouse.min_x + x * (mouse.max_x - mouse.min_x + 1) / SCREEN_W;
+    *driver_y = mouse.min_y + y * (mouse.max_y - mouse.min_y + 1) / SCREEN_H;
+    *buttons = b;
+}
+
+static void mouse_update(void)
+{
+    int nx, ny, b;
+    mouse_position(&nx, &ny, &b);
     uint16_t events = 0;
     if (nx != mouse.x || ny != mouse.y) {
         mouse.mickey_x = (int16_t)(mouse.mickey_x + (nx - mouse.x) * 8 / 2);
@@ -512,6 +521,37 @@ void cpu_irq_service(void)
             deliver_key();
         mouse_update();
     }
+    in_irq = 0;
+}
+
+/* The host's side of cpu_irq_service alone, when it is due: the window's events read (the keys
+ * queued for the keyboard), the screen presented with the pointer where the mouse is, and the
+ * browser given its turn. For the program's long stretches in C (src/game: the computer players'
+ * turns), which do not pass through the interpreter's polls: the pointer moves and the window
+ * (the browser's tab) answers meanwhile. Nothing the program sees changes: no interrupt, no
+ * clock, no mouse driver state (the next cpu_irq_service passes all that on). */
+void machine_host_poll(void)
+{
+    if (in_irq)
+        return;
+    uint32_t host = plat_ticks();
+    if ((int32_t)(host - next_present) < 0)
+        return;
+    in_irq = 1;
+    plat_poll();
+    if (plat_quit_requested())
+        machine_exit(0);
+    int sc, down;
+    while ((sc = plat_pc_scancode(&down)) >= 0)
+        kbd_push_scancode((uint8_t)(down ? sc : sc | 0x80));
+    int x, y, b;
+    mouse_position(&x, &y, &b);
+    uint64_t profile = plat_profile_start();
+    present(x, y);
+    plat_profile_stop("video_present (from C)", profile);
+    uint32_t presented = plat_ticks();
+    uint32_t took = presented - host;
+    next_present = presented + (took > 15 ? took : 15);
     in_irq = 0;
 }
 
