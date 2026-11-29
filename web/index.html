@@ -103,6 +103,13 @@
     });
   });
 </script>
-<script src="recol.js"></script>
+<script>
+  // The build with JSPI (WebAssembly's promise integration) where the browser has it: the game runs
+  // faster there; else the ASYNCIFY build, which every browser runs.
+  const program = document.createElement('script');
+  program.src = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function'
+    ? 'recol-jspi.js' : 'recol.js';
+  document.body.appendChild(program);
+</script>
 </body>
 </html>

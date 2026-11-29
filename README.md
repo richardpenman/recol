@@ -118,7 +118,8 @@ build under Wine gives the same screens as the Linux build.
 
 ### Browser version
 
-`make web GAME=...` builds `build/web` (a page, `recol.js` and `recol.wasm`; no server-side
+`make web GAME=...` builds `build/web` (a page, `recol.js` and `recol.wasm`, and `recol-jspi.js`
+and `recol-jspi.wasm`, the faster build the page loads in the browsers that have JSPI; no server-side
 code) with Emscripten from `toolchain/emsdk` (install it there with
 `git clone https://github.com/emscripten-core/emsdk toolchain/emsdk && toolchain/emsdk/emsdk install latest && toolchain/emsdk/emsdk activate latest`)
 or from `PATH`. `make serve` serves it at http://localhost:8000. The page asks for the

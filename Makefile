@@ -92,8 +92,14 @@ ref-game:
 EMSDK ?= toolchain/emsdk
 EMCC  ?= $(if $(wildcard $(EMSDK)/upstream/emscripten/emcc),$(EMSDK)/upstream/emscripten/emcc,emcc)
 WEBCFLAGS := -O2 -std=c11 -D_DEFAULT_SOURCE -sUSE_SDL=2
-WEBLDFLAGS := -O2 -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=4MB -sALLOW_MEMORY_GROWTH \
+WEBLDFLAGS := -O2 -sUSE_SDL=2 -sSTACK_SIZE=4MB -sALLOW_MEMORY_GROWTH \
 	-sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,callMain -sENVIRONMENT=web -lidbfs.js
+# The game waits for the browser (emscripten_sleep, EM_ASYNC_JS) from deep in its calls. Two
+# builds of it: recol-jspi.js with JSPI (WebAssembly's promise integration: the game runs about a
+# third faster), for the browsers that have it, and recol.js with ASYNCIFY (every function that
+# may be on the stack instrumented) for the others; web/index.html loads the one the browser can run.
+WEB_ASYNCIFY := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536
+WEB_JSPI := -sJSPI
 WEB_RECOMP_OBJS = $(patsubst %.c,%.wo,$(wildcard $(RECOMP_DIR)/*.c))
 
 $(RECOMP_DIR)/%.wo: $(RECOMP_DIR)/%.c src/dos/cpu.h
@@ -103,16 +109,20 @@ web: $(RECOMP_STAMP)
 	$(MAKE) build/web/index.html
 build/web/index.html: $(WEB_RECOMP_OBJS) src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
 	@mkdir -p build/web
-	$(EMCC) $(WEBCFLAGS) $(WEBLDFLAGS) -I src -I $(RECOMP_DIR) -o build/web/recol.js src/game_main.c $(DOS_SRC) $(GAME_SRC) \
-	  $(PLATFORM_SRC) $(WEB_RECOMP_OBJS)
+	$(EMCC) $(WEBCFLAGS) $(WEBLDFLAGS) $(WEB_ASYNCIFY) -I src -I $(RECOMP_DIR) -o build/web/recol.js src/game_main.c \
+	  $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(WEB_RECOMP_OBJS)
+	$(EMCC) $(WEBCFLAGS) $(WEBLDFLAGS) $(WEB_JSPI) -I src -I $(RECOMP_DIR) -o build/web/recol-jspi.js src/game_main.c \
+	  $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(WEB_RECOMP_OBJS)
 	cp web/index.html build/web/index.html
 
 # The browser version of the independent build (no game files needed to build it): build/web-independent.
 web-independent: build/web-independent/index.html
 build/web-independent/index.html: $(INDEP_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
 	@mkdir -p build/web-independent
-	$(EMCC) $(WEBCFLAGS) -DRECOL_INDEPENDENT $(WEBLDFLAGS) -I src -I $(INDEP_DIR) -o build/web-independent/recol.js \
-	  src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c
+	$(EMCC) $(WEBCFLAGS) -DRECOL_INDEPENDENT $(WEBLDFLAGS) $(WEB_ASYNCIFY) -I src -I $(INDEP_DIR) \
+	  -o build/web-independent/recol.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c
+	$(EMCC) $(WEBCFLAGS) -DRECOL_INDEPENDENT $(WEBLDFLAGS) $(WEB_JSPI) -I src -I $(INDEP_DIR) \
+	  -o build/web-independent/recol-jspi.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c
 	cp web/index.html build/web-independent/index.html
 
 # The browser build in headless Chromium (Playwright): choose the game folder, start, screenshot.
