@@ -193,6 +193,16 @@ void lift_poll(void);
     static void lifted_##name(void);                                   \
     void name(void) { LIFT_POLL(); lifted_##name(); RET_FAR(bytes); }  \
     static void lifted_##name(void)
+/* A replacement run without its check: what it says of its result (lift_result_long...) is its
+ * own, not its caller's (a caller being checked compares its own result as it says). */
+static inline void lift_run_unchecked(RecompFn replacement)
+{
+    int result_long = lift_result_long, result_byte = lift_result_byte, result_void = lift_result_void;
+    replacement();
+    lift_result_long = result_long;
+    lift_result_byte = result_byte;
+    lift_result_void = result_void;
+}
 /* A far replacement checked only on the calls where `condition` holds at the entry (it may look at
  * the arguments, arg_far): for functions that wait for the player only in some cases (a battle or
  * a message shown to a human player), checked in the others. */
@@ -211,7 +221,7 @@ void lift_poll(void);
         LIFT_POLL();                                                               \
         if (verify && lifted_when_##name())                                        \
             lift_verify_call(#name, orig_##name, lifted_ret_##name, 1);            \
-        else lifted_ret_##name();                                                  \
+        else lift_run_unchecked(lifted_ret_##name);                                \
     }                                                                              \
     static void lifted_##name(void)
 #define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
