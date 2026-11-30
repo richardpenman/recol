@@ -23,7 +23,6 @@ static void set_frame_long(uint16_t offset, uint32_t value)
     slw(offset, (uint16_t)value);
     slw((uint16_t)(offset - 2), (uint16_t)(value >> 16));
 }
-static int32_t frame_arg_long(int n) { return (int32_t)(frame_arg(n) | (uint32_t)frame_arg(n + 1) << 16); }
 
 /* The far destination (arguments 2, 3) moved on by `count` bytes: past 64K, to the next 64K
  * (its segment + 0x1000). */

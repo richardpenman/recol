@@ -80,6 +80,7 @@ LIFTED_FAR(sound_driver_load) /* int (char far *name) */
     /* (its size rounded up to paragraphs, the carry of the + 15 kept) */
     AX = (uint16_t)(((uint32_t)RW(ES, 0x2c) + 0xf) >> 4);
     BX = (uint16_t)(BX + AX - ES + 8);
+    AX = ES;
     if (BX > lw(LARGEST))
         goto free;
     AH = 0x4a;
@@ -185,7 +186,8 @@ static void sound_driver_jump(int entry)
     SP = (uint16_t)(SP - 4);
 }
 
-LIFTED_FAR(sound_driver_init) /* int (...) */
+/* (not checked: the card's reset is timed, and the two runs' timings differ, as sound_initialize's) */
+LIFTED_FAR_UNCHECKED(sound_driver_init) /* int (...) */
 {
     sound_driver_jump(0);
 }

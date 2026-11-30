@@ -9,8 +9,6 @@ enum {
     DOT = 0x2626,                   /* "." (file_name_add_default_extension) */
     DOT_2 = 0x2628,                 /* "." (file_name_set_extension) */
     BACKSLASH = 0x262a,             /* "\\" */
-    CTYPE_LOWER = 2,                /* CTYPE_CLASSES's bits */
-    CTYPE_DIGIT = 4,
 };
 
 static uint16_t far_strrchr(FarPointer string, uint16_t character)
@@ -164,7 +162,7 @@ LIFTED_FAR(string_parse_hex) /* int (char *text in BX) */
             slw(CURSOR, lw(CURSOR) + 1);
             if (data_byte((uint16_t)(CTYPE_CLASSES + SI)) & CTYPE_LOWER)
                 SI = (uint16_t)(SI - 0x20);
-            if (data_byte((uint16_t)(CTYPE_CLASSES + SI)) & CTYPE_DIGIT) {
+            if (data_byte((uint16_t)(CTYPE_CLASSES + SI)) & CTYPE_NUMERAL) {
                 AX = (uint16_t)(SI - '0');
                 DI = (uint16_t)((DI << 4) + AX);
             } else if ((int16_t)SI >= 'A' && (int16_t)SI <= 'F') {

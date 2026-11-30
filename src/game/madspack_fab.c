@@ -479,7 +479,7 @@ LIFTED_NEAR(madspack_fab_refill_input_2) /* void (DS: the work buffer, SI: the i
 LIFTED_FAR_POPPING(madspack_fab_decode_memory, 12) /* int (long far *written, void far *to, void far *from) */
 {
     static const FabDecoder decoder = {
-        FAB_MEMORY, 0, NULL, {0}, FAB_SEGMENT, FAB3_PARAMETERS};
+        FAB_MEMORY, 0, 0, {0}, FAB_SEGMENT, FAB3_PARAMETERS};
     frame_enter(0);
     PUSH(SI);
     PUSH(DI);

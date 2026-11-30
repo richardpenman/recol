@@ -246,8 +246,11 @@ LIFTED_FAR(timer_set_callback) /* void (void (far *callback)(void)) */
     cpu.iflag = interrupts;
 }
 
-/* The clock: the game's (TIMER_CLOCK) once the timer is installed, else the BIOS's. */
-LIFTED_FAR(clock_ticks) /* long (void) */
+/* The clock: the game's (TIMER_CLOCK) once the timer is installed, else the BIOS's. Checked on
+ * its first 4000 calls only: the game waits by calling it in loops (millions of calls), and a
+ * checked call costs copies of the whole memory. */
+static long clock_ticks_calls;
+LIFTED_FAR_CHECKED_WHEN(clock_ticks, ++clock_ticks_calls <= 4000) /* long (void) */
 {
     FarPointer clock = data_far_pointer(CLOCK_SOURCE);
     ES = clock.segment;
@@ -255,7 +258,8 @@ LIFTED_FAR(clock_ticks) /* long (void) */
     return_long(far_long(clock, 0));
 }
 
-LIFTED_FAR(bios_timer_ticks) /* long (void) */
+static long bios_timer_ticks_calls;
+LIFTED_FAR_CHECKED_WHEN(bios_timer_ticks, ++bios_timer_ticks_calls <= 4000) /* long (void) */
 {
     BX = BIOS_DATA_SEGMENT;
     ES = BX;
@@ -263,8 +267,10 @@ LIFTED_FAR(bios_timer_ticks) /* long (void) */
     return_long(RW(ES, BX) | (uint32_t)RW(ES, (uint16_t)(BX + 2)) << 16);
 }
 
-/* The interrupts counted (about 609 a second). */
-LIFTED_FAR(timer_ticks) /* long (void) */
+/* The interrupts counted (about 609 a second). Checked on its first 4000 calls only (as
+ * clock_ticks: waited on in loops). */
+static long timer_ticks_calls;
+LIFTED_FAR_CHECKED_WHEN(timer_ticks, ++timer_ticks_calls <= 4000) /* long (void) */
 {
     return_long(data_word(TIMER_TICKS) | (uint32_t)data_word(TIMER_TICKS + 2) << 16);
 }
