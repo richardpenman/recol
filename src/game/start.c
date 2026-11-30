@@ -143,6 +143,7 @@ LIFTED_FAR(tile_sheet_load) /* void far *(char *name) */
     slw(TILE_HEIGHT, 0x10);
     slw(TILE_RECORD, 0x10);
     slw(SEGMENT, pages.segment);
+    CX = pages.offset;      /* (as the original's loop leaves it: memory_free passes it on to DOS) */
     for (uint16_t i = 0; i < TILES; i++) {
         slw(TILE_PIXELS, U(pages.offset + i * 0x100));
         slw(TILE_PIXELS_SEGMENT, pages.segment);

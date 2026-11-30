@@ -645,8 +645,16 @@ void dos_int21(void)
         uint16_t in[6];
         journal_inputs(in);
         if (journal_mismatch || journal_next >= journal_count || memcmp(in, journal[journal_next].in, sizeof in)) {
-            if (!journal_mismatch)
+            if (!journal_mismatch) {
                 journal_mismatch = journal_next + 1;
+                if (getenv("RECOL_JOURNAL_DEBUG")) {
+                    fprintf(stderr, "journal %d of %d: now %04x %04x %04x %04x %04x %04x\n", journal_next, journal_count,
+                            in[0], in[1], in[2], in[3], in[4], in[5]);
+                    for (int k = 0; k < journal_count; k++)
+                        fprintf(stderr, "  rec %d: %04x %04x %04x %04x %04x %04x\n", k, journal[k].in[0], journal[k].in[1],
+                                journal[k].in[2], journal[k].in[3], journal[k].in[4], journal[k].in[5]);
+                }
+            }
             journal_next++;
             AX = 1;
             set_cf(1);
