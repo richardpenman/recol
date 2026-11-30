@@ -2141,4 +2141,111 @@ enum {
     SCREWED_SECTION = 0x1dbe,           /* "SCREWED": the mounds were the natives' */
 };
 
+/* ---- colony and nation turns (overlay 03, colony_turn.c) ---- */
+enum {
+    LABEL_CONTINUE_TURN = 0x2dfe,           /* word: LABELS.TXT "Continue turn." */
+    LABEL_ZOOM_TO_COLONY = 0x2e00,          /* "Zoom to colony." */
+    NO_MORE_WAREHOUSE_SECTION = 0xd52,      /* "NOMOREWAREHOUSE" */
+    NO_MORE_WAGONS_SECTION = 0xd62,         /* "NOMOREWAGONS" */
+    BUILT_SECTION = 0xd6f,                  /* "BUILT" */
+    DEPLETION_SECTION = 0xd75,              /* "DEPLETION" */
+    FORT_FIRE_SECTION = 0xd7f,              /* "FORTFIRE" */
+    COLONY_CREATE_TOO_MANY_SECTION = 0xed1, /* "TOOMANYCOLONIES" (colony_create's) */
+    DEAD_CONVERTS_SECTION = 0xee2,          /* "DEADCONVERTS" */
+    MAXIMUM_COLONY_COUNT = 48,
+    COLONY_UNKNOWN_1D = 0x1d,               /* byte: 0 in a new colony */
+    COLONY_MINING = 0x97,                   /* byte: the mining of its deposits, counted up to 50: then
+                                               they are depleted (selected_colony_deplete_mines) */
+    /* the unit type of the guns of a colony's fort (colony_gun_unit_create): its record is filled
+       in for each shot (the fort's name, its strength as the guns) */
+    COLONY_GUN = 23,
+    EUROPEAN_NATION_AI_ARTILLERY_BUILT = 0x48,  /* byte: a computer player's colonies built artillery
+                                                   (the first of EUROPEAN_NATION_AI_COUNTDOWNS) */
+    REFIT_SECTION = 0xeef,                  /* "REFIT": a damaged ship repaired */
+    REFIT_SOUND = 0x54,                     /* sound_command's */
+    KING_FRIGATE_SECTION = 0xef5,           /* "KINGFRIGATE" */
+    KING_FRIGATE_TAX_SECTION = 0xf01,       /* "KINGTAX" (nation_process_turn's) */
+    KING_FRIGATE_MUSIC = 0x3e,              /* music_play_track's */
+    UNIT_STATUS_KING_FRIGATE = 0x40,        /* UNIT_STATUS: the frigate the King gave (less certain) */
+    /* colony_process_turn */
+    COLONY_FLAG_REBELS_UNANIMOUS = 0x02,    /* COLONY_FLAGS: REBELUNANIMOUS told (TORYMINORITY clears it) */
+    COLONY_FLAG_REBEL_MAJORITY = 0x04,      /* REBELMAJORITY told (TORYMAJORITY clears it) */
+    COLONY_FLAG_INEFFICIENT = 0x08,         /* INEFFICIENT told (EFFICIENT clears it) */
+    /* COLONY_REPORT_OPTIONS' bits (set: the report is off) */
+    COLONY_REPORT_NO_CARGO_READY = 0x04,
+    COLONY_REPORT_NO_INEFFICIENCY = 0x08,
+    COLONY_REPORT_NO_TOOLS_NEEDED = 0x10,
+    COLONY_REPORT_NO_RAW_MATERIALS = 0x20,
+    COLONY_REPORT_NO_FOOD_LOW = 0x40,
+    COLONY_REPORT_NO_TRAINING = 0x80,
+    COLONY_REPORT_NO_SONS = 0x100,
+    COLONY_REPORT_NO_REBELS = 0x200,
+    LABEL_SELLS = 0x2e18,                   /* word: LABELS.TXT "sells" */
+    LABEL_FOR = 0x2e1a,                     /* "for" */
+    FULL_STOP_TEXT = 0xd88,                 /* "." */
+    CMESSAGE_TAX = 0x11,                    /* status_append_message_label_2's: before the tax */
+    CMESSAGE_NET = 0x12,                    /* before what the nation gets */
+    TRAINING_SOUND = 0x8025,                /* selected_colony_show_message's sound for the training */
+    TUTORIAL_CARGO_READY = 0x02,            /* HEADER_TUTORIAL_SHOWN_2: TUTORIAL6 */
+    /* bytes and words of a computer player's nation record (less certain) */
+    EUROPEAN_NATION_AI_SURPLUS_MUSKETS = 0x49,  /* byte: its colonies' muskets above the capacity, in 50s */
+    EUROPEAN_NATION_AI_SURPLUS_HORSES = 0x4a,   /* word: its colonies' horses above the capacity */
+    REBEL_MAJORITY_SECTION = 0xd8a,         /* "REBELMAJORITY" */
+    REBEL_UNANIMOUS_SECTION = 0xd98,        /* "REBELUNANIMOUS" */
+    TORY_MINORITY_SECTION = 0xda7,          /* "TORYMINORITY" */
+    TORY_MAJORITY_SECTION = 0xdb4,          /* "TORYMAJORITY" */
+    SONS_UP_SECTION = 0xdc1,                /* "SONSUP" */
+    SONS_DOWN_SECTION = 0xdc8,              /* "SONSDOWN" */
+    INEFFICIENT_SECTION = 0xdd1,            /* "INEFFICIENT" */
+    EFFICIENT_SECTION = 0xddd,              /* "EFFICIENT" */
+    TRAIN_FAIL_SECTION = 0xde7,             /* "TRAINFAIL" */
+    TRAIN_CRIMINAL_SECTION = 0xdf1,         /* "TRAINCRIMINAL" */
+    TRAIN_INDENTURED_SECTION = 0xdff,       /* "TRAININDENTURED" */
+    TRAIN_PROFESSION_SECTION = 0xe0f,       /* "TRAINPROFESSION" */
+    TRAIN_NATIVE_SECTION = 0xe1f,           /* "TRAINPROFESSION" (learnt beside the natives) */
+    NEW_COLONIST_SECTION = 0xe2f,           /* "NEWCOLONIST" */
+    FOOD_1_SECTION = 0xe3b,                 /* "FOOD1" */
+    FOOD_2_SECTION = 0xe41,                 /* "FOOD2" */
+    VANISH_SECTION = 0xe47,                 /* "VANISH" */
+    STARVE_1_SECTION = 0xe4e,               /* "STARVE1" */
+    STARVE_2_SECTION = 0xe56,               /* "STARVE2" */
+    FOOD_LOW_SECTION = 0xe5e,               /* "FOODLOW" */
+    LUMBER_SECTION = 0xe66,                 /* "LUMBER" */
+    COTTON_SECTION = 0xe6d,                 /* "COTTON" */
+    TOBACCO_SECTION = 0xe74,                /* "TOBACCO" */
+    CANE_SUGAR_SECTION = 0xe7c,             /* "CANESUGAR" */
+    FURS_SECTION = 0xe86,                   /* "FURS" */
+    ORE_SECTION = 0xe8b,                    /* "ORE" */
+    TOOLS_SECTION = 0xe8f,                  /* "TOOLS" */
+    ALREADY_HAVE_SECTION = 0xe95,           /* "ALREADYHAVE" */
+    NEED_TOOLS_SECTION = 0xea1,             /* "NEEDTOOLS" */
+    NEED_TOOLS_NONE_SUFFIX = 0xeab,         /* "0": NEEDTOOLS0 when there are none */
+    SPOIL_1_SECTION = 0xead,                /* "SPOIL1" (the digit + 2 with a warehouse expansion) */
+    SPOIL_2_SECTION = 0xeb4,                /* "SPOIL2" */
+    CARGO_READY_SECTION = 0xebb,            /* "CARGOREADY0" (the digit at the capacity: 1, 2) */
+    CARGO_READY_TUTORIAL_SECTION = 0xec7,   /* "TUTORIAL6" */
+    /* game_check_end_conditions */
+    HEADER_FLAG_KING_SURRENDERS = 0x20,     /* HEADER_FLAGS: the war of independence counts as won
+                                               (less certain) */
+    HEADER_FLAG_TORY_CAPTURE = 0x40,        /* HEADER_FLAGS: the Tories took a colony (combat.h's
+                                               COMBAT_HEADER_TORY_CAPTURE): 8 regulars left still lose */
+    INDEPENDENCE_WON_PENDING = 0x104,       /* word: set when the war is won (its caller then goes on) */
+    EUROPEAN_NATION_REBELS_TOLD = 0x1a,     /* byte: the rebels' percentage OTHERMIGHT, OTHERLESS last told */
+    LOSE_NO_COLONIES_SECTION = 0xf09,       /* "LOSENOCOLONIES" */
+    WINNING_SECTION = 0xf18,                /* "WINNING" */
+    KING_LOSE_SECTION = 0xf20,              /* "KINGLOSE" */
+    LOSING_SECTION = 0xf29,                 /* "LOSING0" (the digit: why) */
+    KING_WIN_SECTION = 0xf31,               /* "KINGWIN" */
+    WARN_SECTION = 0xf39,                   /* "WARN0" (the digit: why) */
+    OTHER_COUNTRY_NAMES_SECTION = 0xf3f,    /* "INDEPENDENT": a line per nation */
+    OTHER_COUNTRY_NAMES_FILE = 0xf4b,       /* "NAMES": NAMES.TXT */
+    OTHER_GRANTED_SECTION = 0xf51,          /* "OTHERGRANTED" */
+    OTHER_MIGHT_SECTION = 0xf5e,            /* "OTHERMIGHT" */
+    OTHER_LESS_SECTION = 0xf69,             /* "OTHERLESS" */
+    SOON_RETIRING_SECTION = 0xf73,          /* "SOONRETIRING" (0 or 1 appended) */
+    RETIRING_SECTION = 0xf80,               /* "RETIRING" */
+    RETIRING_2_SECTION = 0xf89,             /* "RETIRING2" */
+    SCORED_SECTION = 0xf93,                 /* "SCORED" */
+};
+
 #endif

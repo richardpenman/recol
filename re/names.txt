@@ -1301,6 +1301,7 @@ res_0a58_036b mouse_store_position
 ovl07_0131_002c colony_gun_unit_create
 ovl07_0131_00d0 colony_gun_unit_delete
 ovl07_0131_007e display_unit_create
+ovl07_0131_0002 colony_gun_type_set
 ovl07_0000_133c colony_gun_unit_create_alias
 ovl07_0000_138e display_unit_create_alias
 ovl26_0000_0000 menu_bar_create
