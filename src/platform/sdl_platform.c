@@ -100,8 +100,66 @@ void plat_present_indexed(const uint8_t *pixels, int width, int height)
  * Only one side pair has room: the fit fills the window's width or its height. */
 enum { EDGE_STRIP = 16 };   /* the picture's pixels repeated at each edge */
 
+/* The mouse pointer drawn into the picture (plat_set_pointer_cover), and a copy of the picture
+ * with what is under it put back, used for the edges while the pointer is near one. */
+static struct {
+    int x, y, w, h, stride;
+    const uint8_t *under;
+    SDL_Texture *texture;
+    uint32_t *pixels;
+    int width, height;
+} cover;
+
+void plat_set_pointer_cover(int x, int y, int w, int h, const uint8_t *under, int stride)
+{
+    cover.x = x;
+    cover.y = y;
+    cover.w = under ? w : 0;
+    cover.h = under ? h : 0;
+    cover.under = under;
+    cover.stride = stride;
+}
+
+/* The texture the edges are taken from: the picture's own, or (with the pointer inside an edge
+ * strip) the picture with the pointer taken out. */
+static SDL_Texture *edge_source(int width, int height)
+{
+    if (cover.w <= 0 || cover.h <= 0 || !P.picture_pixels)
+        return P.picture_texture;
+    int near_edge = cover.x < EDGE_STRIP || cover.y < EDGE_STRIP || cover.x + cover.w > width - EDGE_STRIP ||
+                    cover.y + cover.h > height - EDGE_STRIP;
+    if (!near_edge)
+        return P.picture_texture;
+    if (!cover.texture || cover.width != width || cover.height != height) {
+        if (cover.texture)
+            SDL_DestroyTexture(cover.texture);
+        free(cover.pixels);
+        cover.texture = SDL_CreateTexture(P.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                          width, height);
+        cover.pixels = malloc((size_t)width * (size_t)height * 4);
+        cover.width = width;
+        cover.height = height;
+        if (!cover.texture || !cover.pixels)
+            return P.picture_texture;
+    }
+    memcpy(cover.pixels, P.picture_pixels, (size_t)width * (size_t)height * 4);
+    for (int row = 0; row < cover.h; row++) {
+        int y = cover.y + row;
+        if (y < 0 || y >= height)
+            continue;
+        for (int column = 0; column < cover.w; column++) {
+            int x = cover.x + column;
+            if (x >= 0 && x < width)
+                cover.pixels[(size_t)y * width + x] = P.palette[cover.under[row * cover.stride + column]];
+        }
+    }
+    SDL_UpdateTexture(cover.texture, NULL, cover.pixels, width * 4);
+    return cover.texture;
+}
+
 static void extend_picture_edges(SDL_Rect fitted, int out_w, int out_h, int width, int height)
 {
+    SDL_Texture *source = edge_source(width, height);
     if (fitted.x > 0) {
         double step = (double)EDGE_STRIP * fitted.w / width;
         for (int k = 0; fitted.x - k * step > 0; k++) {
@@ -111,9 +169,9 @@ static void extend_picture_edges(SDL_Rect fitted, int out_w, int out_h, int widt
             SDL_Rect right_source = {width - EDGE_STRIP, 0, EDGE_STRIP, height};
             SDL_Rect left = {fitted.x - far, fitted.y, far - near, fitted.h};
             SDL_Rect right = {fitted.x + fitted.w + near, fitted.y, far - near, fitted.h};
-            SDL_RenderCopyEx(P.renderer, P.picture_texture, &left_source, &left, 0, NULL, flip);
+            SDL_RenderCopyEx(P.renderer, source, &left_source, &left, 0, NULL, flip);
             if (right.x < out_w)
-                SDL_RenderCopyEx(P.renderer, P.picture_texture, &right_source, &right, 0, NULL, flip);
+                SDL_RenderCopyEx(P.renderer, source, &right_source, &right, 0, NULL, flip);
         }
     }
     if (fitted.y > 0) {
@@ -125,9 +183,9 @@ static void extend_picture_edges(SDL_Rect fitted, int out_w, int out_h, int widt
             SDL_Rect bottom_source = {0, height - EDGE_STRIP, width, EDGE_STRIP};
             SDL_Rect top = {fitted.x, fitted.y - far, fitted.w, far - near};
             SDL_Rect bottom = {fitted.x, fitted.y + fitted.h + near, fitted.w, far - near};
-            SDL_RenderCopyEx(P.renderer, P.picture_texture, &top_source, &top, 0, NULL, flip);
+            SDL_RenderCopyEx(P.renderer, source, &top_source, &top, 0, NULL, flip);
             if (bottom.y < out_h)
-                SDL_RenderCopyEx(P.renderer, P.picture_texture, &bottom_source, &bottom, 0, NULL, flip);
+                SDL_RenderCopyEx(P.renderer, source, &bottom_source, &bottom, 0, NULL, flip);
         }
     }
 }

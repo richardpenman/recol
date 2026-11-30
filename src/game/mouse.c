@@ -8,6 +8,7 @@
  * mouse_driver_callback when the mouse moves; the pointer's procedures (tables at DS:07da: erase,
  * draw, merge, show, redraw) are reached by jumps. */
 #include "frame.h"
+#include "platform/platform.h"
 
 enum {
     MOUSE_DRIVER_PRESENT = 0x83ac,      /* word: -1 when a mouse driver answered */
@@ -551,6 +552,7 @@ LIFTED_NEAR(mouse_pointer_erase_vga) /* void (ES:DI the pointer's top left) */
     DS = ES;
     near_call_at(vga_copy_rows, 0x0454);
     DS = POP();
+    plat_set_pointer_cover(0, 0, 0, 0, NULL, 0);
 }
 
 /* The pointer placed with its hot spot at MOUSE_POINTER_X, Y, clipped to the screen, then drawn by
@@ -623,6 +625,11 @@ LIFTED_NEAR(mouse_pointer_draw_vga) /* void (ES:DI the pointer's top left) */
     DS = ES;
     near_call_at(vga_copy_rows, 0x0516);
     DS = POP();
+    /* (for the screen's edges in a wide window: where the pointer is and what is under it) */
+    uint16_t segment = data_word(POINTER_SEGMENT);
+    plat_set_pointer_cover(data_word(POINTER_LEFT), data_word(POINTER_TOP), data_byte(POINTER_COLUMNS),
+                           data_byte(POINTER_ROWS),
+                           &mem[(uint32_t)segment * 16 + POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START)], 16);
 }
 
 /* Before screen_show copies its rectangle: if the pointer (drawn and shown) overlaps it, the part
