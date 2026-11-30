@@ -1478,3 +1478,11 @@ ovl31_0000_04ce memory_largest_free_alias
 ovl31_0000_058e arena_init_alias
 ovl31_0000_0608 arena_allocate_alias
 ovl31_0000_0672 arena_shrink_alias
+# The last of the resident code: the colony screen's building slots (segment 05eb)
+res_05eb_14e4 selected_colony_building_family_slot
+res_05eb_1526 selected_colony_building_slot
+res_05eb_15c6 job_building_kind
+res_0984_0040 aux_surface_plot
+# The overlays' last functions (reached only through the overlay manager's table)
+ovl04_0000_462e king_welcome_show
+ovl25_00e7_000a empty_function_25

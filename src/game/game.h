@@ -570,9 +570,9 @@ enum {
     WORLD_OPTION_CHOICE_NAMES = 0x2ee2,
     /* word: the entries icon_rows_add put in the three arrays below (icon_rows_clear: 0) */
     ICON_ROWS_COUNT = 0x2ce0,
-    /* words: per entry the number of icons (icon_rows_add's BX) */
+    /* words: per entry the number of icons (icon_rows_add's DX) */
     ICON_ROWS_AMOUNTS = 0x2cce,
-    /* words: per entry the icons shown crossed (icon_rows_add's DX) */
+    /* words: per entry the icons shown crossed (icon_rows_add's BX) */
     ICON_ROWS_DEFICITS = 0x2ce2,
     /* words: per entry the ICONS.SS sprite (low 12 bits) and flags 0x4000/0x8000 */
     ICON_ROWS_ICONS = 0x2cf4,
@@ -2511,6 +2511,52 @@ enum {
     RETIRING_SECTION = 0xf80,               /* "RETIRING" */
     RETIRING_2_SECTION = 0xf89,             /* "RETIRING2" */
     SCORED_SECTION = 0xf93,                 /* "SCORED" */
+};
+
+/* ---- the last of the resident code and overlays 04, 07, 25: the status line, the icon rows,
+ * the units' icons, distances, the first events, the game loop, the map revealed, the colonies'
+ * defence, the map view's cursor and its status lines ---- */
+enum {
+    STATUS_BACKGROUND_COLOUR = 0x22,        /* the status line's usual background (STATUS_BACKGROUND
+                                               tiled instead when there is one) */
+    /* the game loop (game_loop.c) */
+    DEMONSTRATION_MODE = 0x828,             /* byte: the computer plays every nation (QUIT_REQUESTED's
+                                               byte: a key or a click ends the demonstration) */
+    FIXED_VIEWING_NATION = 0x53a4,          /* word: the nation always shown (debugging), or -1 */
+    HEADER_AUTOSAVE = 0x04,                 /* HEADER_FLAGS_HIGH: save the game each turn */
+    GAME_WON_SECTION = 0x130,               /* "SCORED": after the war of independence is won */
+    MULTINEXT_SECTION = 0x137,              /* "MULTINEXT": the next human player's turn */
+    SEASONS_BEGIN_SECTION = 0x141,          /* "TIMECHANGE": in 1600 (two turns a year from now on) */
+    CHAIN_FAILED_TEXT = 0xf4,               /* "Chain failed.\n" */
+    OPENING_PROGRAM_TEXT = 0x106,           /* "opening " */
+    OPENING_OPTIONS_TEXT = 0x10f,           /* "-o" */
+    OPENING_OPTION_L_TEXT = 0x112,          /* "l" */
+    OPENING_OPTION_D_TEXT = 0x114,          /* "d" (a demonstration) */
+    OPENING_OPTION_P_TEXT = 0x116,          /* " -p:" (then GAME_FOLDER) */
+    CLOSING_PROGRAM_TEXT = 0x11b,           /* "closing " */
+    CLOSING_OPTIONS_TEXT = 0x124,           /* "-gok" */
+    CLOSING_OPTION_L_TEXT = 0x129,          /* "l" */
+    CLOSING_OPTION_P_TEXT = 0x12b,          /* " -p:" */
+    /* the voyage's pictures (screen_effects.c) */
+    VOYAGE_PICTURE_PREFIX = 0x72,           /* "LEVN00" (then "0" below 10, and the number) */
+    VOYAGE_PICTURE_ZERO = 0x79,             /* "0" */
+    MY_LEADER_SECTION = 0x7b,               /* "MYLEADER": a line per nation */
+    VOYAGE_TEXT_PREFIX = 0x84,              /* "BUILD" (then the number: BUILD1 ... BUILD10) */
+    /* (moved here from message_boxes.c) */
+    MESSAGE_TEXT_COLORS = 0x1f4a,           /* 5 words: the text style's colours */
+    MESSAGE_SHOW_LATER = 0x1f6a,            /* word: boxes flagged MESSAGE_LATER are not shown at once */
+    /* the map revealed (reveal.c) */
+    PACIFIC_SEEN = 0x1e8,                   /* word: a human player's unit has been next to the Pacific */
+    FIRST_EVENT_PACIFIC = 6,                /* first_event_show: the Pacific Ocean */
+    /* the map view's cursor and the status line about units (map_cursor.c) */
+    AUX_SURFACE = 0x360,                    /* a surface record (aux_surface_plot's) */
+    TURN_INDICATOR_X = 0x13b,               /* the turn indicator's box: 5 x 3 pixels */
+    TURN_INDICATOR_Y = 0xc5,
+    LABEL_SAILING_TO = 5,                   /* LABEL_WORDS: status_show_unit_sailing's (less certain) */
+    LABEL_INBOUND_FROM = 6,                 /* status_show_unit_inbound's (less certain) */
+    LABEL_ARRIVING_IN = 7,                  /* status_show_unit_arriving's (less certain) */
+    /* numbers with leading zeros (game_files.c) */
+    ZERO_TEXT = 0x368,                      /* "0" */
 };
 
 #endif
