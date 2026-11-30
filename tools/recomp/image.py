@@ -11,6 +11,16 @@ PSP_SEG = 0x0100
 LOAD_SEG = PSP_SEG + 0x10       # the image's first paragraph
 OVERLAY_BASE = 0xB000           # overlay 1 is placed here, the others follow
 MEM_SIZE = 0x110000
+# .RTLink's run-time (docs/RTLINK.md), as image offsets: 110D:0000-5DD8 (the C library's 0D1D:3F00
+# onwards is the same code) and 175D:0000-0B30. It never runs in reCol: its bytes stay in memory,
+# but none of it is recompiled.
+RTLINK_RANGES = ((0x110D0, 0x16EB0), (0x175D0, 0x181F0))
+
+
+def in_rtlink(seg, off):
+    """Whether seg:off (a segment of the loaded program) is .RTLink's own code."""
+    a = (seg - LOAD_SEG) * 16 + off
+    return any(lo <= a < hi for lo, hi in RTLINK_RANGES)
 
 
 class Image:
@@ -33,7 +43,9 @@ class Image:
                 struct.pack_into('<H', mem, a, (struct.unpack_from('<H', mem, a)[0] + LOAD_SEG) & 0xFFFF)
             seg += (o['size'] + 15) // 16
         self.overlay_end = seg
-        # Thunks: linear address of the thunk -> (segment, offset) of its target.
+        # Thunks: linear address of the thunk -> (segment, offset) of its target. Each thunk's
+        # call into .RTLink's loader becomes a far jump to its target (the overlays are already in
+        # place), as src/dos/loader.c does: no .RTLink code runs.
         self.thunks = {}
         for t in v.thunks:
             if t['kind'] == 'overlay':
@@ -41,6 +53,7 @@ class Image:
                 struct.pack_into('<H', mem, base + t['ofs'] + 8, tgt[0])
             else:
                 tgt = (struct.unpack_from('<H', mem, base + t['ofs'] + 8)[0], t['target_ofs'])
+            struct.pack_into('<BHH', mem, base + t['ofs'], 0xEA, tgt[1], tgt[0])
             self.thunks[base + t['ofs']] = tgt
         self.entry = (LOAD_SEG + 0x0D1D, 0x0150)   # Microsoft C start-up (after .RTLink's own init)
         self.ss, self.sp = LOAD_SEG + v.ss, v.sp

@@ -200,12 +200,6 @@ RecompFn recomp_find(uint16_t seg, uint16_t off);
 /* Call a known function, or keep interpreting: returns 1 if the call was made natively. */
 static int call_native(uint16_t seg, uint16_t off)
 {
-    /* The .RTLink overlay loader, called by the thunks: every overlay is already in place (the
-     * thunks' jumps point at it), so it only returns, to the jump. */
-    if (seg == LOAD_SEG + 0x110D && (off == 0x0DAB || off == 0x0D91)) {
-        SP = (uint16_t)(SP + 4);
-        return 1;
-    }
     /* The fixed random seed (RECOL_SEED): the program seeds its random numbers from the BIOS timer
      * (09EF:0008 calls 0C0C:0012); with a fixed seed that call gives the seed instead, as the
      * recompiler's hook does (HOOKS in tools/recomp/recomp.py). */
@@ -222,8 +216,8 @@ static int call_native(uint16_t seg, uint16_t off)
     return 1;
 }
 
-/* A far jump to a known function from a frame entered by a far call (the overlay thunks end
- * with one): the stack is as at a call of it, so it runs natively and returns, popping the
+/* A far jump to a known function from a frame entered by a far call (the overlay thunks are
+ * one): the stack is as at a call of it, so it runs natively and returns, popping the
  * frame's return address, where the interpreter goes on (the frame ends there). */
 #define tail_call_native(fn) do {                                   \
         uint16_t return_ip = RW(SS, SP), return_cs = RW(SS, (uint16_t)(SP + 2)); \

@@ -2,9 +2,10 @@
 
 `VICEROY.EXE` is linked with Pocket Soft's .RTLink/Plus. RTLink puts 31 overlays in the same
 file after the resident image and loads them on demand into one shared area. This document covers
-the RTLink run-time code (segments `110D` and `175D`), the thunks, what that code does in the
-original program, what runs of it in reCol, and what replacing it with C would take. The file
-format is in [FORMATS.md](FORMATS.md) ("The program") and `tools/rtlink.py`.
+the RTLink run-time code (segments `110D` and `175D`), the thunks, and what that code does in the
+original program. reCol does without it: its bytes are still in memory, but none of it is
+recompiled and none of it runs (sections 3 and 4). The file format is in
+[FORMATS.md](FORMATS.md) ("The program") and `tools/rtlink.py`.
 
 Addresses are image segments (as in `re/names.txt`). When loaded at `0x110`, `110D` is `121D`,
 `175D` is `186D`, the C library `0D1D` is `0E2D`, and the thunk segments `181F/191F/1A1F` are
@@ -35,9 +36,8 @@ are aliases of `110D` code (for example `text_write_hex_word_alias` = `110D:45D3
 
 The entry size depends on the target overlay's table flag `0x40` (376 thunks to 14 flagged
 overlays use 14-byte entries, and 282 use 12-byte entries), not on the thunk segment. Each segment
-mixes 12-, 14- and 10-byte entries. The comment in `tools/rtlink.py` and `src/dos/loader.c` that
-"a thunk segment uses one entry size throughout" is wrong, but harmless: both programs find each
-entry's size from the distance to the next thunk.
+mixes 12-, 14- and 10-byte entries. `tools/rtlink.py` and `src/dos/loader.c` find each entry's
+size from the distance to the next thunk.
 
 | Segment | Thunks | To overlays | To resident code |
 | --- | --- | --- | --- |
@@ -191,92 +191,92 @@ bit 4 and jumps back to the thunk's call to retry.
 | `175D:0660` | errors | print "Fatal Error" and the message, wait for a key in graphics modes, `int 21h` 4C01h |
 | `110D:45D3`, `45DA`, `45E7` | errors | `text_write_hex_word`, `_byte`, nibble |
 
-## 3. What runs in reCol today
+## 3. How reCol runs without RTLink
 
-reCol never runs RTLink start-up. The loader (`src/dos/loader.c`) and the recompiler
-(`tools/recomp/image.py`) start at `0D1D:0150`, place every overlay at a fixed segment from
-`B000`, and patch each overlay thunk's jmp. RTLink's variables keep their file-image values:
-`[39DD..39F1]` are all 0, `[3952]` = 0, `[3954]` = `172D` + load segment, `[3956]` = 0,
-`[3958]` = 0, `[3999]` = `16EB` + load segment, `[399B]` = 0, `[3975]` = 0.
+reCol never runs RTLink: not its start-up, not its call and return paths, not its loader. The
+program runs as if it had been linked without overlays:
 
-**In practice no RTLink code runs** (sure). The recompiled build's call trace for a 3-turn game
-has no entry in `121D` or `186D`. The program reaches RTLink in three ways, and none of them runs
-its code:
-
+- **Start-up.** The loader (`src/dos/loader.c`) and the recompiler's image (`tools/recomp/image.py`)
+  start the program at the Microsoft C start-up, `0D1D:0150`, not at the EXE entry point
+  `110D:071D`.
+- **Overlays.** Both place every overlay at its own fixed segment from `B000` and apply its
+  relocations, so the overlays are always in memory and never move. No overlay is ever loaded,
+  evicted or reloaded, and no return stub is ever needed.
+- **Thunks.** Both turn every thunk into a far jump to its target: the jmp segment of a thunk to an
+  overlay is set to the overlay's segment (plus the target's paragraph in a 14-byte entry), and
+  then the thunk's first five bytes, the `call 110D:0DAB` or `call 110D:0D91`, are overwritten
+  with a copy of its jmp (`EA oo oo ss ss`). The other bytes of the entry are left as they were.
+  A call through a thunk is therefore a call that jumps straight on to its target.
 - **Recompiled code.** `recomp.py` resolves an immediate `lcall`/`ljmp` to a thunk straight to the
   thunk's target (`resolve_far` through `img.thunks`), so a call through a thunk is a direct C call
-  to the overlay or resident function. Calls through far pointers look up `recomp_table` first,
-  then `recomp_thunks` (thunk address → target).
-- **Interpreted code** (`src/dos/interp.c`). `call_native` turns a call to `121D:0DAB` or `0D91`
-  into a plain return (`SP += 4`). Execution then goes on at the thunk's jmp, which the loader
-  pointed at the overlay. The independent build has no `recomp_thunks` and interprets the thunks
-  this way. Because `0DAB` never runs, the thunks are never self-patched (no fast entries, no
-  stubs). Their only change is the loader's jmp segment.
-- **The thunk functions themselves** (`res_181f_*`, `res_191f_*`, `res_1a1f_*`: 877, seeded from
-  Ghidra's function list). Each one is `CALL(rtlink_load_overlay())`, then the target. Nothing
-  calls them: no code in the program makes a far pointer to a thunk.
+  to the overlay or resident function. A call through a far pointer that holds a thunk's address
+  (none is known) finds the target in `recomp_thunks` (thunk address → target) through
+  `cpu_call_far`'s search by linear address.
+- **Interpreted code** (the independent build, and `RECOL_INTERPRET`). The interpreter runs the
+  thunk's far jump like any other; a jump to a known function from a frame entered by a far call
+  runs that function natively (`tail_call_native`).
+- **Variables.** RTLink's variables in its code segment keep their file-image values. Nothing in
+  the game or the C library reads them: a search of the generated code finds no access to
+  `cs:39xx` of `121D` outside RTLink's own code.
+- **Saved games.** RTLink state is in its code segment and is not part of the saved files, and
+  overlay code addresses reach other code only through thunks. Running without RTLink cannot
+  change saves. The verifier is unaffected: the original and the C side run in the same memory,
+  and neither runs RTLink.
 
-**If a thunk function were ever entered** (an indirect call to a thunk address: `cpu_call_far`
-and `recomp_find` find the exact entry before the linear thunk entry), the file-image state does
-*not* take any early exit: `[39E1]` = 0 and `[39DE] & 0Ch` = 0. It enters the full machinery with
-`[399B]` = 0 and `[3956]` = 0 (fairly sure from the code; not run):
+What is still there: RTLink's bytes. They are part of the image (`110D`/`175D`, and the C
+library's code segment `0D1D` from `3F00` covers the same bytes), so they stay in memory as the
+file has them. The overlay table and control block are read by the loader (`find_overlay_table`)
+and by `tools/rtlink.py`, which also unpacks the overlays for `make flat`/`make decomp` and
+describes the format.
 
-- If the caller is recognized, the path reaches `2982` with `[3958]` = 0. `2982` writes a stub
-  entry at `[3952]` = `172D:0000`, which is harmless memory after the overlay table, and swaps the
-  caller's return address with `121D:1554`. It then finds `di (0Ah) >= [3956] (0)` and stops with
-  evm0004 through `175D:0660`: the message, then `int 21h` 4C01h.
-- If the caller is not recognized, it reads the "overlay table" at segment 0 (the interrupt
-  vectors), patches the thunk's jmp from that data and jumps to an arbitrary address, or tries to
-  load from handle 0: a crash.
+## 4. What was removed
 
-To remove this risk, drop the `CALL` from the thunk functions, or leave them out of
-`recomp_table` so the linear thunk entry is used.
+Before, the recompiled build carried RTLink as recompiled C that nothing used, and the interpreter
+had a special case for it:
 
-## 4. Replacing RTLink with plain C
+| What | Functions | Generated C |
+| --- | --- | --- |
+| `110D` (`recomp_res_110.c` keeps the `1100`/`1103` XMS functions) | 113 | 19,163 lines |
+| `175D` (`recomp_res_175.c`) | 22 | 3,273 lines |
+| `0D1D:3F00` and up: the same bytes as `110D`, reached through `0D1D` (`recomp_res_0d1.c`) | 77 | 12,699 lines |
+| thunks `181F`/`191F`/`1A1F` (`recomp_res_181.c`, `_191.c`, `_1a1.c`) | 877 | 9,656 lines |
+| total | 1,089 | 44,791 lines |
 
-What is already in place:
+With the changes below, the generated C went from 565,067 to 520,408 lines and `recomp_table`
+from 3,153 + 1,090 to 3,153 functions (`recomp_thunks` is unchanged).
 
-- Thunk calls are already direct C calls in the recompiled build.
-- The loader already makes the overlay placement fixed.
-- Nothing in the game or the C library reads RTLink's variables. A search of `build/recomp` finds
-  no access to `cs:39xx` of `121D` outside RTLink's own code. The only calls into `110D`/`175D`
-  from outside `recomp_res_110.c`/`recomp_res_175.c` and the thunk files are:
-  - the thunks' calls to `rtlink_load_overlay`/`rtlink_resident_thunk`;
-  - one call in game code: `program_chain` (`030D:000A`, at `030D:0143`) → `175D:06B3`, made
-    before chaining to another program (EXEC, probably).
-- The `0D1D:3F00+` aliases are called only from other aliases.
+- **The thunk functions.** Each was `CALL(rtlink_load_overlay())` (or `rtlink_resident_thunk`)
+  and then a tail call to its target. Nothing called them: they were in `recomp_table` only. Had
+  one been entered, it would have run RTLink with its file-image state, which ends in evm0004 or
+  a crash. The recompiler now leaves out every function that starts at a thunk (a far pointer to a
+  thunk still reaches its target through `recomp_thunks`), and the thunks themselves are far
+  jumps in memory.
+- **`110D`, `175D` and the `0D1D:3F00+` aliases.** The recompiler leaves out every function in
+  RTLink's ranges (`RTLINK_RANGES` in `tools/recomp/image.py`), even when Ghidra's function list
+  seeds it. A call into those ranges from code that is still recompiled stops the generator with
+  an error unless a hook replaces the instruction (`HOOKS` in `recomp.py`). There is one hook:
+  - `program_chain`'s call to `175D:06B3` (at `030D:0143`), made before chaining to another
+    program, is generated as nothing. `06B3` puts back the PSP terminate vector that RTLink's
+    start-up saved, and that start-up never ran. (In reCol, the original `06B3` copied the zero
+    words at `175D:065A`/`065C` into `0000:000A`/`000C`.) The C `program_chain`
+    (`src/game/game_loop.c`) leaves the call out too.
+- **`crt_output`'s jump table.** The recompiler read the bound of `crt_output`'s state table
+  (the `jmp cs:[bx+195Eh]` at `0D1D:19C0`) from `cmp al, 58h`, the bound of the character-class
+  look-up before it, and took 89 entries instead of 8. The extra "targets" sent the decoder
+  through most of `0D1D`, RTLink's bytes included, and they were the only code that called the
+  aliases. A table that lies before its function now ends at the function's entry at the latest.
+  `orig_crt_output` was a `cpu_unsupported` stub before (the garbage paths met an unsupported
+  instruction) and is now the real recompiled function. One function, `0D1D:3CA4`, was reached
+  only from those paths and is no longer generated (a call to it would be interpreted).
+- **The far `call`/`jmp` through an unrelocated segment** (patched at run time, which only
+  RTLink's own code does): the recompiler had a translation for it; it now reports it as
+  unsupported.
+- **The interpreter's special case** (`call_native` returned at once from `121D:0DAB` and
+  `121D:0D91`): the thunks no longer call there.
+- **Names** of RTLink routines in `re/names.txt` (`rtlink_load_overlay`, `rtlink_resident_thunk`,
+  `text_write_hex_word`, `text_write_hex_byte` and the two `_alias` names). They made stand-ins in
+  the independent build's `lift_table.c` too. The addresses are in the table in section 2.
 
-What a replacement would take:
-
-1. **The thunks.** Emit each thunk function as a tail call to its target with no `CALL` to
-   `rtlink_*`, or leave the thunk functions out of `recomp_table`. Keep the thunk bytes in memory
-   unchanged except for the loader's jmp patch, which the independent build's interpreter
-   follows.
-2. **`175D:06B3`.** In reCol, `06DB` never ran, so `06B3` copies the zero words at
-   `175D:065A`/`065C` into `0000:000A`/`000C` (bytes of the int 2 and int 3 vectors), and its
-   callback list is empty. A C replacement that only does `retf`, keeping AX and ES, is more
-   correct than the original code is in reCol.
-3. **Everything else in `110D`/`175D`** is dead in reCol: start-up, call and return paths, loader,
-   EMS/XMS, hooks, errors. It does not need to be replaced. It can be dropped from the recompiled
-   build (`recomp_res_110.c`/`recomp_res_175.c` and the aliases) once item 1 is done. Its bytes
-   must stay in the image: they are part of the C library's segment range, and the independent
-   build interprets the original image.
-4. **Return stubs.** None exist in reCol, because `2982` never runs, and the overlays never move.
-   Nothing needs replacing.
-5. **Saved games and verification.** RTLink state is in its code segment and is not part of the
-   saved files. The game writes saves from its own data, and overlay code addresses reach other
-   code only through thunks. Removing RTLink therefore cannot change saves. Comparing the
-   recompiled build with the independent build is unaffected, because neither runs RTLink.
-
-Pure helpers that could be written in C now (none is needed by the game):
-
-| Function | Convention |
-| --- | --- |
-| `text_write_hex_word` `110D:45D3` (alias `0D1D:84D3`) | near; in AX; writes 4 upper-case hex digits at `ES:DI`, `DI += 4`; returns AH unchanged and AL = the last digit's character; flags clobbered |
-| `text_write_hex_byte` `110D:45DA` (alias `0D1D:84DA`) | near; in AL; 2 digits at `ES:DI`, `DI += 2`; AL = the last character |
-| nibble `110D:45E7` | near; low nibble of AL → 1 digit at `ES:DI`, `DI += 1` |
-| `175D:08AD` getenv | far; AX = PSP segment; `[bp+6]` = name in DS; value copied to `[bp+2]:[bp+8]` (the caller's ES:DI); CF set if absent; all registers saved |
-| `175D:0830`/`0834`/`0838` | far; `AX = FFFF` / `CX = FFFF` / `AX = DX = 0` |
-| `175D:06B3` | far; replace with a `retf` keeping all registers (see item 2) |
-
-Must stay as original bytes: everything else, but only as bytes. None of it has to run.
+None of RTLink needs a replacement in C: start-up, call and return paths, loader, EMS/XMS, hooks
+and errors are all dead in reCol. The pure helpers (`text_write_hex_word` `110D:45D3`, `getenv`
+`175D:08AD`, the stubs `175D:0830`/`0834`/`0838`) are not used by the game either.

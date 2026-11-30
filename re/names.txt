@@ -241,8 +241,6 @@ res_0b70_003a screen_show_rectangle
 res_0d11_001c surface_copy_to_vga
 res_0d1d_0132 screen_dissolve
 res_0c36_000a sprite_draw
-res_110d_0dab rtlink_load_overlay
-res_110d_0d91 rtlink_resident_thunk
 res_0009_017e status_append
 res_0009_01a2 status_append_table_string
 res_0009_01b8 status_append_number
@@ -310,7 +308,6 @@ ovl26_011e_13dc building_set_levels
 ovl10_0000_043e form_find_item
 ovl10_0000_07d6 form_add_option
 res_0b01_000e file_read_far_block
-res_110d_45d3 text_write_hex_word
 res_05eb_0a50 selected_colony_storage_capacity
 ovl10_0000_0484 form_find_option
 res_0d1d_0b1c crt_setbuf
@@ -328,9 +325,6 @@ res_0d1d_1e9a crt_lseek
 res_0d1d_149e crt_runtime_message_text
 res_0d1d_14c9 crt_runtime_message_write
 res_0d1d_1242 crt_runtime_error_banner
-res_110d_45da text_write_hex_byte
-res_0d1d_84d3 text_write_hex_word_alias
-res_0d1d_84da text_write_hex_byte_alias
 res_0427_0992 unit_set_seen_by
 res_0427_09ac unit_stack_set_seen_by
 res_0427_0c72 unit_stack_add_seen_by

@@ -186,7 +186,7 @@ extern int recomp_table_count;
 extern const RecompFunc recomp_table[];
 extern const int recomp_table_count;
 #endif
-/* .RTLink thunks (linear address -> the overlay function they lead to), for calls through pointers. */
+/* The .RTLink thunks (linear address -> the function they jump to), for calls through pointers. */
 typedef struct { uint32_t lin; RecompFn fn; } RecompThunk;
 extern const RecompThunk recomp_thunks[];
 extern const int recomp_thunk_count;

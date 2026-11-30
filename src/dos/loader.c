@@ -10,7 +10,9 @@
  * +8 relocation count, relocations (offset, segment) from +16; the code follows the header.
  * A thunk: 9A AB 0D 0D 11 (call the loader) EA oo oo 00 00 (jmp to the overlay, segment 0) ww ww
  * (the overlay, low 14 bits) [pp pp] (in 14-byte entries: the paragraph of the target within the
- * overlay); 9A 91 0D 0D 11 EA ... is a thunk to resident code, already a real target. */
+ * overlay); 9A 91 0D 0D 11 EA ... is a thunk to resident code, already a real target. Each thunk's
+ * call into .RTLink becomes a copy of its jump, so a thunk is one far jump to its target and no
+ * .RTLink code ever runs (docs/RTLINK.md); the rest of its bytes are left as they are. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,7 +67,8 @@ static int is_thunk(const uint8_t *p)
 }
 
 /* Points every overlay thunk's jump at its overlay's segment (plus the target's paragraph in
- * 14-byte entries; a thunk segment uses one entry size throughout). */
+ * 14-byte entries; an entry's size is the distance to the next thunk), then puts that jump in
+ * place of the thunk's call into .RTLink. */
 static void patch_thunks(const uint8_t *image, uint32_t size, uint32_t base)
 {
     uint32_t previous = 0;
@@ -82,13 +85,14 @@ static void patch_thunks(const uint8_t *image, uint32_t size, uint32_t base)
             entry_size = (int)(o - previous);
         previous = o;
         have_previous = 1;
-        if (image[o + 1] != 0xAB)
-            continue;   /* a thunk to resident code */
-        int overlay = rd16(image + o + 10) & 0x3FFF;
-        uint16_t para = entry_size == 14 ? rd16(image + o + 12) : 0;
-        uint16_t seg = (uint16_t)(machine_overlay_seg(overlay) + para);
-        mem[base + o + 8] = (uint8_t)seg;
-        mem[base + o + 9] = (uint8_t)(seg >> 8);
+        if (image[o + 1] == 0xAB) {   /* (else a thunk to resident code: its jump is relocated) */
+            int overlay = rd16(image + o + 10) & 0x3FFF;
+            uint16_t para = entry_size == 14 ? rd16(image + o + 12) : 0;
+            uint16_t seg = (uint16_t)(machine_overlay_seg(overlay) + para);
+            mem[base + o + 8] = (uint8_t)seg;
+            mem[base + o + 9] = (uint8_t)(seg >> 8);
+        }
+        memcpy(mem + base + o, mem + base + o + 5, 5);
     }
 }
 

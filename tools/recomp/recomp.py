@@ -1,8 +1,8 @@
 """Static recompiler: VICEROY.EXE's 16-bit x86 code -> portable C.
 
-Every function reachable from the program's entry, its .RTLink thunks and the extra entry points
-in re/entry_points.txt becomes a C function operating on an emulated 8086/286 machine state
-(src/dos/cpu.h): registers, flags (evaluated lazily), the 1 MB memory. Near and far calls
+Every function reachable from the program's entry, the targets of its .RTLink thunks and the extra
+entry points in re/entry_points.txt becomes a C function operating on an emulated 8086/286 machine
+state (src/dos/cpu.h): registers, flags (evaluated lazily), the 1 MB memory. Near and far calls
 become C calls (the return address is still pushed on the emulated stack, so the code's view of
 its stack frames is the original's); jumps become gotos; jump tables become switches; indirect
 calls go through a table of the generated functions. Interrupts and port I/O go to the DOS/BIOS
@@ -17,7 +17,7 @@ import capstone
 from capstone import x86
 
 sys.path.insert(0, os.path.dirname(__file__))
-from image import Image, LOAD_SEG, OVERLAY_BASE  # noqa: E402
+from image import Image, LOAD_SEG, OVERLAY_BASE, in_rtlink  # noqa: E402
 
 REPO = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..'))
 
@@ -39,6 +39,9 @@ JCC = {'jo': 'OF()', 'jno': '!OF()', 'jb': 'CF()', 'jae': '!CF()', 'je': 'ZF()',
 # (RECOL_SEED; harness/patch_seed.py does the same to the original for the reference runs).
 HOOKS = {
     (0x09EF, 0x0008): 'if (machine_seed >= 0) AX = (uint16_t)machine_seed; else { %(orig)s }',
+    # program_chain's `call far 175D:06B3`, into .RTLink: it puts back the PSP terminate address
+    # .RTLink saved at start-up, which never ran (docs/RTLINK.md); nothing to do.
+    (0x030D, 0x0143): '/* (.RTLink 175D:06B3: nothing to do) */',
 }
 
 
@@ -131,6 +134,10 @@ class Program:
         tsv = os.path.join(REPO, 'build', 'decomp', 'functions.tsv')
         if os.path.exists(tsv):
             work += self.ghidra_seeds(tsv)
+        # Not recompiled: .RTLink's own code, which never runs, and the thunks, which are only far
+        # jumps (a call through one goes to its target: resolve_far, recomp_thunks).
+        work = [k for k in work if not in_rtlink(*k) and k[0] * 16 + k[1] not in self.img.thunks]
+        self.rtlink_calls = []
         while work:
             key = work.pop()
             if key in self.funcs:
@@ -141,6 +148,9 @@ class Program:
             for t in f.calls:
                 if t not in self.funcs:
                     work.append(t)
+        if self.rtlink_calls:
+            sys.exit('recomp: calls into .RTLink (give them a hook): ' + ', '.join(
+                '%s at %04x:%04x' % (self.address_name(*t), s - LOAD_SEG, o) for s, o, t in self.rtlink_calls))
 
 
 class Function:
@@ -150,6 +160,14 @@ class Function:
         self.labels = set()
         self.calls = set()
         self.tables = {}   # offset of jmp -> list of targets
+
+    def call(self, o, target):
+        """The instruction at o calls or jumps to the function at target."""
+        if in_rtlink(*target):   # .RTLink: only where a hook replaces the instruction
+            if (self.seg - LOAD_SEG, o) not in HOOKS:
+                self.p.rtlink_calls.append((self.seg, o, target))
+            return
+        self.calls.add(target)
 
     def discover(self):
         stack = [self.entry]
@@ -168,13 +186,13 @@ class Function:
                     break
                 if m == 'call':
                     if ops[0].type == x86.X86_OP_IMM:
-                        self.calls.add((self.seg, ops[0].imm & 0xFFFF))
+                        self.call(o, (self.seg, ops[0].imm & 0xFFFF))
                 elif m == 'lcall':
                     if len(ops) == 2 and ops[0].type == x86.X86_OP_IMM and (ops[0].imm & 0xFFFF) >= LOAD_SEG:
-                        self.calls.add(p.resolve_far(ops[0].imm & 0xFFFF, ops[1].imm & 0xFFFF))
+                        self.call(o, p.resolve_far(ops[0].imm & 0xFFFF, ops[1].imm & 0xFFFF))
                 elif m == 'ljmp':
                     if len(ops) == 2 and ops[0].type == x86.X86_OP_IMM and (ops[0].imm & 0xFFFF) >= LOAD_SEG:
-                        self.calls.add(p.resolve_far(ops[0].imm & 0xFFFF, ops[1].imm & 0xFFFF))
+                        self.call(o, p.resolve_far(ops[0].imm & 0xFFFF, ops[1].imm & 0xFFFF))
                     break
                 elif m == 'jmp':
                     if ops[0].type == x86.X86_OP_IMM:
@@ -216,6 +234,10 @@ class Function:
             first = min(struct.unpack_from('<H', self.p.mem, base + 2 * k)[0] for k in range(4))
             count = (first - T) // 2 if first > T else 8
             count = max(1, min(count, 64))
+        if T < self.entry:
+            # a table before the function ends at its entry at the latest (crt_output's 8
+            # entries, whose bound the cmp found, `cmp al, 58h` of the character class, is not)
+            count = max(1, min(count, (self.entry - T) // 2))
         return [struct.unpack_from('<H', self.p.mem, base + 2 * k)[0] for k in range(count)]
 
 
@@ -446,13 +468,9 @@ class Emitter:
             else:
                 tgt = self.rd(i, ops[0])
                 self.w('{ uint16_t t = %s; PUSH(0x%04x); CALL(0x%04x, 0x%04x, cpu_call_near(0x%04x, t)); }' % (tgt, nxt, f.seg, nxt, f.seg))
-        elif m == 'lcall' and len(ops) == 2 and (ops[0].imm & 0xFFFF) < LOAD_SEG:
-            # a call patched at run time (.RTLink's own code): the target is in the instruction
-            self.w('{ uint16_t to = RW(0x%04x, 0x%04x), ts = RW(0x%04x, 0x%04x); PUSH(0x%04x); PUSH(0x%04x); CALL(0x%04x, 0x%04x, cpu_call_far(ts, to)); }' % (
-                f.seg, (o + 1) & 0xFFFF, f.seg, (o + 3) & 0xFFFF, f.seg, nxt, f.seg, nxt))
-        elif m == 'ljmp' and len(ops) == 2 and (ops[0].imm & 0xFFFF) < LOAD_SEG:
-            self.w('cpu_call_far(RW(0x%04x, 0x%04x), RW(0x%04x, 0x%04x)); return;' % (f.seg, (o + 3) & 0xFFFF, f.seg, (o + 1) & 0xFFFF))
-            return False
+        elif m in ('lcall', 'ljmp') and len(ops) == 2 and (ops[0].imm & 0xFFFF) < LOAD_SEG:
+            # (a far call or jump patched at run time: only .RTLink's own code has them)
+            raise Unsupported('%s %s at %04x:%04x' % (m, i.op_str, f.seg, o))
         elif m == 'lcall':
             if len(ops) == 2 and ops[0].type == x86.X86_OP_IMM:
                 ts, to = self.p.resolve_far(ops[0].imm & 0xFFFF, ops[1].imm & 0xFFFF)

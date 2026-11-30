@@ -21,7 +21,7 @@ Thunks (resident segments 0x181f..0x1b2x), each starting with a far call into th
     9A AB 0D 0D 11   call 110D:0DAB   ; load overlay, then continue at the jmp
     EA oo oo 00 00   jmp 0000:oooo     ; segment patched by the loader
     ww ww            overlay index (low 14 bits, 1-based)
-    [pp pp]          in some thunk segments (14-byte entries): the paragraph, within the
+    [pp pp]          for overlays with table flag 0x40 (14-byte entries): the paragraph, within the
                      overlay, of the target's segment; the entry is overlay + pp*16 + oooo
     9A 91 0D 0D 11   call 110D:0D91   ; a thunk to resident code (keeps the return chain)
     EA oo oo ss ss   jmp ssss:oooo     ; already a real (relocated) target
