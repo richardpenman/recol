@@ -71,7 +71,9 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
         }
         call_far_function(timer_uninstall, 0);
         call_far_function(mouse_initialize, 2, 0, 0x13);
-        call_far_function(res_175d_06b3, 0);
+        /* The original calls RTLink's 175D:06B3 here, which puts back the PSP terminate address
+         * RTLink saved at start-up. RTLink never runs in reCol, so there is nothing to put back
+         * (docs/RTLINK.md, section 4). */
         call_far_function(crt_execv, 2, lw(ARGUMENTS), lea(ARGUMENTS));
         call_far_function(crt_printf, 1, CHAIN_FAILED_TEXT);
         call_far_function(crt_exit, 1, 3);
