@@ -154,8 +154,6 @@ enum {
 };
 
 enum {
-    MESSAGE_TEXT_COLORS = 0x1f4a,   /* 5 words: the text style's colours */
-    MESSAGE_SHOW_LATER = 0x1f6a,    /* word: boxes flagged MESSAGE_LATER are not shown at once */
     MESSAGE_CHECK_BOX_TEXT = 0x1f91,/* the check box put before an element's text (3 characters) */
     MESSAGE_HINT_COLOR = 0x831,     /* byte */
 };
