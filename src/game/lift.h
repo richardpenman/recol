@@ -139,6 +139,14 @@ static inline void return_byte(uint8_t v)
 /* Set by a replacement of a function without a result (void): AX is not compared. */
 extern int lift_result_void;
 static inline void return_nothing(void) { lift_result_void = 1; }
+/* Set by a replacement of a register routine whose result is the carry flag: the verification
+ * compares it too. */
+extern int lift_result_carry;
+static inline void return_carry(int carry)
+{
+    cpu_set_cf(carry);
+    lift_result_carry = 1;
+}
 /* A far pointer result (DX:AX). */
 static inline void return_far(FarPointer pointer) { return_long((uint32_t)pointer.segment << 16 | pointer.offset); }
 int lift_verifying(const char *name);

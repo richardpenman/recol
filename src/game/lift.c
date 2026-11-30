@@ -135,7 +135,7 @@ uint16_t call_near_function_popping(RecompFn function, int count, ...)
 }
 
 static uint8_t *snapshot, *after_original;
-int lift_result_long, lift_result_byte, lift_result_void;
+int lift_result_long, lift_result_byte, lift_result_void, lift_result_carry;
 
 /* How often each replacement was verified, for the summary at exit. */
 static struct {
@@ -185,11 +185,13 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     if (depth) {
         /* (what it says of its result is its own: the caller's result is checked as the caller
          * says) */
-        int result_long = lift_result_long, result_byte = lift_result_byte, result_void = lift_result_void;
+        int result_long = lift_result_long, result_byte = lift_result_byte, result_void = lift_result_void,
+            result_carry = lift_result_carry;
         replacement();
         lift_result_long = result_long;
         lift_result_byte = result_byte;
         lift_result_void = result_void;
+        lift_result_carry = result_carry;
         return;
     }
     /* every call at first, then one in 32 (comparing all the memory takes a while) */
@@ -229,6 +231,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     dos_journal_record();
     original();
     Cpu orig = cpu;
+    int orig_carry = CF();
     memcpy(after_original, mem, MEM_SIZE);
     memcpy(mem, snapshot, MEM_SIZE);
     opl_state_save(opl_after);
@@ -243,6 +246,7 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     lift_result_long = 0;
     lift_result_byte = 0;
     lift_result_void = 0;
+    lift_result_carry = 0;
     dos_journal_replay();
     machine_clock_restore();
     replacement();
@@ -261,6 +265,8 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
         len += (size_t)snprintf(diffs + len, sizeof diffs - len, " " #reg " %04x != %04x", \
                                 (unsigned)orig.reg, (unsigned)cpu.reg);
     if (lift_result_void) { } else if (lift_result_byte) { CHECK(a.b.l) } else { CHECK(a.w) }
+    if (lift_result_carry && orig_carry != CF())
+        len += (size_t)snprintf(diffs + len, sizeof diffs - len, " CF %d != %d", orig_carry, CF());
     if (lift_result_long) { CHECK(d.w) } CHECK(si) CHECK(di) CHECK(bp) CHECK(sp) CHECK(ds) CHECK(ss)
 #undef CHECK
     /* the stack below the caller's frame is the callee's scratch space: not compared */
