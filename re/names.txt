@@ -1085,6 +1085,7 @@ res_1103_004c xms_free_upper_block
 res_1047_000a sound_driver_load
 res_1047_00b8 sound_driver_link
 res_1047_00e9 sound_driver_unload
+res_1047_0103 sound_driver_no_entry
 res_1047_0106 sound_driver_unlink
 res_1059_0006 sound_driver_init
 res_1059_005f sound_driver_shutdown

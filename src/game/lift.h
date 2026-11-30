@@ -215,6 +215,9 @@ void lift_poll(void);
     }                                                                              \
     static void lifted_##name(void)
 #define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
+/* An interrupt handler (or a routine reached by a jump that returns for its caller): the body
+ * itself returns as the original does (RET_IRET, or a jump on to the previous handler). */
+#define LIFTED_INTERRUPT(name) LIFTED_(name, 1, (void)0)
 /* A near replacement that is never checked (as LIFTED_FAR_UNCHECKED). */
 #define LIFTED_NEAR_UNCHECKED(name)                                    \
     static void lifted_##name(void);                                   \

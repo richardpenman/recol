@@ -4,10 +4,10 @@
  *
  * In mode 0x13 the game draws the pointer itself (MOUSE_POINTER_DRAWN): a 16 x 16 image composed
  * over what is under it in the VGA memory past the screen (0xfa00 the background saved, 0xfb00 the
- * pointer composed). Otherwise the mouse driver shows it (int 33h). The routines the driver's
- * callback and the tables at DS:07da jump to (drawing, erasing, merging) stay recompiled. */
-#include "game.h"
-#include "lift.h"
+ * pointer composed). Otherwise the mouse driver shows it (int 33h). The driver calls
+ * mouse_driver_callback when the mouse moves; the pointer's procedures (tables at DS:07da: erase,
+ * draw, merge, show, redraw) are reached by jumps. */
+#include "frame.h"
 
 enum {
     MOUSE_DRIVER_PRESENT = 0x83ac,      /* word: -1 when a mouse driver answered */
@@ -358,4 +358,591 @@ LIFTED_FAR(mouse_initialize) /* int (int install, int video_mode) */
     BX = bx;
     SP = BP;
     BP = POP();
+}
+
+/* ---- the driver's callback and the pointer drawn by the game (mode 0x13) ----
+ *
+ * mouse_driver_callback and mouse_event_handler run on a stack of their own (DS:06cc): their
+ * pushes and the near calls' return addresses there are the original's. */
+
+enum {
+    MOUSE_HANDLER_BUSY = 0x06d2,        /* word: the callback or the handler is running */
+    MOUSE_HANDLER_SAVED_SS = 0x06ce,    /* words: the interrupted stack */
+    MOUSE_HANDLER_SAVED_SP = 0x06d0,
+    MOUSE_HANDLER_STACK_TOP = 0x06cc,
+    POINTER_OFFSET = 0x0588,            /* word: vga_pixel_address of the pointer's top left */
+    POINTER_COLUMN = 0x058c,            /* word: its CX */
+    POINTER_LEFT = 0x0594,              /* words: the top left drawn (the hot spot taken off, at least 0) */
+    POINTER_TOP = 0x0596,
+    POINTER_ROWS = 0x05a0,              /* words (their low bytes used): the rows and columns drawn */
+    POINTER_COLUMNS = 0x05a2,
+    POINTER_CLIP_LEFT = 0x05a4,         /* words: the columns and rows cut off at the left and top */
+    POINTER_CLIP_TOP = 0x05a6,
+    POINTER_IMAGE_START = 0x05a8,       /* word: POINTER_CLIP_TOP * 16 + POINTER_CLIP_LEFT */
+    MERGE_ROWS_COLUMNS = 0x05c6,        /* words: what screen_show_merge_pointer saved: the rows and */
+    MERGE_SAVED = 0x05c8,               /* columns, the offset of the saved pixels and where they */
+    MERGE_SOURCE = 0x05ca,              /* came from in the source */
+    MOUSE_POINTER_MERGE_PROC = 0x07de,
+    MOUSE_POINTER_SHOW_PROC = 0x07e0,
+    MOUSE_POINTER_REDRAW_PROC = 0x07e2,
+    MOUSE_POINTER_REDRAW_VGA = 0x03fa,  /* mode 0x13's redraw (within mouse_pointer_redraw) */
+    SCREEN_WIDTH = 0x140,
+    SCREEN_HEIGHT = 0xc8,
+};
+
+/* A routine of this segment called with the original's return address. */
+static void near_call_at(RecompFn routine, uint16_t return_offset)
+{
+    PUSH(return_offset);
+    routine();
+}
+static void far_call_at(RecompFn routine, uint16_t return_offset)
+{
+    PUSH(MOUSE_SEGMENT);
+    PUSH(return_offset);
+    routine();
+}
+
+/* The pointer moved to (AX: x shifted, DX): erased, drawn there. */
+static void handler_move_pointer(void)
+{
+    PUSH(AX);
+    PUSH(DX);
+    near_call_at(mouse_pointer_erase, 0x02a7);
+    DX = POP();
+    CX = POP();
+    set_data_word(MOUSE_POINTER_X, CX);
+    set_data_word(MOUSE_POINTER_Y, DX);
+    near_call_at(mouse_pointer_draw, 0x02b4);
+}
+
+/* Entered (AX, DS pushed): 0 when already running (returned), else on the handler's stack with
+ * the registers and the flags pushed. */
+static int handler_enter(void)
+{
+    PUSH(AX);
+    PUSH(DS);
+    AX = DATA_SEGMENT;
+    DS = AX;
+    uint16_t busy = data_word(MOUSE_HANDLER_BUSY);
+    FLAGS(F_SUB16, busy, 0, busy);
+    if (busy) {
+        DS = POP();
+        AX = POP();
+        return 0;
+    }
+    set_data_word(MOUSE_HANDLER_BUSY, 1);
+    set_data_word(MOUSE_HANDLER_SAVED_SS, SS);
+    set_data_word(MOUSE_HANDLER_SAVED_SP, SP);
+    SS = AX;
+    SP = MOUSE_HANDLER_STACK_TOP;
+    PUSH(BX); PUSH(CX); PUSH(DX); PUSH(ES); PUSH(SI); PUSH(DI); PUSH(BP); PUSH(DS);
+    PUSH(cpu_get_flags());
+    cpu.df = 0;
+    return 1;
+}
+
+static void handler_leave(void)
+{
+    cpu_set_flags(POP());
+    DS = POP(); BP = POP(); DI = POP(); SI = POP(); ES = POP(); DX = POP(); CX = POP(); BX = POP();
+    SS = data_word(MOUSE_HANDLER_SAVED_SS);
+    SP = data_word(MOUSE_HANDLER_SAVED_SP);
+    set_data_word(MOUSE_HANDLER_BUSY, 0);
+    DS = POP();
+    AX = POP();
+}
+
+/* The driver's call (CX, DX the position): kept while the pointer is held; else the pointer moved
+ * (drawn there if shown, its position kept if hidden). */
+LIFTED_FAR(mouse_driver_callback) /* void (int x in CX, int y in DX) */
+{
+    if (!handler_enter())
+        return;
+    if (data_byte(MOUSE_POINTER_HELD)) {
+        set_data_byte(MOUSE_HELD_EVENT, 0xff);
+        set_data_word(MOUSE_HELD_X, CX);
+        set_data_word(MOUSE_HELD_Y, DX);
+    } else {
+        AX = CX;
+        CL = data_byte(MOUSE_SHIFT_X);
+        AX = (uint16_t)(AX >> (CL & 0x1f));
+        uint8_t level = data_byte(MOUSE_POINTER_LEVEL);
+        if (level == 0)
+            handler_move_pointer();
+        else if (level != 0x80) {
+            set_data_word(MOUSE_POINTER_X, AX);
+            set_data_word(MOUSE_POINTER_Y, DX);
+        }
+    }
+    handler_leave();
+}
+
+/* The pointer moved to (CX, DX) (mouse_pointer_release: the move made while it was held). */
+LIFTED_FAR(mouse_event_handler) /* void (int x in CX, int y in DX) */
+{
+    if (!handler_enter())
+        return;
+    AX = CX;
+    CL = data_byte(MOUSE_SHIFT_X);
+    AX = (uint16_t)(AX >> (CL & 0x1f));
+    handler_move_pointer();
+    handler_leave();
+}
+
+/* Mode 0x13's redraw: the pointer composed again over what was saved under it and copied to the
+ * screen, then released. */
+LIFTED_FAR(mouse_pointer_redraw) /* void (void) */
+{
+    PUSH(ES);
+    PUSH(DI);
+    PUSH(SI);
+    if (!pointer_drawn() || data_byte(MOUSE_POINTER_LEVEL) != 0) {
+        SI = POP();
+        DI = POP();
+        ES = POP();
+        return;
+    }
+    uint16_t procedure = data_word(MOUSE_POINTER_REDRAW_PROC);
+    if (procedure != MOUSE_POINTER_REDRAW_VGA) {
+        /* (another mode's procedure: jumped to, it returns for this function) */
+        cpu_call_near(MOUSE_SEGMENT, procedure);
+        SP = (uint16_t)(SP - 4);
+        return;
+    }
+    near_call_at(mouse_pointer_compose, 0x03fd);
+    AX = data_word(POINTER_SEGMENT);
+    ES = AX;
+    DI = data_word(POINTER_OFFSET);
+    SI = (uint16_t)(POINTER_IMAGE_COMPOSED + data_word(POINTER_IMAGE_START));
+    AH = data_byte(POINTER_ROWS);
+    AL = data_byte(POINTER_COLUMNS);
+    BX = 0x10;
+    DX = SCREEN_WIDTH;
+    PUSH(DS);
+    DS = ES;
+    near_call_at(vga_copy_rows, 0x0420);
+    DS = POP();
+    far_call_at(mouse_pointer_release, 0x0429);
+    SI = POP();
+    DI = POP();
+    ES = POP();
+}
+
+/* The pointer erased (by the mode's procedure, jumped to). */
+LIFTED_NEAR(mouse_pointer_erase) /* void (void) */
+{
+    AX = data_word(POINTER_SEGMENT);
+    ES = AX;
+    DI = data_word(POINTER_OFFSET);
+    cpu_call_near(MOUSE_SEGMENT, data_word(MOUSE_POINTER_ERASE_PROC));
+    SP = (uint16_t)(SP - 2);    /* (the procedure returned for this function) */
+}
+
+/* Mode 0x13: what was under the pointer put back on the screen (ES:DI). */
+LIFTED_NEAR(mouse_pointer_erase_vga) /* void (ES:DI the pointer's top left) */
+{
+    SI = (uint16_t)(POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START));
+    AH = data_byte(POINTER_ROWS);
+    AL = data_byte(POINTER_COLUMNS);
+    BX = 0x10;
+    DX = SCREEN_WIDTH;
+    PUSH(DS);
+    DS = ES;
+    near_call_at(vga_copy_rows, 0x0454);
+    DS = POP();
+}
+
+/* The pointer placed with its hot spot at MOUSE_POINTER_X, Y, clipped to the screen, then drawn by
+ * the mode's procedure (jumped to). */
+LIFTED_NEAR(mouse_pointer_draw) /* void (void) */
+{
+    CX = 0;
+    set_data_word(POINTER_CLIP_LEFT, 0);
+    set_data_word(POINTER_CLIP_TOP, 0);
+    CX = (uint16_t)(data_word(MOUSE_POINTER_X) - data_word(MOUSE_HOT_SPOT_X));
+    DX = (uint16_t)(data_word(MOUSE_POINTER_Y) - data_word(MOUSE_HOT_SPOT_Y));
+    if (CX & 0x8000) {
+        CX = (uint16_t)-CX;
+        set_data_word(POINTER_CLIP_LEFT, CX);
+        CX = 0;
+    }
+    set_data_word(POINTER_LEFT, CX);
+    if (DX & 0x8000) {
+        DX = (uint16_t)-DX;
+        set_data_word(POINTER_CLIP_TOP, DX);
+        DX = 0;
+    }
+    set_data_word(POINTER_TOP, DX);
+    AX = 0x10;
+    if ((int16_t)DX > SCREEN_HEIGHT - 0x10)
+        AX = (uint16_t)(SCREEN_HEIGHT - DX);
+    AX = (uint16_t)(AX - data_word(POINTER_CLIP_TOP));
+    set_data_word(POINTER_ROWS, AX);
+    AX = 0x10;
+    if ((int16_t)CX > SCREEN_WIDTH - 0x10)
+        AX = (uint16_t)(SCREEN_WIDTH - CX);
+    AX = (uint16_t)(AX - data_word(POINTER_CLIP_LEFT));
+    set_data_word(POINTER_COLUMNS, AX);
+    far_call_at(vga_pixel_address, 0x04bb);
+    AX = ES;
+    set_data_word(POINTER_SEGMENT, AX);
+    set_data_word(POINTER_OFFSET, DI);
+    set_data_word(POINTER_COLUMN, CX);
+    cpu_call_near(MOUSE_SEGMENT, data_word(MOUSE_POINTER_DRAW_PROC));
+    SP = (uint16_t)(SP - 2);
+}
+
+/* Mode 0x13: what is under the pointer (ES:DI) saved, the pointer composed over it and copied to
+ * the screen. */
+LIFTED_NEAR(mouse_pointer_draw_vga) /* void (ES:DI the pointer's top left) */
+{
+    SI = DI;
+    DI = POINTER_IMAGE_SAVED;
+    AX = 0x10;
+    MUL16(data_word(POINTER_CLIP_TOP));
+    AX = (uint16_t)(AX + data_word(POINTER_CLIP_LEFT));
+    set_data_word(POINTER_IMAGE_START, AX);
+    DI = (uint16_t)(DI + AX);
+    AH = data_byte(POINTER_ROWS);
+    AL = data_byte(POINTER_COLUMNS);
+    BX = SCREEN_WIDTH;
+    DX = 0x10;
+    PUSH(DS);
+    DS = ES;
+    near_call_at(vga_copy_rows, 0x04f4);
+    DS = POP();
+    near_call_at(mouse_pointer_compose, 0x04f8);
+    DI = data_word(POINTER_OFFSET);
+    SI = (uint16_t)(POINTER_IMAGE_COMPOSED + data_word(POINTER_IMAGE_START));
+    AH = data_byte(POINTER_ROWS);
+    AL = data_byte(POINTER_COLUMNS);
+    DX = SCREEN_WIDTH;
+    BX = 0x10;
+    PUSH(DS);
+    DS = ES;
+    near_call_at(vga_copy_rows, 0x0516);
+    DS = POP();
+}
+
+/* Before screen_show copies its rectangle: if the pointer (drawn and shown) overlaps it, the part
+ * inside worked out (in the frame) and merged into the source by the mode's procedure (jumped to),
+ * which returns -1; else 0. */
+LIFTED_FAR(mouse_pointer_hide_if_in_area) /* int (void) */
+{
+    enum { ROWS = 6, COLUMNS = 8, SOURCE_ROW = 0xa, SOURCE_COLUMN = 0xc, IMAGE_ROW = 2, IMAGE_COLUMN = 4 };
+    frame_enter(0x12);
+    PUSH(ES);
+    PUSH(DI);
+    PUSH(SI);
+    AX = 0;
+    if (pointer_drawn() && data_byte(MOUSE_POINTER_LEVEL) == 0) {
+        SI = (uint16_t)(0x10 - data_word(POINTER_CLIP_LEFT));
+        DI = (uint16_t)(0x10 - data_word(POINTER_CLIP_TOP));
+        CX = data_word(POINTER_LEFT);
+        int16_t left = (int16_t)data_word(SHOW_CLIP_LEFT), right = (int16_t)data_word(SHOW_CLIP_RIGHT);
+        int16_t top = (int16_t)data_word(SHOW_CLIP_TOP), bottom = (int16_t)data_word(SHOW_CLIP_BOTTOM);
+        int inside = 0;
+        if ((int16_t)CX <= right) {
+            DX = (uint16_t)(CX + SI - 1);
+            if ((int16_t)DX >= left) {
+                AX = data_word(POINTER_TOP);
+                if ((int16_t)AX <= bottom) {
+                    BX = (uint16_t)(AX + DI - 1);
+                    if ((int16_t)BX >= top)
+                        inside = 1;
+                }
+            }
+        }
+        if (inside) {
+            if ((int16_t)AX < top) {
+                AX = (uint16_t)(AX - top);
+                BX = AX;
+                AX = (uint16_t)-AX;
+                slw(IMAGE_ROW, AX);
+                BX = (uint16_t)(BX + DI);
+                slb(ROWS, BL);
+                slw(SOURCE_ROW, 0);
+            } else {
+                AX = (uint16_t)(AX - top);
+                slw(SOURCE_ROW, AX);
+                slw(IMAGE_ROW, 0);
+                if ((int16_t)BX > bottom) {
+                    BX = (uint16_t)(BX - bottom);
+                    AX = (uint16_t)(DI - BX);
+                } else {
+                    BX = (uint16_t)(BX - bottom);
+                    AX = DI;
+                }
+                slb(ROWS, AL);
+            }
+            if ((int16_t)CX < left) {
+                CX = (uint16_t)(CX - left);
+                DX = CX;
+                CX = (uint16_t)-CX;
+                slw(IMAGE_COLUMN, CX);
+                DX = (uint16_t)(DX + SI);
+                slb(COLUMNS, DL);
+                slw(SOURCE_COLUMN, 0);
+            } else {
+                CX = (uint16_t)(CX - left);
+                slw(SOURCE_COLUMN, CX);
+                slw(IMAGE_COLUMN, 0);
+                if ((int16_t)DX > right) {
+                    DX = (uint16_t)(DX - right);
+                    CX = (uint16_t)(SI - DX);
+                } else {
+                    DX = (uint16_t)(DX - right);
+                    CX = SI;
+                }
+                slb(COLUMNS, CL);
+            }
+            /* (the procedure ends this function: its pops, leave and return) */
+            cpu_call_far(MOUSE_SEGMENT, data_word(MOUSE_POINTER_MERGE_PROC));
+            SP = (uint16_t)(SP - 4);
+            return;
+        }
+        AX = 0;
+    }
+    SI = POP();
+    DI = POP();
+    ES = POP();
+    frame_leave();
+}
+
+/* Mode 0x13, jumped to by mouse_pointer_hide_if_in_area (in its frame): the source's pixels under
+ * the pointer saved (POINTER_IMAGE_SAVED), the pointer composed over them and copied into the
+ * source; -1. */
+LIFTED_FAR(screen_show_merge_pointer) /* int (mouse_pointer_hide_if_in_area's frame) */
+{
+    AX = lw(0xa);
+    MUL16(data_word(SHOW_SOURCE_WIDTH));
+    SI = (uint16_t)(lw(0xc) + AX + data_word(SHOW_ORIGIN_ADDRESS));
+    AX = lw(2);
+    MUL16(0x10);
+    DI = (uint16_t)(POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START) + AX + lw(4));
+    BX = data_word(SHOW_SOURCE_WIDTH);
+    DX = 0x10;
+    AH = (uint8_t)lb(6);
+    AL = (uint8_t)lb(8);
+    PUSH(SI);
+    PUSH(DI);
+    PUSH(AX);
+    CX = data_word(POINTER_SEGMENT);
+    ES = CX;
+    CX = data_word(SHOW_SOURCE_SEGMENT);
+    PUSH(CX);
+    PUSH(DS);
+    DS = CX;
+    near_call_at(vga_copy_rows, 0x06c9);
+    DS = POP();
+    near_call_at(mouse_pointer_compose, 0x06cd);
+    ES = POP();
+    AX = POP();
+    SI = POP();
+    DI = POP();
+    set_data_word(MERGE_ROWS_COLUMNS, AX);
+    set_data_word(MERGE_SAVED, SI);
+    set_data_word(MERGE_SOURCE, DI);
+    SI = (uint16_t)(SI + 0x100);
+    BX = 0x10;
+    DX = data_word(SHOW_SOURCE_WIDTH);
+    PUSH(DS);
+    CX = data_word(POINTER_SEGMENT);
+    DS = CX;
+    near_call_at(vga_copy_rows, 0x06f1);
+    DS = POP();
+    AX = 0xffff;
+    SI = POP();
+    DI = POP();
+    ES = POP();
+    frame_leave();
+}
+
+/* After screen_show: the source's pixels the pointer was merged into put back (the mode's
+ * procedure, jumped to). */
+LIFTED_FAR(mouse_pointer_show) /* void (void) */
+{
+    PUSH(ES);
+    PUSH(DI);
+    PUSH(SI);
+    AX = data_word(MERGE_ROWS_COLUMNS);
+    SI = data_word(MERGE_SAVED);
+    DI = data_word(MERGE_SOURCE);
+    cpu_call_near(MOUSE_SEGMENT, data_word(MOUSE_POINTER_SHOW_PROC));
+    SP = (uint16_t)(SP - 4);
+}
+
+/* Mode 0x13, jumped to by mouse_pointer_show: the saved rows copied back into the source. */
+LIFTED_FAR(screen_show_copy_rows) /* void (rows and columns in AX, saved at SI, source at DI) */
+{
+    CX = data_word(SHOW_SOURCE_SEGMENT);
+    ES = CX;
+    BX = 0x10;
+    DX = data_word(SHOW_SOURCE_WIDTH);
+    PUSH(DS);
+    CX = data_word(POINTER_SEGMENT);
+    DS = CX;
+    near_call_at(vga_copy_rows, 0x0726);
+    DS = POP();
+    SI = POP();
+    DI = POP();
+    ES = POP();
+}
+
+/* Whether the mouse (MOUSE_X, MOUSE_Y) is in the rectangle. */
+LIFTED_FAR_POPPING(mouse_within_bounds, 2) /* int (int left in AX, int top in DX, int right in BX, int bottom) */
+{
+    PUSH(BP);
+    BP = SP;
+    CX = data_word(MOUSE_X);
+    uint16_t inside = 0;
+    if ((int16_t)AX <= (int16_t)CX && (int16_t)BX >= (int16_t)CX) {
+        BX = data_word(MOUSE_Y);
+        if ((int16_t)DX <= (int16_t)BX && (int16_t)frame_arg(0) >= (int16_t)BX)
+            inside = 1;
+    }
+    AX = inside;
+    BP = POP();
+}
+
+/* ---- the pointer's image: a sprite drawn into a 16 x 16 surface ---- */
+
+enum {
+    POINTER_HOT_SPOT_X = 0x262c,        /* words: the hot spot of the image set last */
+    POINTER_HOT_SPOT_Y = 0x262e,
+};
+
+/* The new image (the frame's surface record at `image`, its hot spot hot_x, hot_y, also in the
+ * frame at hot_x_local, hot_y_local) copied to the pointer's: just redrawn if the hot spot is the
+ * same, else the pointer hidden, the hot spot set, and shown again. */
+static void pointer_set_image(uint16_t image, int16_t hot_x, int16_t hot_y, uint16_t hot_x_local,
+                              uint16_t hot_y_local)
+{
+    int same = hot_x == (int16_t)data_word(POINTER_HOT_SPOT_X) && hot_y == (int16_t)data_word(POINTER_HOT_SPOT_Y);
+    if (same) {
+        call_far_function(mouse_pointer_hold_if_drawn, 0);
+    } else {
+        set_data_word(POINTER_HOT_SPOT_X, U16(hot_x));
+        set_data_word(POINTER_HOT_SPOT_Y, U16(hot_y));
+        call_far_function(mouse_pointer_hide, 0);
+        call_far_function(mouse_pointer_set_hot_spot, 2, lw(hot_x_local), lw(hot_y_local));
+    }
+    AX = 0;
+    DX = 0;
+    BX = 0x10;
+    call_far_function_popping(surface_copy_rectangle, 9, 0x10, data_word(MOUSE_POINTER_SURFACE),
+                              data_word(MOUSE_POINTER_SURFACE + 2), data_word(MOUSE_POINTER_SURFACE + 4),
+                              data_word(MOUSE_POINTER_SURFACE + 6), lw(image), lw((uint16_t)(image - 2)),
+                              lw((uint16_t)(image - 4)), lw((uint16_t)(image - 6)));
+    call_far_function(same ? mouse_pointer_redraw : mouse_pointer_unhide, 0);
+}
+
+/* A surface record in the frame (at `record`: height, width, pixels) over the pixels at `pixels`,
+ * filled with 0xff (transparent). */
+static void frame_surface(uint16_t record, uint16_t size, uint16_t pixels)
+{
+    slw(record, size);
+    slw((uint16_t)(record - 2), size);
+    for (uint16_t i = 0; i < 4; i++)
+        slb((uint16_t)(record - 4 - i), 0);
+    DI = lea((uint16_t)(record - 8));
+    ES = SS;
+    CX = 0;
+}
+
+static void frame_surface_fill(uint16_t record, uint16_t pixels)
+{
+    AX = lea(pixels);
+    slw((uint16_t)(record - 4), AX);
+    slw((uint16_t)(record - 6), SS);
+    AL = 0xff;
+    call_far_function_popping(surface_fill, 4, lw(record), lw((uint16_t)(record - 2)), lea(pixels), SS);
+}
+
+/* The pointer's image: sprite `index` of the sheet, drawn into a 17 x 17 surface whose last row and
+ * column mark the hot spot (the last row whose column 16 is drawn, the last column whose row 16
+ * is). */
+LIFTED_FAR_POPPING(mouse_pointer_set_image, 4) /* void (int index in AX, SpriteSet far *sheet) */
+{
+    enum { INDEX = 0x134, PIXELS = 0x132, SURFACE = 0x10, HOT_Y = 8, HOT_X = 6 };
+    frame_enter(PIXELS);
+    PUSH(AX);
+    PUSH(DI);
+    PUSH(SI);
+    frame_surface(SURFACE, 0x11, PIXELS);
+    frame_surface_fill(SURFACE, PIXELS);
+    DX = 0;
+    slw(HOT_X, 0);
+    slw(HOT_Y, 0);
+    AX = lw(INDEX);
+    BX = lea(SURFACE);
+    call_far_function_popping(sprite_draw, 3, 0, frame_arg(0), frame_arg(1));
+    slw(2, 0);
+    slw(4, lea(PIXELS) + 0x10);
+    uint16_t hot_y = 0, hot_x = 0;
+    for (uint16_t i = 0; i < 0x10; i++) {
+        if (data_byte((uint16_t)(lea(PIXELS) + 0x10 + 0x11 * i)) != 0xff)
+            hot_y = i;
+        if (RB(SS, (uint16_t)(lea(PIXELS) + 0x110 + i)) != 0xff)
+            hot_x = i;
+    }
+    slw(HOT_Y, hot_y);
+    slw(HOT_X, hot_x);
+    pointer_set_image(SURFACE, (int16_t)hot_x, (int16_t)hot_y, HOT_X, HOT_Y);
+    SI = POP();
+    DI = POP();
+    frame_leave();
+}
+
+/* The pointer's image: sprite `index` of the sheet in a 16 x 16 surface, its hot spot at its
+ * middle; with `shadow`, over its silhouette in colour 0 (the sprite drawn 2 pixels to the
+ * right). */
+LIFTED_FAR_POPPING(mouse_pointer_set_image_centred, 4) /* void (int index in AX, int shadow in DX,
+                                                          SpriteSet far *sheet) */
+{
+    enum { SHADOW = 0x110, INDEX = 0x112, PIXELS = 0x10e, SURFACE = 0xe, SPRITE_X = 4, HOT_X = 6, HOT_Y = 2 };
+    frame_enter(PIXELS);
+    PUSH(DX);
+    PUSH(AX);
+    PUSH(DI);
+    PUSH(SI);
+    frame_surface(SURFACE, 0x10, PIXELS);
+    slw(SPRITE_X, 0);
+    frame_surface_fill(SURFACE, PIXELS);
+    SI = frame_arg(0);
+    if (lw(SHADOW)) {
+        AX = lw(INDEX);
+        BX = lea(SURFACE);
+        DX = 0;
+        call_far_function_popping(sprite_draw_silhouette, 4, 0, 0, SI, frame_arg(1));
+        slw(SPRITE_X, 2);
+    }
+    AX = frame_arg(1);
+    DI = AX;
+    AX = lw(INDEX);
+    BX = lea(SURFACE);
+    DX = lw(SPRITE_X);
+    call_far_function_popping(sprite_draw, 3, 0, SI, DI);
+    AX = (uint16_t)(lw(INDEX) * 12);
+    ES = DI;
+    SI = (uint16_t)(SI + AX);
+    AX = (uint16_t)((int16_t)RW(ES, (uint16_t)(SI + 0x3e)) >> 1);
+    slw(HOT_X, AX);
+    CX = (uint16_t)((int16_t)RW(ES, (uint16_t)(SI + 0x40)) >> 1);
+    slw(HOT_Y, CX);
+    pointer_set_image(SURFACE, (int16_t)AX, (int16_t)CX, HOT_X, HOT_Y);
+    SI = POP();
+    DI = POP();
+    frame_leave();
+}
+
+/* The screen_show settings for the whole screen surface (SCREEN_SURFACE). */
+LIFTED_FAR(screen_show_init) /* void (void) */
+{
+    call_far_function(screen_show_set_source, 3, data_word(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 6),
+                      data_word(SCREEN_SURFACE + 2));
+    call_far_function(screen_show_set_clip, 4, 0, 0, (uint16_t)(data_word(SCREEN_SURFACE + 2) - 1),
+                      (uint16_t)(data_word(SCREEN_SURFACE) - 1));
+    call_far_function(screen_show_set_origin, 2, 0, 0);
 }

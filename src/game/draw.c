@@ -503,6 +503,7 @@ typedef struct {
     int16_t first_row, end_row;         /* the visible rows */
     int one_colour;                 /* all the opaque pixels in `colour` */
     uint8_t colour;
+    int behind;                     /* only over pixels of colour 0 (sprite_draw_behind) */
     const uint8_t *keep;            /* scaled: per source column and row, 0 if left out */
     int16_t source_rows;            /* scaled: the source's height */
     uint8_t *host_row;              /* on a host surface: the first visible row (offset: the column) */
@@ -532,7 +533,7 @@ static int draw_sprite_row(const SpriteDrawing *drawing, Reader *reader, uint8_t
     do {                                                                                      \
         if (!keep || ((uint16_t)source < KEEP_SIZE && keep[(uint16_t)source])) {              \
             if (column >= first && column < end) {                                            \
-                if ((value) != SPRITE_TRANSPARENT)                                            \
+                if ((value) != SPRITE_TRANSPARENT && (!drawing->behind || base[offset] == 0)) \
                     base[offset] = drawing->one_colour ? drawing->colour : (value);           \
                 offset = (uint16_t)(offset + drawing->step);                                  \
             }                                                                                 \
@@ -656,11 +657,12 @@ static void draw_sprite_at(SpriteDrawing *drawing, const Surface *surface, FarPo
 /* The sprite with its top left at (x, y), clipped to the surface; the index's top bit mirrors it
  * (left to right). With one_colour, its opaque pixels all in that colour. */
 static void draw_sprite(const Surface *surface, FarPointer sheet, uint16_t index, int16_t x, int16_t y,
-                        int one_colour, uint8_t colour)
+                        int one_colour, uint8_t colour, int behind)
 {
     SpriteFrame frame = sprite_frame(sheet, index);
     SpriteDrawing drawing = {0};
     drawing.one_colour = one_colour;
+    drawing.behind = behind;
     drawing.colour = colour;
     draw_sprite_at(&drawing, surface, frame.rows, index & 0x8000, x, y, frame.width, frame.height);
 }
@@ -669,7 +671,7 @@ LIFTED_FAR_POPPING(sprite_draw, 6) /* void (int index in AX, int x in DX, Surfac
                                       SpriteSet far *sheet) */
 {
     Surface surface = surface_record(DS, BX);
-    draw_sprite(&surface, arg_far_pointer(1), AX, (int16_t)DX, (int16_t)arg_far(0), 0, 0);
+    draw_sprite(&surface, arg_far_pointer(1), AX, (int16_t)DX, (int16_t)arg_far(0), 0, 0, 0);
     return_nothing();
 }
 
@@ -678,14 +680,14 @@ LIFTED_FAR_POPPING(sprite_draw_silhouette, 8) /* void (int index in AX, int x in
                                                  char colour, int y, SpriteSet far *sheet) */
 {
     Surface surface = surface_record(DS, BX);
-    draw_sprite(&surface, arg_far_pointer(2), AX, (int16_t)DX, (int16_t)arg_far(1), 1, (uint8_t)arg_far(0));
+    draw_sprite(&surface, arg_far_pointer(2), AX, (int16_t)DX, (int16_t)arg_far(1), 1, (uint8_t)arg_far(0), 0);
     return_nothing();
 }
 
 /* The sprite scaled to `scale` percent (at most 100: pixels are left out), centred on x with its
  * bottom row at y. Returns the top row (the original keeps it in its argument). */
 static int16_t draw_sprite_scaled(const Surface *surface, FarPointer sheet, uint16_t index, int16_t x, int16_t y,
-                                  int16_t scale)
+                                  int16_t scale, int behind)
 {
     SpriteFrame frame = sprite_frame(sheet, index);
     /* per source column (and row): drawn or left out, the error carried from one to the next */
@@ -712,6 +714,7 @@ static int16_t draw_sprite_scaled(const Surface *surface, FarPointer sheet, uint
     SpriteDrawing drawing = {0};
     drawing.keep = keep;
     drawing.source_rows = frame.height;
+    drawing.behind = behind;
     draw_sprite_at(&drawing, surface, frame.rows, index & 0x8000, x, y, width, height);
     return y;
 }
@@ -721,8 +724,63 @@ LIFTED_FAR_POPPING(sprite_draw_scaled, 8) /* void (int index in AX, int x in DX,
 {
     Surface surface = surface_record(DS, BX);
     set_arg_far(1, (uint16_t)draw_sprite_scaled(&surface, arg_far_pointer(2), AX, (int16_t)DX, (int16_t)arg_far(1),
-                                                (int16_t)arg_far(0)));
+                                                (int16_t)arg_far(0), 0));
     return_nothing();
+}
+
+/* The same two drawn behind what is on the surface: only over its pixels of colour 0 (segments
+ * 0d99 and 0dba). */
+LIFTED_FAR_POPPING(sprite_draw_behind, 6) /* void (int index in AX, int x in DX, Surface *surface in BX, int y,
+                                             SpriteSet far *sheet) */
+{
+    Surface surface = surface_record(DS, BX);
+    draw_sprite(&surface, arg_far_pointer(1), AX, (int16_t)DX, (int16_t)arg_far(0), 0, 0, 1);
+    return_nothing();
+}
+
+LIFTED_FAR_POPPING(sprite_draw_scaled_behind, 8) /* void (int index in AX, int x in DX, Surface *surface in BX,
+                                                    int scale, int y, SpriteSet far *sheet) */
+{
+    Surface surface = surface_record(DS, BX);
+    set_arg_far(1, (uint16_t)draw_sprite_scaled(&surface, arg_far_pointer(2), AX, (int16_t)DX, (int16_t)arg_far(1),
+                                                (int16_t)arg_far(0), 1));
+    return_nothing();
+}
+
+/* The rectangle a sprite scaled to `scale` percent covers, centred on x with its bottom row at y
+ * (as sprite_draw_scaled places it): x, y, width and height into the record (+4 to +10). */
+LIFTED_FAR_POPPING(sprite_scaled_rectangle, 10) /* void (int index in AX, int x in DX, int y in BX,
+                                                   Rectangle far *rectangle, int scale, SpriteSet far *sheet) */
+{
+    PUSH(BP);
+    BP = SP;
+    PUSH(BX);
+    PUSH(DX);
+    PUSH(DI);
+    PUSH(SI);
+    int16_t x = (int16_t)DX, y = (int16_t)BX;
+    FarPointer sheet = arg_far_pointer(3), rectangle = arg_far_pointer(0);
+    uint16_t scale = arg_far(2);
+    uint16_t record = (uint16_t)(AX * SPRITE_FRAME_SIZE + sheet.offset + SPRITE_FRAMES);
+    /* (the products' high words dropped, as the original's) */
+    uint16_t width = (uint16_t)((uint16_t)(RW(sheet.segment, (uint16_t)(record + SPRITE_FRAME_WIDTH)) * scale) + 50);
+    width /= 100;
+    set_far_word(rectangle, 8, width);
+    uint16_t product = (uint16_t)((uint16_t)(RW(sheet.segment, (uint16_t)(record + SPRITE_FRAME_HEIGHT)) * scale) + 50);
+    uint16_t height = product / 100;
+    set_far_word(rectangle, 10, height);
+    set_far_word(rectangle, 4, (uint16_t)(x - (int16_t)(width >> 1)));
+    AX = (uint16_t)(y - height + 1);
+    set_far_word(rectangle, 6, AX);
+    DX = product % 100;
+    CX = 100;
+    BX = rectangle.offset;
+    ES = rectangle.segment;
+    DS = DATA_SEGMENT;
+    SI = POP();
+    DI = POP();
+    SP = BP;
+    BP = POP();
 }
 
 /* ---- terrain tiles (TERRAIN.SS in memory: 16x16 pixels a tile, 256 bytes each) ---- */

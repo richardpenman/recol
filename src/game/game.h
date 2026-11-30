@@ -2513,4 +2513,36 @@ enum {
     SCORED_SECTION = 0xf93,                 /* "SCORED" */
 };
 
+/* The resident code's hardware and support routines (timer.c, vga.c, mouse.c, madspack_fab.c):
+ * the data segment, the timer interrupt's state, the palette's colour cycles. */
+enum {
+    DATA_SEGMENT = 0x1c6a,          /* DGROUP: where DS points */
+    TIMER_SAVED_SS = 0x037d,        /* words: the interrupted stack (the handler runs on DS:0484) */
+    TIMER_SAVED_SP = 0x037b,
+    TIMER_CALLBACK_SAVED_SS = 0x0381,   /* words: the same kept while the callback runs (on DS:0384) */
+    TIMER_CALLBACK_SAVED_SP = 0x037f,
+    TIMER_BIOS_COUNTDOWN = 0x0377,  /* byte: counts down from 3: the BIOS's handler is called at 0 */
+    TIMER_UNUSED_COUNTDOWN = 0x0378,    /* byte: set to 1 by timer_install, not used */
+    TIMER_CLOCK = 0x92e8,           /* long: the game's clock, every 10th interrupt (about 61 a
+                                       second); CLOCK_SOURCE points at it once installed */
+    TIMER_CHAIN_PENDING = 0x92ec,   /* word: the BIOS's handler is due at the next interrupt (the
+                                       callback ran instead) */
+    TIMER_CALLBACK_MISSED = 0x92ee, /* word: the times the callback was still running */
+    TIMER_CALLBACK_SET = 0x92f0,    /* word: nonzero when TIMER_CALLBACK is set */
+    TIMER_CALLBACK_RUNNING = 0x92f2,    /* word */
+    CLOCK_SOURCE = 0x267a,          /* far pointer: the long clock_ticks reads (TIMER_CLOCK, or the
+                                       BIOS's 0040:006c) */
+    PALETTE_CYCLE_RECORDS = 0x92a0, /* 4 bytes per cycle (PALETTE_CYCLES' count): */
+    PALETTE_CYCLE_POSITION = 1,     /*   byte 0 the colours, 1 the position reached, 2 the first */
+    PALETTE_CYCLE_FIRST = 2,        /*   colour, 3 the clock ticks between steps */
+    PALETTE_CYCLE_DELAY = 3,
+    PALETTE_CYCLE_TIMES = 0x92c4,   /* longs[8]: the clock at each cycle's last step */
+    PALETTE_CYCLE_COLORS = 0x92c2,  /* word: the cycles' colours (written from the first cycle's) */
+    PALETTE_CYCLE_DIVIDER = 0x92c0, /* word: palette_cycle_step works at every this many calls (3
+                                       with more than 16 colours) */
+    PALETTE_CYCLE_CALLS = 0x0374,   /* word: the calls since */
+    PALETTE_CYCLE_SAVED = 0x2d06,   /* 3 bytes: the colour moved round */
+    MADSPACK_METHODS_READY = 0x26c9,    /* byte: madspack_init_methods ran */
+};
+
 #endif
