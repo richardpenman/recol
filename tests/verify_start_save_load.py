@@ -3,11 +3,13 @@ replacement checked against the recompiled original it replaces (RECOL_VERIFY), 
 verify_start_save_load.py GAME_DIR
 
 The games, each on a scratch copy of the game folder (the saves go there):
-- newworld: a New World game at the second level as the French, saved into the fourth slot from the
-  GAME menu, loaded back, then the bundled saves of the first and the ninth slots loaded;
-- america: an America game (the original map) at the fourth level as the Dutch;
+- newworld: a New World game at the second level as the Spanish, saved into the fourth slot from
+  the GAME menu, loaded back, then the bundled saves of the first and the ninth slots loaded;
+- america: an America game (the original map) at the fourth level as the Dutch (the King's audience
+  has its own text for them);
 - opening: the opening menu's LOAD Game (no map yet: the game's map allocated for the file);
-- spanish: a New World game at the easiest level (the tutorial) as the Spanish.
+- french: a New World game at the easiest level (the tutorial's hints on) as the French;
+- mapfile: an America game from a map file chosen in the list of the .MP files (AMER2.MP).
 Each is played twice: with every replacement checked, then with the callers of other replacements
 unchecked (CALLERS), so that what they call is checked on its own calls. Then the newworld game is
 played twice more without the checks, with the replacements and with the originals of the saving
@@ -32,14 +34,17 @@ def shot(name):
     return ['shot %s\n' % name]
 
 
-def new_game(begin_downs=0, difficulty_downs=0, nation_downs=0, america=False):
-    """The opening's choice, the difficulty, the nation, the leader's name, the nation's two
-    introductions, the King's audience, the voyage, the captain's advice."""
+def new_game(begin_downs=0, difficulty_downs=0, nation_keys=(), america=False, map_file=False):
+    """The opening's choice, the difficulty, the nation (the flags in two rows: England, France;
+    Spain, the Netherlands), the leader's name, the nation's two introductions, the King's
+    audience, the voyage, the captain's advice."""
     lines = ['wait 6\n'] + keys(*(['Down'] * begin_downs), wait=0.5) + keys('Return', wait=4)
-    if america:
+    if map_file:                                # a map prepared with the map editor: the first file
+        lines += keys('Down', wait=0.5) + keys('Return', wait=4) + shot('map_files') + keys('Return', wait=4)
+    elif america:
         lines += keys('Return', wait=4)         # the original Americas map
     lines += keys(*(['Down'] * difficulty_downs), wait=0.5) + keys('Return', wait=4) + shot('difficulty')
-    lines += keys(*(['Down'] * nation_downs), wait=0.5) + keys('Return', wait=4) + shot('nation')
+    lines += keys(*nation_keys, wait=0.5) + keys('Return', wait=4) + shot('nation')
     lines += keys('Return', wait=4) + shot('name')
     lines += keys('Return', 'Return', wait=6) + shot('king')
     lines += keys('Return', 'Return', wait=6) + ['wait 50\n'] + shot('start') + keys('Return', wait=3)
@@ -64,11 +69,12 @@ def load(slot):
 
 SAVE_SLOT = 3
 GAMES = {
-    'newworld': new_game(0, 1, 1) + save(SAVE_SLOT) + load(SAVE_SLOT) + load(0) + load(8),
-    'america': new_game(1, 3, 3, america=True) + shot('america'),
+    'newworld': new_game(0, 1, ['Down']) + save(SAVE_SLOT) + load(SAVE_SLOT) + load(0) + load(8),
+    'america': new_game(1, 3, ['Down', 'Right'], america=True) + shot('america'),
     'opening': ['wait 6\n'] + keys('Down', 'Down', 'Down', wait=0.5) + keys('Return', wait=4) + shot('load_list') +
     keys('Return', wait=8) + shot('loaded') + keys('Return', wait=4) + shot('game'),
-    'spanish': new_game(0, 0, 2) + shot('spanish'),
+    'french': new_game(0, 0, ['Right']) + shot('french'),
+    'mapfile': new_game(1, 2, [], map_file=True) + shot('mapfile'),
 }
 
 # The callers of other replacements (what they call is not checked while they are).
