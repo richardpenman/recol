@@ -141,7 +141,7 @@ int lift_result_long, lift_result_byte, lift_result_void;
 static struct {
     const char *name;
     long seen, calls, failures;
-} verified[1024];
+} verified[2048];
 static int verified_count;
 
 static void print_verify_summary(void)
@@ -149,6 +149,16 @@ static void print_verify_summary(void)
     for (int i = 0; i < verified_count; i++)
         fprintf(stderr, "verified %s: %ld of %ld calls, %ld differing\n", verified[i].name, verified[i].calls,
                 verified[i].seen, verified[i].failures);
+    /* RECOL_VERIFY_SUMMARY=file: the whole summary appended to the file too (the tests print only
+     * its end): which replacements ran at all */
+    const char *path = getenv("RECOL_VERIFY_SUMMARY");
+    FILE *file = path ? fopen(path, "a") : NULL;
+    if (file) {
+        for (int i = 0; i < verified_count; i++)
+            fprintf(file, "verified %s: %ld of %ld calls, %ld differing\n", verified[i].name, verified[i].calls,
+                    verified[i].seen, verified[i].failures);
+        fclose(file);
+    }
 }
 
 static int verified_index(const char *name)
@@ -158,8 +168,8 @@ static int verified_index(const char *name)
             return i;
     if (verified_count == 0)
         atexit(print_verify_summary);
-    if (verified_count == 1024)
-        return 1023;
+    if (verified_count == 2048)
+        return 2047;
     verified[verified_count].name = name;
     return verified_count++;
 }
