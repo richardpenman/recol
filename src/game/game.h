@@ -849,6 +849,131 @@ enum {
     WATER_NEIGHBOUR_Y = 0x8dbc,
 };
 
+/* ---- the palette, the sound driver, the debug log (overlay 30, hardware.c) ---- */
+enum {
+    PALETTE_FAST_WRITES = 0x080a,       /* word: the DAC takes a palette with rep outsb (0 after
+                                           palette_measure_speed: written a byte at a time) */
+    PALETTE_COLOURS_PER_RETRACE = 0x0804,   /* words: palette_measure_speed's result: the palette */
+    PALETTE_BYTES_PER_RETRACE = 0x0806,     /* written in one retrace (colours x 14, bytes x 3) */
+    PALETTE_SPEED_MEASURED = 0x0800,    /* word */
+    MAP_NUMBER_SURFACE = 0x25ac,        /* a surface record over the VGA screen (map_tile_draw_number) */
+    READ_BINARY_MODE = 0x25f2,          /* "rb" (palette_load) */
+    CYCLES_FILE_MODE = 0x25f6,          /* "rb" */
+    CYCLES_FILE_NAME = 0x25f9,          /* "CYCLE.DAT" */
+    SOUND_DRIVER_PATH_GIVEN = 0x2606,   /* word: the driver's name is a path (not in the game's folder) */
+    DEBUG_LOG_OPENED = 0x25f0,          /* byte: VICEROY.LOG was made this run (appended to after) */
+    DEBUG_LOG_NAME = 0x25c4,            /* "VICEROY.LOG", opened "wt" (DEBUG_LOG_CREATE_MODE) */
+    DEBUG_LOG_CREATE_MODE = 0x25c1,
+    DEBUG_LOG_NAME_AGAIN = 0x25d3,      /* "VICEROY.LOG", opened "at" */
+    DEBUG_LOG_APPEND_MODE = 0x25d0,
+    DEBUG_LOG_FORMAT = 0x25df,          /* "(%d, %d, %d) %s\n" */
+};
+
+/* ---- MADSPACK files (overlay 28: madspack_files.c, madspack_entries.c) ---- */
+/* A MADSPACK file's record. */
+enum {
+    MADSPACK_OPEN = 0x00,           /* word: the file is open */
+    MADSPACK_READ_ONLY = 0x02,      /* word: the header is not written back when closed */
+    MADSPACK_IN_MEMORY = 0x04,      /* byte: 1 or 2: the "file" is in memory */
+    MADSPACK_FILE = 0x06,           /* word: its FILE */
+    MADSPACK_POSITION = 0x0c,       /* long: (in memory) */
+    MADSPACK_REMAINING = 0x10,      /* long: (in memory: 0x4000ffff) */
+    MADSPACK_HEADER = 0x1a,         /* the header written back (0xb0 bytes) */
+    MADSPACK_HEADER_SIZE = 0xb0,
+    MADSPACK_ENTRY_COMPRESSION = 0x2b,  /* byte */
+    MADSPACK_UNKNOWN_08 = 0x08,         /* word: -1 when opened */
+    MADSPACK_TOTAL_SIZE = 0x14,         /* long: the entries' sizes added (when read) */
+    MADSPACK_NEXT_ENTRY = 0x18,         /* word: the entry madspack_read reads next */
+    MADSPACK_ENTRY_COUNT = 0x28,        /* word (in the header) */
+    MADSPACK_ENTRIES = 0x2a,            /* 10-byte records (in the header): */
+    MADSPACK_ENTRY_RECORD = 10,
+    MADSPACK_ENTRY_KIND = 0,            /* byte: the compression (0: stored) */
+    MADSPACK_ENTRY_SIZE = 2,            /* long */
+    MADSPACK_ENTRY_PACKED_SIZE = 6,     /* long: in the file */
+    MADSPACK_HEADER_FIRST_BYTES = 0x10, /* the header's bytes read first (the signature) */
+    MADSPACK_SIGNATURE_LENGTH = 12,
+};
+
+enum {
+    MADSPACK_WORK_BUFFER = 0x245a,  /* far pointer: a buffer the caller lends (0: allocate one) */
+    MADSPACK_BUFFER = 0xa622,       /* far pointer: the work buffer in use */
+    MADSPACK_BUFFER_SIZE = 0xa626,  /* word */
+    MADSPACK_WRITE_PROC = 0xa63a,   /* far pointers: the procedures moving the data out, */
+    MADSPACK_READ_PROC = 0xa644,    /*   in */
+    MADSPACK_FAB_STATE = 0x26c6,    /* the FAB coder's state */
+    /* far pointers to the coders' entries: compressing (stored, FAB), decompressing (stored, FAB
+       to a file, to memory from a file, from memory) */
+    MADSPACK_COMPRESS_STORED = 0x26cc,
+    MADSPACK_DECOMPRESS_STORED = 0x26d0,
+    MADSPACK_COMPRESS_FAB = 0x26d4,
+    MADSPACK_DECOMPRESS_FAB = 0x26d8,
+    MADSPACK_DECOMPRESS_FAB_TO_FILE = 0x26dc,
+    MADSPACK_DECOMPRESS_FAB_FROM_MEMORY = 0x26e0,
+    MADSPACK_COPY_FAILED = 4,
+    MADSPACK_INPUT_FILE = 0xa642,       /* words: the FILEs read from and written to (madspack_transfer) */
+    MADSPACK_OUTPUT_FILE = 0xa638,
+    MADSPACK_SIGNATURE = 0x240a,        /* "MADSPACK 2.0\x1a": a file's header starts with it, */
+    MADSPACK_NEW_SIGNATURE = 0x2418,    /* and a new file's (the same) */
+    MADSPACK_LAST_NAME = 0x244c,        /* 13 chars: the file madspack_open opened last */
+    MADSPACK_FILES_OPENED = 0x242e,     /* long */
+    MADSPACK_BUFFER_NAME = 0x2462,      /* "$pack$": the work buffer's memory_allocate_named name */
+    /* the procedures moving the data (resident thunks: their segment and offsets) */
+    MADSPACK_PROC_SEGMENT = 0x1b2f,
+    MADSPACK_READ_MEMORY_PROC = 0xf10,
+    MADSPACK_READ_FILE_PROC = 0xf06,
+    MADSPACK_WRITE_MEMORY_PROC = 0xefc,
+    MADSPACK_WRITE_FILE_PROC = 0xef2,
+    MADSPACK_ERROR_CODER_MISSING = 0xffe3,  /* error_report's codes */
+    MADSPACK_ERROR_CODER_FAILED = 0xffe4,
+};
+
+
+/* ---- messages loaded from text files (overlay 23, message_boxes.c) ---- */
+enum {
+    MESSAGE_SECTION_LOADED = 0x2478,    /* chars: the section message_load loaded last (printed by
+                                           error_print_message) */
+    MESSAGE_DIRECTIVE_OPTIONS = 0x1fc7, /* message_load's directives (after '@'): "OPTIONS", */
+    MESSAGE_DIRECTIVE_PROMPT = 0x1fcf,  /* "PROMPT", "TEXT", "SMALLFONT", "Y", "X", "WIDTH", */
+    MESSAGE_DIRECTIVE_TEXT = 0x1fd6,    /* "LENGTH", "CHECKBOX", "DEFAULT" */
+    MESSAGE_DIRECTIVE_SMALL_FONT = 0x1fdb,
+    MESSAGE_DIRECTIVE_Y = 0x1fe5,
+    MESSAGE_DIRECTIVE_X = 0x1fe7,
+    MESSAGE_DIRECTIVE_WIDTH = 0x1fe9,
+    MESSAGE_DIRECTIVE_LENGTH = 0x1fef,
+    MESSAGE_DIRECTIVE_CHECKBOX = 0x1ff6,
+    MESSAGE_DIRECTIVE_DEFAULT = 0x1fff,
+};
+
+/* ---- path finding (overlay 19, path_finding.c) ---- */
+enum {
+    PATH_COSTS = 0xa270,                /* 16 x 16 bytes: the local search's costs, from the target
+                                           (+1), by (x - target x + 8) * 16 + y - target y + 8 */
+    PATH_QUEUE_X = 0xa372,              /* 256 bytes each: the searches' queue of tiles (or cells) */
+    PATH_QUEUE_Y = 0xa472,
+    PATH_QUEUE_HEAD = 0x2d18,           /* words */
+    PATH_QUEUE_TAIL = 0x2d16,
+    PATH_COSTS_TARGET_X = 0x2d1a,       /* words: the target PATH_COSTS were found for */
+    PATH_COSTS_TARGET_Y = 0x2d1c,
+    PATH_CELL_STEPS = 0xa162,           /* 15 x 18 bytes: the coarse search's steps from the target
+                                           cell (+1) */
+    PATH_START_CELL_X = 0xa572,         /* words: the coarse search's start cell */
+    PATH_START_CELL_Y = 0xa574,
+    PATH_DEBUG_LOCAL = 0x1df2,          /* words: show the local search's (the coarse search's) */
+    PATH_DEBUG_COARSE = 0x1df4,         /* costs on the map (cleared after each step) */
+    PATH_DEBUG_LOCAL_FORMAT = 0x1dd8,   /* "(%d,%d)-(%d,%d) %d == %d" */
+    PATH_DEBUG_COARSE_FORMAT = 0x1df6,  /* "Far: %d(%d,%d) to (%d,%d) / (%d, %d) off (%d, %d)" */
+    PATH_DEBUG_SURFACE = 0x1dca,        /* a surface record over the VGA screen (the debug text) */
+    PATH_DEBUG_TWO = 0x1e28,            /* debug_warning's formats for unit_goto_direction's */
+    PATH_DEBUG_THREE = 0x1e2c,          /* outcomes: "Two" ... "Seven" */
+    PATH_DEBUG_FOUR = 0x1e32,
+    PATH_DEBUG_FIVE = 0x1e37,
+    PATH_DEBUG_SIX = 0x1e3c,
+    PATH_DEBUG_SEVEN = 0x1e40,
+    DEBUG_SHOW_LOCAL_PATHS = 0x10,      /* DEBUG_FLAGS bits */
+    DEBUG_SHOW_COARSE_PATHS = 0x20,
+    DEBUG_REPORT_GOTO_STEPS = 0x40,
+};
+
 /* The computer players (overlays 13, 14): goals of 4 bytes (x, y, kind (0xff: none), priority),
  * sorted by priority. */
 enum {
@@ -953,6 +1078,31 @@ enum {
     MAPGEN_LAND_TILES = 0x2d22,         /* word: the land made so far */
     TERRAIN_LAYER_SURFACE = 0x85a8,     /* a surface record over the terrain layer */
     MAPGEN_SCRATCH_SURFACE = 0x85c0,    /* one over the visibility layer, used as scratch */
+};
+
+/* ---- making the map (overlay 20, map_generate.c) ---- */
+enum {
+    FLAGS_LAYER_SURFACE = 0x85b0,       /* surface records over the flags layer (map_generate counts */
+    OCCUPATION_LAYER_SURFACE = 0x85b8,  /* the walks over each tile there) and the occupation layer */
+    ORTHOGONAL_DX = 0xa8,               /* signed bytes: the 4 orthogonal directions (north, east, */
+    ORTHOGONAL_DY = 0xae,               /* south, west) */
+    WORLD_LAND_MASS = 0,                /* WORLD_OPTIONS' words: their indices */
+    WORLD_LAND_FORM = 1,
+    WORLD_TEMPERATURE = 2,
+    WORLD_CLIMATE = 3,
+    WORLD_HILLS = 4,                    /* a fifth word, 0 (no choice sets it): more hills */
+    AMERICA_MAP = 0x5388,               /* word (game header): the game is on the map of America */
+    CUSTOM_MAP_CHOSEN = 0x2174,         /* word: a map file other than AMER2.MP was chosen, */
+    CHOSEN_MAP_NAME = 0x2166,           /* its name ("AMER2.MP" otherwise) */
+    TILE_PACIFIC = 0x20,                /* flags layer: the water west of the land (the Pacific) */
+    TERRAIN_TYPE_SITE_VALUE = 0x05,     /* TERRAIN_TYPES' byte: the tile's worth to a colony */
+    REGION_LABELS_FULL_TEXT = 0x1e46,   /* "Bachunga\n": printed when the region labels run out */
+    TRIBES_SECTION_NAME = 0x1e88,       /* "TRIBES" (of NAMES.TXT) */
+    TRIBES_NAMES_FILE_NAME = 0x1e8f,    /* "NAMES" */
+    TRIBE_FILE_NAME = 0x1e95,           /* "TRIBE.TXT": America's villages */
+    TRIBE_FILE_SUFFIX = 0x1e9f,         /* "P": a chosen map's villages are in its file name + P */
+    VILLAGE_SITES_X = 0xa372,           /* bytes: the sites found for a village in a 5 x 5 cell */
+    VILLAGE_SITES_Y = 0xa472,
 };
 
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */

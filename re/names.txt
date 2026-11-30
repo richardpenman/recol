@@ -555,6 +555,7 @@ ovl27_0000_0022 sprite_arena_create
 ovl27_007a_0000 font_load
 ovl28_0000_0000 madspack_open
 ovl28_002b_0000 madspack_read
+ovl28_0046_000a madspack_stream_handle
 ovl28_0000_021c madspack_close
 ovl28_0000_020a madspack_set_compression
 ovl28_0046_004a madspack_transfer
