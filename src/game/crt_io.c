@@ -26,6 +26,9 @@ enum {
     PRINTF_CLASSES = 0x2A56,    /* bytes: printf's character classes and state transitions */
     STRING_STREAM = 0x2D30,     /* the FILE record sprintf writes through */
     NEAR_HEAP = 0x2778,         /* the near heap's descriptor (start +6, rover +8, end +10) */
+    CRT_PSP = 0x27B2,           /* word: _psp, the program's PSP segment */
+    STACK_BOTTOM = 0x27E6,      /* word: the stack's limit (STACK_LIMIT in game.h) */
+    BLOCK_SIZE = 0x2AB8,        /* word: _amblksiz, the heap's growth from DOS */
     STDOUT = 0x2916,
     STDERR = 0x291E,
     STDPRN = 0x292E,
@@ -574,6 +577,187 @@ fail:
     return 0;
 }
 
+/* The heap's last block before its end marker (0xfffe), from the rover (or the start if the rover
+ * is at the end): its header (the original's register routine at 0d1d:221b leaves it in SI). */
+static uint16_t heap_last_block(uint16_t heap)
+{
+    uint16_t at = data_word((uint16_t)(heap + 8)), data = DI;
+    if (at == data_word((uint16_t)(heap + 10)))
+        at = data_word((uint16_t)(heap + 6));
+    for (;;) {
+        uint16_t word = data_word(at);
+        at = (uint16_t)(at + 2);
+        if (word == 0xFFFE)
+            break;
+        data = at;
+        at = (uint16_t)(at + (word & 0xFFFE));
+    }
+    AX = 0xFFFE;
+    return (uint16_t)(data - 2);
+}
+
+/* DOS's setblock (4ah) to make the heap end at AX (0d1d:21ca); DX is left at the new end (less
+ * one where the heap is in the data segment, whose top it records). The carry flag: no room. */
+static int heap_set_end(uint16_t heap)
+{
+    int in_data = data_byte((uint16_t)(heap + 2)) & 4;
+    DX = AX;
+    if (in_data) {
+        DX--;
+        if (DX >= (uint16_t)(data_word((uint16_t)(heap + 4)) - 1) && data_word((uint16_t)(heap - 2)) >= DX)
+            return 0;   /* the data segment's block is already that large */
+        DX++;
+    }
+    uint16_t cx = CX;
+    SI = DS;
+    ES = SI;
+    CL = 4;
+    AX = (uint16_t)(AX >> 4);
+    if (!AX)
+        AX = 0x1000;
+    if (in_data) {
+        AX = (uint16_t)(AX + SI);
+        BX = data_word(CRT_PSP);
+        AX = (uint16_t)(AX - BX);
+        ES = BX;
+    }
+    BX = AX;
+    AH = 0x4A;
+    int failed = dos_call();
+    CX = cx;
+    BX = heap;
+    if (failed)
+        return 1;
+    AX = DX;
+    if (in_data) {
+        DX--;
+        set_data_word((uint16_t)(heap - 2), DX);
+    }
+    return 0;
+}
+
+/* The heap grown from DOS for a block of CX bytes (0d1d:213e): BX the heap's descriptor, DI the
+ * last free block the search saw. The end moves up by a multiple of _amblksiz (or of 16 bytes if
+ * DOS has not that much), a free block and the end's marker are put there. The carry flag: no
+ * room. CX and DI are kept. */
+static int heap_grow(void)
+{
+    uint16_t heap = BX, cx = CX, di = DI;
+    int failed = 1;
+    if (!(data_byte((uint16_t)(heap + 2)) & 1))
+        goto done;
+    SI = heap_last_block(heap);
+    DI = SI;
+    AX = data_word(SI);
+    if (AX & 1)
+        CX = (uint16_t)(CX - AX - 1);
+    CX = (uint16_t)(CX + 2);
+    SI = data_word((uint16_t)(heap + 4));
+    if (!SI)
+        goto done;
+    uint32_t end = (uint32_t)CX + SI;
+    CX = (uint16_t)end;
+    if (end > 0xFFFF) {
+        AX = 0;
+        DX = 0xFFF0;
+        if (CX)
+            goto done;
+        goto set_end;
+    }
+    ES = SS;
+    AX = data_word(BLOCK_SIZE);
+    if (AX != 0x2000) {
+        /* the largest power of two below _amblksiz, doubled (at least 16) */
+        DX = 0x8000;
+        while (DX >= AX && (DX >>= 1))
+            ;
+        if (DX && DX >= 8) {
+            DX = (uint16_t)(DX << 1);
+            AX = DX;
+        } else {
+            AX = 0x10;
+        }
+    }
+    for (;;) {
+        AX--;
+        DX = AX;
+        end = (uint32_t)AX + CX;
+        AX = end > 0xFFFF ? 0 : (uint16_t)end;
+        DX = (uint16_t)~DX;
+        AX &= DX;
+    set_end:
+        {
+            uint16_t dx = DX;
+            int no_room = heap_set_end(heap);
+            DX = dx;
+            if (!no_room)
+                break;
+        }
+        if (DX == 0xFFF0)
+            goto done;
+        AX = 0x10;
+    }
+    DX = (uint16_t)(AX - data_word((uint16_t)(heap + 4)));
+    set_data_word((uint16_t)(heap + 4), AX);
+    set_data_word((uint16_t)(heap + 8), DI);
+    SI = data_word((uint16_t)(heap + 10));
+    set_data_word(SI, (uint16_t)(DX - 1));
+    SI = (uint16_t)(SI + DX);
+    set_data_word(SI, 0xFFFE);
+    set_data_word((uint16_t)(heap + 10), SI);
+    failed = 0;
+done:
+    DI = di;
+    CX = cx;
+    return failed;
+}
+
+LIFTED_NEAR(crt_heap_grow) /* registers: BX the heap, CX the size, DI the last free block; carry: no room */
+{
+    return_carry(heap_grow());
+    return_nothing();
+}
+
+/* _memmax: the largest block malloc could give, the heap's free blocks joined first (a search
+ * for 0xfffe bytes, which fails), or the room left above the heap's end (with the free block
+ * before it) if larger. */
+LIFTED_FAR(crt_memmax) /* size_t _memmax(void) */
+{
+    uint16_t si = SI, di = DI, last_free;
+    heap_search(NEAR_HEAP, 0xFFFE, &last_free);
+    uint16_t at = data_word(NEAR_HEAP + 6), largest = 0, total = 0;
+    for (;;) {
+        uint16_t word = data_word(at);
+        at = (uint16_t)(at + 2);
+        if (word & 1) {
+            word--;
+            total = (uint16_t)(total + word);
+            if (word >= largest)
+                largest = word;
+        }
+        if (word == 0xFFFE)
+            break;
+        at = (uint16_t)(at + word);
+    }
+    uint16_t above = (uint16_t)(data_word(NEAR_HEAP - 2) - 2), end = (uint16_t)(data_word(NEAR_HEAP + 4) - 1);
+    uint16_t result = above > end ? (uint16_t)(above - end) : 0;
+    if (result) {
+        DI = 0;
+        uint16_t last = heap_last_block(NEAR_HEAP);
+        uint16_t word = data_word(last);
+        if (word & 1)
+            result = (uint16_t)(result + word - 1 + 2);
+    }
+    if (result <= largest)
+        result = largest;
+    BX = NEAR_HEAP;
+    CX = largest;
+    DX = total;
+    SI = si;
+    DI = di;
+    AX = result;
+}
+
 static uint16_t heap_allocate(uint16_t size)
 {
     if (size > 0xFFE8)
@@ -929,6 +1113,173 @@ static uint16_t get_stream(void)
 LIFTED_FAR(crt_getstream) /* FILE *_getstream(void): a free FILE record, cleared */
 {
     AX = get_stream();
+}
+
+/* ---- sopen ----
+ * sopen(name, oflag, shflag, pmode) at 0d1d:2746: DOS's open (3dh) with the access and sharing
+ * modes, or its create (3ch) for O_CREAT, then the handle's flags in _osfile. It works on the
+ * registers as the original does (a create's attribute and AL, the length of a zero-byte write
+ * come from the DOS call before), so the DOS calls it makes are the original's. */
+enum {
+    O_RDWR = 0x0002, O_APPEND = 0x0008, O_CREAT = 0x0100, O_TRUNC = 0x0200, O_EXCL = 0x0400,
+    O_TEXT = 0x4000, O_BINARY = 0x8000,
+    FILE_MODE_HIGH = 0x2B01,    /* byte: _fmode's high byte (0x80: binary by default) */
+    UMASK = 0x27AE,             /* word: _umask */
+    HANDLE_OPEN = 0x01, HANDLE_READ_ONLY = 0x10,
+    EEXIST = 0x11, EMFILE = 0x18,
+};
+
+/* _umask applied to the permission mode (CX): DOS's attribute, read-only unless writable. */
+static void permission_attribute(void)
+{
+    AX = (uint16_t)(~data_word(UMASK) & CX);
+    CX = 0;
+    if (!(AL & 0x80))
+        CL |= 1;
+}
+
+static uint16_t file_open_shared(uint16_t entry)
+{
+    uint16_t frame = (uint16_t)(entry - 2);   /* the original's BP */
+    uint16_t name = arg_at(entry, 0), oflag = arg_at(entry, 1);
+    uint8_t share = 0, text = 0, existed;
+    if (data_byte(DOS_MAJOR_VERSION) >= 3)
+        share = (uint8_t)arg_at(entry, 2);
+    set_arg_at(entry, 2, arg_at(entry, 3));   /* pmode, where the original keeps it */
+    BH = share;
+    AX = CX = oflag;
+    if (!(oflag & O_BINARY) && ((oflag & O_TEXT) || !(data_byte(FILE_MODE_HIGH) & 0x80)))
+        text = HANDLE_TEXT;
+    DX = name;
+    AL = (uint8_t)((AL & 3) | share);
+    AH = 0x3D;
+    if (dos_call()) {
+        if (AX != 2 || !(CX & O_CREAT))
+            return io_fail(AX);
+        /* not there: created */
+        existed = 0;
+        CX = arg_at(entry, 2);
+        permission_attribute();
+        set_arg_at(entry, 2, CX);
+        if (share || !(oflag & O_RDWR))
+            CL &= 0xFE;
+        goto create;
+    }
+    {
+        uint16_t handle = AX;
+        AX = BX;
+        BX = handle;
+    }
+    if ((CX & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL)) {
+        AH = 0x3E;
+        dos_call();
+        return io_fail(EEXIST << 8);
+    }
+    existed = 1;
+    AX = 0x4400;
+    dos_call();
+    if (DL & 0x80)
+        text |= HANDLE_DEVICE;
+    if (!(text & HANDLE_DEVICE)) {
+        if (oflag & O_TRUNC) {
+            if (oflag & 3) {
+                CX = 0;
+                AH = 0x40;
+                dos_call();
+                goto opened;
+            }
+            AH = 0x3E;
+            dos_call();
+            DX = name;
+            AX = 0x4300;
+            dos_call();
+            goto create;
+        }
+        if ((text & HANDLE_TEXT) && (oflag & O_RDWR)) {
+            /* a ^Z at the end of a text file opened for update is removed */
+            uint16_t last = (uint16_t)(frame - 1);
+            CX = DX = 0xFFFF;
+            AX = 0x4202;
+            dos_call();
+            CX = (uint16_t)-CX;
+            DX = last;
+            AH = 0x3F;
+            dos_call();
+            if (AX && data_byte(last) == 0x1A) {
+                CX = (uint16_t)-CX;
+                DX = CX;
+                AX = 0x4202;
+                dos_call();
+                CX = 0;
+                AH = 0x40;
+                dos_call();
+            }
+            CX = DX = 0;
+            AX = 0x4200;
+            dos_call();
+        }
+    }
+    goto opened;
+create:
+    DX = name;
+    AH = 0x3C;
+    if (dos_call())
+        return io_fail(AX);
+    {
+        uint16_t handle = AX;
+        AX = BX;
+        BX = handle;
+    }
+    if (share || !(oflag & O_RDWR)) {
+        /* created read-only or shared: opened again with the modes asked for */
+        AH = 0x3E;
+        dos_call();
+        AL = (uint8_t)((oflag & 3) | share);
+        DX = name;
+        AH = 0x3D;
+        if (dos_call())
+            return io_fail(AX);
+        {
+            uint16_t handle = AX;
+            AX = BX;
+            BX = handle;
+        }
+        if (!existed && (arg_at(entry, 2) & 1)) {
+            CL |= 1;
+            DX = name;
+            AX = 0x4301;
+            if (dos_call())
+                return io_fail(AX);
+        }
+    }
+opened:
+    if (text & HANDLE_DEVICE) {
+        CL = 0;
+    } else {
+        DX = name;
+        AX = 0x4300;
+        dos_call();
+        AX = CX & 1;
+        CL = AX ? HANDLE_READ_ONLY : 0;
+        if (oflag & O_APPEND)
+            CL |= HANDLE_APPEND;
+    }
+    if (BX >= data_word(HANDLE_COUNT)) {
+        AH = 0x3E;
+        dos_call();
+        return io_fail(EMFILE << 8);
+    }
+    CL = (uint8_t)(CL | text | HANDLE_OPEN);
+    set_handle_flags(BX, CL);
+    return BX;
+}
+
+LIFTED_FAR(crt_sopen) /* int sopen(const char *name, int oflag, int shflag, int pmode) */
+{
+    uint16_t entry = enter();
+    uint16_t result = file_open_shared(entry);
+    leave(entry);
+    AX = result;
 }
 
 /* _openfile: the stream opened on the file (sopen) with the mode string's flags; 0 on failure.
@@ -1824,4 +2175,113 @@ LIFTED_FAR(crt_fprintf) /* int fprintf(FILE *stream, const char *format, ...) */
     uint16_t entry = enter();
     AX = print_to(arg_at(entry, 0), arg_at(entry, 1), (uint16_t)(entry + 8), entry);
     leave(entry);
+}
+
+/* ---- the rest of the library's small functions ---- */
+
+/* _myalloc (0d1d:26dc, registers: AX the size, CX the run-time error if there is no room): malloc
+ * with _amblksiz at 1 KB for the while; the block in AX, DS in DX. The start-up's argv and
+ * environment tables come from it. */
+LIFTED_NEAR(crt_malloc_or_exit)
+{
+    uint16_t bx = BX, es = ES, error = CX, size = AX;
+    uint16_t growth = data_word(BLOCK_SIZE);
+    set_data_word(BLOCK_SIZE, 0x400);
+    AX = call_far_function(crt_malloc, 1, size);
+    set_data_word(BLOCK_SIZE, growth);
+    CX = error;
+    DX = DS;
+    if (!AX) {
+        /* the run-time error's message and the end of the program (_amsg_exit) */
+        AX = error;
+        BX = size;
+        crt_fatal_error();   /* _amsg_exit: does not return */
+        return;
+    }
+    BX = bx;
+    ES = es;
+}
+
+/* The start-up's and the exit's tables of far functions (SI to DI, a far pointer each), called
+ * from the last to the first, the null ones skipped (0d1d:03bd). */
+LIFTED_NEAR(crt_call_far_pointer_table) /* registers: SI the table, DI its end */
+{
+    while (SI < DI) {
+        DI = (uint16_t)(DI - 4);
+        AX = data_word(DI) | data_word((uint16_t)(DI + 2));
+        if (AX) {
+            PUSH(CRT_SEGMENT);
+            PUSH(0x03CD);
+            cpu_call_far(data_word((uint16_t)(DI + 2)), data_word(DI));
+        }
+    }
+    return_nothing();
+}
+
+/* _chkstk (register AX: the bytes of locals): the stack pointer moved down by AX past the return
+ * address, unless that goes below the stack's limit (a stack overflow: the original's message
+ * and exit). CX:DX the return address, BX the new stack pointer. */
+LIFTED_FAR(crt_chkstk)
+{
+    uint16_t offset = RW(SS, SP), segment = RW(SS, (uint16_t)(SP + 2));
+    uint16_t top = (uint16_t)(SP + 4);
+    if (top < AX || (uint16_t)(top - AX) < data_word(STACK_BOTTOM)) {
+        RUN_ORIGINAL(crt_chkstk, 0);
+        return;
+    }
+    BX = (uint16_t)(top - AX);
+    CX = offset;
+    DX = segment;
+    SP = (uint16_t)(BX - 4);
+    WW(SS, SP, offset);
+    WW(SS, (uint16_t)(SP + 2), segment);
+}
+
+LIFTED_FAR(crt_stackavail) /* size_t stackavail(void) */
+{
+    uint16_t top = (uint16_t)(SP + 4), limit = data_word(STACK_BOTTOM);
+    CX = RW(SS, SP);
+    DX = RW(SS, (uint16_t)(SP + 2));
+    AX = limit < top ? (uint16_t)(top - limit) : 0;
+}
+
+LIFTED_FAR(crt_filelength) /* long filelength(int handle) */
+{
+    uint16_t entry = enter(), handle = arg_at(entry, 0);
+    uint32_t result;
+    if ((int16_t)handle < 0 || (int16_t)handle >= (int16_t)data_word(HANDLE_COUNT)) {
+        set_data_word(CRT_ERRNO, EBADF);
+        result = 0xFFFFFFFFu;
+    } else {
+        uint32_t current = io_seek(handle, 0, 1);
+        if (current == 0xFFFFFFFFu) {
+            result = current;
+        } else {
+            result = io_seek(handle, 0, 2);
+            if (result != current)
+                io_seek(handle, current, 0);
+        }
+    }
+    leave(entry);
+    return_long(result);
+}
+
+LIFTED_FAR(crt_flushall) /* int flushall(void): the streams flushed, their count */
+{
+    uint16_t entry = enter();
+    AX = flush_all(1, (uint16_t)(entry - 4 - 2));
+    leave(entry);
+}
+
+LIFTED_FAR(crt_access) /* int access(const char *name, int mode) */
+{
+    uint16_t name = arg_far(0), mode = arg_far(1);
+    DX = name;
+    AX = 0x4300;
+    int failed = dos_call();
+    if (!failed && (mode & 2) && (CL & 1)) {
+        AX = 0x0D00;   /* EACCES: read-only */
+        failed = 1;
+    }
+    AX = failed ? io_fail(AX) : 0;
 }

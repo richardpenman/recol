@@ -1296,6 +1296,11 @@ res_0d1d_2746 crt_sopen
 res_0d1d_196e crt_output
 res_0d1d_213e crt_heap_grow
 res_0d1d_2902 crt_stackavail
+res_0d1d_26dc crt_malloc_or_exit
+res_0d1d_0ba2 crt_filelength
+res_0d1d_190a crt_flushall
+res_0d1d_328a crt_access
+res_0d1d_0223 crt_fatal_error
 res_0c2e_0022 palette_write_range
 res_0a58_03ce mouse_pointer_hold_if_drawn
 res_0a58_036b mouse_store_position
