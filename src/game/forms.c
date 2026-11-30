@@ -736,3 +736,221 @@ LIFTED_FAR(form_load_colors) /* void (void) */
     SP = entry;
     return_nothing();
 }
+
+/* ---- a pulled-down menu ---- */
+
+enum { KEY_UP = 0x148, KEY_LEFT = 0x14b, KEY_RIGHT = 0x14d, KEY_DOWN = 0x150 };     /* key_read's codes */
+
+static uint16_t style_font_height(FarPointer form, uint16_t style)
+{
+    return call_near_function(form_font_height, 2, far_word(form, (uint16_t)(style + STYLE_FONT)),
+                              far_word(form, (uint16_t)(style + STYLE_FONT + 2)));
+}
+static int alt_down(void) { return RB(0x40, 0x17) & 8; }
+static int option_usable(FarPointer option)
+{
+    return !(far_byte(option, OPTION_FLAGS) & (OPTION_DISABLED | OPTION_HIDDEN)) &&
+           far_byte(far_pointer_at(option, OPTION_TEXT), 0) != 0;
+}
+
+/* The item's menu pulled down until an option is chosen (Enter, a click, its hotkey: the form's
+ * FORM_RESULT its id, 0 for none: Escape, a click elsewhere, Alt pressed and released alone):
+ * the arrows move the highlight (up and down, wrapping round once) or to the next item's menu
+ * (left and right, the hidden ones skipped, as a click on another item does); the screen under
+ * the menu saved and put back. Waits for the player: not checked. */
+static void pull_down_body(void)
+{
+    enum { RECT_X = 0x1c, RECT_Y = 0x1e, RECT_WIDTH = 0x26, RECT_HEIGHT = 0x2c, TEXT_X = 0x10, TEXT_Y = 0x18 };
+#define ITEM() far_pointer(RW(SS, (uint16_t)(BP + 8)), RW(SS, (uint16_t)(BP + 6)))
+#define SET_ITEM(p) (WW(SS, (uint16_t)(BP + 6), (p).offset), WW(SS, (uint16_t)(BP + 8), (p).segment))
+#define LOCAL(offset) ((int16_t)RW(SS, (uint16_t)(BP - (offset))))
+    int alt_pressed_alone = 0, switch_item, redraw, found;
+    FarPointer highlighted = far_pointer(0, 0);
+    FarPointer form = far_pointer_at(ITEM(), ITEM_FORM);
+    int running = 1;
+    int alt_before = alt_down();
+    uint16_t saved, buttons_held;
+    int16_t option_height;
+again:
+    switch_item = 0;
+    redraw = 1;
+    if (far_pointer_is_null(far_pointer_at(ITEM(), ITEM_FIRST_OPTION)))
+        goto done;
+    call_far_function(form_draw_bar, 5, form.offset, form.segment, ITEM().offset, ITEM().segment, 1);
+    call_far_function(form_item_dropdown_rectangle, 8, ITEM().offset, ITEM().segment, (uint16_t)(BP - RECT_X),
+                      (uint16_t)(BP - RECT_Y), (uint16_t)(BP - RECT_WIDTH), (uint16_t)(BP - RECT_HEIGHT),
+                      (uint16_t)(BP - TEXT_X), (uint16_t)(BP - TEXT_Y));
+    option_height = (int16_t)(style_font_height(form, FORM_OPTION_STYLE) + far_word(form, FORM_08));
+    AX = 0xfff8;
+    DX = 0xffff;
+    BX = SCREEN_SURFACE;
+    saved = call_far_function_popping(surface_save_area, 4, (uint16_t)LOCAL(RECT_HEIGHT), (uint16_t)LOCAL(RECT_WIDTH),
+                                      (uint16_t)LOCAL(RECT_Y), (uint16_t)LOCAL(RECT_X));
+    buttons_held = data_word(MOUSE_PREVIOUS_BUTTONS);
+    if (buttons_held == 0)
+        highlighted = far_pointer_at(ITEM(), ITEM_FIRST_OPTION);
+    for (;;) {
+        call_far_function(music_update, 0);
+        AX = 0;
+        call_far_function(mouse_poll, 0);
+        int16_t mx = (int16_t)data_word(MOUSE_X), my = (int16_t)data_word(MOUSE_Y);
+        if (data_word(MOUSE_ACTIVE)) {
+            found = 0;
+            FarPointer other = far_pointer(0, 0);
+            if ((int16_t)(style_font_height(form, FORM_ITEM_STYLE) + far_word(form, FORM_TOP) + 1) >= my) {
+                /* on the bar: another item's menu */
+                for (other = far_pointer_at(form, FORM_FIRST_ITEM); !far_pointer_is_null(other) && !found;) {
+                    if ((int16_t)(far_word(other, ITEM_X) + far_word(other, ITEM_WIDTH)) >= mx &&
+                        !(far_byte(other, ITEM_FLAGS) & ITEM_HIDDEN)) {
+                        if (other.offset != ITEM().offset || other.segment != ITEM().segment)
+                            found = 1;
+                        else
+                            other = far_pointer(0, 0);
+                    } else
+                        other = far_pointer_at(other, ITEM_NEXT);
+                }
+            }
+            if (found) {
+                SET_ITEM(other);
+                switch_item = 1;
+                alt_pressed_alone = 0;
+            } else if (LOCAL(RECT_Y) <= my && LOCAL(RECT_Y) + LOCAL(RECT_HEIGHT) - 1 >= my && LOCAL(RECT_X) <= mx &&
+                       LOCAL(RECT_X) + LOCAL(RECT_WIDTH) - 1 >= mx) {
+                /* in the menu: the option under the pointer */
+                int16_t y = LOCAL(TEXT_Y);
+                found = 0;
+                for (FarPointer option = far_pointer_at(ITEM(), ITEM_FIRST_OPTION); !found;) {
+                    if (far_pointer_is_null(option))
+                        break;
+                    if (!(far_byte(option, OPTION_FLAGS) & OPTION_HIDDEN)) {
+                        if (y - 1 <= my && option_height + y - 1 > my && !(far_byte(option, OPTION_FLAGS) & OPTION_DISABLED) &&
+                            far_byte(far_pointer_at(option, OPTION_TEXT), 0)) {
+                            highlighted = option;
+                            found = 1;
+                            redraw = 1;
+                            alt_pressed_alone = 0;
+                        }
+                        y = (int16_t)(y + option_height);
+                    }
+                    option = far_pointer_at(option, OPTION_NEXT);
+                }
+            } else {
+                redraw = 1;
+                highlighted = far_pointer(0, 0);
+                alt_pressed_alone = 0;
+            }
+        }
+        if (call_far_function(key_available, 0) && running && !switch_item) {
+            uint16_t key = call_far_function(key_read, 0);
+            if (key < 0x100 && (data_byte((uint16_t)(CTYPE_CLASSES + key)) & CTYPE_LOWER))
+                key = (uint16_t)(key - 0x20);
+            alt_pressed_alone = 0;
+            if (key == '8' || key == KEY_UP || key == '2' || key == KEY_DOWN) {
+                int up = key == '8' || key == KEY_UP;
+                int wrapped = 0, twice = 0;
+                do {
+                    if (!far_pointer_is_null(highlighted))
+                        highlighted = far_pointer_at(highlighted, up ? OPTION_PREVIOUS : OPTION_NEXT);
+                    if (far_pointer_is_null(highlighted)) {
+                        highlighted = far_pointer_at(ITEM(), ITEM_FIRST_OPTION);
+                        if (up)
+                            while (!far_pointer_is_null(far_pointer_at(highlighted, OPTION_NEXT)))
+                                highlighted = far_pointer_at(highlighted, OPTION_NEXT);
+                        if (wrapped)
+                            twice = 1;
+                        wrapped = 1;
+                    }
+                } while (!option_usable(highlighted) && !twice);
+                redraw = 1;
+            } else if (key == '\r')
+                running = 0;
+            else if (key == 0x1b) {
+                running = 0;
+                highlighted = far_pointer(0, 0);
+            } else if (key == KEY_LEFT || key == KEY_RIGHT) {
+                FarPointer item = ITEM();
+                do {
+                    item = far_pointer_at(item, key == KEY_LEFT ? ITEM_PREVIOUS : ITEM_NEXT);
+                    if (far_pointer_is_null(item)) {
+                        item = far_pointer_at(form, FORM_FIRST_ITEM);
+                        if (key == KEY_LEFT)
+                            while (!far_pointer_is_null(far_pointer_at(item, ITEM_NEXT)))
+                                item = far_pointer_at(item, ITEM_NEXT);
+                    }
+                    SET_ITEM(item);
+                } while (far_byte(item, ITEM_FLAGS) & ITEM_HIDDEN);
+                switch_item = 1;
+            } else {
+                /* an option's hotkey: chosen */
+                FarPointer option = far_pointer_at(ITEM(), ITEM_FIRST_OPTION);
+                found = 0;
+                while (!found && !far_pointer_is_null(option)) {
+                    if (far_word(option, OPTION_HOTKEY) == key && !(far_byte(option, OPTION_FLAGS) & (OPTION_DISABLED | OPTION_HIDDEN)))
+                        found = 1;
+                    else
+                        option = far_pointer_at(option, OPTION_NEXT);
+                }
+                if (found) {
+                    highlighted = option;
+                    running = 0;
+                    redraw = 1;
+                }
+            }
+        }
+        /* Alt pressed and released alone closes the menu */
+        int alt = alt_down();
+        if (alt_pressed_alone && !alt) {
+            if (!alt_before)
+                running = 0;
+            alt_before = 0;
+        }
+        alt_pressed_alone = alt && !redraw && !switch_item;
+        if (redraw && !switch_item) {
+            call_far_function(form_item_draw_dropdown, 4, ITEM().offset, ITEM().segment, highlighted.offset,
+                              highlighted.segment);
+            redraw = 0;
+        }
+        if (data_word(MOUSE_RELEASED)) {
+            if (!far_pointer_is_null(highlighted) || buttons_held == 0 ||
+                (int16_t)(style_font_height(form, FORM_ITEM_STYLE) + far_word(form, FORM_TOP) + 1) < (int16_t)data_word(MOUSE_Y))
+                running = 0;
+            buttons_held = 0;
+        }
+        AX = 0;
+        DX = (uint16_t)running;
+        call_far_function(wait_for_next_tick, 0);
+        if (!running || switch_item)
+            break;
+    }
+    AX = saved;
+    DX = 0xffff;
+    BX = SCREEN_SURFACE;
+    call_far_function_popping(surface_restore_area, 4, (uint16_t)LOCAL(RECT_HEIGHT), (uint16_t)LOCAL(RECT_WIDTH),
+                              (uint16_t)LOCAL(RECT_Y), (uint16_t)LOCAL(RECT_X));
+    AX = (uint16_t)LOCAL(RECT_X);
+    DX = (uint16_t)LOCAL(RECT_Y);
+    BX = AX;
+    call_far_function_popping(screen_show_rectangle, 3, (uint16_t)LOCAL(RECT_HEIGHT), (uint16_t)LOCAL(RECT_WIDTH),
+                              (uint16_t)LOCAL(RECT_Y));
+    if (running)
+        goto again;
+    set_far_word(form, FORM_RESULT, far_pointer_is_null(highlighted) ? 0 : far_word(highlighted, OPTION_ID));
+done:
+    call_far_function(mouse_reset_events, 0);
+    call_far_function(form_draw_bar, 5, form.offset, form.segment, 0, 0, 1);
+#undef ITEM
+#undef SET_ITEM
+#undef LOCAL
+}
+
+LIFTED_FAR_UNCHECKED_POPPING(form_item_pull_down, 4) /* void (MenuItem far *item) */
+{
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - 0x3c);
+    PUSH(SI);
+    pull_down_body();
+    SI = POP();
+    SP = BP;
+    BP = POP();
+}

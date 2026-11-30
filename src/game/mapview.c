@@ -860,3 +860,75 @@ LIFTED_FAR(minimap_redraw) /* void (int show, int nation) */
     minimap_redraw_all(arg_far(0) != 0, (int16_t)arg_far(1));
     finish_void();
 }
+
+/* ---- the zoom, the dissolve, the occupants ---- */
+
+LIFTED_FAR(map_view_set_zoom) /* void (int zoom in AX) */
+{
+    set_data_word(VIEW_ZOOM, AX);
+    return_nothing();
+}
+
+/* The view shown tile by tile in a pseudo-random order (a 16-bit LFSR, 65535 steps), from the
+ * background to the screen; a small view (180 tiles at most) a tile per clock tick. Checked when
+ * it does not wait for the clock. */
+static int dissolve_quick(void)
+{
+    return (uint16_t)(data_word(VIEW_HEIGHT) * data_word(VIEW_WIDTH)) > 0xb4;
+}
+
+LIFTED_FAR_CHECKED_WHEN(map_view_dissolve, dissolve_quick()) /* void (void) */
+{
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - 0x18);
+    uint16_t sequence = 1, step = 0;
+    uint32_t last = 0;
+    uint16_t area = (uint16_t)(data_word(VIEW_HEIGHT) * data_word(VIEW_WIDTH));
+    set_data_word(TIMER_TICKS + 2, 0);
+    set_data_word(TIMER_TICKS, 0);
+    do {
+        sequence = (uint16_t)(sequence & 1 ? (sequence >> 1) ^ 0xb400 : sequence >> 1);
+        uint16_t tile = (uint16_t)(sequence - 1);
+        if (tile >= area)
+            continue;
+        uint16_t width = data_word(VIEW_WIDTH);
+        uint16_t row = (uint16_t)(tile / width), column = (uint16_t)(tile % width);
+        uint16_t x = (uint16_t)((int16_t)(column + data_word(VIEW_MARGIN_X)) * (int16_t)data_word(VIEW_TILE_PIXELS_COPY));
+        uint16_t y = (uint16_t)((int16_t)(row + data_word(VIEW_MARGIN_Y)) * (int16_t)data_word(VIEW_TILE_PIXELS) + 8);
+        AX = x;
+        BX = x;
+        DX = y;
+        call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY), y);
+        if (area > 0xb4)
+            continue;
+        if (last != 0) {
+            for (;;) {
+                IRQ_POLL();
+                call_far_function(timer_ticks, 0);
+                int32_t passed = (int32_t)(((uint32_t)DX << 16 | AX) - last);
+                if (passed >= 1)
+                    break;
+            }
+        }
+        call_far_function(timer_ticks, 0);
+        last = (uint32_t)DX << 16 | AX;
+    } while (++step != 0);
+    SP = BP;
+    BP = POP();
+    return_nothing();
+}
+
+/* No nation's units or settlement on any tile (the occupation layer's high 4 bits). */
+LIFTED_FAR(map_clear_occupant_nations) /* void (void) */
+{
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - 8);
+    for (int16_t y = 0; y < (int16_t)data_word(MAP_HEIGHT); y++)
+        for (int16_t x = 0; (int16_t)data_word(MAP_WIDTH) > x; x++)
+            call_far_function(map_set_occupant_nation, 3, (uint16_t)x, (uint16_t)y, 0xffff);
+    SP = BP;
+    BP = POP();
+    return_nothing();
+}

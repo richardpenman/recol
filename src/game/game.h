@@ -855,6 +855,131 @@ enum {
     WATER_NEIGHBOUR_Y = 0x8dbc,
 };
 
+/* ---- the palette, the sound driver, the debug log (overlay 30, hardware.c) ---- */
+enum {
+    PALETTE_FAST_WRITES = 0x080a,       /* word: the DAC takes a palette with rep outsb (0 after
+                                           palette_measure_speed: written a byte at a time) */
+    PALETTE_COLOURS_PER_RETRACE = 0x0804,   /* words: palette_measure_speed's result: the palette */
+    PALETTE_BYTES_PER_RETRACE = 0x0806,     /* written in one retrace (colours x 14, bytes x 3) */
+    PALETTE_SPEED_MEASURED = 0x0800,    /* word */
+    MAP_NUMBER_SURFACE = 0x25ac,        /* a surface record over the VGA screen (map_tile_draw_number) */
+    READ_BINARY_MODE = 0x25f2,          /* "rb" (palette_load) */
+    CYCLES_FILE_MODE = 0x25f6,          /* "rb" */
+    CYCLES_FILE_NAME = 0x25f9,          /* "CYCLE.DAT" */
+    SOUND_DRIVER_PATH_GIVEN = 0x2606,   /* word: the driver's name is a path (not in the game's folder) */
+    DEBUG_LOG_OPENED = 0x25f0,          /* byte: VICEROY.LOG was made this run (appended to after) */
+    DEBUG_LOG_NAME = 0x25c4,            /* "VICEROY.LOG", opened "wt" (DEBUG_LOG_CREATE_MODE) */
+    DEBUG_LOG_CREATE_MODE = 0x25c1,
+    DEBUG_LOG_NAME_AGAIN = 0x25d3,      /* "VICEROY.LOG", opened "at" */
+    DEBUG_LOG_APPEND_MODE = 0x25d0,
+    DEBUG_LOG_FORMAT = 0x25df,          /* "(%d, %d, %d) %s\n" */
+};
+
+/* ---- MADSPACK files (overlay 28: madspack_files.c, madspack_entries.c) ---- */
+/* A MADSPACK file's record. */
+enum {
+    MADSPACK_OPEN = 0x00,           /* word: the file is open */
+    MADSPACK_READ_ONLY = 0x02,      /* word: the header is not written back when closed */
+    MADSPACK_IN_MEMORY = 0x04,      /* byte: 1 or 2: the "file" is in memory */
+    MADSPACK_FILE = 0x06,           /* word: its FILE */
+    MADSPACK_POSITION = 0x0c,       /* long: (in memory) */
+    MADSPACK_REMAINING = 0x10,      /* long: (in memory: 0x4000ffff) */
+    MADSPACK_HEADER = 0x1a,         /* the header written back (0xb0 bytes) */
+    MADSPACK_HEADER_SIZE = 0xb0,
+    MADSPACK_ENTRY_COMPRESSION = 0x2b,  /* byte */
+    MADSPACK_UNKNOWN_08 = 0x08,         /* word: -1 when opened */
+    MADSPACK_TOTAL_SIZE = 0x14,         /* long: the entries' sizes added (when read) */
+    MADSPACK_NEXT_ENTRY = 0x18,         /* word: the entry madspack_read reads next */
+    MADSPACK_ENTRY_COUNT = 0x28,        /* word (in the header) */
+    MADSPACK_ENTRIES = 0x2a,            /* 10-byte records (in the header): */
+    MADSPACK_ENTRY_RECORD = 10,
+    MADSPACK_ENTRY_KIND = 0,            /* byte: the compression (0: stored) */
+    MADSPACK_ENTRY_SIZE = 2,            /* long */
+    MADSPACK_ENTRY_PACKED_SIZE = 6,     /* long: in the file */
+    MADSPACK_HEADER_FIRST_BYTES = 0x10, /* the header's bytes read first (the signature) */
+    MADSPACK_SIGNATURE_LENGTH = 12,
+};
+
+enum {
+    MADSPACK_WORK_BUFFER = 0x245a,  /* far pointer: a buffer the caller lends (0: allocate one) */
+    MADSPACK_BUFFER = 0xa622,       /* far pointer: the work buffer in use */
+    MADSPACK_BUFFER_SIZE = 0xa626,  /* word */
+    MADSPACK_WRITE_PROC = 0xa63a,   /* far pointers: the procedures moving the data out, */
+    MADSPACK_READ_PROC = 0xa644,    /*   in */
+    MADSPACK_FAB_STATE = 0x26c6,    /* the FAB coder's state */
+    /* far pointers to the coders' entries: compressing (stored, FAB), decompressing (stored, FAB
+       to a file, to memory from a file, from memory) */
+    MADSPACK_COMPRESS_STORED = 0x26cc,
+    MADSPACK_DECOMPRESS_STORED = 0x26d0,
+    MADSPACK_COMPRESS_FAB = 0x26d4,
+    MADSPACK_DECOMPRESS_FAB = 0x26d8,
+    MADSPACK_DECOMPRESS_FAB_TO_FILE = 0x26dc,
+    MADSPACK_DECOMPRESS_FAB_FROM_MEMORY = 0x26e0,
+    MADSPACK_COPY_FAILED = 4,
+    MADSPACK_INPUT_FILE = 0xa642,       /* words: the FILEs read from and written to (madspack_transfer) */
+    MADSPACK_OUTPUT_FILE = 0xa638,
+    MADSPACK_SIGNATURE = 0x240a,        /* "MADSPACK 2.0\x1a": a file's header starts with it, */
+    MADSPACK_NEW_SIGNATURE = 0x2418,    /* and a new file's (the same) */
+    MADSPACK_LAST_NAME = 0x244c,        /* 13 chars: the file madspack_open opened last */
+    MADSPACK_FILES_OPENED = 0x242e,     /* long */
+    MADSPACK_BUFFER_NAME = 0x2462,      /* "$pack$": the work buffer's memory_allocate_named name */
+    /* the procedures moving the data (resident thunks: their segment and offsets) */
+    MADSPACK_PROC_SEGMENT = 0x1b2f,
+    MADSPACK_READ_MEMORY_PROC = 0xf10,
+    MADSPACK_READ_FILE_PROC = 0xf06,
+    MADSPACK_WRITE_MEMORY_PROC = 0xefc,
+    MADSPACK_WRITE_FILE_PROC = 0xef2,
+    MADSPACK_ERROR_CODER_MISSING = 0xffe3,  /* error_report's codes */
+    MADSPACK_ERROR_CODER_FAILED = 0xffe4,
+};
+
+
+/* ---- messages loaded from text files (overlay 23, message_boxes.c) ---- */
+enum {
+    MESSAGE_SECTION_LOADED = 0x2478,    /* chars: the section message_load loaded last (printed by
+                                           error_print_message) */
+    MESSAGE_DIRECTIVE_OPTIONS = 0x1fc7, /* message_load's directives (after '@'): "OPTIONS", */
+    MESSAGE_DIRECTIVE_PROMPT = 0x1fcf,  /* "PROMPT", "TEXT", "SMALLFONT", "Y", "X", "WIDTH", */
+    MESSAGE_DIRECTIVE_TEXT = 0x1fd6,    /* "LENGTH", "CHECKBOX", "DEFAULT" */
+    MESSAGE_DIRECTIVE_SMALL_FONT = 0x1fdb,
+    MESSAGE_DIRECTIVE_Y = 0x1fe5,
+    MESSAGE_DIRECTIVE_X = 0x1fe7,
+    MESSAGE_DIRECTIVE_WIDTH = 0x1fe9,
+    MESSAGE_DIRECTIVE_LENGTH = 0x1fef,
+    MESSAGE_DIRECTIVE_CHECKBOX = 0x1ff6,
+    MESSAGE_DIRECTIVE_DEFAULT = 0x1fff,
+};
+
+/* ---- path finding (overlay 19, path_finding.c) ---- */
+enum {
+    PATH_COSTS = 0xa270,                /* 16 x 16 bytes: the local search's costs, from the target
+                                           (+1), by (x - target x + 8) * 16 + y - target y + 8 */
+    PATH_QUEUE_X = 0xa372,              /* 256 bytes each: the searches' queue of tiles (or cells) */
+    PATH_QUEUE_Y = 0xa472,
+    PATH_QUEUE_HEAD = 0x2d18,           /* words */
+    PATH_QUEUE_TAIL = 0x2d16,
+    PATH_COSTS_TARGET_X = 0x2d1a,       /* words: the target PATH_COSTS were found for */
+    PATH_COSTS_TARGET_Y = 0x2d1c,
+    PATH_CELL_STEPS = 0xa162,           /* 15 x 18 bytes: the coarse search's steps from the target
+                                           cell (+1) */
+    PATH_START_CELL_X = 0xa572,         /* words: the coarse search's start cell */
+    PATH_START_CELL_Y = 0xa574,
+    PATH_DEBUG_LOCAL = 0x1df2,          /* words: show the local search's (the coarse search's) */
+    PATH_DEBUG_COARSE = 0x1df4,         /* costs on the map (cleared after each step) */
+    PATH_DEBUG_LOCAL_FORMAT = 0x1dd8,   /* "(%d,%d)-(%d,%d) %d == %d" */
+    PATH_DEBUG_COARSE_FORMAT = 0x1df6,  /* "Far: %d(%d,%d) to (%d,%d) / (%d, %d) off (%d, %d)" */
+    PATH_DEBUG_SURFACE = 0x1dca,        /* a surface record over the VGA screen (the debug text) */
+    PATH_DEBUG_TWO = 0x1e28,            /* debug_warning's formats for unit_goto_direction's */
+    PATH_DEBUG_THREE = 0x1e2c,          /* outcomes: "Two" ... "Seven" */
+    PATH_DEBUG_FOUR = 0x1e32,
+    PATH_DEBUG_FIVE = 0x1e37,
+    PATH_DEBUG_SIX = 0x1e3c,
+    PATH_DEBUG_SEVEN = 0x1e40,
+    DEBUG_SHOW_LOCAL_PATHS = 0x10,      /* DEBUG_FLAGS bits */
+    DEBUG_SHOW_COARSE_PATHS = 0x20,
+    DEBUG_REPORT_GOTO_STEPS = 0x40,
+};
+
 /* The computer players (overlays 13, 14): goals of 4 bytes (x, y, kind (0xff: none), priority),
  * sorted by priority. */
 enum {
@@ -959,6 +1084,31 @@ enum {
     MAPGEN_LAND_TILES = 0x2d22,         /* word: the land made so far */
     TERRAIN_LAYER_SURFACE = 0x85a8,     /* a surface record over the terrain layer */
     MAPGEN_SCRATCH_SURFACE = 0x85c0,    /* one over the visibility layer, used as scratch */
+};
+
+/* ---- making the map (overlay 20, map_generate.c) ---- */
+enum {
+    FLAGS_LAYER_SURFACE = 0x85b0,       /* surface records over the flags layer (map_generate counts */
+    OCCUPATION_LAYER_SURFACE = 0x85b8,  /* the walks over each tile there) and the occupation layer */
+    ORTHOGONAL_DX = 0xa8,               /* signed bytes: the 4 orthogonal directions (north, east, */
+    ORTHOGONAL_DY = 0xae,               /* south, west) */
+    WORLD_LAND_MASS = 0,                /* WORLD_OPTIONS' words: their indices */
+    WORLD_LAND_FORM = 1,
+    WORLD_TEMPERATURE = 2,
+    WORLD_CLIMATE = 3,
+    WORLD_HILLS = 4,                    /* a fifth word, 0 (no choice sets it): more hills */
+    AMERICA_MAP = 0x5388,               /* word (game header): the game is on the map of America */
+    CUSTOM_MAP_CHOSEN = 0x2174,         /* word: a map file other than AMER2.MP was chosen, */
+    CHOSEN_MAP_NAME = 0x2166,           /* its name ("AMER2.MP" otherwise) */
+    TILE_PACIFIC = 0x20,                /* flags layer: the water west of the land (the Pacific) */
+    TERRAIN_TYPE_SITE_VALUE = 0x05,     /* TERRAIN_TYPES' byte: the tile's worth to a colony */
+    REGION_LABELS_FULL_TEXT = 0x1e46,   /* "Bachunga\n": printed when the region labels run out */
+    TRIBES_SECTION_NAME = 0x1e88,       /* "TRIBES" (of NAMES.TXT) */
+    TRIBES_NAMES_FILE_NAME = 0x1e8f,    /* "NAMES" */
+    TRIBE_FILE_NAME = 0x1e95,           /* "TRIBE.TXT": America's villages */
+    TRIBE_FILE_SUFFIX = 0x1e9f,         /* "P": a chosen map's villages are in its file name + P */
+    VILLAGE_SITES_X = 0xa372,           /* bytes: the sites found for a village in a 5 x 5 cell */
+    VILLAGE_SITES_Y = 0xa472,
 };
 
 /* Messages (overlay 23): a section of a text file shown in a box, with a portrait. */
@@ -2253,9 +2403,114 @@ enum {
     MAP_DEFAULT_HEIGHT = 0x4b,
     /* surface records over the layers (map_layers_init_surfaces): TERRAIN_LAYER_SURFACE (0x85a8),
        these two, MAPGEN_SCRATCH_SURFACE (0x85c0, the visibility layer) */
-    FLAGS_LAYER_SURFACE = 0x85b0,
-    OCCUPATION_LAYER_SURFACE = 0x85b8,
     MAP_EMPTY_TERRAIN = 0x19,               /* map_create_empty fills the terrain layer with it */
+};
+
+/* ---- colony and nation turns (overlay 03, colony_turn.c) ---- */
+enum {
+    LABEL_CONTINUE_TURN = 0x2dfe,           /* word: LABELS.TXT "Continue turn." */
+    LABEL_ZOOM_TO_COLONY = 0x2e00,          /* "Zoom to colony." */
+    NO_MORE_WAREHOUSE_SECTION = 0xd52,      /* "NOMOREWAREHOUSE" */
+    NO_MORE_WAGONS_SECTION = 0xd62,         /* "NOMOREWAGONS" */
+    BUILT_SECTION = 0xd6f,                  /* "BUILT" */
+    DEPLETION_SECTION = 0xd75,              /* "DEPLETION" */
+    FORT_FIRE_SECTION = 0xd7f,              /* "FORTFIRE" */
+    COLONY_CREATE_TOO_MANY_SECTION = 0xed1, /* "TOOMANYCOLONIES" (colony_create's) */
+    DEAD_CONVERTS_SECTION = 0xee2,          /* "DEADCONVERTS" */
+    MAXIMUM_COLONY_COUNT = 48,
+    COLONY_UNKNOWN_1D = 0x1d,               /* byte: 0 in a new colony */
+    COLONY_MINING = 0x97,                   /* byte: the mining of its deposits, counted up to 50: then
+                                               they are depleted (selected_colony_deplete_mines) */
+    /* the unit type of the guns of a colony's fort (colony_gun_unit_create): its record is filled
+       in for each shot (the fort's name, its strength as the guns) */
+    COLONY_GUN = 23,
+    EUROPEAN_NATION_AI_ARTILLERY_BUILT = 0x48,  /* byte: a computer player's colonies built artillery
+                                                   (the first of EUROPEAN_NATION_AI_COUNTDOWNS) */
+    REFIT_SECTION = 0xeef,                  /* "REFIT": a damaged ship repaired */
+    REFIT_SOUND = 0x54,                     /* sound_command's */
+    KING_FRIGATE_SECTION = 0xef5,           /* "KINGFRIGATE" */
+    KING_FRIGATE_TAX_SECTION = 0xf01,       /* "KINGTAX" (nation_process_turn's) */
+    KING_FRIGATE_MUSIC = 0x3e,              /* music_play_track's */
+    UNIT_STATUS_KING_FRIGATE = 0x40,        /* UNIT_STATUS: the frigate the King gave (less certain) */
+    /* colony_process_turn */
+    COLONY_FLAG_REBELS_UNANIMOUS = 0x02,    /* COLONY_FLAGS: REBELUNANIMOUS told (TORYMINORITY clears it) */
+    COLONY_FLAG_REBEL_MAJORITY = 0x04,      /* REBELMAJORITY told (TORYMAJORITY clears it) */
+    COLONY_FLAG_INEFFICIENT = 0x08,         /* INEFFICIENT told (EFFICIENT clears it) */
+    /* COLONY_REPORT_OPTIONS' bits (set: the report is off) */
+    COLONY_REPORT_NO_CARGO_READY = 0x04,
+    COLONY_REPORT_NO_INEFFICIENCY = 0x08,
+    COLONY_REPORT_NO_TOOLS_NEEDED = 0x10,
+    COLONY_REPORT_NO_RAW_MATERIALS = 0x20,
+    COLONY_REPORT_NO_FOOD_LOW = 0x40,
+    COLONY_REPORT_NO_TRAINING = 0x80,
+    COLONY_REPORT_NO_SONS = 0x100,
+    COLONY_REPORT_NO_REBELS = 0x200,
+    LABEL_SELLS = 0x2e18,                   /* word: LABELS.TXT "sells" */
+    LABEL_FOR = 0x2e1a,                     /* "for" */
+    FULL_STOP_TEXT = 0xd88,                 /* "." */
+    CMESSAGE_TAX = 0x11,                    /* status_append_message_label_2's: before the tax */
+    CMESSAGE_NET = 0x12,                    /* before what the nation gets */
+    TRAINING_SOUND = 0x8025,                /* selected_colony_show_message's sound for the training */
+    TUTORIAL_CARGO_READY = 0x02,            /* HEADER_TUTORIAL_SHOWN_2: TUTORIAL6 */
+    /* bytes and words of a computer player's nation record (less certain) */
+    EUROPEAN_NATION_AI_SURPLUS_MUSKETS = 0x49,  /* byte: its colonies' muskets above the capacity, in 50s */
+    EUROPEAN_NATION_AI_SURPLUS_HORSES = 0x4a,   /* word: its colonies' horses above the capacity */
+    REBEL_MAJORITY_SECTION = 0xd8a,         /* "REBELMAJORITY" */
+    REBEL_UNANIMOUS_SECTION = 0xd98,        /* "REBELUNANIMOUS" */
+    TORY_MINORITY_SECTION = 0xda7,          /* "TORYMINORITY" */
+    TORY_MAJORITY_SECTION = 0xdb4,          /* "TORYMAJORITY" */
+    SONS_UP_SECTION = 0xdc1,                /* "SONSUP" */
+    SONS_DOWN_SECTION = 0xdc8,              /* "SONSDOWN" */
+    INEFFICIENT_SECTION = 0xdd1,            /* "INEFFICIENT" */
+    EFFICIENT_SECTION = 0xddd,              /* "EFFICIENT" */
+    TRAIN_FAIL_SECTION = 0xde7,             /* "TRAINFAIL" */
+    TRAIN_CRIMINAL_SECTION = 0xdf1,         /* "TRAINCRIMINAL" */
+    TRAIN_INDENTURED_SECTION = 0xdff,       /* "TRAININDENTURED" */
+    TRAIN_PROFESSION_SECTION = 0xe0f,       /* "TRAINPROFESSION" */
+    TRAIN_NATIVE_SECTION = 0xe1f,           /* "TRAINPROFESSION" (learnt beside the natives) */
+    NEW_COLONIST_SECTION = 0xe2f,           /* "NEWCOLONIST" */
+    FOOD_1_SECTION = 0xe3b,                 /* "FOOD1" */
+    FOOD_2_SECTION = 0xe41,                 /* "FOOD2" */
+    VANISH_SECTION = 0xe47,                 /* "VANISH" */
+    STARVE_1_SECTION = 0xe4e,               /* "STARVE1" */
+    STARVE_2_SECTION = 0xe56,               /* "STARVE2" */
+    FOOD_LOW_SECTION = 0xe5e,               /* "FOODLOW" */
+    LUMBER_SECTION = 0xe66,                 /* "LUMBER" */
+    COTTON_SECTION = 0xe6d,                 /* "COTTON" */
+    TOBACCO_SECTION = 0xe74,                /* "TOBACCO" */
+    CANE_SUGAR_SECTION = 0xe7c,             /* "CANESUGAR" */
+    FURS_SECTION = 0xe86,                   /* "FURS" */
+    ORE_SECTION = 0xe8b,                    /* "ORE" */
+    TOOLS_SECTION = 0xe8f,                  /* "TOOLS" */
+    ALREADY_HAVE_SECTION = 0xe95,           /* "ALREADYHAVE" */
+    NEED_TOOLS_SECTION = 0xea1,             /* "NEEDTOOLS" */
+    NEED_TOOLS_NONE_SUFFIX = 0xeab,         /* "0": NEEDTOOLS0 when there are none */
+    SPOIL_1_SECTION = 0xead,                /* "SPOIL1" (the digit + 2 with a warehouse expansion) */
+    SPOIL_2_SECTION = 0xeb4,                /* "SPOIL2" */
+    CARGO_READY_SECTION = 0xebb,            /* "CARGOREADY0" (the digit at the capacity: 1, 2) */
+    CARGO_READY_TUTORIAL_SECTION = 0xec7,   /* "TUTORIAL6" */
+    /* game_check_end_conditions */
+    HEADER_FLAG_KING_SURRENDERS = 0x20,     /* HEADER_FLAGS: the war of independence counts as won
+                                               (less certain) */
+    HEADER_FLAG_TORY_CAPTURE = 0x40,        /* HEADER_FLAGS: the Tories took a colony (combat.h's
+                                               COMBAT_HEADER_TORY_CAPTURE): 8 regulars left still lose */
+    INDEPENDENCE_WON_PENDING = 0x104,       /* word: set when the war is won (its caller then goes on) */
+    EUROPEAN_NATION_REBELS_TOLD = 0x1a,     /* byte: the rebels' percentage OTHERMIGHT, OTHERLESS last told */
+    LOSE_NO_COLONIES_SECTION = 0xf09,       /* "LOSENOCOLONIES" */
+    WINNING_SECTION = 0xf18,                /* "WINNING" */
+    KING_LOSE_SECTION = 0xf20,              /* "KINGLOSE" */
+    LOSING_SECTION = 0xf29,                 /* "LOSING0" (the digit: why) */
+    KING_WIN_SECTION = 0xf31,               /* "KINGWIN" */
+    WARN_SECTION = 0xf39,                   /* "WARN0" (the digit: why) */
+    OTHER_COUNTRY_NAMES_SECTION = 0xf3f,    /* "INDEPENDENT": a line per nation */
+    OTHER_COUNTRY_NAMES_FILE = 0xf4b,       /* "NAMES": NAMES.TXT */
+    OTHER_GRANTED_SECTION = 0xf51,          /* "OTHERGRANTED" */
+    OTHER_MIGHT_SECTION = 0xf5e,            /* "OTHERMIGHT" */
+    OTHER_LESS_SECTION = 0xf69,             /* "OTHERLESS" */
+    SOON_RETIRING_SECTION = 0xf73,          /* "SOONRETIRING" (0 or 1 appended) */
+    RETIRING_SECTION = 0xf80,               /* "RETIRING" */
+    RETIRING_2_SECTION = 0xf89,             /* "RETIRING2" */
+    SCORED_SECTION = 0xf93,                 /* "SCORED" */
 };
 
 #endif

@@ -142,9 +142,10 @@ static inline void return_nothing(void) { lift_result_void = 1; }
 /* A far pointer result (DX:AX). */
 static inline void return_far(FarPointer pointer) { return_long((uint32_t)pointer.segment << 16 | pointer.offset); }
 int lift_verifying(const char *name);
-/* With RECOL_ORIGINAL (a comma-separated list of names), the replacements named (LIFTED_FAR,
- * LIFTED_NEAR and their _POPPING forms, LIFTED_FAR_UNCHECKED, LIFTED_FAR_CHECKED_WHEN) run the
- * original instead: two runs of a scripted game, with and without, can be compared. */
+/* With RECOL_ORIGINAL (a comma-separated list of names), the replacements named (any kind) run the original
+ * instead: two runs of a scripted game, with and without, can be compared; and the original of a
+ * checked replacement calls the functions it calls, which are then checked on their own calls
+ * (a replacement may not call the parts its original calls). */
 int lift_running_original(const char *name);
 
 /* Each call of a replacement counts down to a look at the host's clock (machine_host_poll): the
@@ -195,10 +196,12 @@ void lift_poll(void);
 /* A far replacement checked only on the calls where `condition` holds at the entry (it may look at
  * the arguments, arg_far): for functions that wait for the player only in some cases (a battle or
  * a message shown to a human player), checked in the others. */
-#define LIFTED_FAR_CHECKED_WHEN(name, condition)                                   \
+#define LIFTED_FAR_CHECKED_WHEN(name, condition) LIFTED_FAR_CHECKED_WHEN_POPPING(name, 0, condition)
+/* The same for one that removes its `bytes` of stack arguments itself (retf n). */
+#define LIFTED_FAR_CHECKED_WHEN_POPPING(name, bytes, condition)                    \
     static void lifted_##name(void);                                               \
     static int lifted_when_##name(void) { return (condition); }                    \
-    static void lifted_ret_##name(void) { lifted_##name(); RET_FAR(0); }           \
+    static void lifted_ret_##name(void) { lifted_##name(); RET_FAR(bytes); }       \
     void name(void)                                                                \
     {                                                                              \
         static int verify = -1, original = -1;                                     \
