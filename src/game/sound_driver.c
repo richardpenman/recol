@@ -209,7 +209,9 @@ LIFTED_FAR(sound_driver_command) /* int (int command, ...) */
     }
 }
 
-LIFTED_FAR(sound_driver_shutdown) /* int (...) */
+/* (not checked: the driver stops the emulated card, whose state on the host is not in the memory:
+   running it twice, original and replacement, crashes the card's emulation) */
+LIFTED_FAR_UNCHECKED(sound_driver_shutdown) /* int (...) */
 {
     sound_driver_jump(2);
 }

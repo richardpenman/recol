@@ -7,8 +7,8 @@ hide them. At 320x200: verify_resident.py GAME_DIR
 A new game (England, the defaults, a fixed seed): the mouse moved over the map (the pointer the
 game draws, erased and drawn again by the driver's callback), the caravel sails for Europe at
 once; in London goods and a unit are dragged (the pointer's images), the ship sails back; the
-game is saved and loaded back from the GAME menu; then quit (Alt-Q: the timer and the sound
-driver shut down). Played twice: with the routines checked, then with those that call others
+game is saved and loaded back from the GAME menu; then Exit to DOS (the timer and the
+sound driver shut down). Played twice: with the routines checked, then with those that call others
 unchecked (CALLERS), so that what they call is checked on its own calls. The routines never checked are listed (several have no callers left in the game, or
 only in cases the game does not reach: the FAB decoders, XMS, the temporary files).
 RECOL_KEEP=dir keeps the game folder, the script and its screenshots in dir."""
@@ -95,9 +95,8 @@ lines += game_menu(71) + keys('Down', 'Down', 'Down', wait=0.5) + keys('Return',
 lines += keys('Return', wait=3)
 for x, y in [(60, 60), (160, 100)]:
     lines.append('move %d %d\nwait 1\n' % (x, y))
-# Quit from the game (Alt-Q, yes): the timer and the sound driver shut down.
-lines += ['down Alt_L\nwait 0.3\n', 'key q\nwait 0.5\n', 'wait 1.5\nup Alt_L\nwait 0.5\n'] + shot('quit')
-lines += keys('Up', wait=0.5) + keys('Return', wait=10)
+# Exit to DOS (the GAME menu's last option, yes): the timer and the sound driver shut down.
+lines += game_menu(111) + keys('Down', wait=0.5) + shot('exit') + keys('Return', wait=10)
 lines.append('quit\n')
 
 # The second pass: these unchecked, so that what they call is checked on its own calls.
@@ -141,5 +140,7 @@ for number, verify in enumerate(passes):
 checked = {l.split()[1].rstrip(':') for l in verified}
 print('\n'.join(differing[:100] + verified))
 print('never checked: %s' % ' '.join(name for name in ROUTINES if name not in checked))
+# (the game exits with 108 after Exit to DOS)
+returncode = 0 if returncode == 108 else returncode
 print('exit code %d, %d differing calls' % (returncode, len(differing)))
 sys.exit(1 if differing or returncode else 0)
