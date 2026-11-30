@@ -1822,7 +1822,7 @@ enum {
 
 /* Overlay 08: the units' actions (pioneers' work, colonies founded, going somewhere, trade
  * routes, loading and unloading), the voyages to and from Europe, and the statistics the
- * computer players and the advisers use (unit_actions.c, trade_routes.c, voyages.c, statistics.c). */
+ * computer players and the advisers use (unit_actions.c, unit_trade_routes.c, voyages.c, statistics.c). */
 enum {
     UNIT_VOYAGE_TURNS = 0x16,       /* byte: the turns left of a voyage leg to or from Europe */
     UNIT_HOME_COLONY = 0x06,        /* signed byte: a European unit's colony (colony_at its tile when
@@ -1833,11 +1833,6 @@ enum {
                                        EUROPE_POSITION, relative to the nation's index) */
     HEADER_FLAG_SHOW_EUROPEAN_TURNS = 0x4000,   /* HEADER_FLAGS: with REVEAL_MAP, the European */
     HEADER_FLAG_SHOW_NATIVE_TURNS = 0x8000,     /* and the natives' turns are drawn */
-    TRADE_ROUTE_EUROPE = 999,       /* a trade route's stop in Europe (instead of a colony) */
-    TRADE_ROUTE_NAME = 0x00,        /* the trade route's record: its name */
-    TRADE_ROUTE_STOP_COUNT = 0x21,  /* byte */
-    TRADE_ROUTE_STOPS = 0x22,       /* 10-byte records: the first word the stop's colony */
-    TRADE_ROUTE_STOP_SIZE = 10,
     CARGO_LOADING_FIRST = 6,        /* trade_route_stop_cargo: the goods to load from here */
     /* LABELS.TXT @MISC lines (status_append_label, status_show_label) */
     STATUS_LABEL_NO_CARGO_READY = 0x14,     /* "No cargo ready for transport!" */
@@ -1869,6 +1864,131 @@ enum {
     EUROPE_HUMAN_SHIP = 0x14e,              /* word: the ship EUROPE_HUMAN_HAS_SHIP is about */
     FATHER_PETER_MINUIT = 2,                /* nation_has_founding_father: the natives' land is free */
     FATHER_FERDINAND_MAGELLAN = 5,          /* the voyages are shorter */
+};
+
+/* ---- the founding fathers, the liberty bells and independence (overlay 06: fathers.c,
+ * independence.c) ---- */
+enum {
+    FATHER_CATEGORY = 0x02,                 /* FATHERS: byte, 0 to 4 (@FOUNDING in NAMES.TXT) */
+    FATHER_WEIGHTS = 0x03,                  /* FATHERS: a byte per era (founding_father_era) */
+    /* word: @FOUNDING's sixth line, "Independence" (a string table index; after the 5 categories) */
+    FATHER_CATEGORY_INDEPENDENCE_NAME = 0x96f2,
+    LABEL_ADVISER = 0x2e88,                 /* LABELS.TXT "Adviser" */
+    CONGRESS_SPRITE_PREFIX = 0x1234,        /* "CC-": CC-00.SS to CC-24.SS, the fathers' portraits */
+    CONGRESS_SPRITE_ZERO = 0x1238,          /* "0" */
+    CONGRESS_PICTURE_NAME = 0x1253,         /* "CCBKGD" */
+    /* GAME.TXT sections */
+    FREEDOM_SECTION = 0x125a,               /* "FREEDOM": a father joins */
+    WHICH_FREEDOM_SECTION = 0x1262,         /* "WHICHFREEDOM": the election's menu */
+    AMBUSH_HINT_SECTION = 0x126f,           /* "AMBUSHHINT" */
+    CONSIDER_SECTION = 0x127a,              /* "CONSIDER" */
+    SEIZURE_SECTION = 0x1284,               /* "SEIZURE": the King seizes a ship in Europe */
+    SUCCESSION_SECTION = 0x128c,            /* "SUCCESSION": the war of succession */
+    SEIZURE_SEA_SECTION = 0x1297,           /* "SEIZURESEA" */
+    SEIZURE_LAND_SECTION = 0x12a2,          /* "SEIZURELAND" */
+    TORY_UPRISING_SECTION = 0x12ae,         /* "TORYUPRISING" */
+    INVASION_SECTION = 0x12bb,              /* "INVASION": the King's force lands */
+    INTERVENE_SECTION = 0x12c4,             /* "INTERVENE": the intervention force lands */
+    MERCS_SECTION = 0x12ce,                 /* "MERCS": the mercenaries land */
+    FRIEND_SECTION = 0x12d4,                /* "FRIEND": a line per nation */
+    INTERVENTION_SECTION = 0x12db,          /* "INTERVENTION": the intervening nation declares war */
+    INDEPENDENCE_SECTION = 0x130b,          /* "INDEPENDENCE": independence declared */
+    KING_BUY_SECTION = 0x1318,              /* "KINGBUY": the King adds to his force */
+    KING_MOBILIZE_SECTION = 0x1320,         /* "KINGMOBILIZE" */
+    MOBILIZE_SECTION = 0x132d,              /* "MOBILIZE": a unit joins the Continental Army */
+    MOBILIZE_2_SECTION = 0x1336,            /* "MOBILIZE2": several */
+    MERCENARIES_SECTION = 0x1340,           /* "MERCENARIES": during the war */
+    MERCENARIES_SECTION_2 = 0x134c,         /* "MERCENARIES": before the declaration */
+    REBEL_UP_50_SECTION = 0x1358,           /* "REBELUP50" */
+    REBEL_UP_SECTION = 0x1362,              /* "REBELUP" */
+    REBEL_DOWN_SECTION = 0x136a,            /* "REBELDOWN" */
+    ALREADY_REVOLUTION_SECTION = 0x1374,    /* "ALREADYREVOLUTION" */
+    TOO_TORY_SECTION = 0x1386,              /* "TOOTORY" */
+    MULTI_REVOLUTION_SECTION = 0x138e,      /* "MULTIREV" */
+    DECLARE_SECTION = 0x1397,               /* "DECLARE": the declaration confirmed */
+    /* the Declaration of Independence's picture and sprites */
+    DECLARATION_PICTURE_NAME = 0x12e8,      /* "DECOIND" */
+    DECLARATION_UPPER_SPRITE = 0x12f0,      /* "DEC-UPP0": DEC-UPPA.SS ... (the 8th character set) */
+    DECLARATION_LOWER_SPRITE = 0x12f9,      /* "DEC-LOW0" */
+    DECLARATION_FLOURISH_SPRITE = 0x1302,   /* "DEC-SQIG" */
+    PLAYER_LEADER_NAME = 0x00,              /* PLAYERS: a string (the leader's name) */
+    COLONY_FLAG_TORY_UPRISING = 0x01,       /* COLONY_FLAGS: the Tories have risen near it */
+    /* EUROPEAN_NATION_FLAGS: the Continental Army mobilized (war_of_independence_turn; the
+       combat's COMBAT_NATION_CONTINENTAL_ARMY) */
+    EUROPEAN_NATION_FLAG_ARMY_MOBILIZED = 0x08,
+    EUROPEAN_NATION_UNKNOWN_16 = 0x16,      /* word: cleared at the declaration (rebels and Tories) */
+};
+
+/* ---- trade routes (overlay 18, trade_routes.c) ---- */
+enum {
+    /* the routes' records (SELECTED_TRADE_ROUTE's segment): VICEROY.EXE's paragraph 0x1b22 */
+    TRADE_ROUTES_SEGMENT = 0x1c32,
+    TRADE_ROUTE_SIZE = 0x4a,
+    TRADE_ROUTE_MAXIMUM = 12,
+    TRADE_ROUTE_NAME = 0x00,            /* 32 chars (TRADENAME's input: up to 31) */
+    TRADE_ROUTE_BY_SEA = 0x20,          /* byte: 1 a route of ships, 0 one of wagon trains */
+    TRADE_ROUTE_STOP_COUNT = 0x21,      /* byte: up to 4 (the editor's rows) */
+    TRADE_ROUTE_STOPS = 0x22,           /* the stops, 10 bytes each: */
+    TRADE_STOP_SIZE = 10,
+    TRADE_STOP_COLONY = 0x00,           /* word: a colony, or TRADE_STOP_EUROPE */
+    TRADE_STOP_EUROPE = 999,
+    TRADE_STOP_CARGO_COUNTS = 0x02,     /* byte: the low nibble the cargo unloaded, the high one loaded */
+    TRADE_STOP_LOAD_CARGO = 0x03,       /* 3 bytes: the cargo loaded (slots 6 to 11), a nibble each,
+                                           the low nibble first */
+    TRADE_STOP_UNLOAD_CARGO = 0x06,     /* 3 bytes: the cargo unloaded (slots 0 to 5) */
+    TRADE_STOP_LOAD_SLOTS = 6,          /* the first slot of the cargo loaded */
+    TRADE_ROUTE_EDITOR_UNIT = 0xa160,   /* word: the unit display_unit_create made for the editor's
+                                           menus of stops (deleted when the editor closes) */
+    TRADE_ROUTE_LAST_EDITED = 0x1d69,   /* signed byte: the route the editor last opened */
+    /* LABELS.TXT words: the editor's title, "Name", "Type", "by sea" ... (TRADE_ROUTE_LABEL_*) */
+    TRADE_ROUTE_LABELS = 0x93de,
+    TRADE_ROUTE_LABEL_TITLE = 0,
+    TRADE_ROUTE_LABEL_NAME = 1,
+    TRADE_ROUTE_LABEL_TYPE = 2,
+    TRADE_ROUTE_LABEL_SEA = 3,
+    TRADE_ROUTE_LABEL_LAND = 4,
+    TRADE_ROUTE_LABEL_STOP = 5,         /* the columns' headings: the stop, the cargo unloaded, loaded */
+    TRADE_ROUTE_LABEL_UNLOAD = 6,
+    TRADE_ROUTE_LABEL_LOAD = 7,
+    LABEL_DELETE_STOP = 0x93ee,         /* the menu of destinations' line removing the stop (less certain) */
+    /* unit_choose_destination's menu lines besides the colonies (their numbers, 1 more than the
+       results) */
+    DESTINATION_PREVIOUS_PAGE = 0x3e5,
+    DESTINATION_NEXT_PAGE = 0x3e6,
+    DESTINATION_EUROPE = 0x3e8,
+    DESTINATION_DELETE_STOP = 0x3e9,
+    /* GAME.TXT sections */
+    SAIL_PORT_SECTION = 0x1cee,         /* "SAILPORT": a ship's destination */
+    TRAVEL_PLACE_SECTION = 0x1cf7,      /* "TRAVELPLACE": a land unit's */
+    TRADE_START_SECTION = 0x1d03,       /* "TRADESTART": a new route's stops */
+    TRADE_NONE_SECTION = 0x1d0e,        /* "TRADENONE" */
+    TRADE_NONE_OF_TYPE_SECTION = 0x1d18,    /* "TRADENONE2" */
+    STOP_SAIL_PORT_SECTION = 0x1d23,    /* "SAILPORT" again (trade_route_choose_stop) */
+    STOP_TRAVEL_PLACE_SECTION = 0x1d2c, /* "TRAVELPLACE" again */
+    TRADE_STOP_NUMBER_WIDTH_TEXT = 0x1d38,  /* "0.  ": the stop numbers' width */
+    CARGO_LOAD_SECTION = 0x1d3d,        /* "CARGOLOAD" */
+    CARGO_UNLOAD_SECTION = 0x1d47,      /* "CARGOUNLOAD" */
+    TRADE_RENAME_SECTION = 0x1d53,      /* "TRADENAME" (the editor's name clicked) */
+    TRADE_SELECT_SECTION = 0x1d5d,      /* "TRADESELECT" */
+    TRADE_MANY_SECTION = 0x1d6a,        /* "TRADEMANY" */
+    TRADE_TYPE_SECTION = 0x1d74,        /* "TRADETYPE" */
+    TRADE_NAMES_SECTION = 0x1d7e,       /* "TRADENAMES": the names given to new routes */
+    TRADE_NAME_SUFFIX = 0x1d89,         /* " A": after a name already taken (then B, C ...) */
+    TRADE_NAME_SECTION = 0x1d8c,        /* "TRADENAME" */
+    TRADE_DELETE_SECTION = 0x1d96,      /* "TRADEDELETE" */
+    SURE_DELETE_SECTION = 0x1da2,       /* "SUREDELETE" */
+};
+
+/* ---- the Lost City Rumours (overlay 18, rumours.c) ---- */
+enum {
+    RUMOURS_EXPLORED = 0x1dc6,          /* byte: the rumours explored (and rolls again), all nations */
+    LOST_CITIES_FOUND = 0x1dc7,         /* byte: the treasures of lost cities found (at most 7) */
+    PLAYER_FLAGS = 0x30,                /* byte of a PLAYERS record */
+    PLAYER_FLAG_MOUNDS_FOUND = 0x40,    /* a rumour has turned into burial mounds (LOSTCITY4): the
+                                           first that would have lost the unit (LOSTCITY5) does */
+    LOST_CITY_SECTION = 0x1dae,         /* "LOSTCITY": LOSTCITY1 to LOSTCITY9 (GAME.TXT) */
+    BURIAL_SECTION = 0x1db7,            /* "BURIAL": BURIAL1 to BURIAL3, the mounds dug */
+    SCREWED_SECTION = 0x1dbe,           /* "SCREWED": the mounds were the natives' */
 };
 
 #endif

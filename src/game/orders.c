@@ -88,7 +88,7 @@ LIFTED_FAR_UNCHECKED(selected_unit_go_to) /* void (void) */
     orders_frame_open(4, 1);
     int16_t unit = selected_unit();
     int16_t destination = S16(CALLF(unit_choose_destination, U16(unit), 0xffff, 1, 0));
-    if (destination == DESTINATION_EUROPE) {
+    if (destination == GOTO_EUROPE) {
         if (independence_declared())
             show_game_text(EUROPE_NOT_LEAVE_SECTION_2);
         else

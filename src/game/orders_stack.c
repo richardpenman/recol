@@ -122,11 +122,11 @@ LIFTED_FAR_UNCHECKED(selected_unit_trade_route) /* void (void) */
 {
     orders_frame_open(8, 0);
     if (data_word(TRADE_ROUTE_COUNT) == 0) {
-        show_with_advisor(TRADE_NONE_SECTION, 0);
+        show_with_advisor(ORDERS_TRADE_NONE_SECTION, 0);
     } else {
         int16_t unit = selected_unit();
         uint16_t kind = unit_is_ship_type(unit) ? 2 : 1;
-        int16_t route = S16(CALLF(trade_route_choose, kind, CALLF(unit_trade_route, U16(unit)), TRADE_SELECT_SECTION));
+        int16_t route = S16(CALLF(trade_route_choose, kind, CALLF(unit_trade_route, U16(unit)), ORDERS_TRADE_SELECT_SECTION));
         if (route >= 0) {
             if (S16(CALLF(unit_trade_route, U16(unit))) != route) {
                 CALLF(unit_set_trade_route, U16(unit), U16(route));

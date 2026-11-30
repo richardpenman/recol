@@ -117,14 +117,14 @@ enum {
     OPEN_PARENTHESIS = 0xa19,           /* " (" */
     CLOSE_PARENTHESIS = 0xa1c,          /* ")" */
     EUROPE_NOT_LEAVE_SECTION_2 = 0xa1e, /* "EUROPENOTLEAVE" again (go to Europe) */
-    TRADE_NONE_SECTION = 0xa2d,         /* "TRADENONE": no trade route defined */
-    TRADE_SELECT_SECTION = 0xa37,       /* "TRADESELECT" */
+    ORDERS_TRADE_NONE_SECTION = 0xa2d,         /* "TRADENONE": no trade route defined */
+    ORDERS_TRADE_SELECT_SECTION = 0xa37,       /* "TRADESELECT" */
     VERSION_STRING = 0x80c,             /* "3.0" */
     VERSION_DATE_STRING = 0x810,        /* "7-Feb-95" */
 };
 
 /* unit_choose_destination's answer for Europe. */
-enum { DESTINATION_EUROPE = 999 };
+enum { GOTO_EUROPE = 999 };
 
 enum {
     SOUND_FORTIFY = 0x58,           /* the sound command of a unit fortifying */

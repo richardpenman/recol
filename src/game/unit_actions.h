@@ -1,4 +1,4 @@
-/* Overlay 08: helpers shared by unit_actions.c, trade_routes.c, voyages.c and statistics.c. */
+/* Overlay 08: helpers shared by unit_actions.c, unit_trade_routes.c, voyages.c and statistics.c. */
 #ifndef RECOL_UNIT_ACTIONS_H
 #define RECOL_UNIT_ACTIONS_H
 
