@@ -598,7 +598,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
     slw(RECTANGLE - 4, 0);
     slw(RECTANGLE - 6, 0xa000);
     uint16_t name = lea(NAME), palette = lea(PALETTE);
-    CF0(res_030d_019c);
+    CF0(opening_menu_prepare);     /* (an empty function in this version) */
     if (data_word(OPTION_W)) {
         CF(music_set_next_mood, 3);
         CF(save_file_name, name, CONTINUE_SLOT);
@@ -774,11 +774,12 @@ static void program_run_body(void) /* void (void) */
     slw(MODE, 0x13);
     CF0(palette_measure_speed);
     CF0(timer_install);
-    set_data_word(GAME_RANDOM_SEED, CF0(res_09ef_0004));
+    /* three seeds (random_initial_seed: 0 in this version), the clock's seed after each */
+    set_data_word(GAME_RANDOM_SEED, CF0(random_initial_seed));
     CF0(random_seed_from_clock);
-    set_data_word(RANDOM_RESEED_VALUE, CF0(res_09ef_0004));
+    set_data_word(RANDOM_RESEED_VALUE, CF0(random_initial_seed));
     CF0(random_seed_from_clock);
-    set_data_word(EXTRA_RANDOM_SEED, CF0(res_09ef_0004));
+    set_data_word(EXTRA_RANDOM_SEED, CF0(random_initial_seed));
     CF0(random_seed_from_clock);
     CF0(bios_timer_ticks);
     set_data_word(WORLD_RANDOM_SEED, AX);

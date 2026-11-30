@@ -279,6 +279,7 @@ ovl31_004f_0118 arena_allocate
 ovl29_0000_03ce error_report
 res_0262_0060 wait_for_key_or_click
 res_0c0c_0012 bios_timer_ticks
+res_09ef_0004 random_initial_seed
 res_09ef_0008 random_seed_from_clock
 res_09ef_001a random_seed
 res_09ef_002c random_reseed
@@ -1249,6 +1250,7 @@ res_03f1_000a map_reveal_tile
 res_024c_013c directions_adjacent
 res_02dd_0064 fill_with_background_pattern
 res_0984_03ca map_cursor_move
+res_030d_019c opening_menu_prepare
 res_030d_019e program_run_opening
 res_030d_0222 program_run_closing
 res_0000_0000 string_table_create
