@@ -3,11 +3,8 @@
 A reverse engineered version of *Sid Meier's Colonization* that builds and runs natively on
 Linux, macOS and Windows, and in web browsers.
 
-**[▶ Play reCol in your browser](https://richardpenman.github.io/recol/)** (you need your own
-copy of the game: the page asks for its folder and keeps the files in your browser).
-**[⬇ Download for Linux, macOS or Windows](https://github.com/richardpenman/recol/releases/tag/latest)**
-(the latest build of every commit; start it with the game's folder as its argument, or put the
-game in a folder named `game` next to it).
+**[▶ Play reCol in your browser](https://richardpenman.github.io/recol/)** or 
+**[⬇ Download for Linux, macOS or Windows](https://github.com/richardpenman/recol/releases/tag/latest)**.
 
 <p>
 <img src="docs/screenshots/title.png" width="320" alt="The title screen">

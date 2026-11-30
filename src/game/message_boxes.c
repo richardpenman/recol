@@ -1409,3 +1409,354 @@ LIFTED_FAR(message_draw) /* int (Message far *message) */
     SP = entry;
     AX = failed;
 }
+
+/* ---- the layout ---- */
+
+/* Where the message's box and its parts go: its width the widest part's, its height the lines'
+ * (message_wrap_lines), the choices', the text fields' and the icons' (a frame of 3 unless flag
+ * 0x10, a help hint's line with MESSAGE_HELP_AVAILABLE), centred where the position is -1, kept
+ * on the 320 x 200 screen; a portrait beside it (a tribe leader's on the left for the tribes 0, 3,
+ * 5, 7 and the King, on the right for the others; an advisor's or a European's at the side its
+ * sheet says), the box moved to make room. The parts' positions moved with the box. 1 when the
+ * message has nothing to show, 0 otherwise. */
+static uint16_t message_layout_body(FarPointer m)
+{
+#define W(field) ((int16_t)far_word(m, (field)))
+#define SET(field, value) set_far_word(m, (field), (uint16_t)(value))
+#define ADD(field, value) SET((field), W(field) + (value))
+    int16_t wrapped = 0, choices = 0, fields = 0;
+    if (W(8) != 0 && W(2) != 0) {
+        SET(8, 0);
+        SET(0x62, 0);
+        SET(0x60, 0);
+    }
+    SET(0x10, W(0xc));
+    SET(0x12, W(0xe));
+    SET(0x14, 0);
+    SET(0x16, W(0x4a) * 2 + W(0x46));
+    int16_t frame = (far_byte(m, 0xa) & 0x10) ? 0 : 3;
+    SET(0x2a, frame);
+    SET(0x2c, frame + W(0x46));
+    SET(0x24, frame);
+    SET(0x26, frame + W(0x46));
+    int16_t width = W(0x28);
+    if (width < W(0x20))
+        width = W(0x20);
+    if (width < W(0x34))
+        width = W(0x34);
+    SET(0x28, width);
+    SET(0x34, width);
+    SET(0x20, width);
+    if ((uint16_t)(W(2) + W(4) + W(6) + W(8)) == 0)
+        return 1;
+    int16_t icons_height = 0;
+    if (far_word(m, 0x5e) | far_word(m, 0x5c)) {
+        int16_t extra = (int16_t)(W(0x48) + W(0x2e) + W(0x30) + W(0x32));
+        ADD(0x14, extra);
+        ADD(0x2a, extra);
+        ADD(0x24, extra);
+        ADD(0x36, extra);
+        for (FarPointer icon = far_pointer_at(m, 0x5c); !far_pointer_is_null(icon); icon = far_pointer_at(icon, 0x10))
+            icons_height = (int16_t)far_word(icon, 2);
+    }
+    if (far_word(m, 0x5a) | far_word(m, 0x58)) {
+        AX = 0;
+        wrapped = (int16_t)call_near_function_popping(message_wrap_lines, 2, m.offset, m.segment);
+        ADD(0x26, W(0x46) + wrapped);
+        ADD(0x38, W(0x46) + wrapped);
+    }
+    if (far_word(m, 0x56) | far_word(m, 0x54)) {
+        int16_t height = (int16_t)call_near_function(message_font_height, 2, far_word(m, 0x80), far_word(m, 0x82));
+        choices = (int16_t)((height + W(0x46)) * W(2));
+    }
+    if (far_word(m, 0x62) | far_word(m, 0x60)) {
+        int16_t height = (int16_t)call_near_function(message_font_height, 2, far_word(m, 0x80), far_word(m, 0x82));
+        fields = (int16_t)((height + W(0x46) + 5) * W(8));
+    }
+    int16_t texts = (int16_t)(fields + choices + wrapped);
+    if (texts != 0)
+        texts = (int16_t)(texts + W(0x46));
+    int16_t frames = (int16_t)(((far_byte(m, 0xa) & 0x10) ? 0 : 3) * 2);
+    ADD(0x16, frames + (icons_height >= texts ? icons_height : texts));
+    ADD(0x14, frames + W(0x20));
+    if (data_word(MESSAGE_HELP_AVAILABLE)) {
+        if (far_word(m, 0x80) == data_word(TINY_FONT) && far_word(m, 0x82) == data_word(TINY_FONT + 2))
+            ADD(0x16, 6);
+        else
+            ADD(0x16, 3);
+    }
+    if (W(0x10) == -1)
+        SET(0x10, 0xa0 - (W(0x14) >> 1));
+    if (W(0x12) == -1)
+        SET(0x12, 0x64 - (W(0x16) >> 1));
+    int16_t bottom = (int16_t)(W(0x16) + W(0x12)), right = (int16_t)(W(0x14) + W(0x10));
+    if (right > 0x140)
+        ADD(0x10, -(right - 0x140));
+    if (bottom > 0xc8)
+        ADD(0x12, 0xc8 - bottom);
+    if (W(0x10) < 0 || W(0x12) < 0) {
+        int16_t x = W(0x10), y = W(0x12);
+        AX = 0xffaf;
+        DX = 2;
+        BX = 0x29;
+        call_far_function_popping(error_report, 4, (uint16_t)(y), (uint16_t)(y >> 15), (uint16_t)(x), (uint16_t)(x >> 15));
+    }
+    SET(0x18, W(0x10));
+    SET(0x1a, W(0x12));
+    SET(0x1c, W(0x14));
+    SET(0x1e, W(0x16));
+    if (far_word(m, 0x6a) | far_word(m, 0x68)) {
+        FarPointer portrait = far_pointer_at(m, 0x68);
+        if ((int16_t)data_word(MESSAGE_TRIBE) >= 0) {
+            FarPointer sheet = far_pointer_at(portrait, 0xc);
+            int16_t portrait_height = (int16_t)(far_word(sheet, 0x4c) + 3), overflow = -3;
+            int16_t portrait_width = (int16_t)(far_word(sheet, 0x4a) + 3);
+            int16_t total = (int16_t)(W(0x14) + portrait_width + 3);
+            if (total > 0x140) {
+                overflow = (int16_t)(total - 0x143);
+                total = 0x140;
+            }
+            int16_t tribe = (int16_t)data_word(MESSAGE_TRIBE);
+            int left = tribe == 0 || tribe == 3 || tribe == 5 || tribe == 7 || tribe == 8;
+            SET(0x1c, total);
+            int16_t x = (int16_t)(0xa0 - (total >> 1));
+            SET(0x18, x);
+            if (left) {
+                set_far_word(portrait, 4, (uint16_t)(x));
+                SET(0x10, x - overflow + portrait_width);
+            } else {
+                SET(0x10, x);
+                set_far_word(portrait, 4, (uint16_t)(x + W(0x14) - overflow));
+            }
+            int16_t y = (int16_t)(0x64 - (portrait_height >> 1));
+            set_far_word(portrait, 0, (uint16_t)(y));
+            int16_t top = y <= W(0x12) ? y : W(0x12);
+            SET(0x1a, top);
+            int16_t lowest = (int16_t)(y + portrait_height - 1);
+            if (lowest < bottom)
+                lowest = bottom;
+            SET(0x1e, lowest - top + 1);
+        }
+        if ((int16_t)data_word(MESSAGE_ADVISOR) >= 0 || (int16_t)data_word(MESSAGE_EUROPEAN) >= 0) {
+            FarPointer sheet = far_pointer_at(portrait, 0xc);
+            int16_t portrait_width = (int16_t)far_word(sheet, 0x4a), portrait_height = (int16_t)far_word(sheet, 0x4c);
+            int16_t lift = (int16_t)far_word(sheet, 0x10), side = (int16_t)far_word(sheet, 0x12);
+            int16_t inset = (int16_t)far_word(sheet, 0x14);
+            int16_t height = (int16_t)(portrait_height - (lift <= portrait_height ? lift : portrait_height) + W(0x16));
+            if (height >= 0xc8)
+                set_far_byte(m, 0xa, (uint8_t)(far_byte(m, 0xa) | 0x40));
+            else {
+                int16_t y = (int16_t)(0x64 - (height >> 1));
+                set_far_word(portrait, 0, (uint16_t)(y));
+                SET(0x1a, y);
+                SET(0x1e, height >= portrait_height ? height : portrait_height);
+                SET(0x12, y - lift + portrait_height);
+                if (side == 0 || side == 2) {
+                    int16_t total = (int16_t)(W(0x14) - inset + portrait_width);
+                    if (total > 0x140) {
+                        inset = (int16_t)(inset + total - 0x140);
+                        total = 0x140;
+                    }
+                    int16_t x = (int16_t)(0xa0 - (total >> 1));
+                    if (side == 0) {
+                        set_far_word(portrait, 4, (uint16_t)(x));
+                        SET(0x18, x);
+                        SET(0x1c, total);
+                        SET(0x10, x - inset + portrait_width);
+                    } else {
+                        SET(0x10, x);
+                        SET(0x18, x);
+                        SET(0x1c, total);
+                        set_far_word(portrait, 4, (uint16_t)(x + W(0x14) - inset));
+                    }
+                } else if (side == 1) {
+                    int16_t x = (int16_t)(0xa0 - (portrait_width >> 1));
+                    set_far_word(portrait, 4, (uint16_t)(x));
+                    int16_t left = W(0x10) <= x ? W(0x10) : x;
+                    SET(0x18, left);
+                    int16_t far_right = (int16_t)(x + portrait_width - 1);
+                    if (far_right < right)
+                        far_right = right;
+                    SET(0x1c, far_right - left + 1);
+                }
+            }
+        }
+    }
+    int16_t x = W(0x10), y = W(0x12);
+    ADD(0x24, x);
+    ADD(0x26, y);
+    ADD(0x2a, x);
+    ADD(0x2c, y);
+    ADD(0x36, x);
+    ADD(0x38, y);
+#undef W
+#undef SET
+#undef ADD
+    return 0;
+}
+
+LIFTED_NEAR_POPPING(message_layout, 4) /* int (Message far *message) */
+{
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - 0x2c);
+    PUSH(SI);
+    uint16_t result = message_layout_body(far_pointer(RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 4))));
+    SI = POP();
+    SP = BP;
+    BP = POP();
+    AX = result;
+    lift_result_long = 0;
+    lift_result_byte = 0;
+    lift_result_void = 0;
+}
+
+/* ---- loading a message from a text file ---- */
+
+/* The number after a directive: from the first digit (MS C's _ctype, by signed char). */
+static uint16_t directive_number(uint16_t text)
+{
+    while (data_byte(text) && !(data_byte((uint16_t)(CTYPE_CLASSES + (int8_t)data_byte(text))) & CTYPE_NUMERAL))
+        text++;
+    return call_far_function(crt_atoi, 1, text);
+}
+
+/* The section's lines read into a new message (message_create with MESSAGE_ARENA_SIZE and
+ * MESSAGE_FONT): the lines of text after @TEXT (the first ones), the choices after @OPTIONS or
+ * @PROMPT (text fields while MESSAGE_INPUT_MODE), each expanded (message_expand_text); a blank line
+ * moves on (text, choices, the end), as does another section. The directives: @SMALLFONT, @X=,
+ * @Y=, @WIDTH=, @LENGTH= (a field's characters, unless set), @CHECKBOX (the choices are check
+ * boxes, unticked), @DEFAULT= (the choice selected, unless given in DX; a field's text). The
+ * section's name kept (MESSAGE_SECTION_LOADED). The message, or null (no portrait then). */
+static void message_load_body(void)
+{
+    enum { DEFAULT_CHOICE = 0x16a, CHOICE_ID = 0x162, DEFAULT_TEXT = 0x160, LINE = 0x110, ELEMENT = 0x166,
+           FIELD = 8 };
+    uint16_t section = RW(SS, (uint16_t)(BP - 0x16c)), file = RW(SS, (uint16_t)(BP - 0x16e));
+    int16_t part = 1;
+    WW(SS, (uint16_t)(BP - CHOICE_ID), 1);
+    int checkbox = 0;
+    FarPointer message = far_pointer(0, 0);
+    call_far_function(crt_strcpy, 2, MESSAGE_SECTION_LOADED, section);
+    if (call_far_function(text_file_open_section, 2, file, section) == 0) {
+        call_far_function(message_create, 3, data_word(MESSAGE_ARENA_SIZE), data_word(MESSAGE_FONT),
+                          data_word(MESSAGE_FONT + 2));
+        message = far_pointer_result();
+    }
+    uint16_t line = (uint16_t)(BP - LINE), default_text = (uint16_t)(BP - DEFAULT_TEXT);
+    if (!far_pointer_is_null(message)) {
+        if (data_word(MESSAGE_INPUT_MODE) && data_word(MESSAGE_INPUT_DEFAULT))
+            call_far_function(crt_strcpy, 2, default_text, data_word(MESSAGE_INPUT_DEFAULT));
+        do {
+            uint16_t text = call_far_function(text_file_read_line, 0);
+            if (call_far_function(crt_strlen, 1, text) == 0) {
+                part++;
+                continue;
+            }
+            if (data_byte(text) == '@') {
+                call_far_function(crt_strupr, 1, text);
+                uint16_t word = (uint16_t)(text + 1);
+                if (call_far_function(crt_strcmp, 2, word, MESSAGE_DIRECTIVE_OPTIONS) == 0 ||
+                    call_far_function(crt_strcmp, 2, word, MESSAGE_DIRECTIVE_PROMPT) == 0)
+                    part = 2;
+                else if (call_far_function(crt_strcmp, 2, word, MESSAGE_DIRECTIVE_TEXT) == 0)
+                    part = 1;
+                else if (call_far_function(crt_strcmp, 2, word, MESSAGE_DIRECTIVE_SMALL_FONT) == 0) {
+                    set_far_word(message, 0x80, data_word(TINY_FONT));
+                    set_far_word(message, 0x82, data_word(TINY_FONT + 2));
+                } else if (call_far_function(crt_strncmp, 3, word, MESSAGE_DIRECTIVE_Y, 1) == 0)
+                    set_far_word(message, 0xe, directive_number(word));
+                else if (call_far_function(crt_strncmp, 3, word, MESSAGE_DIRECTIVE_X, 1) == 0)
+                    set_far_word(message, 0xc, directive_number(word));
+                else if (call_far_function(crt_strncmp, 3, word, MESSAGE_DIRECTIVE_WIDTH, 5) == 0) {
+                    uint16_t width = directive_number(word);
+                    WW(SS, (uint16_t)(BP - 2), width);
+                    call_far_function(message_set_width, 3, message.offset, message.segment, width);
+                } else if (call_far_function(crt_strnicmp, 3, word, MESSAGE_DIRECTIVE_LENGTH, 6) == 0) {
+                    uint16_t at = word;
+                    while (data_byte(at) && !(data_byte((uint16_t)(CTYPE_CLASSES + (int8_t)data_byte(at))) & CTYPE_NUMERAL))
+                        at++;
+                    if (data_word(MESSAGE_INPUT_LENGTH) == 0)
+                        set_data_word(MESSAGE_INPUT_LENGTH, call_far_function(crt_atoi, 1, at));
+                } else if (call_far_function(crt_strncmp, 3, word, MESSAGE_DIRECTIVE_CHECKBOX, 7) == 0) {
+                    checkbox = 1;
+                    set_far_byte(message, 0xa, (uint8_t)(far_byte(message, 0xa) | 5));
+                } else if (call_far_function(crt_strncmp, 3, word, MESSAGE_DIRECTIVE_DEFAULT, 7) == 0) {
+                    uint16_t at = word;
+                    if (data_word(MESSAGE_INPUT_MODE)) {
+                        while (data_byte(at) && data_byte(at) != '=')
+                            at++;
+                        if (data_word(MESSAGE_INPUT_DEFAULT) == 0) {
+                            if (data_byte(at))
+                                at++;
+                            call_far_function(crt_strcpy, 2, default_text, at);
+                        }
+                    } else {
+                        while (data_byte(at) && !(data_byte((uint16_t)(CTYPE_CLASSES + (int8_t)data_byte(at))) & CTYPE_NUMERAL))
+                            at++;
+                        if (RW(SS, (uint16_t)(BP - DEFAULT_CHOICE)) == 0)
+                            WW(SS, (uint16_t)(BP - DEFAULT_CHOICE), call_far_function(crt_atoi, 1, at));
+                    }
+                } else
+                    part = 3;
+                continue;
+            }
+            if (part == 1) {
+                call_far_function(message_expand_text, 2, text, line);
+                call_far_function(message_add_line, 4, message.offset, message.segment, line, SS);
+            } else if (part == 2) {
+                if (data_word(MESSAGE_INPUT_MODE)) {
+                    if (data_word(MESSAGE_INPUT_LENGTH) == 0)
+                        set_data_word(MESSAGE_INPUT_LENGTH, 5);
+                    call_far_function(message_expand_text, 2, text, line);
+                    call_far_function(message_add_text_field, 7, message.offset, message.segment, line, SS,
+                                      default_text, SS, data_word(MESSAGE_INPUT_LENGTH));
+                    WW(SS, (uint16_t)(BP - FIELD), AX);
+                    WW(SS, (uint16_t)(BP - FIELD + 2), DX);
+                } else {
+                    call_far_function(message_expand_text, 2, text, line);
+                    uint16_t id = RW(SS, (uint16_t)(BP - CHOICE_ID));
+                    call_far_function(message_add_element, 5, message.offset, message.segment, line, SS, id);
+                    FarPointer element = far_pointer_result();
+                    WW(SS, (uint16_t)(BP - ELEMENT), element.offset);
+                    WW(SS, (uint16_t)(BP - ELEMENT + 2), element.segment);
+                    if (checkbox)
+                        set_far_word(element, ELEMENT_VALUE, 0);
+                    if (id == RW(SS, (uint16_t)(BP - DEFAULT_CHOICE))) {
+                        set_far_word(message, MESSAGE_SELECTED_ELEMENT, element.offset);
+                        set_far_word(message, MESSAGE_SELECTED_ELEMENT + 2, element.segment);
+                    }
+                    WW(SS, (uint16_t)(BP - CHOICE_ID), (uint16_t)(id + 1));
+                }
+            }
+        } while (part < 3);
+    }
+    if (far_pointer_is_null(message)) {
+        set_data_word(MESSAGE_ADVISOR, 0xffff);
+        set_data_word(MESSAGE_TRIBE, 0xffff);
+        set_data_word(MESSAGE_EUROPEAN, 0xffff);
+        set_data_word(MESSAGE_HELP_AVAILABLE, 0);
+    }
+    AX = message.offset;
+    DX = message.segment;
+}
+
+LIFTED_FAR(message_load) /* Message far *(char *section in AX, char *file in BX, int default choice in DX) */
+{
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - 0x168);
+    PUSH(DX);
+    PUSH(AX);
+    PUSH(BX);
+    PUSH(DI);
+    PUSH(SI);
+    message_load_body();
+    lift_result_long = 1;
+    lift_result_byte = 0;
+    lift_result_void = 0;
+    SI = POP();
+    DI = POP();
+    SP = BP;
+    BP = POP();
+}

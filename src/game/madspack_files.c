@@ -5,37 +5,6 @@
 #include "game.h"
 #include "lift.h"
 
-/* A MADSPACK file's record. */
-enum {
-    MADSPACK_OPEN = 0x00,           /* word: the file is open */
-    MADSPACK_READ_ONLY = 0x02,      /* word: the header is not written back when closed */
-    MADSPACK_IN_MEMORY = 0x04,      /* byte: 1 or 2: the "file" is in memory */
-    MADSPACK_FILE = 0x06,           /* word: its FILE */
-    MADSPACK_POSITION = 0x0c,       /* long: (in memory) */
-    MADSPACK_REMAINING = 0x10,      /* long: (in memory: 0x4000ffff) */
-    MADSPACK_HEADER = 0x1a,         /* the header written back (0xb0 bytes) */
-    MADSPACK_HEADER_SIZE = 0xb0,
-    MADSPACK_ENTRY_COMPRESSION = 0x2b,  /* byte */
-};
-
-enum {
-    MADSPACK_WORK_BUFFER = 0x245a,  /* far pointer: a buffer the caller lends (0: allocate one) */
-    MADSPACK_BUFFER = 0xa622,       /* far pointer: the work buffer in use */
-    MADSPACK_BUFFER_SIZE = 0xa626,  /* word */
-    MADSPACK_WRITE_PROC = 0xa63a,   /* far pointers: the procedures moving the data out, */
-    MADSPACK_READ_PROC = 0xa644,    /*   in */
-    MADSPACK_FAB_STATE = 0x26c6,    /* the FAB coder's state */
-    /* far pointers to the coders' entries: compressing (stored, FAB), decompressing (stored, FAB
-       to a file, to memory from a file, from memory) */
-    MADSPACK_COMPRESS_STORED = 0x26cc,
-    MADSPACK_DECOMPRESS_STORED = 0x26d0,
-    MADSPACK_COMPRESS_FAB = 0x26d4,
-    MADSPACK_DECOMPRESS_FAB = 0x26d8,
-    MADSPACK_DECOMPRESS_FAB_TO_FILE = 0x26dc,
-    MADSPACK_DECOMPRESS_FAB_FROM_MEMORY = 0x26e0,
-    MADSPACK_COPY_FAILED = 4,
-};
-
 /* Calls the procedure at the far pointer stored at `at` with the arguments, as the original's
  * `lcall [at]`: what it pops (if anything) stays popped, the caller restores SP. */
 static uint16_t call_stored_procedure(uint16_t at, int count, const uint16_t *arguments)
