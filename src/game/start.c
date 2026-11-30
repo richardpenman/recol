@@ -581,7 +581,7 @@ static void opening_picture_missing(uint16_t palette)
 }
 
 /* The opening menu: a new game in the New World (or customised), in America (or a map file), a
- * game loaded, the Hall of Fame. With CONTINUE_SAVED_GAME, COLONY10.SAV is loaded at once; when
+ * game loaded, the Hall of Fame. With OPTION_W, COLONY10.SAV is loaded at once; when
  * the game runs by itself (QUIT_REQUESTED), COLONY05.SAV if it is a game before 1700, otherwise a new
  * game. 0 when a game is ready, 1 to quit. */
 LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
@@ -599,7 +599,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
     slw(RECTANGLE - 6, 0xa000);
     uint16_t name = lea(NAME), palette = lea(PALETTE);
     CF0(res_030d_019c);
-    if (data_word(CONTINUE_SAVED_GAME)) {
+    if (data_word(OPTION_W)) {
         CF(music_set_next_mood, 3);
         CF(save_file_name, name, CONTINUE_SLOT);
         if (!CF(game_load_file, name)) {
@@ -623,7 +623,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
         opening_picture_missing(palette);
         slw(NO_PICTURE, 1);
     } else {
-        if (data_byte(KEEP_VIDEO_MODE)) {
+        if (data_byte(OPTION_O)) {
             AX = 0;
             DX = 0;
             BX = 0x140;
@@ -785,7 +785,7 @@ static void program_run_body(void) /* void (void) */
     set_data_word(U(WORLD_RANDOM_SEED + 2), DX);
     AX = lw(MODE);
     CF0(bios_set_display_adapter);
-    if (!data_byte(KEEP_VIDEO_MODE))
+    if (!data_byte(OPTION_O))
         CF(video_set_mode, lw(MODE), lw(MODE) == 3 ? 0 : 1);
     else
         set_data_word(VIDEO_MODE, lw(MODE));
@@ -894,7 +894,7 @@ static void program_run_body(void) /* void (void) */
     CF0(minimap_init_colors);
     BX = SOUND_DRIVER_FILE_NAME;
     AX = (uint16_t)((AX & 0xff00) | data_byte(SOUND_DRIVER_LETTER));
-    DX = data_word(SOUND_SETTINGS);
+    DX = data_word(SOUND_CONFIG);
     call_far_function_popping(sound_initialize, 6, data_word(0x2616), data_word(0x2614), data_word(0x2612),
                               data_word(0x2610), data_word(0x260e), data_word(0x260c));
     if (CF0(opening_menu))
