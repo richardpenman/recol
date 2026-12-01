@@ -640,10 +640,10 @@ void machine_builtin_vector(uint16_t n)
     RET_IRET();
 }
 
-/* A call to the sound driver's code: its C, for ASOUND.COL (src/game/adlib_driver.c). */
+/* A call to the sound driver's code: its C (src/game/sound_drivers.c). */
 int machine_foreign_call(uint16_t seg, uint16_t off)
 {
-    return adlib_driver_call(seg, off);
+    return sound_c_driver_call(seg, off);
 }
 
 void bios_init(void)

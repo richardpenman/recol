@@ -1,104 +1,42 @@
 /* ASOUND.COL, the game's AdLib driver (CONFIG.COL's music card 0x10, and the Sound Blaster family's
- * FM), in C: what its x86 code does, written from its disassembly. The game loads the file as an
- * overlay (DOS's exec, function 3) and calls it through the five far entries of its header
- * (src/game/sound_driver.c): init, command, shutdown, tick, service. The machine sends the calls to
- * the driver's code here (adlib_driver_call, from machine_foreign_call) instead of to the
- * interpreter, and the standalone build, which has no interpreter, can play music and sound.
- *
- * The file's image stays in memory as DOS loaded it: its code (not run) and its data, which this
- * C reads and writes where the original does: the music (scores of a small byte code, the
- * instruments) in its data segment (the image's paragraph 0x3c0 on), its variables in both
- * segments. Nothing of the file is in this source: its addresses only.
+ * FM), in C: what its x86 code does, written from its disassembly (src/game/sound_c_driver.h:
+ * how the drivers in C run in place of the original's code).
  *
  * The driver has two parts:
  *   - the music, on the AdLib's OPL2 (ports 388h/389h; on an OPL3 card both halves): nine
  *     channels, six of music and three of sound effects, each running a score (notes, rests and
  *     the byte code's instructions: instruments, volume and pitch slides, loops, calls, variables
- *     and tests), stepped by the timer (tick, about 61 a second);
- *   - the digitized sounds (COLDIG.BIN, read into EMS at init) on a Sound Blaster or a card of
- *     the same family (the configuration's second card, 0x11 to 0x2f), played by DMA in blocks,
- *     its interrupt starting the next block or the next sound of a queue of 32.
+ *     and tests), stepped by the timer (tick, about 61 a second): here, its scores and
+ *     instruments in its data segment (the image's paragraph 0x3c0 on);
+ *   - the digitized sounds (COLDIG.BIN), the four drivers' module: src/game/sound_digitized.c.
  *
- * The C does what the x86 does to the machine, in the same order: the same port reads and writes,
- * the same DOS, EMS and BIOS calls, the same memory; the interrupts polled where the interpreter
- * polls them (every jump backwards, IRQ_POLL), with the interrupt flag as the original sets it; and
- * the registers the callers see (AX, the result; the others as the original leaves them). So a
- * game runs the same with either (RECOL_ORIGINAL=adlib_driver: the interpreted original), which
- * tests/verify_sound_driver.py checks, and RECOL_VERIFY checks each call against the original
- * (adlib_driver_command, _tick, _service, _irq, _irq_test; sound_driver_command and the others
- * call them), the sound ports' writes compared too (src/game/lift.c). */
+ * A game runs the same with the C or the original (RECOL_ORIGINAL=adlib_driver: the interpreted
+ * original), which tests/verify_sound_driver.py checks, and RECOL_VERIFY checks each call against
+ * the original (adlib_driver_command, _tick, _service, _irq, _irq_test; sound_driver_command and
+ * the others call them), the sound ports' writes compared too (src/game/lift.c). */
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
-#include "dos/machine.h"
-#include "lift.h"
+#include "sound_c_driver.h"
 
 /* ---- the loaded driver ---- */
 
 enum {
-    DRIVER_DATA_PARAGRAPH = 0x3c0,      /* its data segment: CS + this */
-    DRIVER_CODE_SIZE = 0x3c00,          /* the image's bytes before it: the code (checksummed) */
+    DRIVER_CODE_SIZE = 0x3c00,          /* the image's bytes before its data segment: the code */
     DRIVER_CODE_CHECKSUM = 0x965f98cfu, /* FNV-1a of those bytes in the file: the version this C is of */
     ENTRY_INIT = 0x19d2,
     ENTRY_COMMAND = 0x1a35,
     ENTRY_SHUTDOWN = 0x1ad2,
     ENTRY_TICK = 0x1af5,
     ENTRY_SERVICE = 0x1b09,
-    IRQ_TEST_HANDLER = 0x067b,          /* the card's interrupt while init tests the DMA */
-    IRQ_HANDLER = 0x06e4,               /* the card's interrupt while it plays */
     CALLBACK_RESTART_SECOND = 0x37c3,   /* procedures the score's countdown runs (MUSIC_CALLBACK) */
     CALLBACK_RESTART_FIRST = 0x37ea,
     SCORE_CALL_SWITCH_TEMPO = 0x3604,   /* procedures the scores call (their instruction 0xc4) */
     SCORE_CALL_SWAP_NOTES = 0x3812,
 };
 
-static uint16_t code_segment;   /* the driver's segment, 0 if not loaded (or not this version) */
-
 /* ---- its variables ----
- * In its code segment (the digitized part runs with DS = CS): */
+ * In its code segment: */
 enum {
-    DIGI_CARD = 0x48,           /* word: the digitized sounds' card (0x11 to 0x22) */
-    DIGI_PORT = 0x4a,           /* word: its base port */
-    DIGI_IRQ = 0x4c,            /* byte */
-    DIGI_DMA = 0x4d,            /* byte: the DMA channel */
-    DMA_PAGE_PORT = 0x4e,       /* words: the channel's DMA controller ports */
-    DMA_ADDRESS_PORT = 0x50,
-    DMA_COUNT_PORT = 0x52,
-    DMA_MASK_PORT = 0x54,
-    DMA_MODE_PORT = 0x56,
-    DMA_FLIPFLOP_PORT = 0x58,
-    IRQ_HOOKED = 0x5a,          /* word: the interrupt's vector is the driver's */
-    DMA_MODE = 0x5c,            /* byte: 0x58 (auto-init, the test) or 0x48 */
-    IRQ_SEEN = 0x5d,            /* byte: the test's interrupt came */
-    DIGI_PLAYING = 0x5e,        /* byte */
-    DSP_TEST_BLOCK = 0x60,      /* the test's bytes */
-    SAVED_VECTOR = 0x62,        /* far pointer: the interrupt's vector before */
-    BLOCK_ADDRESS = 0x6a,       /* long: the sound's next byte in the EMS (an offset from its start) */
-    BLOCK_LINEAR = 0x6e,        /* long: that byte's address in the page frame (linear) */
-    BLOCK_LEFT = 0x72,          /* long: the sound's bytes not played yet */
-    MORE_BLOCKS = 0x76,         /* byte: the sound has more blocks */
-    DIGI_RATE = 0x77,           /* word: the card's rate (time constant, divisor) */
-    MIXER_22_C = 0x79,          /* bytes: card 0x22's registers 0xc and 9 */
-    MIXER_22_9 = 0x7a,
-    DMA_PAGE_PORTS = 0x7b,      /* bytes[8] by channel */
-    DMA_ADDRESS_PORTS = 0x83,
-    DMA_COUNT_PORTS = 0x8b,
-    SOUND_COUNT = 0x93,         /* word: the sounds in COLDIG.BIN */
-    QUEUE = 0x95,               /* the sounds to play: 32 of 8 bytes (offset, length: longs) */
-    QUEUE_END = 0x195,
-    QUEUE_IN = 0x197,           /* words: where the next is put, and taken */
-    QUEUE_OUT = 0x199,
-    QUEUES_TAKEN = 0x19b,       /* word */
-    DSP_VERSION = 0x19d,        /* word */
-    SOUND_TABLE = 0x19f,        /* COLDIG.BIN's sounds: 8 bytes each (offset, length: longs) */
-    EMS_PAGE = 0x83a,           /* word: the logical page mapped */
-    EMS_START = 0x83c,          /* long: the page frame's first byte (linear) */
-    EMS_END = 0x840,            /* long: past its first 16 KB page */
-    EMS_FRAME = 0xdb6,          /* word: the EMS page frame's segment */
-    EMS_HANDLE = 0xdb8,         /* word */
-    SOUNDS_SIZE = 0xdba,        /* long: COLDIG.BIN's bytes read */
-    SOUNDS_TO_READ = 0xdbe,     /* long */
     MIXER_CALL = 0xf68,         /* far pointers: card 0x19/0x21's mixer driver's entries */
     MIXER_CALL_2 = 0xf6c,
     TICKS = 0xf70,              /* word */
@@ -108,13 +46,6 @@ enum {
 };
 /* In its data segment: */
 enum {
-    EMS_NAME = 0x50,            /* "EMMXXXX0" */
-    SOUNDS_FILE_NAME = 0x58,    /* "COLDIG.BIN" */
-    SOUNDS_DTA = 0x63,          /* the file found (its size at +0x1a: 0x7d) */
-    SOUNDS_FILE_SIZE = 0x7d,
-    SOUNDS_HANDLE = 0x8e,       /* word */
-    SOUNDS_PAGE = 0x90,         /* word: the EMS page being read into */
-    EMS_PAGES_FREE = 0x92,      /* word */
     TICK_RESULT = 0x94,         /* word: tick's result (1: wants service calls, -1: no more) */
     SERVICE_WANTED = 0x96,      /* word */
     SWEEPING = 0x98,            /* byte: a channel's frequency sweeps */
@@ -207,928 +138,8 @@ enum {
     NO_TRACK = 0xfe,    /* a score of silence */
 };
 
-static uint16_t data_segment(void) { return (uint16_t)(code_segment + DRIVER_DATA_PARAGRAPH); }
-static uint8_t cb(uint16_t o) { return RB(code_segment, o); }
-static void set_cb(uint16_t o, uint8_t v) { WB(code_segment, o, v); }
-static uint16_t cw(uint16_t o) { return RW(code_segment, o); }
-static void set_cw(uint16_t o, uint16_t v) { WW(code_segment, o, v); }
-static uint8_t db(uint16_t o) { return RB(data_segment(), o); }
-static void set_db(uint16_t o, uint8_t v) { WB(data_segment(), o, v); }
-static uint16_t dw(uint16_t o) { return RW(data_segment(), o); }
-static void set_dw(uint16_t o, uint16_t v) { WW(data_segment(), o, v); }
 static uint16_t channel_address(int n) { return (uint16_t)(CHANNELS + n * CHANNEL_SIZE); }
 
-/* A jump backwards: the interpreter polls the interrupts there. */
-#define POLL() IRQ_POLL()
-static void cli(void) { cpu.iflag = 0; }
-static void sti(void) { cpu.iflag = 1; }
-static uint8_t in(uint16_t port) { return port_in8(port); }
-static void out(uint16_t port, uint8_t value) { port_out8(port, value); }
-/* `add dl, n`: a port of the digitized card (the carry does not reach DH) */
-static uint16_t card_port(uint8_t n)
-{
-    uint16_t base = cw(DIGI_PORT);
-    return (uint16_t)((base & 0xff00) | (uint8_t)(base + n));
-}
-
-/* ======== the digitized sounds (DS = CS) ======== */
-
-/* 02f6: card 0x22's indexed register `index` (its unit 0 or 1) set. */
-static void card22_write(uint8_t unit, uint8_t index, uint8_t value)
-{
-    uint16_t flags = cpu_get_flags();
-    cli();
-    uint16_t port = (uint16_t)(unit * 2 + 4 + cw(DIGI_PORT));
-    out(port, index);
-    in(0x21);
-    in(0x21);
-    out((uint16_t)(port + 1), value);
-    cpu_set_flags(flags);
-}
-
-/* 02bf: card 0x22's unit reset (register 9: 0x80, then 0). */
-static void card22_reset(uint8_t unit)
-{
-    card22_write(unit, 9, 0x80);
-    in(0x21);
-    in(0x21);
-    card22_write(unit, 9, 0);
-}
-
-/* 02d2: waits while the port's bits 6, 7 are set. */
-static void wait_port_clear(uint16_t port)
-{
-    while (in(port) & 0xc0)
-        POLL();
-}
-
-/* 02d8: card 0x22's register (index: AH) set to AL through its second port. */
-static void card22_write_2(uint16_t ax)
-{
-    uint16_t flags = cpu_get_flags();
-    cli();
-    uint16_t port = (uint16_t)(2 + cw(DIGI_PORT));
-    out(port, 0xff);
-    out(port, (uint8_t)(ax >> 8));
-    out((uint16_t)(port + 1), (uint8_t)ax);
-    wait_port_clear(port);
-    out(port, 0xfe);
-    cpu_set_flags(flags);
-}
-
-/* 0311: a DSP command (the port given), when it is ready (500 tries): 1 if never. */
-static int dsp_try_write(uint16_t port, uint8_t value)
-{
-    for (uint16_t count = 0x1f4;;) {
-        if (!(in(port) & 0x80)) {
-            out(port, value);
-            return 0;
-        }
-        if (--count == 0)
-            return 1;
-        POLL();
-    }
-}
-
-/* 0325: the DSP's byte, when there is one (512 tries): -1 if none. */
-static int dsp_try_read(void)
-{
-    uint16_t port = card_port(0xe);
-    for (uint16_t count = 0x200;;) {
-        if (in(port) & 0x80)
-            return in((uint16_t)((port & 0xff00) | (uint8_t)(port - 4)));
-        if (--count == 0)
-            return -1;
-        POLL();
-    }
-}
-
-/* 0343: a DSP command, waiting for it to be ready. */
-static void dsp_write(uint16_t port, uint8_t value)
-{
-    while (in(port) & 0x80)
-        POLL();
-    out(port, value);
-}
-
-/* 034e: the DSP's byte, waiting for it. */
-static uint8_t dsp_read(void)
-{
-    uint16_t port = card_port(0xe);
-    while (!(in(port) & 0x80))
-        POLL();
-    return in((uint16_t)((port & 0xff00) | (uint8_t)(port - 4)));
-}
-
-/* 0361: the card reset (the DSP: 0xaa within 64 tries): 0, or 2 if it does not answer. */
-static uint16_t digi_reset(void)
-{
-    uint16_t card = cw(DIGI_CARD);
-    if (card == 0x12 || card == 0x18 || card == 0x20) {
-        uint16_t port = card_port(6);
-        out(port, 1);
-        in(port);
-        in(port);
-        in(port);
-        in(port);
-        out(port, 0);
-        for (uint8_t tries = 0x40;;) {
-            if (dsp_try_read() == 0xaa)
-                return 0;
-            if (--tries == 0)
-                return 2;
-            POLL();
-        }
-    }
-    if (card == 0x22) {
-        card22_write(0, 0xd, 0x3f);
-        card22_write(0, 8, 0x70);
-        card22_write(0, 0xd, 0x35);
-        card22_reset(0);
-        card22_reset(1);
-        in((uint16_t)(4 + cw(DIGI_PORT)));
-        set_cb(MIXER_22_C, 0);
-        card22_write(0, 0xc, 0);
-        uint8_t value = (uint8_t)(cb(DIGI_RATE) | 0x66);
-        set_cb(MIXER_22_9, value);
-        card22_write(0, 9, value);
-        card22_write(0, 0xa, 0xff);
-        card22_write_2(0);
-        card22_write_2(0x1100);
-    }
-    return 0;
-}
-
-/* 0553: seg:off as a linear address. */
-static uint32_t linear(uint16_t segment, uint16_t offset) { return ((uint32_t)segment << 4) + offset; }
-
-/* 0567: the card's interrupt pointed at the driver's `handler` (once), and unmasked. */
-static void irq_hook(uint16_t handler)
-{
-    uint16_t flags = cpu_get_flags();
-    cli();
-    if (!cw(IRQ_HOOKED)) {
-        uint8_t irq = cb(DIGI_IRQ);
-        uint16_t vector = irq >= 8 ? (uint16_t)(0x70 + (irq & 7)) : (uint16_t)(8 + irq);
-        set_cw(SAVED_VECTOR, RW(0, (uint16_t)(vector * 4)));
-        WW(0, (uint16_t)(vector * 4), handler);
-        set_cw(SAVED_VECTOR + 2, RW(0, (uint16_t)(vector * 4 + 2)));
-        WW(0, (uint16_t)(vector * 4 + 2), code_segment);
-        uint8_t mask = (uint8_t)~(1 << (irq & 7));
-        if (irq >= 8)
-            out(0xa1, in(0xa1) & mask);
-        else
-            out(0x21, in(0x21) & mask);
-        set_cw(IRQ_HOOKED, 1);
-    }
-    cpu_set_flags(flags);
-}
-
-/* 05d5: the interrupt masked and its vector put back; nothing playing. */
-static void irq_unhook(void)
-{
-    uint16_t flags = cpu_get_flags();
-    cli();
-    if (cw(IRQ_HOOKED)) {
-        uint8_t irq = cb(DIGI_IRQ);
-        uint8_t bit = (uint8_t)(1 << (irq & 7));
-        if (irq >= 8)
-            out(0xa1, in(0xa1) | bit);
-        else
-            out(0x21, in(0x21) | bit);
-        uint16_t vector = irq >= 8 ? (uint16_t)(0x70 + (irq & 7)) : (uint16_t)(8 + irq);
-        WW(0, (uint16_t)(vector * 4), cw(SAVED_VECTOR));
-        WW(0, (uint16_t)(vector * 4 + 2), cw(SAVED_VECTOR + 2));
-        set_cb(DIGI_PLAYING, 0);
-        set_cw(IRQ_HOOKED, 0);
-        set_cb(MORE_BLOCKS, 0);
-        set_cw(QUEUES_TAKEN, 0);
-    }
-    cpu_set_flags(flags);
-}
-
-/* 0502: the DMA channel programmed: masked, its mode, page, address and count, unmasked. */
-static void dma_program(uint16_t address, uint8_t page, uint8_t mode, uint16_t count)
-{
-    uint8_t channel = cb(DIGI_DMA) & 3;
-    out(cw(DMA_MASK_PORT), (uint8_t)(channel | 4));
-    out(cw(DMA_MODE_PORT), (uint8_t)(mode | channel));
-    out(cw(DMA_PAGE_PORT), page);
-    out(cw(DMA_FLIPFLOP_PORT), page);
-    out(cw(DMA_ADDRESS_PORT), (uint8_t)address);
-    out(cw(DMA_ADDRESS_PORT), (uint8_t)(address >> 8));
-    out(cw(DMA_COUNT_PORT), (uint8_t)count);
-    out(cw(DMA_COUNT_PORT), (uint8_t)(count >> 8));
-    out(cw(DMA_MASK_PORT), channel);
-}
-
-/* 0640: card 0x22's interrupt: whether it is its DMA's (1), its status read. */
-static int card22_interrupt_is_dma(void)
-{
-    cli();
-    int result = 0;
-    uint16_t port = (uint16_t)(2 + cw(DIGI_PORT));
-    out(port, 0xff);
-    uint8_t status = in(port);
-    out(port, 0xfe);
-    if (!(status & 2)) {
-        if (in((uint16_t)(4 + cw(DIGI_PORT))) & 1) {
-            uint8_t bit = (uint8_t)(1 << (cb(DIGI_DMA) & 31));
-            if (in(8) & bit)
-                result = 1;
-        }
-    }
-    return result;
-}
-
-/* The card's interrupt acknowledged (06a9...06cd in the test, 0717...0733): 0 if card 0x22's
- * was not its DMA's. */
-static int digi_acknowledge(int test)
-{
-    uint8_t card = (uint8_t)cw(DIGI_CARD);
-    switch (card) {
-    case 0x12: case 0x18: case 0x20:
-        in(card_port(0xe));
-        return 1;
-    case 0x19: case 0x21:
-        out(0xb89, in(0xb89));
-        return 1;
-    case 0x11:
-        AX = 0;
-        out(card_port(0xc), 0);
-        if (test)
-            out(card_port(0xd), 0);
-        return 1;
-    case 0x22:
-        return card22_interrupt_is_dma();
-    }
-    return 1;
-}
-
-static void end_of_interrupt(void)
-{
-    if (cb(DIGI_IRQ) >= 8)
-        out(0xa0, 0x20);
-    out(0x20, 0x20);
-}
-
-/* 076e: the playing stopped: the DMA masked, the card told, the interrupt unhooked. */
-static void digi_stop(void)
-{
-    out(cw(DMA_MASK_PORT), (uint8_t)((cb(DIGI_DMA) & 3) + 4));
-    switch (cw(DIGI_CARD)) {
-    case 0x12: case 0x18: case 0x20:
-        in(card_port(0xe));
-        break;
-    case 0x11:
-        out(card_port(0xb), 0xb0);
-        break;
-    case 0x19: case 0x21:
-        out(0xb8a, 0x39);
-        out(0xf8a, 0x39);
-        out(0xb8b, 0);
-        out(0xb89, in(0xb89));
-        break;
-    case 0x22:
-        cli();
-        card22_reset(0);
-        card22_reset(1);
-        break;
-    }
-    irq_unhook();
-    AX = 0;
-    set_cb(DIGI_PLAYING, 0);
-}
-
-/* 07f2: the speaker on (1) or off (0). */
-static void digi_speaker(int on)
-{
-    uint8_t card = (uint8_t)cw(DIGI_CARD);
-    if (card == 0x12 || card == 0x18 || card == 0x20)
-        dsp_try_write((uint16_t)(cw(DIGI_PORT) + 0xc), on ? 0xd1 : 0xd3);
-    else if (card == 0x19 || card == 0x21)
-        out(0xb8a, 0x39);
-    AX = 0;
-}
-
-/* 0484: the DMA paused (the DSP's 0xd0 when it is ready, 4096 tries, the interrupts let in meanwhile). */
-static void digi_pause(void)
-{
-    uint16_t flags = cpu_get_flags();
-    uint8_t card = (uint8_t)cw(DIGI_CARD);
-    switch (card) {
-    case 0x12: case 0x18: case 0x20: {
-        uint16_t port = card_port(0xc);
-        for (uint16_t count = 0x1000;;) {
-            sti();
-            if (!cb(DIGI_PLAYING))
-                break;
-            cli();
-            if (in(port) & 0x80) {
-                while (in(port) & 0x80)
-                    POLL();
-                out(port, 0xd0);
-                break;
-            }
-            if (--count == 0)
-                break;
-            POLL();
-        }
-        break;
-    }
-    case 0x19: case 0x21:
-        cli();
-        out(0xb8a, 0xb9);
-        break;
-    case 0x11:
-        out(card_port(0xb), 0xb0);
-        break;
-    case 0x22: {
-        cli();
-        uint8_t value = (uint8_t)(cb(MIXER_22_C) | 2);
-        set_cb(MIXER_22_C, value);
-        card22_write(0, 0xc, value);
-        value = (uint8_t)(cb(MIXER_22_9) & 0xfe);
-        set_cb(MIXER_22_9, value);
-        card22_write(0, 9, value);
-        break;
-    }
-    }
-    cpu_set_flags(flags);
-}
-
-/* 084f: the EMS page of the sound's next byte. */
-static void block_page(void)
-{
-    uint32_t address = cw(BLOCK_ADDRESS) | (uint32_t)cw(BLOCK_ADDRESS + 2) << 16;
-    set_cw(EMS_PAGE, (uint16_t)((address >> 8 & 0xffff) >> 6));
-}
-
-/* 0865: that page mapped (at the frame's first 16 KB), the mapping saved first. */
-static void ems_map_block(void)
-{
-    uint16_t ax = AX, bx = BX, cx = CX, dx = DX, di = DI, si = SI;
-    DX = cw(EMS_HANDLE);
-    AH = 0x47;
-    cpu_int(0x67);
-    AX = 0x4400;
-    BX = cw(EMS_PAGE);
-    DX = cw(EMS_HANDLE);
-    cpu_int(0x67);
-    SI = si, DI = di, DX = dx, CX = cx, BX = bx, AX = ax;
-}
-
-/* 0889: the mapping put back. */
-static void ems_unmap_block(void)
-{
-    uint16_t ax = AX, bx = BX, cx = CX, dx = DX, di = DI, si = SI;
-    DX = cw(EMS_HANDLE);
-    AH = 0x48;
-    cpu_int(0x67);
-    SI = si, DI = di, DX = dx, CX = cx, BX = bx, AX = ax;
-}
-
-/* 089e: the next block of the sound: what is left of it, or what is left of its EMS page (8 KB
- * at most); the positions moved past it. Its length - 1. */
-static uint16_t block_next(uint16_t linear_low, uint16_t left_low, uint16_t left_high)
-{
-    block_page();
-    uint16_t length;
-    uint16_t sum = (uint16_t)((linear_low & 0x3fff) + left_low);
-    if (left_high == 0 && !(left_low & 0xe000) && sum >= left_low && !(sum & 0xc000)) {
-        set_cb(MORE_BLOCKS, 0);
-        length = (uint16_t)(cw(BLOCK_LEFT) - 1);
-    } else {
-        set_cb(MORE_BLOCKS, 1);
-        length = (uint16_t)((cw(BLOCK_LINEAR) & 0x3fff) ^ 0x3fff);
-    }
-    length &= 0x1fff;
-    uint32_t at = (cw(BLOCK_LINEAR) | (uint32_t)cw(BLOCK_LINEAR + 2) << 16) + length + 1;
-    set_cw(BLOCK_LINEAR, (uint16_t)at);
-    set_cw(BLOCK_LINEAR + 2, (uint16_t)(at >> 16));
-    uint32_t end = cw(EMS_END) | (uint32_t)cw(EMS_END + 2) << 16;
-    if ((uint16_t)(at >> 16) > (uint16_t)(end >> 16) ||
-        ((uint16_t)(at >> 16) == (uint16_t)(end >> 16) && (uint16_t)at >= (uint16_t)end)) {
-        set_cw(BLOCK_LINEAR, cw(EMS_START));
-        set_cw(BLOCK_LINEAR + 2, cw(EMS_START + 2));
-    }
-    uint32_t left = (cw(BLOCK_LEFT) | (uint32_t)cw(BLOCK_LEFT + 2) << 16) - length - 1;
-    set_cw(BLOCK_LEFT, (uint16_t)left);
-    set_cw(BLOCK_LEFT + 2, (uint16_t)(left >> 16));
-    uint32_t address = (cw(BLOCK_ADDRESS) | (uint32_t)cw(BLOCK_ADDRESS + 2) << 16) + length + 1;
-    set_cw(BLOCK_ADDRESS, (uint16_t)address);
-    set_cw(BLOCK_ADDRESS + 2, (uint16_t)(address >> 16));
-    if (((uint16_t)(left >> 16) | cw(BLOCK_LEFT)) == 0)
-        set_cb(MORE_BLOCKS, 0);
-    return length;
-}
-
-/* 09ad: a block played: dx:ax its linear address, `count` its length - 1 (halved on a 16-bit
- * channel). 1 when started (the card known), else 0. */
-static uint16_t digi_play_block(uint16_t address, uint16_t page, uint16_t count)
-{
-    if (cb(DIGI_DMA) >= 4) {
-        count = (uint16_t)(((uint16_t)(count + 1) >> 1) - 1);
-        address = (uint16_t)((address >> 1) | (page & 1) << 15);
-    }
-    uint16_t flags = cpu_get_flags();
-    cli();
-    ems_map_block();
-    switch (cw(DIGI_CARD)) {
-    case 0x22:
-        if (!cb(DIGI_PLAYING)) {
-            card22_reset(0);
-            set_cb(MIXER_22_C, 0x17);
-            card22_write(0, 0xc, 0x17);
-            for (int i = 8; i > 0; i--) {
-                card22_write(0, 0xb, 0);
-                if (i > 1)
-                    POLL();
-            }
-        }
-        {
-            uint8_t value = (uint8_t)(cb(DIGI_RATE) | 0x66);
-            set_cb(MIXER_22_9, value);
-            card22_write(0, 9, value);
-        }
-        break;
-    case 0x19: case 0x21:
-        out(0xf8a, 0xb9);
-        break;
-    case 0x11:
-        out(card_port(0xb), 0xb6);
-        out(card_port(0xa), cb(DIGI_RATE));
-        out(card_port(0xa), cb(DIGI_RATE + 1));
-        break;
-    }
-    dma_program(address, (uint8_t)page, cb(DMA_MODE), count);
-    uint16_t result = 0;
-    uint8_t card = (uint8_t)cw(DIGI_CARD);
-    int started = 1;
-    switch (card) {
-    case 0x12: case 0x18: case 0x20: {
-        uint16_t port = card_port(0xc);
-        dsp_write(port, 0x40);
-        dsp_write(port, cb(DIGI_RATE));
-        dsp_write(port, 0x14);
-        dsp_write(port, (uint8_t)count);
-        dsp_write(port, (uint8_t)(count >> 8));
-        break;
-    }
-    case 0x11:
-        out(card_port(0xc), 0);
-        sti();
-        out(card_port(0xe), 0);
-        break;
-    case 0x19: case 0x21:
-        out(0xf88, 0x80);
-        out(0x138b, 0x36);
-        out(0x1388, cb(DIGI_RATE));
-        out(0x1388, cb(DIGI_RATE + 1));
-        count++;
-        out(0x138b, 0x74);
-        out(0x1389, (uint8_t)count);
-        out(0x1389, (uint8_t)(count >> 8));
-        out(0xb89, (uint8_t)(count >> 8));
-        in(0xb89);
-        out(0xb8b, 8);
-        out(0xf8a, 0xb9);
-        out(0xf8a, 0xf9);
-        out(0xb8a, 0xf9);
-        break;
-    case 0x22: {
-        uint8_t value = (uint8_t)(cb(MIXER_22_9) | 1);
-        set_cb(MIXER_22_9, value);
-        card22_write(0, 9, value);
-        value = (uint8_t)(cb(MIXER_22_C) & 0xfd);
-        set_cb(MIXER_22_C, value);
-        card22_write(0, 0xc, value);
-        break;
-    }
-    default:
-        started = 0;
-        break;
-    }
-    if (started) {
-        result = 1;
-        set_cb(DIGI_PLAYING, 0xff);
-    } else
-        result = cw(DIGI_CARD);
-    ems_unmap_block();
-    cpu_set_flags(flags);
-    return result;
-}
-
-/* 093f: the queue's next sound started (its first block); 0 if the queue is empty. */
-static uint16_t digi_play_next(void)
-{
-    uint16_t entry = cw(QUEUE_OUT);
-    uint16_t left_low = cw((uint16_t)(entry + 4)), left_high = cw((uint16_t)(entry + 6));
-    if (!(left_low | left_high)) {
-        set_cb(MORE_BLOCKS, 0);
-        return 0;
-    }
-    uint16_t offset_low = cw(entry), offset_high = cw((uint16_t)(entry + 2));
-    for (int i = 0; i < 8; i += 2)
-        set_cw((uint16_t)(entry + i), 0);
-    entry = (uint16_t)(entry + 8);
-    if (entry == QUEUE_END)
-        entry = QUEUE;
-    set_cw(QUEUE_OUT, entry);
-    set_cw(QUEUES_TAKEN, (uint16_t)(cw(QUEUES_TAKEN) + 1));
-    set_cw(BLOCK_ADDRESS, offset_low);
-    set_cw(BLOCK_ADDRESS + 2, offset_high);
-    uint32_t at = linear(cw(EMS_FRAME), offset_low & 0x3fff);
-    set_cw(BLOCK_LINEAR, (uint16_t)at);
-    set_cw(BLOCK_LINEAR + 2, (uint16_t)(at >> 16));
-    set_cw(BLOCK_LEFT, left_low);
-    set_cw(BLOCK_LEFT + 2, left_high);
-    uint16_t count = block_next((uint16_t)at, left_low, left_high);
-    irq_hook(IRQ_HANDLER);
-    return digi_play_block((uint16_t)at, (uint16_t)(at >> 16), count);
-}
-
-/* 0b34: the sounds wholly within `size` bytes (the table ends with an empty one). */
-static uint16_t sounds_within(uint32_t size)
-{
-    uint16_t count = 0;
-    for (uint16_t at = SOUND_TABLE;; at = (uint16_t)(at + 8), count++) {
-        if (!(cw((uint16_t)(at + 4)) | cw((uint16_t)(at + 6))))
-            break;
-        uint32_t end = (cw(at) | (uint32_t)cw((uint16_t)(at + 2)) << 16) +
-                       (cw((uint16_t)(at + 4)) | (uint32_t)cw((uint16_t)(at + 6)) << 16);
-        if (end > size)
-            break;
-        POLL();
-    }
-    return count;
-}
-
-/* 0c77: the card's rate for `rate` samples a second; 1 if 0, the card's id if unknown, else 0. */
-static uint16_t digi_set_rate(uint16_t rate)
-{
-    if (!rate)
-        return 1;
-    uint16_t card = cw(DIGI_CARD), value;
-    switch ((uint8_t)card) {
-    case 0x12: case 0x18: case 0x20:
-        value = (uint16_t)~(uint16_t)(1000000u / rate);
-        break;
-    case 0x19: case 0x21:
-        value = (uint16_t)(0x1234dcu / rate);
-        break;
-    case 0x11:
-        value = (uint16_t)(0x6db5f0u / rate);
-        break;
-    case 0x22:
-        value = rate < 0x2328 ? 0x18 : rate < 0x4268 ? 0x10 : rate < 0x80e8 ? 8 : 0;
-        break;
-    default:
-        return card;
-    }
-    set_cw(DIGI_RATE, value);
-    return 0;
-}
-
-/* 0dea: an EMS driver: its device's name ("EMMXXXX0", the driver's copy) at int 67h's segment. */
-static int ems_present(void)
-{
-    uint16_t segment = RW(0, 0x19e);
-    for (int i = 0; i < 8; i++)
-        if (RB(segment, (uint16_t)(0xa + i)) != db((uint16_t)(EMS_NAME + i)))
-            return 0;
-    return 1;
-}
-
-/* 0dc2: EMS found: the page frame, the free pages. */
-static int ems_initialize(void)
-{
-    set_cw(EMS_FRAME, 0);
-    if (!ems_present())
-        return 0;
-    AH = 0x40;
-    cpu_int(0x67);
-    AH = 0x41;
-    cpu_int(0x67);
-    set_cw(EMS_FRAME, BX);
-    AH = 0x42;
-    cpu_int(0x67);
-    set_dw(EMS_PAGES_FREE, BX);
-    return 1;
-}
-
-/* 0e04: `count` bytes of the file read into the page frame (its first page), turned to unsigned
- * for the cards 0x22 and 0x39. */
-static void sounds_read(uint16_t handle, uint16_t count)
-{
-    uint16_t ds = DS;
-    DS = cw(EMS_FRAME);
-    BX = handle;
-    CX = count;
-    DX = 0;
-    AH = 0x3f;
-    cpu_int(0x21);
-    DS = ds;
-    if (cw(DIGI_CARD_CS) == 0x22 || cw(DIGI_CARD_CS) == 0x39) {
-        uint16_t frame = cw(EMS_FRAME);
-        for (uint16_t at = 0, n = count;; at++) {
-            WB(frame, at, RB(frame, at) ^ 0x80);
-            if (--n == 0)
-                break;
-            POLL();
-        }
-    }
-}
-
-/* 0e3c: COLDIG.BIN read into EMS (as much as there are pages for): 0, or 5 (no EMS), 8 (no
- * file), 7 (no pages). */
-static uint16_t sounds_load(void)
-{
-    uint16_t ds = DS;
-    DS = data_segment();
-    uint16_t result = 0;
-    if (!ems_initialize()) {
-        result = 5;
-        goto done;
-    }
-    DX = SOUNDS_DTA;
-    AH = 0x1a;
-    cpu_int(0x21);
-    AX = 0x4e00;
-    CX = 0;
-    DX = SOUNDS_FILE_NAME;
-    cpu_int(0x21);
-    if (CF()) {
-        result = 8;
-        goto done;
-    }
-    DX = SOUNDS_FILE_NAME;
-    AX = 0x3d00;
-    cpu_int(0x21);
-    if (CF()) {
-        result = 8;
-        goto done;
-    }
-    set_dw(SOUNDS_HANDLE, AX);
-    {
-        uint16_t size_low = dw(SOUNDS_FILE_SIZE), size_high = dw(SOUNDS_FILE_SIZE + 2);
-        set_cw(SOUNDS_SIZE, size_low);
-        set_cw(SOUNDS_SIZE + 2, size_high);
-        set_cw(SOUNDS_TO_READ, size_low);
-        set_cw(SOUNDS_TO_READ + 2, size_high);
-        uint32_t pages = (((size_low | (uint32_t)size_high << 16) + 0x3fff) << 2) >> 16;
-        uint16_t needed = (uint16_t)pages;
-        if (needed > dw(EMS_PAGES_FREE)) {
-            uint32_t size = (uint32_t)dw(EMS_PAGES_FREE) << 14;
-            set_cw(SOUNDS_SIZE, (uint16_t)size);
-            set_cw(SOUNDS_SIZE + 2, (uint16_t)(size >> 16));
-            set_cw(SOUNDS_TO_READ, (uint16_t)size);
-            set_cw(SOUNDS_TO_READ + 2, (uint16_t)(size >> 16));
-            needed = dw(EMS_PAGES_FREE);
-        }
-        BX = needed;
-        AH = 0x43;
-        cpu_int(0x67);
-        AL = 0;
-        set_cw(EMS_HANDLE, DX);
-        if (AX) {
-            result = 7;
-            goto done;
-        }
-    }
-    DX = cw(EMS_HANDLE);
-    AH = 0x47;
-    cpu_int(0x67);
-    set_dw(SOUNDS_PAGE, 0);
-    for (;;) {
-        uint16_t count = 0x4000;
-        if (!((cw(SOUNDS_TO_READ) & 0xc000) | cw(SOUNDS_TO_READ + 2))) {
-            count = cw(SOUNDS_TO_READ) & 0x3fff;
-            if (!count)
-                break;
-        }
-        AL = 0;
-        BX = dw(SOUNDS_PAGE);
-        DX = cw(EMS_HANDLE);
-        AH = 0x44;
-        cpu_int(0x67);
-        sounds_read(dw(SOUNDS_HANDLE), count);
-        uint32_t left = (cw(SOUNDS_TO_READ) | (uint32_t)cw(SOUNDS_TO_READ + 2) << 16) - count;
-        set_cw(SOUNDS_TO_READ, (uint16_t)left);
-        set_cw(SOUNDS_TO_READ + 2, (uint16_t)(left >> 16));
-        set_dw(SOUNDS_PAGE, (uint16_t)(dw(SOUNDS_PAGE) + 1));
-        POLL();
-    }
-    DX = cw(EMS_HANDLE);
-    AH = 0x48;
-    cpu_int(0x67);
-    BX = dw(SOUNDS_HANDLE);
-    AH = 0x3e;
-    cpu_int(0x21);
-done:
-    DS = ds;
-    return result;
-}
-
-/* 0402: the DMA tested: 5 bytes played, their interrupt waited for (0xf000 tries): 0, or 3. */
-static uint16_t digi_test(void)
-{
-    set_cb(IRQ_SEEN, 1);
-    uint16_t result = 0;
-    if (cw(DIGI_CARD) != 0x22) {
-        set_cb(IRQ_SEEN, 0);
-        irq_hook(IRQ_TEST_HANDLER);
-        uint32_t at = linear(code_segment, DSP_TEST_BLOCK);
-        set_cb(DMA_MODE, 0x58);
-        digi_play_block((uint16_t)at, (uint16_t)(at >> 16), 4);
-        result = 3;
-        for (uint16_t count = 0xf000;;) {
-            if (cb(IRQ_SEEN)) {
-                result = 0;
-                break;
-            }
-            if (--count == 0)
-                break;
-            POLL();
-        }
-    }
-    digi_stop();
-    return result;
-}
-
-/* 0449: the DSP's version (cards 0x12, 0x18, 0x20): 1 if older than 1.03, else 0. */
-static uint16_t digi_check_version(void)
-{
-    uint16_t card = cw(DIGI_CARD);
-    if (card != 0x12 && card != 0x18 && card != 0x20)
-        return 0;
-    dsp_write(card_port(0xc), 0xe1);
-    uint8_t major = dsp_read();
-    uint8_t minor = dsp_read();
-    uint16_t version = (uint16_t)(major << 8 | minor);
-    set_cw(DSP_VERSION, version);
-    return version < 0x103 ? 1 : 0;
-}
-
-static void digi_queue_clear(void);
-
-/* far 0b65: the digitized part's init (port, card, interrupt, DMA channel): 0, or why not. */
-static uint16_t digi_initialize(uint16_t port, uint16_t card, uint16_t irq, uint16_t dma)
-{
-    uint16_t ds = DS;
-    DS = code_segment;
-    set_cb(IRQ_SEEN, 0);
-    uint16_t result = 4;
-    if (card >= 0x11 && card <= 0x22) {
-        set_cw(DIGI_CARD, card);
-        if (card == 0x11 || card == 0x12 || card == 0x18 || card == 0x20)
-            set_cw(DIGI_PORT, port);
-        set_cb(DIGI_IRQ, (uint8_t)irq);
-        set_cb(DIGI_DMA, (uint8_t)dma);
-        set_cw(DMA_PAGE_PORT, cb((uint16_t)(DMA_PAGE_PORTS + dma)));
-        set_cw(DMA_ADDRESS_PORT, cb((uint16_t)(DMA_ADDRESS_PORTS + dma)));
-        set_cw(DMA_COUNT_PORT, cb((uint16_t)(DMA_COUNT_PORTS + dma)));
-        if (dma < 4) {
-            set_cw(DMA_MASK_PORT, 0xa);
-            set_cw(DMA_MODE_PORT, 0xb);
-            set_cw(DMA_FLIPFLOP_PORT, 0xc);
-        } else {
-            set_cw(DMA_MASK_PORT, 0xd4);
-            set_cw(DMA_MODE_PORT, 0xd6);
-            set_cw(DMA_FLIPFLOP_PORT, 0xd8);
-        }
-        result = sounds_load();
-        if (!result) {
-            uint32_t at = linear(cw(EMS_FRAME), 0);
-            set_cw(EMS_START, (uint16_t)at);
-            set_cw(EMS_START + 2, (uint16_t)(at >> 16));
-            at = linear(cw(EMS_FRAME), 0x4000);
-            set_cw(EMS_END, (uint16_t)at);
-            set_cw(EMS_END + 2, (uint16_t)(at >> 16));
-            digi_speaker(0);
-            digi_set_rate(0x3a98);
-            if (!(result = digi_reset()) && !(result = digi_check_version()) && !(result = digi_test())) {
-                digi_set_rate(0x5622);
-                set_cw(SOUND_COUNT, sounds_within(cw(SOUNDS_SIZE) | (uint32_t)cw(SOUNDS_SIZE + 2) << 16));
-                set_cw(QUEUE_IN, QUEUE);
-                set_cw(QUEUE_OUT, QUEUE);
-                digi_speaker(1);
-                result = 0;
-            }
-        }
-    }
-    set_cb(DMA_MODE, 0x48);
-    DS = ds;
-    return result;
-}
-
-/* far 0ce2: a digitized sound (its index in COLDIG.BIN) queued, and started if none is playing
- * (the one playing stopped first): 0, or 1 (no such sound), or the queue's next entry's length
- * (the queue full). */
-static uint16_t digi_play(uint16_t sound)
-{
-    uint16_t entry = cw(QUEUE_IN);
-    uint16_t full = (uint16_t)(cw((uint16_t)(entry + 4)) | cw((uint16_t)(entry + 6)));
-    if (full)
-        return full;
-    if (sound >= cw(SOUND_COUNT))
-        return 1;
-    if (cb(DIGI_PLAYING)) {
-        digi_pause();
-        digi_stop();
-    }
-    digi_set_rate(sound >= 5 ? 0x2b11 : 0x4a6a);
-    cpu.df = 0;
-    uint16_t from = (uint16_t)(SOUND_TABLE + (uint16_t)(sound << 3)), to = cw(QUEUE_IN);
-    for (int i = 0; i < 8; i += 2)
-        set_cw((uint16_t)(to + i), cw((uint16_t)(from + i)));
-    to = (uint16_t)(to + 8);
-    if (to == QUEUE_END)
-        to = QUEUE;
-    set_cw(QUEUE_IN, to);
-    if (!cb(DIGI_PLAYING))
-        digi_play_next();
-    return 0;
-}
-
-/* far 0d5e: the queue emptied. */
-static void digi_queue_clear(void)
-{
-    cli();
-    for (int i = 0; i < 0x80; i++)
-        set_cw((uint16_t)(QUEUE + 2 * i), 0);
-    sti();
-    set_cw(QUEUE_IN, QUEUE);
-    set_cw(QUEUE_OUT, QUEUE);
-}
-
-/* far 0d82: the digitized sounds stopped: 0, or 1 if none was playing. */
-static uint16_t digi_stop_all(void)
-{
-    uint16_t result = 1;
-    if (cb(DIGI_PLAYING)) {
-        digi_pause();
-        digi_stop();
-        digi_queue_clear();
-        result = 0;
-    }
-    return result;
-}
-
-/* far 0d9f: the digitized part's end: stopped, the speaker off, the EMS freed. */
-static void digi_shutdown(void)
-{
-    digi_pause();
-    digi_stop();
-    digi_speaker(0);
-    if (cw(EMS_HANDLE)) {
-        DX = cw(EMS_HANDLE);
-        AH = 0x45;
-        cpu_int(0x67);
-    }
-}
-
-/* ---- the card's interrupt ---- */
-
-static void save_registers(Cpu *saved) { *saved = cpu; }
-static void restore_registers(const Cpu *saved)
-{
-    AX = saved->a.w, BX = saved->b.w, CX = saved->c.w, DX = saved->d.w;
-    SI = saved->si, DI = saved->di, BP = saved->bp, DS = saved->ds, ES = saved->es;
-}
-
-/* 067b: init's test: the interrupt seen. */
-static void irq_test_handler(void)
-{
-    Cpu saved;
-    save_registers(&saved);
-    cpu.df = 0;
-    int dma = digi_acknowledge(1);
-    if (dma)
-        set_cb(IRQ_SEEN, 1);
-    end_of_interrupt();
-    restore_registers(&saved);
-    RET_IRET();
-}
-
-/* 06e4: a block played: the sound's next, else the queue's next sound, else the end. */
-static void irq_handler(void)
-{
-    Cpu saved;
-    save_registers(&saved);
-    cpu.df = 0;
-    if (digi_acknowledge(0)) {
-        if (cb(MORE_BLOCKS)) {
-            uint16_t at = cw(BLOCK_LINEAR), page = cw(BLOCK_LINEAR + 2);
-            uint16_t count = block_next(at, cw(BLOCK_LEFT), cw(BLOCK_LEFT + 2));
-            digi_play_block(at, page, count);
-        } else if (!digi_play_next())
-            digi_stop();
-    }
-    end_of_interrupt();
-    restore_registers(&saved);
-    RET_IRET();
-}
 
 /* ======== the music (DS = the data segment) ======== */
 
@@ -1198,13 +209,6 @@ static void mixer_pas_find(void)
     set_db(MIXER_FOUND, 1);
 }
 
-static void far_call_return_here(uint16_t segment, uint16_t offset)
-{
-    PUSH(code_segment);
-    PUSH(0);
-    cpu_call_far(segment, offset);
-}
-
 /* 1140: its level BX for the channel DX set (through its first entry). */
 static void mixer_pas_set(uint16_t level, uint16_t channel)
 {
@@ -1212,7 +216,7 @@ static void mixer_pas_set(uint16_t level, uint16_t channel)
     CX = 0;
     DX = channel;
     if (BX)
-        far_call_return_here(cw(MIXER_CALL + 2), cw(MIXER_CALL));
+        c_driver_far_call(cw(MIXER_CALL + 2), cw(MIXER_CALL));
 }
 
 /* 104b, 1104: its levels saved and set; put back. */
@@ -1225,7 +229,7 @@ static void mixer_pas_save(void)
         for (int i = 0; i < 6; i++) {
             CX = 0;
             DX = channels[i];
-            far_call_return_here(cw(MIXER_CALL_2 + 2), cw(MIXER_CALL_2));
+            c_driver_far_call(cw(MIXER_CALL_2 + 2), cw(MIXER_CALL_2));
             set_dw((uint16_t)(MIXER_SAVED + 2 * i), BX);
         }
         set_db(MIXER_SAVED_SET, 1);
@@ -1461,7 +465,7 @@ static void music_reset(void)
     countdown_clear();
     {
         uint16_t ds = DS;
-        DS = code_segment;
+        DS = c_driver_segment;
         AX = digi_stop_all();
         DS = ds;
     }
@@ -1607,7 +611,7 @@ static void effects_fade(void)
     for (int i = MUSIC_CHANNELS; i < ALL_CHANNELS; i++)
         channel_fade(channel_address(i));
     uint16_t ds = DS;
-    DS = code_segment;
+    DS = c_driver_segment;
     AX = digi_stop_all();
     DS = ds;
 }
@@ -1760,7 +764,7 @@ static void score_digitized(uint16_t sound)
     if (db((uint16_t)(current() + CH_ENDING)))
         return;
     uint16_t ds = DS;
-    DS = code_segment;
+    DS = c_driver_segment;
     AX = digi_play(sound);
     DS = ds;
 }
@@ -2636,7 +1640,7 @@ static int effect_digitized(uint16_t sound, uint16_t return_address)
     if (dw(DIGI_RESULT) || db(DRUM_CHANNEL) != 0xff)
         return 0;
     uint16_t ds = DS;
-    DS = code_segment;
+    DS = c_driver_segment;
     AX = digi_play(sound);
     DS = ds;
     if (AX)
@@ -2682,7 +1686,7 @@ static void effect_play(const Effect *effect)
 /* 1a35: a command (AX after: its handler's, 0x3c0 if none). */
 static void command(uint16_t code)
 {
-    AX = data_segment();     /* (mov ax, 0x3c0: relocated) */
+    AX = c_driver_data_segment();     /* (mov ax, 0x3c0: relocated) */
     if (code >= 0x8020) {
         switch (code) {
         case 0x8020: music_play(&music_8020); break;
@@ -2741,7 +1745,7 @@ static void command(uint16_t code)
 static void entry_init(void)
 {
     uint16_t ds = DS, di = DI, si = SI;
-    DS = data_segment();
+    DS = c_driver_data_segment();
     uint16_t card = arg_far(1);
     set_cw(MUSIC_CARD_CS, card);
     set_dw(MUSIC_CARD, card);
@@ -2760,38 +1764,23 @@ static void entry_init(void)
 static void entry_command(void)
 {
     uint16_t ds = DS;
-    DS = data_segment();
+    DS = c_driver_data_segment();
     command(arg_far(0));
     DS = ds;
     RET_FAR(0);
-}
-
-/* 1ab2: DOS's time set from the clock (int 1ah): the time the game's timer kept from it. */
-static uint8_t from_bcd(uint8_t value) { return (uint8_t)((value >> 4) * 10 + (value & 0xf)); }
-static void time_from_clock(void)
-{
-    AH = 2;
-    cpu_int(0x1a);
-    uint8_t hours = from_bcd(CH), minutes = from_bcd(CL), seconds = from_bcd(DH);
-    CH = hours;
-    CL = minutes;
-    DH = seconds;
-    DL = 0;
-    AH = 0x2d;
-    cpu_int(0x21);
 }
 
 /* 1ad2: shutdown: silent, the mixer put back, DOS's time set, the digitized part ended. */
 static void entry_shutdown(void)
 {
     uint16_t di = DI, ds = DS, bp = BP;
-    DS = data_segment();
+    DS = c_driver_data_segment();
     music_reset();
     mixer_restore();
-    time_from_clock();
+    c_driver_time_from_clock();  /* 1ab2 */
     {
         uint16_t data = DS;
-        DS = code_segment;
+        DS = c_driver_segment;
         digi_shutdown();
         DS = data;
     }
@@ -2804,7 +1793,7 @@ static void entry_shutdown(void)
 static void entry_tick(void)
 {
     uint16_t ds = DS;
-    DS = data_segment();
+    DS = c_driver_data_segment();
     music_tick();
     AX = dw(TICK_RESULT);
     set_dw(TICK_RESULT, 0);
@@ -2815,93 +1804,28 @@ static void entry_tick(void)
 static void entry_service(void)
 {
     uint16_t ds = DS;
-    DS = data_segment();
+    DS = c_driver_data_segment();
     music_service();
     DS = ds;
     AX = 0;
     RET_FAR(0);
 }
 
-static void entry_irq_test(void)
-{
-    irq_test_handler();
-}
-
-static void entry_irq(void)
-{
-    irq_handler();
-}
-
-/* ---- the machine's side ---- */
-
-static uint32_t checksum(const uint8_t *bytes, size_t size)
-{
-    uint32_t hash = 2166136261u;
-    for (size_t i = 0; i < size; i++)
-        hash = (hash ^ bytes[i]) * 16777619u;
-    return hash;
-}
-
-int adlib_driver_loaded(const char *name, uint16_t segment, const uint8_t *image, size_t size)
-{
-    code_segment = 0;
-    if (getenv("RECOL_ADLIB_CHECKSUM"))
-        fprintf(stderr, "recol: %s: %08x\n", name, size >= DRIVER_CODE_SIZE ? checksum(image, DRIVER_CODE_SIZE) : 0);
-    if (size < (size_t)DRIVER_CODE_SIZE + 0x8000 || checksum(image, DRIVER_CODE_SIZE) != DRIVER_CODE_CHECKSUM)
-        return 0;
-    code_segment = segment;
-    return 1;
-}
-
-int adlib_driver_active(void) { return code_segment != 0; }
-
-typedef struct {
-    uint16_t offset;
-    const char *name;
-    RecompFn entry;
-} DriverEntry;
-
-static const DriverEntry driver_entries[] = {
+static const SoundCEntry entries[] = {
     {ENTRY_INIT, "adlib_driver_init", entry_init},
     {ENTRY_COMMAND, "adlib_driver_command", entry_command},
     {ENTRY_SHUTDOWN, "adlib_driver_shutdown", entry_shutdown},
     {ENTRY_TICK, "adlib_driver_tick", entry_tick},
     {ENTRY_SERVICE, "adlib_driver_service", entry_service},
-    {IRQ_TEST_HANDLER, "adlib_driver_irq_test", entry_irq_test},
-    {IRQ_HANDLER, "adlib_driver_irq", entry_irq},
 };
 
-#ifndef RECOL_STANDALONE
-static uint16_t original_segment, original_offset;
-static void run_original(void) { interp_run(original_segment, original_offset); }
-#endif
-
-int adlib_driver_call(uint16_t segment, uint16_t offset)
-{
-    if (!code_segment || segment != code_segment)
-        return 0;
-    const DriverEntry *entry = NULL;
-    for (size_t i = 0; i < sizeof driver_entries / sizeof driver_entries[0]; i++)
-        if (driver_entries[i].offset == offset)
-            entry = &driver_entries[i];
-    if (!entry)
-        return 0;
-#ifndef RECOL_STANDALONE
-    static int original = -1;
-    if (original < 0)
-        original = lift_running_original("adlib_driver");
-    if (original)
-        return 0;
-    /* init and shutdown are not checked call by call: init waits for the card's interrupt, which
-     * the check holds; shutdown ends the card's EMS (tests/verify_sound_driver.py compares whole
-     * games instead) */
-    if (entry->entry != entry_init && entry->entry != entry_shutdown && lift_verifying(entry->name)) {
-        original_segment = segment;
-        original_offset = offset;
-        lift_verify_call(entry->name, run_original, entry->entry, 1);
-        return 1;
-    }
-#endif
-    entry->entry();
-    return 1;
-}
+const SoundCDriver adlib_driver = {
+    .name = "adlib_driver",
+    .checksum = DRIVER_CODE_CHECKSUM,
+    .code_size = DRIVER_CODE_SIZE,
+    .data_size = 0x8000,
+    .digitized = {.code_delta = 0, .ems_delta = 0, .data_delta = 0, .digi_card_copy = DIGI_CARD_CS},
+    .entries = entries,
+    .irq_test_name = "adlib_driver_irq_test",
+    .irq_name = "adlib_driver_irq",
+};

@@ -17,18 +17,42 @@ static FILE *files[MAX_FILES];
 static int is_config[MAX_FILES];
 static int is_ems[MAX_FILES];      /* the EMMXXXX0 device (EMS detection) */   /* the handle is CONFIG.COL (see config_patch) */
 
-/* CONFIG.COL, byte 2: the music driver (0x10 AdLib ASOUND.COL, 0x20 PSOUND.COL, 0x30 Roland
- * RSOUND.COL, 0x38 General MIDI GSOUND.COL, other: none). The music is played through the
- * emulated OPL2 (AdLib) unless RECOL_MUSIC says otherwise (midi: as configured, none). */
+/* CONFIG.COL, bytes 0-1: the music card's port; byte 2: the music card, whose driver the game
+ * loads (0x10 AdLib ASOUND.COL; 0x20 Sound Blaster 16, 0x21, 0x22 Pro Audio Spectrum PSOUND.COL;
+ * 0x30, 0x31 Roland RSOUND.COL; 0x38 General MIDI GSOUND.COL; other: none). The music is played
+ * through the emulated OPL2 (AdLib) unless RECOL_MUSIC says otherwise: midi (as configured),
+ * none, adlib, sb16 (0x20 at 220h: PSOUND.COL's OPL3 music), roland (0x30 at 330h), gm (0x38 at
+ * 330h), or a card's number (its port as configured). */
 static void config_patch(uint16_t seg, uint16_t off, long pos, size_t n)
 {
+    static const struct {
+        const char *name;
+        uint8_t card;
+        uint16_t port;
+    } choices[] = {{"none", 0, 0}, {"adlib", 0x10, 0}, {"sb16", 0x20, 0x220}, {"roland", 0x30, 0x330}, {"gm", 0x38, 0x330}};
     const char *music = getenv("RECOL_MUSIC");
-    uint8_t v;
+    uint8_t card = 0x10;
+    uint16_t port = 0;
     if (music && strcmp(music, "midi") == 0)
         return;
-    v = music && strcmp(music, "none") == 0 ? 0x00 : 0x10;
-    if (pos <= 2 && pos + (long)n > 2)
-        WB(seg, (uint16_t)(off + 2 - pos), v);
+    if (music && *music) {
+        char *end;
+        unsigned long number = strtoul(music, &end, 0);
+        if (!*end)
+            card = (uint8_t)number;
+        for (size_t i = 0; i < sizeof choices / sizeof choices[0]; i++)
+            if (strcmp(music, choices[i].name) == 0) {
+                card = choices[i].card;
+                port = choices[i].port;
+            }
+    }
+    for (long at = 0; at < 3; at++) {
+        if (at < 2 && !port)
+            continue;
+        uint8_t v = at == 2 ? card : (uint8_t)(port >> 8 * at);
+        if (pos <= at && pos + (long)n > at)
+            WB(seg, (uint16_t)(off + at - pos), v);
+    }
 }
 static uint16_t dta_seg, dta_off;
 static int verbose;
@@ -234,7 +258,7 @@ static int load_overlay(const char *name, uint16_t seg, uint16_t reloc)
         return 8;
     }
     memcpy(mem + base, d + hdr, end - hdr);
-    int c_driver = adlib_driver_loaded(name, seg, d + hdr, end - hdr);
+    int c_driver = sound_c_driver_loaded(name, seg, d + hdr, end - hdr);
 #ifdef RECOL_STANDALONE
     if (!c_driver) {
         /* x86 code, which the standalone build does not run */
@@ -486,14 +510,14 @@ static void dos_int21_run(void)
         if (AL == 3 && !getenv("RECOL_NO_SOUND_DRIVER")) {
             int err = load_overlay(name, RW(ES, BX), RW(ES, (uint16_t)(BX + 2)));
 #ifdef RECOL_STANDALONE
-            /* The drivers are x86 code, which the standalone build does not run: only ASOUND.COL,
-             * whose code is in C (src/game/adlib_driver.c), is loaded; the others refused, the
+            /* The drivers are x86 code, which the standalone build does not run: only the versions
+             * whose code is in C (src/game/sound_drivers.c) are loaded; another is refused, the
              * game goes on without sound (as with RECOL_NO_SOUND_DRIVER). docs/STANDALONE.md */
             if (err == 2) {
                 static int told;
                 if (!told++)
-                    fprintf(stderr, "recol: the sound driver %s is x86 code, which the standalone build does not run "
-                                    "(only ASOUND.COL's is in C): no music or sound effects\n", name);
+                    fprintf(stderr, "recol: the sound driver %s is not a version whose code is in C, and the standalone "
+                                    "build does not run x86 code: no music or sound effects\n", name);
                 fail(2);
                 break;
             }

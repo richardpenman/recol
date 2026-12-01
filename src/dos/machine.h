@@ -41,12 +41,12 @@ void machine_interrupt(uint8_t n);
 void machine_idle_poll(void);       /* the built-in handler of interrupt n */
 void machine_builtin_vector(uint16_t n); /* a far call/jump to an original vector (iret frame on the stack) */
 int machine_foreign_call(uint16_t seg, uint16_t off); /* code loaded at run time (sound drivers) */
-/* ASOUND.COL, the AdLib driver, in C (src/game/adlib_driver.c): told of the driver DOS loaded
- * (its image: 1 if it is the version the C is of, which then runs in its place), and called for
- * a call to an address in it (1 if done). */
-int adlib_driver_loaded(const char *name, uint16_t segment, const uint8_t *image, size_t size);
-int adlib_driver_active(void);
-int adlib_driver_call(uint16_t segment, uint16_t offset);
+/* The sound drivers in C (src/game/sound_drivers.c): told of the driver DOS loaded (its image: 1
+ * if it is a version the C is of, which then runs in its place), and called for a call to an
+ * address in it (1 if done). */
+int sound_c_driver_loaded(const char *name, uint16_t segment, const uint8_t *image, size_t size);
+int sound_c_driver_active(void);
+int sound_c_driver_call(uint16_t segment, uint16_t offset);
 void machine_fatal(void);
 void machine_exit(int code);
 
