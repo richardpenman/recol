@@ -5,7 +5,7 @@ compare their screenshots.  Usage: standalone_compare.py GAME_DIR [CYCLES]
 The script is tests/verify_lifted.py's (a new game, England, the defaults, a fixed seed: to the
 coast, Jamestown founded, CYCLES turns with the reports every fifth), without the verification.
 The reference runs with the built-in data segment, as the standalone build does, and both play
-the music and the sound effects with the AdLib driver in C (src/game/adlib_driver.c; RECOL_WAV
+the music and the sound effects with the sound driver in C (src/game/sound_c_driver.h; RECOL_WAV
 records them, tests/verify_sound_driver.py compares them). Without the verification's pace the
 script's keys do not land where verify_lifted.py's do, and the game may end before the script
 does (exit code 108 in both, the game's normal exit to DOS, as after Exit to DOS in

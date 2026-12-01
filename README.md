@@ -77,11 +77,14 @@ hand-written C against the original the same way (`RECOL_BINARY=build/recol` run
 The **standalone build** (`make standalone`: `build/recol-standalone`; `make web-standalone`)
 needs no `VICEROY.EXE` at all: no recompiled code, no interpreter, only the hand-written C of
 `src/game`, with the game's pictures, texts and other files read from its folder. It plays the
-music and the sound effects with the AdLib driver (`ASOUND.COL`, the default) written in C
-(`src/game/adlib_driver.c`, its music and instruments read from the player's file): AdLib FM
-music, and the digitized effects on the configured Sound Blaster. The other drivers (Roland,
-General MIDI, Pro Audio Spectrum) are x86 code, which it does not run: with them it is silent.
-See [docs/STANDALONE.md](docs/STANDALONE.md).
+music and the sound effects with the game's four sound drivers written in C (their music and
+instruments read from the player's files): `ASOUND.COL` (AdLib, the default:
+`src/game/adlib_driver.c`), `PSOUND.COL` (Sound Blaster 16 / Pro Audio Spectrum OPL3:
+`src/game/pas_driver.c`), `RSOUND.COL` and `GSOUND.COL` (Roland MT-32 and General MIDI on an
+MPU-401: `src/game/midi_driver.c`), all with the digitized effects on the configured Sound
+Blaster (`src/game/sound_digitized.c`). reCol has no MIDI synthesizer yet: with the MIDI drivers
+the MIDI bytes reach the emulated MPU-401 and go no further, in every build. See
+[docs/STANDALONE.md](docs/STANDALONE.md).
 
 What to install first:
 
@@ -105,8 +108,10 @@ also go into the Colonization folder itself. The game writes its saves and setti
 does. Keys and mouse are the original's; F11 or Alt+Enter toggles fullscreen. The first build
 of the recompiled one takes several minutes (the generated code is large); later ones compile only what changed.
 
-Options (environment variables): `RECOL_MUSIC=adlib|midi|none` (default AdLib: the music
-through the emulated OPL2; `midi` keeps CONFIG.COL's General MIDI, silent for now),
+Options (environment variables): `RECOL_MUSIC=adlib|sb16|roland|gm|midi|none` (default AdLib:
+the music through the emulated OPL2; `sb16` the Sound Blaster 16's OPL3 driver, `PSOUND.COL`,
+whose second half the emulated OPL2 does not play; `roland`, `gm` the MIDI drivers and `midi`
+CONFIG.COL's own card, silent for now: no MIDI synthesizer),
 `RECOL_SEED=N` (a fixed random seed), `RECOL_SIDES=blur|edges|black` (what fills a wider window beside the 320x200 screens: the screen blurred, the default; its edges carried outwards; or black. Art of your own for a screen's sides goes in `custom/sidebar/NAME.png`, NAME the screen's picture as `RECOL_SCREEN_NAMES=1` prints it; `make build/sides_preview` shows every picture with the sides), `RECOL_FIXES=none|all|name,...` (fixes for the original's bugs, on by default: [docs/FIXES.md](docs/FIXES.md)), `RECOL_SCRIPT=file` with `RECOL_SHOTS=dir`
 (scripted input and screenshots, the harness's commands), `RECOL_WAV=file` (record the sound).
 

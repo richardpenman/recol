@@ -112,42 +112,59 @@ Three functions of the C library that the other builds leave to the original hav
 ### Sound
 
 The game loads its sound driver at run time (`*SOUND.COL`, DOS's exec with function 3, "load
-overlay") and calls it through the five entries of its header (`src/game/sound_driver.c`). The
-default driver, `ASOUND.COL` (CONFIG.COL's music card 0x10, AdLib, which reCol sets unless
-`RECOL_MUSIC` says otherwise), has its code in C: `src/game/adlib_driver.c`, written from its
-disassembly. DOS loads the player's file as in the other builds (its image in memory: the music's
-scores, the instruments, the variables, which the C reads and writes where the original does; its
-code bytes are there but not run), and a call to an address in it (its entries, the interrupt
-handlers it installs for the Sound Blaster) goes to the C (`machine_foreign_call`, then
-`adlib_driver_call`). The C knows the driver by a checksum of its code: another version is
-refused, as the other drivers are.
+overlay") and calls it through the five entries of its header (`src/game/sound_driver.c`). All
+four drivers have their code in C, written from their disassembly (`src/game/sound_c_driver.h`):
 
-The driver plays the music on the emulated OPL2 (nine channels: six of music, three of sound
-effects, each running a score of a small byte code) and the digitized sound effects
-(`COLDIG.BIN`, read into EMS at init) on the Sound Blaster CONFIG.COL names, by DMA, a block at a
-time from its interrupt. All the builds use the C (`RECOL_ORIGINAL=adlib_driver` interprets the
-original in the other two); `tests/verify_sound_driver.py` checks it against the original:
+| file | music card (CONFIG.COL; `RECOL_MUSIC`) | C | music |
+|---|---|---|---|
+| `ASOUND.COL` | 0x10 AdLib (`adlib`, the default) and the Sound Blasters' FM | `adlib_driver.c` | OPL2: six music voices, three effects' |
+| `PSOUND.COL` | 0x20 Sound Blaster 16 (`sb16`), 0x21, 0x22 Pro Audio Spectrum | `pas_driver.c` | OPL3: six four-operator voices, three effects' |
+| `RSOUND.COL` | 0x30, 0x31 Roland MT-32 (`roland`) | `midi_driver.c` | MIDI on the MPU-401 |
+| `GSOUND.COL` | 0x38 General MIDI (`gm`) | `midi_driver.c` | MIDI on the MPU-401 |
+
+The four share a module for the digitized sounds (`COLDIG.BIN`, read into EMS at init, played on
+the Sound Blaster CONFIG.COL names, by DMA, a block at a time from its interrupt), linked at
+another place in each (`GSOUND.COL`'s an older version): `src/game/sound_digitized.c`, with each
+driver's addresses (`DigitizedLayout`). `RSOUND.COL` and `GSOUND.COL` are two versions of one
+program: one engine with each one's addresses (`MidiLayout`) and branches where they differ.
+`src/game/sound_drivers.c` holds the rest they share (which driver is loaded, the calls to it, the
+PAS mixer driver's lookup).
+
+DOS loads the player's file as in the other builds (its image in memory: the music's scores, the
+instruments, the variables, which the C reads and writes where the original does; its code bytes
+are there but not run), and a call to an address in it (its entries, the interrupt handlers it
+installs) goes to the C (`machine_foreign_call`, then `sound_c_driver_call`). The C knows a
+driver by a checksum of its code: another version is refused (the standalone build then goes on
+silent, as with `RECOL_NO_SOUND_DRIVER`).
+
+All the builds use the C (`RECOL_ORIGINAL=adlib_driver`, `pas_driver`, `roland_driver` or
+`gm_driver` interprets the original in the other two); `tests/verify_sound_driver.py` checks each
+against its original:
 
 - a scripted game played with the original and with the C writes the same values to the sound
-  ports at the same (virtual) times, and records the same sound (`RECOL_WAV`), sample for sample:
-  the C does what the x86 does, the interrupts polled where the interpreter polls them;
-- every call to the driver (its commands, ticks, services and interrupts: `adlib_driver_*`) run
-  twice from the same state with `RECOL_VERIFY`, the original's and the C's registers, memory and
-  sound port writes compared (the writes are part of every check now, `src/game/lift.c`);
-- the standalone build plays the same game with music and sound effects. Its recording is not the
-  same as the independent build's sample for sample: the two builds' clocks differ from the
-  start-up on (which the independent build interprets, as `tests/standalone_compare.py` says of
-  the screenshots), so the music starts and the effects come at other times; the sound ports'
+  ports (OPL, MPU-401, Sound Blaster, DMA controllers, interrupt masks) at the same (virtual)
+  times, and records the same sound (`RECOL_WAV`), sample for sample: the C does what the x86
+  does, the interrupts polled where the interpreter polls them;
+- every call to the driver (its commands, ticks, services and interrupts: `<name>_command` ...)
+  run twice from the same state with `RECOL_VERIFY`, the original's and the C's registers, memory,
+  sound port writes and interrupt polls (`RECOL_VERIFY_POLLS`) compared;
+- the standalone build plays the same game with the music and the sound effects. Its recording is
+  not the same as the independent build's sample for sample: the two builds' clocks differ from
+  the start-up on (which the independent build interprets, as `tests/standalone_compare.py` says
+  of the screenshots), so the music starts and the effects come at other times; the sound ports'
   writes are the same ones until then.
 
 ## What it does not do
 
-- **Only the AdLib driver.** `PSOUND.COL`, `RSOUND.COL` and `GSOUND.COL` (Pro Audio Spectrum,
-  Roland, General MIDI: CONFIG.COL's music cards 0x19 to 0x22, 0x30, 0x31, 0x38, kept with
-  `RECOL_MUSIC=midi`) are x86 code; the standalone build refuses to load them and the game goes on
-  silent, as with `RECOL_NO_SOUND_DRIVER`. `ASOUND.COL`'s paths for the music cards other than the
-  AdLib (the Sound Blaster Pro's and the PAS's mixers, an OPL3's two halves) and for the digitized
-  cards other than the Sound Blaster 16 (0x20) are in the C but not tried by the tests.
+- **No MIDI synthesizer.** With `RSOUND.COL` and `GSOUND.COL` the music leaves the emulated
+  MPU-401 as MIDI bytes, which go nowhere (`src/dos/midi.c`), in every build; and the emulated
+  OPL is an OPL2, so `PSOUND.COL`'s OPL3 music plays only its first half's voices.
+- **Untried paths.** The drivers' paths for the hardware the emulated PC does not have are in the
+  C but not tried by the tests: the music cards other than the AdLib, the Sound Blaster 16 and the
+  MPU-401 (the Sound Blaster Pro's and the PAS's mixers, card 0x22, the MT-32 on card 0x31), the
+  digitized cards other than the Sound Blaster 16 (0x20), the MPU-401's time-outs and
+  `GSOUND.COL`'s MPU-401 interrupt; and the score instructions and commands the scripted game does
+  not reach. A few procedures nothing calls are not in C.
 - **No other program.** `execv` ends the program (above). The original's own exits from the game
   (the opening and closing programs) are not run, in any build.
 - **The divide error's and DOS's critical error's handlers** have C (`crt_divide_error_handler`,
@@ -171,10 +188,11 @@ original in the other two); `tests/verify_sound_driver.py` checks it against the
 ```sh
 make standalone build/recol-independent
 python3 tests/standalone_compare.py GAME_DIR [CYCLES]
-python3 tests/verify_sound_driver.py GAME_DIR [CYCLES]
+python3 tests/verify_sound_driver.py GAME_DIR [CYCLES] [adlib|pas|roland|gm ...]
 ```
 
 The first plays the scripted game of `tests/verify_lifted.py` in the standalone build (its copy
 of the game folder without `VICEROY.EXE`) and in the independent build (with the built-in data
-segment), and compares their screenshots. The second checks the AdLib driver in C against the
-original (above, Sound) and that the standalone build plays music and sound effects.
+segment), and compares their screenshots. The second checks the sound drivers in C against the
+originals (above, Sound; `verify_sound_driver.py GAME_DIR 2 pas` one of them) and that the
+standalone build plays them.

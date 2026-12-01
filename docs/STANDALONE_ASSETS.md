@@ -119,8 +119,8 @@ derivable rather than an asset.
 
 ## Music and sound
 
-- `ASOUND.COL` (AdLib), `GSOUND.COL` (General MIDI), `RSOUND.COL` (Roland), `PSOUND.COL` (PC
-  speaker): the sound drivers, each a DOS program holding the music in its own format. reCol runs
+- `ASOUND.COL` (AdLib), `GSOUND.COL` (General MIDI), `RSOUND.COL` (Roland), `PSOUND.COL` (Sound
+  Blaster 16 / Pro Audio Spectrum OPL3): the sound drivers, each a DOS program holding the music in its own format. reCol runs
   the AdLib driver (`CONFIG.COL` chooses it) with an emulated OPL chip. A standalone build needs
   new music (MIDI or Ogg files played by the platform) and the code that starts it moved off the
   driver.

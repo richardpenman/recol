@@ -67,7 +67,7 @@ and copies with 8-bit or `16 - shift`-bit offsets), as in ScummVM's MADS engine.
 ## Sound (`.COL`, `COLDIG.BIN`, `COLONIZE.GOG`)
 
 - `ASOUND.COL`, `GSOUND.COL`, `PSOUND.COL`, `RSOUND.COL`: MZ executables loaded by the game:
-  the AdLib, General MIDI, PC speaker and Roland drivers, with their music data (not yet decoded).
+  the AdLib, General MIDI, Sound Blaster 16 / Pro Audio Spectrum (OPL3) and Roland drivers, with their music data (not yet decoded).
 - `COLDIG.BIN`: digitised sound effects (not yet decoded).
 - `COLONIZE.GOG` + `COLONIZE.DAT`: GOG's addition, the music as CD audio tracks (a BIN image and
   its cue sheet).
