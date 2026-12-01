@@ -7,7 +7,8 @@ coast, Jamestown founded, CYCLES turns with the reports every fifth), without th
 The reference runs without its sound driver and with the built-in data segment, as the standalone
 build does (it has no sound driver: they are x86 code). Without the verification's pace the
 script's keys do not land where verify_lifted.py's do, and the game may end before the script
-does (exit code 108 in both): the standalone run must end as the reference's and take every
+does (exit code 108 in both, the game's normal exit to DOS, as after Exit to DOS in
+tests/verify_resident.py): the standalone run must end as the reference's and take every
 screenshot the reference takes; the screenshots that differ are listed (timing makes a few differ at
 times: the clock runs differently in the start-up, which the reference interprets).
 RECOL_KEEP=dir keeps both runs' folders and screenshots in dir."""
