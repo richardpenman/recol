@@ -4,6 +4,7 @@
 #include "game.h"
 #include "lift.h"
 #include "colony_screen.h"
+#include "game/fixes.h"
 
 /* The military strength (unit_stack_total's STACK_ARMED_LAND_UNITS) of the colony's own units on
  * its tile and around it, and of the other European nations' around it that are not at peace with
@@ -122,7 +123,9 @@ LIFTED_FAR(selected_colony_job_change_problem) /* int (int colonist, int job) */
         if (other != colonist)
             counts[(int16_t)call_far_function(selected_colony_colonist_job, 1, (uint16_t)other) & 31]++;
     uint16_t problem = PROBLEM_NONE;
-    if (counts[job & 31] >= 3 && job > 9)
+    /* (the first building job, the distiller's, is 9: the original's job > 9 lets any number
+     * of distillers in: FIX_DISTILLERY) */
+    if (counts[job & 31] >= 3 && (job > 9 || (job == 9 && fix_enabled(FIX_DISTILLERY))))
         problem = PROBLEM_MORE_THAN_THREE;
     AX = problem;
 }

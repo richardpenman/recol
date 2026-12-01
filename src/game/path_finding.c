@@ -13,6 +13,7 @@
  * show their costs on the map and wait for a key, or report each step (debug_warning): those
  * calls are not checked (LIFTED_FAR_CHECKED_WHEN); the others are. */
 #include "frame.h"
+#include "game/fixes.h"
 
 
 static int16_t target_x(void) { return (int16_t)data_word(PATH_TARGET_X); }
@@ -614,8 +615,12 @@ static int16_t nearest_step(int16_t unit, int16_t x, int16_t y, int16_t nation, 
         if (!open && ((int16_t)CALLF(map_colony_nation, U16(nx), U16(ny)) != nation || goto_x != nx || goto_y != ny))
             continue;
         int16_t cost;
+        /* (the original's brackets make every east-west step cost 1, river or not: FIX_PATH puts
+         * them as the local search has them) */
+        int along = fix_enabled(FIX_PATH) ? (x == nx || y == ny) : x == nx;
         if ((road && (flags_at(nx, ny) & 0xa)) ||
-            (river && ((uint8_t)CALLF(map_terrain, U16(nx), U16(ny)) & TERRAIN_RIVER) && x == nx) || y == ny)
+            (river && ((uint8_t)CALLF(map_terrain, U16(nx), U16(ny)) & TERRAIN_RIVER) && along) ||
+            (!fix_enabled(FIX_PATH) && y == ny))
             cost = 1;
         else if ((uint8_t)CALLF(unit_movement_points, U16(unit)) > 1)
             cost = (int16_t)(terrain_move_cost(type) * 3);

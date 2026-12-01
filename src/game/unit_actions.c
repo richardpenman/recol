@@ -1,6 +1,7 @@
 /* The units' actions (overlay 08): the pioneers' work (plowing, clearing the forest, roads),
  * founding a colony and its name, going somewhere, fortifying. */
 #include "unit_actions.h"
+#include "game/fixes.h"
 
 static uint8_t unit_x(int16_t unit) { return unit_byte(unit, UNIT_X); }
 static uint8_t unit_y(int16_t unit) { return unit_byte(unit, UNIT_Y); }
@@ -216,6 +217,13 @@ static void work_plow_body(void)
         set_data_word(goods, (uint16_t)(data_word(goods) + amount));
     }
     redraw_tile(x, y);
+    /* (another pioneer plowing the same forest would carry its turns over to plowing the cleared
+     * land, which it then finishes at once: FIX_PIONEER starts it again) */
+    if (!plowing && fix_enabled(FIX_PIONEER))
+        for (int16_t other = 0; other < (int16_t)data_word(UNIT_COUNT); other++)
+            if (other != unit && unit_x(other) == x && unit_y(other) == y &&
+                unit_byte(other, UNIT_ORDERS) == ORDERS_PLOW)
+                set_unit_byte(other, UNIT_WORK_TURNS, 0);
     if (!plowing)
         set_far_byte(terrain, 0, (uint8_t)(far_byte(terrain, 0) - 8));
     else

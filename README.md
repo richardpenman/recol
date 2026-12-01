@@ -103,7 +103,7 @@ of the recompiled one takes several minutes (the generated code is large); later
 
 Options (environment variables): `RECOL_MUSIC=adlib|midi|none` (default AdLib: the music
 through the emulated OPL2; `midi` keeps CONFIG.COL's General MIDI, silent for now),
-`RECOL_SEED=N` (a fixed random seed), `RECOL_SCRIPT=file` with `RECOL_SHOTS=dir`
+`RECOL_SEED=N` (a fixed random seed), `RECOL_FIXES=none|all|name,...` (fixes for the original's bugs, on by default: [docs/FIXES.md](docs/FIXES.md)), `RECOL_SCRIPT=file` with `RECOL_SHOTS=dir`
 (scripted input and screenshots, the harness's commands), `RECOL_WAV=file` (record the sound).
 
 ### macOS from Linux

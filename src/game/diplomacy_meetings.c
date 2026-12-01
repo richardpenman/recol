@@ -1,5 +1,6 @@
 /* Diplomacy (overlay 15): a European nation meeting a tribe (unit_meet_tribe). */
 #include "diplomacy.h"
+#include "game/fixes.h"
 
 static uint16_t tribe_field(uint16_t field) { return (uint16_t)(data_word(SELECTED_TRIBE_RECORD) + field); }
 static uint16_t village_field(uint16_t field) { return (uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + field); }
@@ -208,8 +209,11 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
                             change = S16(change << 1);
                         if (friendly)
                             change = S16(change >> 1);
-                        /* (the original raises the tribe's alarm toward itself) */
-                        CALLF(tribe_change_alarm, U16(selected_tribe()), U16(tribe), U16(change), 0);
+                        /* (the original raises the tribe's alarm toward itself: a write past the
+                         * alarm table into the next tribe's record, which turns the Arawaks into
+                         * Aztecs or Incas and the Tupi's into colony 0's name: FIX_TRIBE_ALARM) */
+                        CALLF(tribe_change_alarm, U16(selected_tribe()),
+                              U16(fix_enabled(FIX_TRIBE_ALARM) ? nation : tribe), U16(change), 0);
                         if (data_word(mood_field) == 2)
                             set_data_word(mood_field, 0);
                         if (angry)

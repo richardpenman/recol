@@ -79,7 +79,7 @@ for title, seed, lines, verify, extra in GAMES:
         shutil.copytree(game, copy)
         script = os.path.join(work, 'script.txt')
         open(script, 'w').writelines(lines)
-        env = dict(os.environ, RECOL_VERIFY=verify, RECOL_SEED=seed, RECOL_VCLOCK='1',
+        env = dict(os.environ, RECOL_FIXES='none', RECOL_VERIFY=verify, RECOL_SEED=seed, RECOL_VCLOCK='1',
                    RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen')
         env.update(extra)
         try:

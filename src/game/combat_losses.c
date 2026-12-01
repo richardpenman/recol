@@ -4,6 +4,7 @@
  * sunk; other units die. The natives' raids on colonies: goods stolen, a building burned, a ship
  * sunk or gold taken. */
 #include "combat.h"
+#include "game/fixes.h"
 
 /* ---- the cargo a winning ship takes ---- */
 
@@ -111,8 +112,15 @@ static int16_t lose_battle(int16_t loser, int16_t winner, int16_t show, int16_t 
     winner_y = unit_byte(winner, UNIT_Y);
     if (CALLF(map_is_inner_tile, U16(winner_x), U16(winner_y)))
         water |= (int16_t)CALLF(map_is_water, U16(winner_x), U16(winner_y));
-    if (CALLF(map_is_inner_tile, U16(x), U16(y)))
-        water |= (int16_t)CALLF(map_is_water, unit_byte(loser, UNIT_X), unit_byte(loser, UNIT_Y));
+    /* (a losing attacker has been lifted off the map, to 254,254: the original reads the terrain
+     * there, about 15 KB past the map, and an attacker whose byte looks like ocean is destroyed
+     * rather than demoted. Fixed, it is the tile it attacked from, x, y: FIX_DEMOTION) */
+    if (CALLF(map_is_inner_tile, U16(x), U16(y))) {
+        if (fix_enabled(FIX_DEMOTION) && !CALLF(map_is_inner_tile, unit_byte(loser, UNIT_X), unit_byte(loser, UNIT_Y)))
+            water |= (int16_t)CALLF(map_is_water, U16(x), U16(y));
+        else
+            water |= (int16_t)CALLF(map_is_water, unit_byte(loser, UNIT_X), unit_byte(loser, UNIT_Y));
+    }
     if (loser_nation >= EUROPEAN_NATION_COUNT &&
         ((unit_byte(loser, UNIT_STATUS) & COMBAT_UNIT_RAIDED) || random_number(0, 1))) {
         uint16_t tribe = (uint16_t)(TRIBES + (loser_nation - EUROPEAN_NATION_COUNT) * TRIBE_SIZE);

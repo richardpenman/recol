@@ -2,6 +2,7 @@
  * Europe, build or join a colony, load and unload, disband, go to, a trade route, throwing goods
  * overboard, and the choice of the active unit of a stack. */
 #include "orders.h"
+#include "game/fixes.h"
 
 /* ---- small orders ---- */
 
@@ -162,6 +163,14 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, !fortify_asks()) /* void (void) *
 
 /* Whether the natives ask a price for the tile (as natives_claim_settled below decides): the
  * selections and the distance it leaves behind are put back (only the check asks this). */
+/* A plow or road order given anew: the original keeps the unit's turns of work from an earlier job
+ * (abandoned, or on another tile), so the new one may finish at once; FIX_PIONEER starts again. */
+static void start_new_work(int16_t unit, uint8_t orders)
+{
+    if (fix_enabled(FIX_PIONEER) && unit_byte(unit, UNIT_ORDERS) != orders)
+        set_unit_byte(unit, UNIT_WORK_TURNS, 0);
+}
+
 static int natives_would_ask(int16_t x, int16_t y, int plow)
 {
     static const uint16_t kept[] = {SELECTED_VILLAGE_RECORD, SELECTED_VILLAGE, SELECTED_TRIBE_RECORD,
@@ -275,6 +284,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_plow, !work_asks(TILE_PLOWED, 1)) /* void 
     if (CALLF(map_flags, U16(x), U16(y)) & TILE_PLOWED)
         show_with_advisor(NO_PLOW_SECTION, 3);
     else if (natives_claim_settled(unit, x, y, region, terrain, 1)) {
+        start_new_work(unit, ORDERS_PLOW);
         set_unit_orders(unit, ORDERS_PLOW);
         CALLF(unit_work_plow, U16(unit));
     }
@@ -295,6 +305,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_road, !work_asks(TILE_ROAD | TILE_HA
     if (CALLF(map_flags, U16(x), U16(y)) & (TILE_ROAD | TILE_HAS_SETTLEMENT))
         show_with_advisor(NO_ROAD_SECTION, 3);
     else if (natives_claim_settled(unit, x, y, region, 0, 0)) {
+        start_new_work(unit, ORDERS_ROAD);
         set_unit_orders(unit, ORDERS_ROAD);
         CALLF(unit_work_road, U16(unit));
     }

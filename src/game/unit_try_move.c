@@ -7,6 +7,7 @@
  * The original's locals stay in its frame (BP - offset), some read only on some paths. */
 #include "frame.h"
 #include "combat.h"
+#include "game/fixes.h"
 
 enum {
     UNIT_ORDER_SENTRY = 1,                  /* UNIT_ORDERS: waiting aboard (the units of a stack) */
@@ -149,8 +150,11 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
         CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(unit_nation_byte(UNIT)), lw(ALARM_RAISE), 0);
         goto move;
     }
-    /* Europeans: privateers fight without declaring anything */
-    if (L(NATION) < 4 && data_byte(unit_at(L(DEFENDER), UNIT_TYPE)) == PRIVATEER)
+    /* Europeans: privateers fight without declaring anything (the original tests only the first
+     * unit of the defending stack, so a privateer docked in a colony lets anyone attack the colony
+     * in peace; fixed, not in a colony: FIX_PRIVATEER) */
+    if (L(NATION) < 4 && data_byte(unit_at(L(DEFENDER), UNIT_TYPE)) == PRIVATEER &&
+        !(fix_enabled(FIX_PRIVATEER) && (L(DEFENDER) < 0 || (int16_t)CALLF(map_colony_nation, XY) >= 0)))
         goto move;
     if (L(NATION) < 4 && data_byte(unit_at(UNIT, UNIT_TYPE)) == PRIVATEER) {
         or_byte(relations(L(DEFENDER_NATION), L(NATION)), RELATION_PRIVATEER_SEEN);

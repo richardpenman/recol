@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "ai.h"
+#include "game/fixes.h"
 
 
 static int16_t frame_locals[0x78];
@@ -1447,7 +1448,9 @@ L_4d2e:
                 continue;
         } else {
             if ((CALLF(nation_relation, U16(NATION), U16(V(0xe))) & RELATION_PEACE) && utype(UNIT) != PRIVATEER &&
-                utype(V(0x5a)) != PRIVATEER)
+                (utype(V(0x5a)) != PRIVATEER ||
+                 (fix_enabled(FIX_PRIVATEER) &&
+                  (V(0x5a) < 0 || (int16_t)CALLF(map_colony_nation, U16(V(0x16)), U16(V(0x1a))) >= 0))))
                 continue;
             if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) && V(0xe) < 4 && !is_human_player(V(0xe)))
                 continue;

@@ -134,7 +134,7 @@ for tag, lines, verify, original in GAMES:
         shutil.copytree(game, copy)
         script = os.path.join(work, 'script.txt')
         open(script, 'w').writelines(lines)
-        env = dict(os.environ, RECOL_VERIFY=verify, RECOL_SEED='1',
+        env = dict(os.environ, RECOL_FIXES='none', RECOL_VERIFY=verify, RECOL_SEED='1',
                    RECOL_VCLOCK='1', RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
                    SDL_VIDEODRIVER='offscreen', RECOL_SCREEN='320x200', RECOL_RESIZABLE='0')
         env.pop('RECOL_ORIGINAL', None)

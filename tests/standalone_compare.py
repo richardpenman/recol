@@ -58,7 +58,7 @@ def run(binary, folder, work, extra):
                     if 'standalone' in binary else None)
     shots = os.path.join(folder, 'shots')
     os.makedirs(shots)
-    env = dict(os.environ, RECOL_SEED='1', RECOL_VCLOCK='1', RECOL_SCRIPT=os.path.join(work, 'script.txt'),
+    env = dict(os.environ, RECOL_FIXES='none', RECOL_SEED='1', RECOL_VCLOCK='1', RECOL_SCRIPT=os.path.join(work, 'script.txt'),
                RECOL_SHOTS=shots, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen', **extra)
     env.pop('RECOL_VERIFY', None)
     limit = 300 + 60 * cycles

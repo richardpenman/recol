@@ -112,7 +112,7 @@ for name, (lines, extra, removed) in games.items():
             os.remove(os.path.join(copy, picture))
         script = os.path.join(work, 'script.txt')
         open(script, 'w').writelines(lines + ['quit\n'])
-        env = dict(os.environ, RECOL_VERIFY='all', RECOL_SEED='1',
+        env = dict(os.environ, RECOL_FIXES='none', RECOL_VERIFY='all', RECOL_SEED='1',
                    RECOL_VCLOCK='1', RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
                    SDL_VIDEODRIVER='offscreen')
         env.update(extra)

@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # n
     shutil.copytree(game, copy)
     script = os.path.join(work, 'script.txt')
     open(script, 'w').writelines(lines)
-    env = dict(os.environ, RECOL_VERIFY='all', RECOL_SEED='1', RECOL_VCLOCK='1',
+    env = dict(os.environ, RECOL_FIXES='none', RECOL_VERIFY='all', RECOL_SEED='1', RECOL_VCLOCK='1',
                RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy',
                SDL_VIDEODRIVER='offscreen')
     # A hard limit: a game that hangs is killed (SIGKILL: SDL turns SIGTERM into a quit event,

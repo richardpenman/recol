@@ -1,5 +1,6 @@
 /* Numbers: random numbers (segment 09ef), clamping (segment 024c). */
 #include "lift.h"
+#include "game/fixes.h"
 
 LIFTED_FAR(random_between) /* int (int low, int high): low to high, with rand() */
 {
@@ -34,8 +35,24 @@ LIFTED_FAR(random_seed_from_clock) /* void (void) */
     seed_from_clock();
 }
 
+/* The fix for the streaks of wins and losses (FIX_RANDOM, docs/FIXES.md): the original reseeds
+ * from the clock before nearly every random event, and the first rand() after srand() moves by
+ * only about 3 in 32768 per tick of the clock, so events close in time get nearly the same
+ * number. Fixed, the clock seeds the numbers once and they then run on; a fixed seed given in
+ * between (random_seed: a colony's layout, a village's teaching) is undone by the next reseed,
+ * which puts back the numbers as they were before it. */
+#define RAND_STATE 0x28EE   /* rand()'s 32-bit state (crt.c) */
+static int reseeded;
+static int seed_saved;
+static uint16_t saved_state[2];
+
 LIFTED_FAR(random_seed) /* void (int seed) */
 {
+    if (fix_enabled(FIX_RANDOM) && reseeded && !seed_saved) {
+        saved_state[0] = data_word(RAND_STATE);
+        saved_state[1] = data_word(RAND_STATE + 2);
+        seed_saved = 1;
+    }
     call_far_function(crt_srand, 1, (uint16_t)(arg_far(0) & 0x7fff));
     return_nothing();
 }
@@ -43,5 +60,15 @@ LIFTED_FAR(random_seed) /* void (int seed) */
 /* The same as random_seed_from_clock: its callers pass a seed, which it does not use. */
 LIFTED_FAR(random_reseed) /* void (int ignored) */
 {
+    if (fix_enabled(FIX_RANDOM) && reseeded) {
+        if (seed_saved) {
+            set_data_word(RAND_STATE, saved_state[0]);
+            set_data_word(RAND_STATE + 2, saved_state[1]);
+            seed_saved = 0;
+        }
+        return_nothing();
+        return;
+    }
+    reseeded = 1;
     seed_from_clock();
 }
