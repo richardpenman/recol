@@ -9,3 +9,5 @@
 0b68:0682
 0b68:070f
 0b68:043a
+0c32:000c # critical_error_handler (int 24h, installed by game_file_test_open)
+0e2d:0213 # crt_divide_error_handler (int 0, installed by _cinit)
