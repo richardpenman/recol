@@ -1758,3 +1758,465 @@ LIFTED_FAR(message_load) /* Message far *(char *section in AX, char *file in BX,
     SP = BP;
     BP = POP();
 }
+
+/* ---- running a message ---- */
+
+enum {
+    MESSAGE_RESULT = 0x00,          /* word: the choice's id, -1 (Escape), 0 */
+    MESSAGE_CLICK_ENDS = 0x01,      /* (a MESSAGE_FLAGS_FIELD flag) a click with no choice selected ends it */
+    MESSAGE_UNSAVED = 0x08,         /*   the screen under it is not saved and put back */
+    RUN_KEY_BACKSPACE = 0x08, RUN_KEY_ENTER = 0x0d, RUN_KEY_ESCAPE = 0x1b, RUN_KEY_SPACE = 0x20,
+    RUN_KEY_F1 = 0x13b, RUN_KEY_UP = 0x148, RUN_KEY_DOWN = 0x150, RUN_KEY_DELETE = 0x153,
+    RUN_TYPED_CLASSES = 0x57,       /* CTYPE_CLASSES: the characters a text field takes */
+    RUN_TIME_OUT_TICKS = 0x78,      /* WAIT_TIMES_OUT: the box ends after these */
+    RUN_KING_FRAME_TICKS = 10,      /* the king's animation: a frame each */
+    /* A unit's orders: in a box of small icons an icon's sprite word is a unit's index; choosing a
+     * unit with orders clears them (and the box goes on). */
+    RUN_UNIT_ORDERS = UNITS + UNIT_ORDERS,
+    /* message_run's frame (enter 38h, push si): the locals passed by address or read before they
+     * are set, by their offsets below BP */
+    RUN_FRAME = 0x38,
+    RUN_ANIMATION = 0x1e,           /* far pointer: the portrait's next picture (the king's animation) */
+    RUN_SAVED_AREA = 0x18,          /* word: surface_save_area's result */
+    RUN_TYPED = 0x1a,               /* chars: the character typed, as a string */
+};
+
+#define RUN_SURFACE_WORDS(record) data_word(record), data_word((uint16_t)((record) + 2)), \
+    data_word((uint16_t)((record) + 4)), data_word((uint16_t)((record) + 6))
+
+static uint16_t run_local(uint16_t offset) { return RW(SS, (uint16_t)(BP - offset)); }
+static void set_run_local(uint16_t offset, uint16_t value) { WW(SS, (uint16_t)(BP - offset), value); }
+
+static void select_icon(FarPointer message, FarPointer icon)
+{
+    call_far_function(message_select_icon, 4, message.offset, message.segment, icon.offset, icon.segment);
+}
+
+static uint32_t clock_now(void)
+{
+    uint16_t low = call_far_function(clock_ticks, 0);
+    return (uint32_t)DX << 16 | low;
+}
+
+/* The selected small icon's unit, if it has orders: they are cleared and it is selected again (1);
+ * 0 otherwise. */
+static int clear_unit_orders(FarPointer message)
+{
+    FarPointer icon = far_pointer_at(message, MESSAGE_SELECTED_ICON);
+    uint16_t orders = (uint16_t)(RUN_UNIT_ORDERS + far_word(icon, ICON_SPRITE) * UNIT_SIZE);
+    if (!data_byte(orders))
+        return 0;
+    set_data_byte(orders, 0);
+    select_icon(message, icon);
+    return 1;
+}
+
+/* A key for the first text field: Backspace, Delete (a default text cleared), a character appended
+ * while there is room (a default text replaced), Enter, Escape, F1 with help. Whether the box goes
+ * on. */
+static int field_key(FarPointer message, uint16_t key)
+{
+    FarPointer field = far_pointer_at(message, MESSAGE_FIRST_FIELD);
+    FarPointer value = far_pointer_at(field, FIELD_VALUE);
+    switch (key) {
+    case RUN_KEY_BACKSPACE:
+        if (call_far_function(crt_far_strlen, 2, value.offset, value.segment)) {
+            uint16_t length = call_far_function(crt_far_strlen, 2, value.offset, value.segment);
+            set_far_byte(value, (uint16_t)(length - 1), 0);
+        }
+        set_far_byte(field, FIELD_FLAGS, (uint8_t)(far_byte(field, FIELD_FLAGS) & ~FIELD_FILLED));
+        break;
+    case RUN_KEY_ENTER:
+        return 0;
+    case RUN_KEY_ESCAPE:
+        set_far_word(message, MESSAGE_RESULT, 0xffff);
+        return 0;
+    case RUN_KEY_F1:
+        if (!data_word(MESSAGE_HELP_AVAILABLE))
+            return 1;
+        set_data_word(MESSAGE_HELP_REQUESTED, 1);
+        return 0;
+    case RUN_KEY_DELETE:
+        if (!(far_byte(field, FIELD_FLAGS) & FIELD_FILLED))
+            return 1;
+        set_far_byte(value, 0, 0);
+        set_far_byte(field, FIELD_FLAGS, (uint8_t)(far_byte(field, FIELD_FLAGS) & ~FIELD_FILLED));
+        break;
+    default:
+        if ((int16_t)key >= 0x100 || !(data_byte((uint16_t)(CTYPE_CLASSES + key)) & RUN_TYPED_CLASSES))
+            return 1;
+        if (far_byte(field, FIELD_FLAGS) & FIELD_FILLED) {
+            set_far_byte(value, 0, 0);
+            set_far_byte(field, FIELD_FLAGS, (uint8_t)(far_byte(field, FIELD_FLAGS) & ~FIELD_FILLED));
+        }
+        set_run_local(RUN_TYPED, (uint8_t)key);
+        if (call_far_function(crt_far_strlen, 2, value.offset, value.segment) < far_word(field, FIELD_LENGTH))
+            call_far_function(crt_far_strcat, 4, value.offset, value.segment, (uint16_t)(BP - RUN_TYPED), SS);
+        break;
+    }
+    AX = 1;
+    call_near_function_popping(message_draw_text_fields, 2, message.offset, message.segment);
+    return 1;
+}
+
+/* A key in a box of icons: Escape, Up and Down (round), another key chooses the selected icon (in
+ * a box of small icons a unit with orders has them cleared instead). The keyboard's use is noted
+ * (MESSAGE_NO_MOUSE). Whether the box goes on. */
+static int icon_key(FarPointer message, uint16_t key)
+{
+    if (key == RUN_KEY_ESCAPE) {
+        set_far_word(message, MESSAGE_RESULT, 0xffff);
+        return 0;
+    }
+    set_far_byte(message, MESSAGE_FLAGS_FIELD, (uint8_t)(far_byte(message, MESSAGE_FLAGS_FIELD) | MESSAGE_NO_MOUSE));
+    FarPointer first = far_pointer_at(message, MESSAGE_FIRST_ICON);
+    FarPointer selected = far_pointer_at(message, MESSAGE_SELECTED_ICON);
+    if (key == RUN_KEY_DOWN || key == RUN_KEY_UP) {
+        if (far_pointer_is_null(first))
+            return 1;
+        FarPointer icon = first;
+        if (key == RUN_KEY_DOWN) {
+            if (!far_pointer_is_null(selected) && !far_pointer_is_null(far_pointer_at(selected, ICON_NEXT)))
+                icon = far_pointer_at(selected, ICON_NEXT);
+        } else if (far_pointer_is_null(selected) || (first.offset == selected.offset && first.segment == selected.segment)) {
+            /* the last */
+            while (!far_pointer_is_null(far_pointer_at(icon, ICON_NEXT)))
+                icon = far_pointer_at(icon, ICON_NEXT);
+        } else {
+            /* the one before the selected */
+            for (;;) {
+                FarPointer next = far_pointer_at(icon, ICON_NEXT);
+                if (next.offset == selected.offset && next.segment == selected.segment)
+                    break;
+                icon = next;
+            }
+        }
+        select_icon(message, icon);
+        return 1;
+    }
+    if (far_pointer_is_null(selected) || !(far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_SMALL_ICONS))
+        return 0;
+    return clear_unit_orders(message);
+}
+
+/* The selected element: the next or previous one, round, past the disabled ones (two rounds at
+ * most). */
+static void select_next_element(FarPointer message, uint16_t link, uint16_t end)
+{
+    int rounds = 0;
+    do {
+        FarPointer selected = far_pointer_at(message, MESSAGE_SELECTED_ELEMENT);
+        if (!far_pointer_is_null(selected))
+            set_far_pointer_at(message, MESSAGE_SELECTED_ELEMENT, far_pointer_at(selected, link));
+        if (far_pointer_is_null(far_pointer_at(message, MESSAGE_SELECTED_ELEMENT))) {
+            set_far_pointer_at(message, MESSAGE_SELECTED_ELEMENT, far_pointer_at(message, end));
+            rounds++;
+        }
+    } while ((far_byte(far_pointer_at(message, MESSAGE_SELECTED_ELEMENT), ELEMENT_FLAGS) & ELEMENT_DISABLED) &&
+             rounds < 2);
+}
+
+static void toggle_value(FarPointer element)
+{
+    set_far_word(element, ELEMENT_VALUE, far_word(element, ELEMENT_VALUE) == 0);
+}
+
+/* A key in a box of elements (letters upper case): Escape; Up and Down; Space, Enter and F1 (with
+ * help) choose the selected element (in a box of check boxes Enter ends it, the others tick); an
+ * element's hotkey selects it and chooses (or ticks) it. *changed: the elements are to be drawn
+ * again. Whether the box goes on. */
+static int element_key(FarPointer message, uint16_t key, int *changed)
+{
+    int check_boxes = (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_CHECK_BOXES) != 0;
+    FarPointer selected = far_pointer_at(message, MESSAGE_SELECTED_ELEMENT);
+    switch (key) {
+    case RUN_KEY_ESCAPE:
+        set_far_word(message, MESSAGE_RESULT, 0xffff);
+        return 0;
+    case RUN_KEY_DOWN:
+        select_next_element(message, ELEMENT_NEXT, MESSAGE_FIRST_ELEMENT);
+        *changed = 1;
+        return 1;
+    case RUN_KEY_UP:
+        select_next_element(message, ELEMENT_PREVIOUS, MESSAGE_LAST_ELEMENT);
+        *changed = 1;
+        return 1;
+    case RUN_KEY_SPACE:
+    case RUN_KEY_ENTER:
+    case RUN_KEY_F1:
+        if (far_pointer_is_null(selected))
+            return 1;
+        if (check_boxes) {
+            *changed = 1;
+            if (key == RUN_KEY_ENTER)
+                return 0;
+            toggle_value(selected);
+            return 1;
+        }
+        if (key == RUN_KEY_F1 && !data_word(MESSAGE_HELP_AVAILABLE))
+            return 1;
+        set_far_word(message, MESSAGE_RESULT, far_word(selected, ELEMENT_ID));
+        if (key == RUN_KEY_F1)
+            set_data_word(MESSAGE_HELP_REQUESTED, 1);
+        return 0;
+    }
+    FarPointer element = far_pointer_at(message, MESSAGE_FIRST_ELEMENT);
+    while (!far_pointer_is_null(element) && far_word(element, ELEMENT_HOTKEY) != key)
+        element = far_pointer_at(element, ELEMENT_NEXT);
+    if (far_pointer_is_null(element))
+        return 1;
+    set_far_pointer_at(message, MESSAGE_SELECTED_ELEMENT, element);
+    *changed = 1;
+    if (!check_boxes)
+        return 0;
+    toggle_value(element);
+    return 1;
+}
+
+/* The mouse moved or clicked: outside the box, nothing selected; over an element (not disabled) or
+ * an icon, it is selected (*changed: an element). 1 when it is in the box but on no element or
+ * icon of a box that has them. */
+static int run_mouse_over(FarPointer message, uint16_t line_height, int *changed)
+{
+    int16_t x = (int16_t)data_word(MOUSE_X), y = (int16_t)data_word(MOUSE_Y);
+    int16_t box_x = (int16_t)far_word(message, MESSAGE_BOX_X), box_y = (int16_t)far_word(message, MESSAGE_BOX_Y);
+    if (box_x > x || box_y > y || (int16_t)(far_word(message, MESSAGE_BOX_WIDTH) + box_x) <= x ||
+        (int16_t)(far_word(message, MESSAGE_BOX_HEIGHT) + box_y) <= y) {
+        *changed = 1;
+        set_far_long(message, MESSAGE_SELECTED_ELEMENT, 0);
+        select_icon(message, far_pointer(0, 0));
+        return 0;
+    }
+    FarPointer element = far_pointer_at(message, MESSAGE_FIRST_ELEMENT);
+    if (!far_pointer_is_null(element)) {
+        int16_t top = (int16_t)far_word(message, MESSAGE_ELEMENTS_Y);
+        for (; !far_pointer_is_null(element); element = far_pointer_at(element, ELEMENT_NEXT)) {
+            int found = (int16_t)(top - 1) <= y && (int16_t)(line_height + top - 1) > y &&
+                        !(far_byte(element, ELEMENT_FLAGS) & ELEMENT_DISABLED);
+            if (found) {
+                set_far_pointer_at(message, MESSAGE_SELECTED_ELEMENT, element);
+                *changed = 1;
+                return 0;
+            }
+            top = (int16_t)(top + line_height);
+        }
+        return 1;
+    }
+    FarPointer icon = far_pointer_at(message, MESSAGE_FIRST_ICON);
+    if (far_pointer_is_null(icon))
+        return 0;
+    for (; !far_pointer_is_null(icon); icon = far_pointer_at(icon, ICON_NEXT)) {
+        int16_t frame = (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_NO_BOX) ? 0 : 3;
+        int16_t base = (int16_t)(frame + (int16_t)far_word(message, MESSAGE_BOX_Y));
+        if ((int16_t)(base + (int16_t)far_word(icon, ICON_TOP)) <= y &&
+            (int16_t)(base + (int16_t)far_word(icon, ICON_BOTTOM)) > y) {
+            select_icon(message, icon);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* message_run: the box shown (its portrait loaded, the screen under it saved unless
+ * MESSAGE_UNSAVED), then the keys and the mouse until a choice is made (Escape: -1), the king's
+ * portrait animated meanwhile; then the screen put back and the portrait freed. Check boxes start
+ * from MESSAGE_FLAGS and end in it; the first text field's text is left at MESSAGE_INPUT_TEXT.
+ * The portraits asked for (MESSAGE_TRIBE ...) and MESSAGE_HELP_AVAILABLE are reset. A box shown
+ * later (MESSAGE_LATER) is only drawn. The result: MESSAGE_RESULT.
+ * Run with the machine state of message_run's call; its return (retf 4: it removes its argument)
+ * is left to the caller. */
+void message_run_body(void)
+{
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - RUN_FRAME);
+    PUSH(SI);
+    FarPointer message = far_pointer(RW(SS, (uint16_t)(BP + 8)), RW(SS, (uint16_t)(BP + 6)));
+    int redraw = 1, changed = 0;
+    int king = (int16_t)data_word(MESSAGE_TRIBE) > 7;
+    set_data_word(MESSAGE_HELP_REQUESTED, 0);
+    set_data_word(MESSAGE_TRANSPARENT, (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_NO_BOX) ? 1 : 0);
+    set_data_word(MESSAGE_HIGHLIGHT, 0);
+    call_far_function(text_file_close, 0);
+    while (call_far_function(key_available, 0))
+        call_far_function(key_read, 0);
+    if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_CHECK_BOXES)
+        for (int16_t i = 0; i < (int16_t)far_word(message, MESSAGE_ELEMENT_COUNT); i++)
+            call_far_function(message_element_set_value, 4, message.offset, message.segment, (uint16_t)(i + 1),
+                              (uint16_t)((1u << (i & 0x1f)) & data_word(MESSAGE_FLAGS)));
+    set_far_word(message, MESSAGE_RESULT, 0);
+    uint16_t line_height = (uint16_t)(call_near_function(message_font_height, 2,
+                                                         far_word(message, MESSAGE_TEXT_STYLE + STYLE_FONT),
+                                                         far_word(message, MESSAGE_TEXT_STYLE + STYLE_FONT + 2)) +
+                                      far_word(message, MESSAGE_FRAME_WIDTH));
+    if ((int16_t)data_word(MESSAGE_TRIBE) >= 0)
+        call_near_function_popping(message_set_tribe_leader_portrait, 2, message.offset, message.segment);
+    if ((int16_t)data_word(MESSAGE_ADVISOR) >= 0)
+        call_near_function_popping(message_set_advisor_portrait, 2, message.offset, message.segment);
+    if ((int16_t)data_word(MESSAGE_EUROPEAN) >= 0)
+        call_near_function_popping(message_set_european_portrait, 2, message.offset, message.segment);
+    call_near_function_popping(message_load_portrait, 2, message.offset, message.segment);
+    FarPointer portrait = far_pointer_at(message, MESSAGE_PORTRAIT);
+    if (!far_pointer_is_null(portrait)) {
+        /* (without a portrait the original reads whatever is in its frame there) */
+        set_run_local(RUN_ANIMATION, far_word(portrait, PICTURE_NEXT));
+        set_run_local(RUN_ANIMATION - 2, far_word(portrait, PICTURE_NEXT + 2));
+    }
+    if (call_near_function_popping(message_layout, 2, message.offset, message.segment))
+        goto end;
+    if (data_word(MESSAGE_KING_SHOWN)) {
+        /* the screen kept on the background surface (the king's animation is drawn over it) */
+        AX = 0;
+        DX = 0;
+        BX = 0x140;
+        call_far_function_popping(surface_copy_rectangle, 9, 0xc8, RUN_SURFACE_WORDS(BACKGROUND_SURFACE),
+                                  RUN_SURFACE_WORDS(SCREEN_SURFACE));
+    }
+    if (!(far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_UNSAVED)) {
+        AX = 0xfff8;
+        DX = 0xffff;
+        BX = SCREEN_SURFACE;
+        set_run_local(RUN_SAVED_AREA,
+                      call_far_function_popping(surface_save_area, 4, far_word(message, MESSAGE_SCREEN_HEIGHT),
+                                                far_word(message, MESSAGE_SCREEN_WIDTH),
+                                                far_word(message, MESSAGE_SCREEN_Y),
+                                                far_word(message, MESSAGE_SCREEN_X)));
+    }
+    int running = 1;
+    uint32_t start = clock_now();
+    call_far_function(mouse_reset_events, 0);
+    if (data_word(MESSAGE_GAME_STYLE)) {
+        uint16_t cycling = data_word(PALETTE_CYCLING);
+        set_data_word(PALETTE_CYCLING, 0);
+        call_far_function_popping(palette_set, 2, 0xfc00, 0xa000);
+        set_data_word(PALETTE_CYCLING, cycling);
+    }
+    if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_LATER) {
+        call_far_function(message_draw, 2, message.offset, message.segment);
+        goto end;
+    }
+    do {
+        call_far_function(music_update, 0);
+        AX = 0;
+        call_far_function(mouse_poll, 0);
+        int off_choices = 0;
+        if (data_word(MOUSE_ACTIVE) && data_word(MOUSE_CHANGED))
+            off_choices = run_mouse_over(message, line_height, &changed);
+        if (running && call_far_function(key_available, 0)) {
+            uint16_t key = call_far_function(key_read, 0);
+            if (!far_pointer_is_null(far_pointer_at(message, MESSAGE_FIRST_FIELD))) {
+                running = field_key(message, key);
+            } else {
+                if ((int16_t)key < 0x100 && (data_byte((uint16_t)(CTYPE_CLASSES + key)) & CTYPE_LOWER))
+                    key = (uint16_t)(key - 0x20);
+                if (far_pointer_is_null(far_pointer_at(message, MESSAGE_FIRST_ELEMENT)))
+                    running = icon_key(message, key);
+                else
+                    running = element_key(message, key, &changed);
+            }
+        }
+        FarPointer animation = far_pointer(run_local(RUN_ANIMATION - 2), run_local(RUN_ANIMATION));
+        if (data_word(MESSAGE_KING_SHOWN) && !far_pointer_is_null(animation) &&
+            (int32_t)clock_now() >= (int32_t)((uint32_t)data_word(MESSAGE_KING_ANIMATION_TIME + 2) << 16 |
+                                              data_word(MESSAGE_KING_ANIMATION_TIME)) &&
+            (int16_t)far_word(far_pointer_at(animation, PICTURE_SHEET), 4) >
+                (int16_t)data_word(MESSAGE_KING_ANIMATED)) {
+            /* the king's next frame (the sheet's sprite count at +4), over the screen as under the box */
+            set_data_word(MESSAGE_KING_ANIMATED, (uint16_t)(data_word(MESSAGE_KING_ANIMATED) + 1));
+            AX = 0;
+            DX = 0;
+            BX = 0x140;
+            call_far_function_popping(surface_copy_rectangle, 9, 0xc8, RUN_SURFACE_WORDS(SCREEN_SURFACE),
+                                      RUN_SURFACE_WORDS(BACKGROUND_SURFACE));
+            redraw = 1;
+            set_data_long(MESSAGE_KING_ANIMATION_TIME, clock_now() + RUN_KING_FRAME_TICKS);
+        }
+        if (redraw) {
+            call_far_function(message_draw, 2, message.offset, message.segment);
+        } else if (changed) {
+            AX = 1;
+            call_near_function_popping(message_draw_elements, 2, message.offset, message.segment);
+        }
+        redraw = 0;
+        changed = 0;
+        if (data_word(MOUSE_RELEASED) && !off_choices) {
+            /* a click: the element selected chosen (ticked in a box of check boxes), or the icon */
+            uint8_t flags = far_byte(message, MESSAGE_FLAGS_FIELD);
+            if (!far_pointer_is_null(far_pointer_at(message, MESSAGE_FIRST_ELEMENT))) {
+                FarPointer selected = far_pointer_at(message, MESSAGE_SELECTED_ELEMENT);
+                if (!far_pointer_is_null(selected) && (flags & MESSAGE_CHECK_BOXES)) {
+                    toggle_value(selected);
+                    changed = 1;
+                } else if (!far_pointer_is_null(selected) || (flags & MESSAGE_CLICK_ENDS)) {
+                    running = 0;
+                }
+            } else if (far_pointer_is_null(far_pointer_at(message, MESSAGE_FIRST_ICON)) ||
+                       far_pointer_is_null(far_pointer_at(message, MESSAGE_SELECTED_ICON)) ||
+                       !(flags & MESSAGE_SMALL_ICONS) || !clear_unit_orders(message)) {
+                running = 0;
+            }
+        }
+        if (data_word(MOUSE_RELEASED) && !running && data_word(MESSAGE_HELP_AVAILABLE) &&
+            data_word(MOUSE_RIGHT_PRESS))
+            set_data_word(MESSAGE_HELP_REQUESTED, 1);
+        AX = 0;
+        DX = (uint16_t)(running && data_word(MOUSE_PREVIOUS_BUTTONS));
+        call_far_function(wait_for_next_tick, 0);
+        if (data_word(WAIT_TIMES_OUT) && (int32_t)clock_now() >= (int32_t)(start + RUN_TIME_OUT_TICKS))
+            running = 0;
+    } while (running);
+    FarPointer field = far_pointer_at(message, MESSAGE_FIRST_FIELD);
+    if (!far_pointer_is_null(field)) {
+        FarPointer value = far_pointer_at(field, FIELD_VALUE);
+        call_far_function(crt_far_strcpy, 4, MESSAGE_INPUT_TEXT, DS, value.offset, value.segment);
+    } else if (!far_word(message, MESSAGE_RESULT)) {
+        FarPointer selected = far_pointer_at(message, MESSAGE_SELECTED_ELEMENT);
+        FarPointer icon = far_pointer_at(message, MESSAGE_SELECTED_ICON);
+        if (!far_pointer_is_null(selected))
+            set_far_word(message, MESSAGE_RESULT, far_word(selected, ELEMENT_ID));
+        else if (!far_pointer_is_null(icon))
+            set_far_word(message, MESSAGE_RESULT, far_word(icon, ICON_VALUE));
+    }
+    if (!(far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_UNSAVED)) {
+        AX = run_local(RUN_SAVED_AREA);
+        DX = 0xffff;
+        BX = SCREEN_SURFACE;
+        call_far_function_popping(surface_restore_area, 4, far_word(message, MESSAGE_SCREEN_HEIGHT),
+                                  far_word(message, MESSAGE_SCREEN_WIDTH), far_word(message, MESSAGE_SCREEN_Y),
+                                  far_word(message, MESSAGE_SCREEN_X));
+    }
+    portrait = far_pointer_at(message, MESSAGE_PORTRAIT);
+    if (!far_pointer_is_null(portrait)) {
+        if (data_word(MESSAGE_PORTRAIT_IN_ARENA) != 1) {
+            FarPointer sheet = far_pointer_at(portrait, PICTURE_SHEET);
+            call_far_function_popping(memory_free, 2, sheet.offset, sheet.segment);
+        }
+        if (king && !data_word(MESSAGE_PORTRAIT_IN_ARENA)) {
+            FarPointer sheet = far_pointer_at(far_pointer_at(portrait, PICTURE_NEXT), PICTURE_SHEET);
+            call_far_function_popping(memory_free, 2, sheet.offset, sheet.segment);
+        }
+    }
+    call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+end:
+    set_data_word(MESSAGE_TRIBE, 0xffff);
+    set_data_word(MESSAGE_ADVISOR, 0xffff);
+    set_data_word(MESSAGE_EUROPEAN, 0xffff);
+    set_data_word(MESSAGE_TRANSPARENT, 0);
+    set_data_word(MESSAGE_HELP_AVAILABLE, 0);
+    if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_CHECK_BOXES) {
+        set_data_word(MESSAGE_FLAGS, 0);
+        for (int16_t i = 0; i < (int16_t)far_word(message, MESSAGE_ELEMENT_COUNT); i++)
+            if (call_far_function(message_element_value, 3, message.offset, message.segment, (uint16_t)(i + 1)))
+                set_data_word(MESSAGE_FLAGS, (uint16_t)(data_word(MESSAGE_FLAGS) | (uint16_t)(1u << (i & 0x1f))));
+    }
+    call_far_function(mouse_reset_events, 0);
+    if (data_word(MESSAGE_PORTRAIT_IN_ARENA))
+        call_far_function(sprite_arena_reload, 0);
+    AX = far_word(message, MESSAGE_RESULT);
+    SI = POP();
+    SP = BP;
+    BP = POP();
+    lift_result_long = 0;
+    lift_result_byte = 0;
+    lift_result_void = 0;
+}

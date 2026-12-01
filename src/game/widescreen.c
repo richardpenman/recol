@@ -300,9 +300,10 @@ int wide_mouse_origin(int *x, int *y, int *width, int *height)
 }
 
 /* ---- the switch points and the screen's parts placed on the real size ----
- * These replacements run the original in place (with the stack as at their entry): outside the
- * map mode they do just what it does. Those that wait for the player (a message, a woodcut) or
- * for the display (a dissolve) are not checked against the original (lift.h). */
+ * These replacements run the original's behaviour in C (the *_body functions, with the stack as
+ * at their entry): outside the map mode they do just what it does. Those that wait for the player
+ * (a message, a woodcut) or for the display (a dissolve) are not checked against the original
+ * (lift.h). */
 static void extend_panel_background(void);
 
 static uint16_t surface_word(uint16_t surface, int i) { return data_word((uint16_t)(surface + 2 * i)); }
@@ -337,7 +338,7 @@ LIFTED_FAR(screen_redraw_all) /* void (void) */
         memset(W.screen, 0, (size_t)W.width * W.height);
         memset(W.background, 0, (size_t)W.width * W.height);
     }
-    RUN_ORIGINAL(screen_redraw_all, 0);
+    screen_redraw_all_body();
     wide_whole_screen_end(whole);
     plat_profile_stop("screen_redraw_all", profile);
 }
@@ -359,13 +360,13 @@ static void picture_into_game_surface(void)
 LIFTED_FAR(picture_load) /* int (char *name, Surface, int, ...) */
 {
     picture_into_game_surface();
-    RUN_ORIGINAL(picture_load, 0);
+    picture_load_body();
 }
 
 LIFTED_FAR(picture_load_into_surface) /* int (char *name, Surface, int, ...) */
 {
     picture_into_game_surface();
-    RUN_ORIGINAL(picture_load_into_surface, 0);
+    picture_load_into_surface_body();
 }
 
 /* The status panel (overlay 09) is drawn at x 240 to 319 of the 320x200 screen: in the map mode
@@ -373,7 +374,7 @@ LIFTED_FAR(picture_load_into_surface) /* int (char *name, Surface, int, ...) */
 LIFTED_FAR(status_panel_draw) /* void (int show, int other_nation) */
 {
     wide_panel_begin();
-    RUN_ORIGINAL(status_panel_draw, 0);
+    status_panel_draw_body();
     wide_panel_end();
     if (W.map_mode && !W.view_depth) {
         extend_panel_background();
@@ -388,41 +389,41 @@ LIFTED_FAR(status_panel_draw) /* void (int show, int other_nation) */
 LIFTED_FAR(status_panel_show)
 {
     wide_panel_begin();
-    RUN_ORIGINAL(status_panel_show, 0);
+    status_panel_show_body();
     wide_panel_end();
 }
 
 LIFTED_FAR(status_panel_draw_terrain_line)
 {
     wide_panel_begin();
-    RUN_ORIGINAL(status_panel_draw_terrain_line, 0);
+    status_panel_draw_terrain_line_body();
     wide_panel_end();
 }
 
 LIFTED_FAR(status_panel_draw_feature_line)
 {
     wide_panel_begin();
-    RUN_ORIGINAL(status_panel_draw_feature_line, 0);
+    status_panel_draw_feature_line_body();
     wide_panel_end();
 }
 
 LIFTED_FAR(status_panel_draw_end_of_turn)
 {
     wide_panel_begin();
-    RUN_ORIGINAL(status_panel_draw_end_of_turn, 0);
+    status_panel_draw_end_of_turn_body();
     wide_panel_end();
 }
 
 LIFTED_FAR(status_panel_draw_cargo)
 {
     wide_panel_begin();
-    RUN_ORIGINAL(status_panel_draw_cargo, 0);
+    status_panel_draw_cargo_body();
     wide_panel_end();
 }
 
 /* Its background: below the 320x200 screen's bottom and right of the panel (the view's width
  * being whole tiles, up to 15 pixels), the pattern goes on. (status_panel_draw draws the
- * background with a near call, not through status_panel_draw_background.) */
+ * background through status_panel_draw_background's far entry too, then extends it itself.) */
 static void extend_panel_background(void)
 {
     if (!W.map_mode)
@@ -440,7 +441,7 @@ static void extend_panel_background(void)
 LIFTED_FAR(status_panel_draw_background) /* void (void) */
 {
     wide_panel_begin();
-    RUN_ORIGINAL(status_panel_draw_background, 0);
+    status_panel_draw_background_body();
     wide_panel_end();
     extend_panel_background();
 }
@@ -448,7 +449,7 @@ LIFTED_FAR(status_panel_draw_background) /* void (void) */
 /* The menu bar (320 wide): across the screen, its last column repeated. */
 LIFTED_FAR(form_draw_bar) /* void (Form far *form, MenuItem far *highlighted, int show) */
 {
-    RUN_ORIGINAL(form_draw_bar, 0);
+    form_draw_bar_body();
     if (W.map_mode && !W.view_depth) {
         uint16_t result = AX;
         for (int y = 0; y < MENU_BAR_HEIGHT; y++) {
@@ -504,7 +505,7 @@ LIFTED_FAR(minimap_handle_click) /* void (void) */
  * on the real screen (on the axes asked so), the mouse given in the view's coordinates. */
 enum { MESSAGE_ASKED_X = 0x0c, MESSAGE_ASKED_Y = 0x0e };
 
-LIFTED_FAR_UNCHECKED(message_run) /* int (Message far *message) */
+LIFTED_FAR_UNCHECKED_POPPING(message_run, 4) /* int (Message far *message) */
 {
     FarPointer message = arg_far_pointer(0);
     int centred_x = (int16_t)RW(message.segment, (uint16_t)(message.offset + MESSAGE_ASKED_X)) == -1;
@@ -512,7 +513,7 @@ LIFTED_FAR_UNCHECKED(message_run) /* int (Message far *message) */
     int view = W.map_mode && (centred_x || centred_y);
     if (view)
         wide_view_begin(centred_x ? (W.width - 320) / 2 : 0, centred_y ? (W.height - 200) / 2 : 0, 320, 200, 1);
-    RUN_ORIGINAL(message_run, 0);
+    message_run_body();
     if (view) {
         uint16_t ax = AX, dx = DX;
         wide_view_end();
@@ -537,11 +538,13 @@ LIFTED_FAR(map_cursor_blink) /* void (void) */
 {
     if (wide_redraw_if_resized())
         return;
-    if (zoom_is_fine()) {   /* (the cursor's sprite reduced to the tile size) */
+    if (zoom_is_fine())     /* (the cursor's sprite reduced to the tile size) */
         zoom_cursor_blink();
-        return;
-    }
-    RUN_ORIGINAL(map_cursor_blink, 0);
+    else
+        map_cursor_blink_body();
+    return_nothing();
+    lift_result_long = 0;
+    lift_result_byte = 0;
 }
 
 /* Shows a 320x200 picture (64000 bytes) on the VGA's memory a pixel at a time in a scattered
@@ -555,7 +558,7 @@ LIFTED_FAR_UNCHECKED(screen_dissolve) /* void (char far *from, char far *to, int
         return_nothing();
         return;
     }
-    RUN_ORIGINAL(screen_dissolve, 0);
+    screen_dissolve_body();
 }
 
 /* ---- the mouse pointer ----

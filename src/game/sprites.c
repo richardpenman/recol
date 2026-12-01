@@ -343,3 +343,94 @@ LIFTED_FAR(sprite_sheet_load) /* void far *(int flags in AX, char *name in BX) *
     SP = BP;
     BP = POP();
 }
+
+/* ---- full-screen pictures (as the originals; widescreen.c lifts them for the map mode and runs
+ * these) ---- */
+
+/* A picture (.PIK, a MADSPACK file): its size (height and width: the 8 bytes of its first
+ * entry), its pixels, and for picture_load the palette (0x300 bytes); read into a surface passed
+ * by value (arguments 1 to 4) at its top left, or with argument 5 at its bottom left; the palette
+ * into the far pointer of arguments 6 and 7. 0 when read, 1 when not (the file left open when a
+ * read fails, as the original leaves it). */
+enum {
+    PICTURE_EXTENSION = 0x23fa,         /* "PIK" (picture_load's own copy at 0x2402) */
+    PICTURE_OPEN_MODE = 0x23fe,         /* "rb" (picture_load's own copy at 0x2406) */
+    PICTURE_LOAD_EXTENSION = 0x2402,
+    PICTURE_LOAD_OPEN_MODE = 0x2406,
+    PICTURE_RECORD = 0x126,             /* the frame's locals (bp - offset): the MADSPACK record */
+    PICTURE_NAME = 0x5c,                /* the name with its extension */
+    PICTURE_HEIGHT = 0xc,               /* the picture's height and width, read first */
+    PICTURE_WIDTH = 0xa,
+    PICTURE_PALETTE_SIZE = 0x300,
+};
+
+static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette)
+{
+    uint16_t record = (uint16_t)(BP - PICTURE_RECORD), name = (uint16_t)(BP - PICTURE_NAME);
+    uint16_t size = (uint16_t)(BP - PICTURE_HEIGHT);
+    SI = 1;
+    call_far_function(crt_strcpy, 2, name, RW(SS, (uint16_t)(BP + 6)));
+    call_far_function_popping(file_name_add_default_extension, 4, extension, DS, name, SS);
+    AX = 0;
+    BX = mode;
+    if (call_far_function_popping(madspack_open, 4, name, SS, record, SS))
+        return SI;
+    AX = 8;
+    DX = 0;
+    call_far_function_popping(madspack_read, 6, record, SS, 1, 0, size, SS);
+    if (!(AX | DX))
+        return SI;
+    /* the surface's pixels, or its bottom left */
+    DI = RW(SS, (uint16_t)(BP + 0xc));
+    uint16_t segment = RW(SS, (uint16_t)(BP + 0xe));
+    if (RW(SS, (uint16_t)(BP + 0x10))) {
+        DX = (uint16_t)(RW(SS, (uint16_t)(BP + 8)) - RW(SS, size));
+        BX = (uint16_t)(BP + 8);
+        AX = 0;
+        call_far_function(surface_pixel_address, 0);
+        DI = AX;
+        segment = DX;
+    }
+    int32_t pixels = (int32_t)(int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)) * (int16_t)RW(SS, size);
+    AX = (uint16_t)pixels;
+    DX = (uint16_t)((uint32_t)pixels >> 16);
+    call_far_function_popping(madspack_read, 6, record, SS, 1, 0, DI, segment);
+    if (!(AX | DX))
+        return SI;
+    if (with_palette) {
+        AX = PICTURE_PALETTE_SIZE;
+        DX = 0;
+        call_far_function_popping(madspack_read, 6, record, SS, 1, 0, RW(SS, (uint16_t)(BP + 0x12)),
+                                  RW(SS, (uint16_t)(BP + 0x14)));
+        if (!(AX | DX))
+            return SI;
+    }
+    call_far_function_popping(madspack_close, 2, record, SS);
+    SI = 0;
+    return SI;
+}
+
+static void picture_body(uint16_t extension, uint16_t mode, int with_palette)
+{
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - PICTURE_RECORD);
+    PUSH(DI);
+    PUSH(SI);
+    uint16_t result = picture_read(extension, mode, with_palette);
+    SI = POP();
+    DI = POP();
+    SP = BP;
+    BP = POP();
+    AX = result;
+}
+
+void picture_load_into_surface_body(void) /* int (char *name, Surface, int at_bottom) */
+{
+    picture_body(PICTURE_EXTENSION, PICTURE_OPEN_MODE, 0);
+}
+
+void picture_load_body(void) /* int (char *name, Surface, int at_bottom, char far *palette) */
+{
+    picture_body(PICTURE_LOAD_EXTENSION, PICTURE_LOAD_OPEN_MODE, 1);
+}

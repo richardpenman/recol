@@ -954,3 +954,61 @@ LIFTED_FAR_UNCHECKED_POPPING(form_item_pull_down, 4) /* void (MenuItem far *item
     SP = BP;
     BP = POP();
 }
+
+/* ---- the bar (as the original; widescreen.c lifts form_draw_bar for the map mode and runs
+ * this) ---- */
+
+/* The bar drawn across the screen (320 wide, the items' font's height + 1 below its top): its
+ * background (FORM_BAR_COLOR, FORM_COLORS), the highlighted item's background (the colours at
+ * FORM_MENU_COLOR + 8 and + 10, its text's width and padding wide), the shown items' texts; with
+ * `show`, onto the screen. The colours are pushed as words whose high byte is what AH held (the
+ * bar's height's, then the item's segment's). */
+void form_draw_bar_body(void) /* void (Form far *form, MenuItem far *highlighted, int show) */
+{
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - 0xc);
+    PUSH(SI);
+    FarPointer form = far_pointer(RW(SS, (uint16_t)(BP + 8)), RW(SS, (uint16_t)(BP + 6)));
+    uint16_t highlighted_offset = RW(SS, (uint16_t)(BP + 0xa)), highlighted_segment = RW(SS, (uint16_t)(BP + 0xc));
+    uint16_t show = RW(SS, (uint16_t)(BP + 0xe));
+    uint16_t s[4];
+    for (int i = 0; i < 4; i++)
+        s[i] = data_word((uint16_t)(SCREEN_SURFACE + 2 * i));
+    uint16_t height = (uint16_t)(call_near_function(form_font_height, 2, far_word(form, FORM_ITEM_STYLE + STYLE_FONT),
+                                                    far_word(form, FORM_ITEM_STYLE + STYLE_FONT + 2)) +
+                                 far_word(form, FORM_TOP) + 1);
+    AX = 0;
+    DX = 0;
+    BX = SCREEN_WIDTH;
+    call_near_function_popping(form_fill_rectangle, 12, 0, 0, (uint16_t)((height & 0xff00) | far_byte(form, FORM_COLORS)),
+                               (uint16_t)((height & 0xff00) | far_byte(form, FORM_BAR_COLOR)), SCREEN_WIDTH, 0, 0, height,
+                               s[0], s[1], s[2], s[3]);
+    for (FarPointer item = far_pointer_at(form, FORM_FIRST_ITEM); !far_pointer_is_null(item);
+         item = far_pointer_at(item, ITEM_NEXT)) {
+        if (far_byte(item, ITEM_FLAGS) & ITEM_HIDDEN)
+            continue;
+        uint16_t x = far_word(item, ITEM_X);
+        if (item.offset == highlighted_offset && item.segment == highlighted_segment) {
+            uint16_t high = item.segment & 0xff00;
+            AX = x;
+            DX = 0;
+            BX = (uint16_t)((far_word(form, FORM_ITEM_PADDING) << 1) + far_word(item, ITEM_WIDTH));
+            call_near_function_popping(form_fill_rectangle, 12, 0, 0, (uint16_t)(high | far_byte(form, FORM_MENU_COLOR + 10)),
+                                       (uint16_t)(high | far_byte(form, FORM_MENU_COLOR + 8)), SCREEN_WIDTH, 0, 0,
+                                       height, s[0], s[1], s[2], s[3]);
+        }
+        FarPointer text = far_pointer_at(item, ITEM_TEXT);
+        call_far_function(form_draw_text, 7, (uint16_t)(form.offset + FORM_ITEM_STYLE), form.segment, text.offset,
+                          text.segment, (uint16_t)(far_word(form, FORM_ITEM_PADDING) + x), far_word(form, FORM_TOP), 0);
+    }
+    AX = 0;     /* (the last item's null next) */
+    if (show) {
+        DX = 0;
+        BX = 0;
+        call_far_function_popping(screen_show_rectangle, 3, height, SCREEN_WIDTH, 0);
+    }
+    SI = POP();
+    SP = BP;
+    BP = POP();
+}

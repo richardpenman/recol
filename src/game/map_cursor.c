@@ -194,3 +194,67 @@ LIFTED_FAR_CHECKED_WHEN(status_show_unit_inbound, !data_byte(STATUS_VISIBLE)) /*
 {
     status_show_unit(arg_far(0), LABEL_INBOUND_FROM);
 }
+
+/* ---- the map screen's full redraw and the cursor's blink (as the originals; widescreen.c lifts
+ * them for the map mode and runs these) ---- */
+
+/* The map screen drawn again: the status line's area (the top line, 320 x 7), the top line, the
+ * map view, the status panel, all shown. */
+void screen_redraw_all_body(void)
+{
+    call_far_function(status_set_area, 4, 0, 0, 0x140, 7);
+    call_far_function(top_line_redraw, 1, 0);
+    call_far_function(map_view_redraw, 1, 0);
+    call_far_function(status_panel_draw, 2, 0, 0);
+    AX = 0;
+    DX = 0;
+    BX = 0;
+    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+}
+
+/* The cursor blinks: CURSOR_SHOWN turns over. Outside view mode the cursor follows the unit
+ * moving (HEADER_UNIT_INDEX). "End of Turn" blinks with it; the cursor's tile on the minimap; on
+ * the map, when the tile is in view, the tile again from the background, its units (or the unit
+ * moving, shown or not), the cursor's sprite (view mode, shown: ICONS.SS 0x13 + VIEW_ZOOM). */
+void map_cursor_blink_body(void)
+{
+    enum { CURSOR_SPRITE = 0x13 };
+    set_data_word(CURSOR_SHOWN, data_word(CURSOR_SHOWN) == 0);
+    if (!data_word(VIEW_MODE)) {
+        uint16_t unit = (uint16_t)(UNITS + data_word(HEADER_UNIT_INDEX) * UNIT_SIZE);
+        call_far_function(map_cursor_set, 2, data_byte((uint16_t)(unit + UNIT_X)), data_byte((uint16_t)(unit + UNIT_Y)));
+    }
+    if (data_word(END_OF_TURN))
+        call_far_function(status_panel_draw_end_of_turn, 1, 1);
+    int16_t x = (int16_t)data_word(CURSOR_X), y = (int16_t)data_word(CURSOR_Y);
+    if (call_far_function(map_is_inner_tile, 2, U16(x), U16(y))) {
+        uint16_t nation = data_word(REVEAL_MAP) ? 0xffff : data_word(VIEWING_NATION);
+        call_far_function(minimap_redraw_area, 7, U16(x), U16(y), 1, 1, 1, nation, data_word(CURSOR_SHOWN));
+    }
+    int16_t left = (int16_t)data_word(VIEW_LEFT), top = (int16_t)data_word(VIEW_TOP);
+    if (left > x || (int16_t)(data_word(VIEW_WIDTH) + left) <= x || top > y ||
+        (int16_t)(top + data_word(VIEW_HEIGHT)) <= y)
+        return;
+    int16_t pixel_x = (int16_t)((x - left + data_word(VIEW_MARGIN_X)) * data_word(VIEW_TILE_PIXELS_COPY));
+    int16_t pixel_y = (int16_t)((y - top + data_word(VIEW_MARGIN_Y)) * data_word(VIEW_TILE_PIXELS));
+    AX = BX = U16(pixel_x);
+    DX = U16(pixel_y);
+    call_far_function_popping(surface_blit, 11, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY),
+                              U16(pixel_y + VIEW_SCREEN_TOP), SURFACE_WORDS(SCREEN_SURFACE),
+                              SURFACE_WORDS(BACKGROUND_SURFACE));
+    if (!data_word(VIEW_MODE))
+        call_far_function(map_view_draw_selected_unit, 1, data_word(CURSOR_SHOWN) == 0);
+    else
+        call_far_function(map_view_draw_units, 4, U16(x), U16(y), 1, 1);
+    if (data_word(VIEW_MODE) && data_word(CURSOR_SHOWN)) {
+        AX = (uint16_t)(data_word(VIEW_ZOOM) + CURSOR_SPRITE);
+        DX = U16(pixel_x);
+        BX = SCREEN_SURFACE;
+        call_far_function_popping(sprite_draw, 3, U16(pixel_y + VIEW_SCREEN_TOP), data_word(ICON_SPRITES),
+                                  data_word(ICON_SPRITES + 2));
+    }
+    AX = BX = U16(pixel_x);
+    DX = U16(pixel_y + VIEW_SCREEN_TOP);
+    call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY),
+                              U16(pixel_y + VIEW_SCREEN_TOP));
+}

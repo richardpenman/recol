@@ -405,3 +405,148 @@ LIFTED_FAR_CHECKED_WHEN(first_event_show, first_event_was_seen((int16_t)arg_far(
     frame_leave();
     result_word(shown);
 }
+
+/* ---- the dissolve (segment 0d1d; widescreen.c lifts screen_dissolve for the map mode and runs
+ * this) ----
+ * A 320x200 picture copied onto another a pixel at a time, in the order of a 16-bit LFSR (taps
+ * 0xb400, from 1: each of the 64000 offsets once), with a delay loop after each pixel for the
+ * speed asked. How many pixels it can copy in a frame of the display is measured once (with the
+ * interrupts off, between two vertical retraces), with delays of 1 and 17. The loops let the
+ * interrupts in where the original's do (IRQ_POLL: the recompiled loops' polls). */
+enum {
+    DISSOLVE_SEGMENT = LOAD_SEG + 0x0d1d,   /* the measures are words in its code segment: */
+    DISSOLVE_FRAME_PIXELS = 0x12,           /*   pixels copied in a frame with a delay of 1 (0: not measured) */
+    DISSOLVE_DELAY_COST = 0x14,             /*   pixels a frame of them loses per step of delay, x 256 */
+    DISSOLVE_PIXELS = 0xfa00,
+    DISSOLVE_TAPS = 0xb400,
+    DISSOLVE_SPEED_SCALE = 0x2260,          /* the delay asked: this / speed */
+    BIOS_MOTOR_COUNTDOWN = 0x440,           /* byte at 0000:0440: counted down by the clock's interrupt */
+    VGA_INPUT_STATUS = 0x3da,               /* bit 3: in the vertical retrace */
+};
+
+/* The LFSR's next state up to DISSOLVE_PIXELS (the next pixel's offset + 1). */
+static uint16_t dissolve_next(uint16_t state)
+{
+    for (;;) {
+        int carry = state & 1;
+        state >>= 1;
+        if (carry)
+            state ^= DISSOLVE_TAPS;
+        if (state <= DISSOLVE_PIXELS)
+            return state;
+        IRQ_POLL();
+    }
+}
+
+/* The delay loop (dec ax / jne: 0 is 65536 times). */
+static void dissolve_delay(uint16_t count)
+{
+    for (;;) {
+        count--;
+        if (!count)
+            return;
+        IRQ_POLL();
+    }
+}
+
+/* Pixels copied in a frame with the delay (each onto the last byte of the picture's segment:
+ * nothing shown), counted from the end of a vertical retrace to the start of the next. */
+static uint16_t dissolve_measure(uint16_t from, uint16_t to, uint16_t delay)
+{
+    cpu.iflag = 0;
+    uint16_t count = 0, state = 1;
+    while (!(port_in8(VGA_INPUT_STATUS) & 8))
+        IRQ_POLL();
+    while (port_in8(VGA_INPUT_STATUS) & 8)
+        IRQ_POLL();
+    for (;;) {
+        state = dissolve_next(state);
+        WB(to, 0xffff, RB(from, (uint16_t)(state - 1)));
+        dissolve_delay(delay);
+        count++;
+        if (port_in8(VGA_INPUT_STATUS) & 8)
+            break;
+        IRQ_POLL();
+    }
+    cpu.iflag = 1;
+    return count;
+}
+
+static void dissolve_calibrate(uint16_t from, uint16_t to)
+{
+    uint16_t fast = dissolve_measure(from, to, 1);
+    WW(DISSOLVE_SEGMENT, DISSOLVE_FRAME_PIXELS, fast);
+    uint16_t slow = dissolve_measure(from, to, 0x11);
+    uint32_t scaled = (uint32_t)slow << 8;
+    uint16_t lost = (uint16_t)(fast - slow);
+    if (!lost)
+        lost = 1;
+    uint16_t cost = 0, remainder = 0;
+    if (scaled / lost > 0xffff) {
+        cpu_int(0);     /* (div's overflow: the divide error, which ends the program) */
+    } else {
+        cost = (uint16_t)(scaled / lost);
+        remainder = (uint16_t)(scaled % lost);
+    }
+    cost = (uint16_t)(cost + ((lost >> 1) < remainder));    /* rounded */
+    WW(DISSOLVE_SEGMENT, DISSOLVE_DELAY_COST, cost);
+}
+
+/* The original's routine (0d1d:0016): the picture in segment `from` onto segment `to` (both at
+ * offset 0) at the speed (0: the fastest). */
+static void dissolve(uint16_t from, uint16_t to, uint16_t speed)
+{
+    /* the next tick of the clock */
+    WB(0, BIOS_MOTOR_COUNTDOWN, 1);
+    while (RB(0, BIOS_MOTOR_COUNTDOWN) == 1)
+        IRQ_POLL();
+    if (!RW(DISSOLVE_SEGMENT, DISSOLVE_FRAME_PIXELS))
+        dissolve_calibrate(from, to);
+    /* the delay after each pixel: the frame's pixels at the speed's delay, scaled */
+    uint16_t delay = 0;
+    if (speed) {
+        uint16_t asked = (uint16_t)(DISSOLVE_SPEED_SCALE / speed);
+        if (!asked)
+            asked = 1;
+        uint16_t frame = RW(DISSOLVE_SEGMENT, DISSOLVE_FRAME_PIXELS);
+        if (frame > asked) {
+            uint32_t product = (uint32_t)(uint16_t)(frame - asked) * RW(DISSOLVE_SEGMENT, DISSOLVE_DELAY_COST);
+            int8_t shift = 4;
+            while ((uint16_t)(product >> 16) >= asked) {
+                product >>= 1;
+                shift--;
+                IRQ_POLL();
+            }
+            delay = (uint16_t)(product / asked);
+            if (shift < 0) {
+                delay = (uint16_t)(((uint32_t)delay << ((uint8_t)shift & 0x1f)) + 1);
+            } else {
+                int carry = shift ? (delay >> (shift - 1)) & 1 : 0;
+                delay = (uint16_t)((delay >> shift) + carry + 1);
+            }
+        }
+    }
+    uint16_t state = 1;
+    for (uint16_t left = DISSOLVE_PIXELS;;) {
+        state = dissolve_next(state);
+        WB(to, (uint16_t)(state - 1), RB(from, (uint16_t)(state - 1)));
+        if (delay > 1)
+            dissolve_delay(delay);
+        if (!--left)
+            break;
+        IRQ_POLL();
+    }
+    IRQ_POLL();
+    BX = delay;
+    CX = 0;
+}
+
+/* screen_dissolve as the original: the pictures' segments (their offsets are taken as 0) and the
+ * speed to the routine. */
+void screen_dissolve_body(void) /* void (char far *from, char far *to, int speed) */
+{
+    PUSH(BP);
+    BP = SP;
+    dissolve(RW(SS, (uint16_t)(BP + 8)), RW(SS, (uint16_t)(BP + 0xc)), RW(SS, (uint16_t)(BP + 0xe)));
+    BP = POP();
+}

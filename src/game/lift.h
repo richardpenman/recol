@@ -197,9 +197,17 @@ void lift_poll(void);
     }                                                              \
     static void lifted_##name(void)
 /* The same for one that removes its `bytes` of stack arguments itself (retf n). */
-#define LIFTED_FAR_UNCHECKED_POPPING(name, bytes)                      \
-    static void lifted_##name(void);                                   \
-    void name(void) { LIFT_POLL(); lifted_##name(); RET_FAR(bytes); }  \
+#define LIFTED_FAR_UNCHECKED_POPPING(name, bytes)                  \
+    static void lifted_##name(void);                               \
+    void name(void)                                                \
+    {                                                              \
+        static int original = -1;                                  \
+        if (original < 0) original = lift_running_original(#name); \
+        if (original) { orig_##name(); return; }                   \
+        LIFT_POLL();                                               \
+        lifted_##name();                                           \
+        RET_FAR(bytes);                                            \
+    }                                                              \
     static void lifted_##name(void)
 /* A replacement run without its check: what it says of its result (lift_result_long...) is its
  * own, not its caller's (a caller being checked compares its own result as it says). */
