@@ -447,6 +447,22 @@ LIFTED_FAR(crt_atol) /* long atol(const char *s) */
     return_long(parse_long(arg_far(0)));
 }
 
+/* The divide error's handler (interrupt 0, which _cinit points here): the run-time error R6003
+ * ("integer divide by 0"), its message and the end of the program, with exit's flushing of the
+ * streams (the procedure _amsg_exit ends through set to exit, 0d1d:030d). It goes on into
+ * _amsg_exit (crt_fatal_error, 0d1d:0223), which does not return. */
+enum {
+    CRT_EXIT_PROCEDURE = 0x2774,    /* word (SS): the near procedure _amsg_exit ends through */
+    CRT_EXIT_OFFSET = 0x030d,       /* exit's */
+};
+LIFTED_INTERRUPT(crt_divide_error_handler) /* interrupt 0 */
+{
+    DS = DATA_SEGMENT;      /* (the word at 0d1d:0245: DGROUP) */
+    AX = 3;
+    WW(SS, CRT_EXIT_PROCEDURE, CRT_EXIT_OFFSET);
+    crt_fatal_error();      /* does not return */
+}
+
 /* A division by zero (a DIV by 0): the processor's divide error, interrupt 0, whose handler (the
  * run-time library's, "divide error") ends the program. */
 static void divide_error(void)

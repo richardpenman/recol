@@ -23,6 +23,7 @@ enum {
     CRT0_NEAR_HEAP = 0x2778,            /* the near heap's descriptor: its segment, +4 its end, +6 its
                                            start, +8 the rover, +10 its last block */
     CRT0_FILE_INFO_NAME = 0x2790,       /* "_C_FILE_INFO=": the variable passing handles' flags on */
+    CRT0_DIVIDE_ERROR_HANDLER = 0x0213, /* the divide error's handler (crt_divide_error_handler) */
     CRT0_SAVED_INT0 = 0x279e,           /* far pointer: the divide error's vector before (CRT_SAVED_INT0) */
     CRT0_PSP = 0x27b2,                  /* word: _psp */
     CRT0_DOS_VERSION = 0x27b4,          /* word: _osversion */
@@ -351,15 +352,20 @@ static void startup_arguments(void)
     set_data_word(slot, 0);
 }
 
-/* _cinit: the divide error's vector kept; _C_FILE_INFO's handle flags taken; the first five
- * handles' device flags asked of DOS. (The original then points the divide error at its own
- * message, R6003, at 0d1d:0213: here the machine's divide error, which ends the program too.) */
+/* _cinit: the divide error's vector kept and pointed at the library's handler (R6003, 0d1d:0213:
+ * crt_divide_error_handler); _C_FILE_INFO's handle flags taken; the first five handles' device
+ * flags asked of DOS. */
 static void startup_library(void)
 {
     AX = 0x3500;
     cpu_int(0x21);
     set_data_word(CRT0_SAVED_INT0, BX);
     set_data_word((uint16_t)(CRT0_SAVED_INT0 + 2), ES);
+    DS = CRT0_SEGMENT;
+    AX = 0x2500;
+    DX = CRT0_DIVIDE_ERROR_HANDLER;
+    cpu_int(0x21);
+    DS = SS;
     if (data_word(CRT0_FLOAT_HOOK_SEGMENT)) {
         fprintf(stderr, "recol: a floating-point emulator hook, which the standalone build does not have\n");
         machine_fatal();

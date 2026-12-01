@@ -120,6 +120,20 @@ LIFTED_FAR_POPPING(file_read_far_block, 8) /* long (long size in DX:AX, FILE *st
     frame_leave();
 }
 
+/* DOS's critical error handler while game_file_test_open opens the file (interrupt 24h): a drive
+ * not ready (error 2, in DI's low byte) fails the call at once when DOS allows it (AH's bit 3:
+ * AL 3, fail); anything else goes to the handler before (kept at offset 6). */
+LIFTED_INTERRUPT(critical_error_handler) /* interrupt 24h: AH the allowed answers, DI the error */
+{
+    if ((DI & 0xff) == 2 && (AH & 8)) {
+        AL = 3;
+        RET_IRET();
+        return;
+    }
+    /* jmp far cs:[6]: the iret frame stays for the previous handler */
+    cpu_call_far(RW(CRITICAL_ERROR_SEGMENT, 8), RW(CRITICAL_ERROR_SEGMENT, 6));
+}
+
 /* Whether the game file (game_file_path) can be opened: -1 or 0. DOS's critical error handler is
  * the game's meanwhile (a missing disk fails at once). */
 LIFTED_FAR(game_file_test_open) /* int (char *name) */
