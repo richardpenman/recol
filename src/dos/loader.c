@@ -12,11 +12,15 @@
  * (the overlay, low 14 bits) [pp pp] (in 14-byte entries: the paragraph of the target within the
  * overlay); 9A 91 0D 0D 11 EA ... is a thunk to resident code, already a real target. Each thunk's
  * call into .RTLink becomes a copy of its jump, so a thunk is one far jump to its target and no
- * .RTLink code ever runs (docs/RTLINK.md); the rest of its bytes are left as they are. */
+ * .RTLink code ever runs (docs/RTLINK.md); the rest of its bytes are left as they are.
+ *
+ * With RECOL_BUILTIN_DATA=1 the data segment's initial contents come from reCol's own copy
+ * (src/game/data_segment.c) instead of the file's: the image's bytes there are cleared first. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "../game/data_segment.h"
 #include "../platform/platform.h"
 #include "cpu.h"
 #include "machine.h"
@@ -170,5 +174,14 @@ int machine_load(const char *exe_name)
     }
     patch_thunks(image, image_size, base);
     free(d);
+    const char *builtin = getenv("RECOL_BUILTIN_DATA");
+    if (builtin && *builtin && *builtin != '0') {
+        uint8_t *dgroup = mem + (LOAD_SEG + DATA_SEGMENT_IMAGE_PARAGRAPH) * 16u;
+        memset(dgroup, 0, DATA_SEGMENT_INIT_SIZE);
+        if (data_segment_init(dgroup, LOAD_SEG) != 0) {
+            fprintf(stderr, "recol: the built-in data segment is damaged\n");
+            return -1;
+        }
+    }
     return 0;
 }
