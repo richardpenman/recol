@@ -7,7 +7,7 @@
 
 #include "sound_c_driver.h"
 
-static const SoundCDriver *const drivers[] = {&adlib_driver};
+static const SoundCDriver *const drivers[] = {&adlib_driver, &roland_driver, &gm_driver};
 
 const SoundCDriver *c_driver;
 uint16_t c_driver_segment;
@@ -90,6 +90,9 @@ int sound_c_driver_call(uint16_t segment, uint16_t offset)
     for (int i = 0; i < 2; i++)
         if (irq_entries[i].offset == offset)
             entry = &irq_entries[i];
+    for (const SoundCEntry *more = driver->more_entries; more && more->entry; more++)
+        if (more->offset == offset)
+            entry = more;
     if (!entry)
         return 0;
 #ifndef RECOL_STANDALONE

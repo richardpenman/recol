@@ -50,6 +50,8 @@ typedef struct {
     uint16_t data_size;         /* the data segment's bytes at least */
     DigitizedLayout digitized;
     const SoundCEntry *entries; /* the five entries */
+    const SoundCEntry *more_entries;    /* more code the machine may call (an interrupt handler
+                                           the driver installs), to an empty one; or NULL */
     const char *irq_test_name, *irq_name;  /* the digitized part's interrupt handlers' names */
 } SoundCDriver;
 
