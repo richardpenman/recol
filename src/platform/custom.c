@@ -82,6 +82,28 @@ static FILE *as_file(const char *name, const uint8_t *data, size_t size)
 
 /* ---- PNG pictures ---- */
 
+uint8_t *plat_load_custom_rgba(const char *name, int *width, int *height)
+{
+    char path[1024];
+    if (!plat_find_custom_file(name, path, sizeof path))
+        return NULL;
+    size_t size;
+    uint8_t *data = read_path(path, &size);
+    if (!data)
+        return NULL;
+    unsigned char *pixels = NULL;
+    unsigned w, h, error = lodepng_decode32(&pixels, &w, &h, data, size);
+    free(data);
+    if (error) {
+        fprintf(stderr, "recol: %s: %s\n", path, lodepng_error_text(error));
+        free(pixels);
+        return NULL;
+    }
+    *width = (int)w;
+    *height = (int)h;
+    return pixels;
+}
+
 typedef struct {
     unsigned width, height;
     uint8_t *pixels;        /* indexed: colour numbers; else RGBA */

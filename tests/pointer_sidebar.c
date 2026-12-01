@@ -7,6 +7,9 @@
  * columns). A picture shown with black borders around it (the map screen in a window it doesn't
  * fill) still shows the system's pointer over the borders.
  *
+ * When the mouse leaves the window, the game's own pointer goes too (it used to stay at the window's
+ * edge beside the system's: two pointers), and comes back when the mouse comes back.
+ *
  * Runs without a display (SDL's offscreen driver); exits 0 when all checks pass. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +34,35 @@ static void move_to(int x, int y)
     plat_poll();
 }
 
+static void leave_or_enter(int event)
+{
+    SDL_Event e;
+    memset(&e, 0, sizeof e);
+    e.type = SDL_WINDOWEVENT;
+    e.window.event = (uint8_t)event;
+    SDL_PushEvent(&e);
+    plat_poll();
+}
+
+/* A pixel of the window as last drawn (RECOL_WINDOW_SHOTS keeps it), as 0xRRGGBB. */
+static uint32_t window_pixel(int x, int y)
+{
+    const char *path = "build/tmp_pointer_sidebar.bmp";
+    if (plat_save_screenshot(path) != 0)
+        return 0xffffffff;
+    SDL_Surface *s = SDL_LoadBMP(path);
+    remove(path);
+    if (!s)
+        return 0xffffffff;
+    SDL_Surface *rgb = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ARGB8888, 0);
+    SDL_FreeSurface(s);
+    if (!rgb)
+        return 0xffffffff;
+    uint32_t pixel = ((uint32_t *)((uint8_t *)rgb->pixels + y * rgb->pitch))[x] & 0xffffff;
+    SDL_FreeSurface(rgb);
+    return pixel;
+}
+
 static void check(const char *what, int x, int y, int want_hidden, int want_game_x)
 {
     move_to(x, y);
@@ -48,6 +80,7 @@ int main(void)
 {
     setenv("SDL_VIDEODRIVER", "offscreen", 1);
     setenv("RECOL_RESIZABLE", "1", 1);
+    setenv("RECOL_WINDOW_SHOTS", "1", 1);
     static char window[32];
     snprintf(window, sizeof window, "%dx%d", WINDOW_W, WINDOW_H);
     setenv("RECOL_WINDOW", window, 1);
@@ -78,6 +111,31 @@ int main(void)
     check("640x400, the middle", WINDOW_W / 2, WINDOW_H / 2, 1, -1);
     check("640x400, the black border", 20, WINDOW_H / 2, 0, -1);
     check("640x400, back in the middle", WINDOW_W / 2, WINDOW_H / 2, 1, -1);
+
+    /* the mouse leaving the window: a pointer drawn at 100,100 (colour 200) over what is under it
+     * (colour 7), as the game draws its own into the 320x200 screen */
+    static uint8_t under[16 * 16];
+    memset(under, 7, sizeof under);
+    for (int y = 0; y < 200; y++)
+        for (int x = 0; x < 320; x++)
+            screen[y * 320 + x] = (uint8_t)((x >= 100 && x < 116 && y >= 100 && y < 116) ? 200
+                                            : (x >= 150 && x < 166 && y >= 100 && y < 116) ? 7 : 30);
+    plat_set_pointer_cover(100, 100, 16, 16, under, 16);
+    move_to(WINDOW_W / 2, WINDOW_H / 2);
+    plat_present_indexed(screen, 320, 200);
+    /* the 320x200 screen is 800x600 from x 240: game pixel 108,108 is at 510,324; 158,108 at 635,324 */
+    uint32_t pointer = window_pixel(511, 325), reference = window_pixel(636, 325);
+    leave_or_enter(SDL_WINDOWEVENT_LEAVE);
+    plat_present_indexed(screen, 320, 200);
+    uint32_t left = window_pixel(511, 325);
+    leave_or_enter(SDL_WINDOWEVENT_ENTER);
+    plat_present_indexed(screen, 320, 200);
+    uint32_t back = window_pixel(511, 325);
+    int ok = pointer != reference && left == reference && back == pointer;
+    printf("%s the mouse leaving the window: the game's pointer %s, then %s on coming back\n", ok ? "ok  " : "FAIL",
+           left == reference ? "gone" : "still shown", back == pointer ? "shown again" : "not shown");
+    if (!ok)
+        failures++;
 
     plat_shutdown();
     printf(failures ? "pointer_sidebar: %d failed\n" : "pointer_sidebar: all passed\n", failures);

@@ -75,6 +75,8 @@ int plat_pc_scancode(int *down);
 /* Mouse position in screen pixels (in the resizable screen, in the last picture shown's) and
  * buttons (bit 0 left, bit 1 right). */
 void plat_mouse(int *x, int *y, int *buttons);
+/* Whether the mouse is over the window (when it has left, the game's own pointer isn't shown). */
+int plat_pointer_in_window(void);
 /* Whether the window has been closed. */
 int plat_quit_requested(void);
 
@@ -93,6 +95,11 @@ void plat_delay(uint32_t ms);
 FILE *plat_open_game_file(const char *name, const char *mode);
 /* The custom folder ($RECOL_CUSTOM, else "custom" in the game's folder): a file's path in it. */
 int plat_find_custom_file(const char *name, char *path, size_t size);
+/* A custom PNG (e.g. "sidebar/LOADGAME.png") as RGBA pixels (malloc'd), or NULL. */
+uint8_t *plat_load_custom_rgba(const char *name, int *width, int *height);
+/* The full-screen picture the game loaded last (e.g. "LOADGAME" for LOADGAME.PIK): the side art of a
+ * 320x200 screen in a wider window is looked for under its name (custom/sidebar/NAME.png). */
+void plat_set_screen_name(const char *name);
 /* The game's own file (not the custom one), for reading. */
 FILE *plat_open_original_file(const char *name);
 /* A custom version of a game file, or NULL (src/platform/custom.c). */

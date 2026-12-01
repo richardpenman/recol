@@ -28,6 +28,7 @@ static struct {
     int sc_head, sc_tail;
     int mouse_x, mouse_y, mouse_buttons;
     int pointer_hidden;             /* the system's pointer (hidden over the picture) */
+    int mouse_outside;              /* the mouse has left the window: the game's pointer isn't shown */
     int quit;
     /* the resizable screen */
     int resizable, scale, forced_width, forced_height;
@@ -46,8 +47,16 @@ static struct {
 /* RECOL_RESIZABLE=0 keeps the 320x200 screen at 4:3, as is the default while the replacements
  * are verified (RECOL_VERIFY: the checks compare the emulated memory only); RECOL_SCREEN=WxH
  * forces a size (and the resizable screen). */
+/* RECOL_SIDES: what fills the window beside a 320x200 screen: "blur" (the default: the screen
+ * itself, blurred and darkened), "edges" (its edges carried outwards) or "black". */
+enum { SIDES_BLUR, SIDES_EDGES, SIDES_BLACK };
+static int sides_style = SIDES_BLUR;
+
 static void read_screen_settings(void)
 {
+    const char *sides = getenv("RECOL_SIDES");
+    if (sides)
+        sides_style = !strcmp(sides, "edges") ? SIDES_EDGES : !strcmp(sides, "black") ? SIDES_BLACK : SIDES_BLUR;
     const char *resizable = getenv("RECOL_RESIZABLE"), *screen = getenv("RECOL_SCREEN");
     P.resizable = resizable ? atoi(resizable) != 0 : getenv("RECOL_VERIFY") == NULL;
     if (screen && sscanf(screen, "%dx%d", &P.forced_width, &P.forced_height) == 2 && !(resizable && !P.resizable)) {
@@ -192,9 +201,183 @@ static void extend_picture_edges(SDL_Rect fitted, int out_w, int out_h, int widt
     }
 }
 
+/* ---- beside a 320x200 screen ----
+ * The window beside the screen is filled, in order of preference, with the side art made for that
+ * screen (custom/sidebar/NAME.png, NAME the full-screen picture the game loaded last: drawn to
+ * cover the window, the screen over its middle), else with the screen itself blurred and darkened
+ * (RECOL_SIDES=blur, the default: it suits every screen, whatever is at its edges), else its edges
+ * carried outwards (edges) or black (black). */
+enum { BLUR_W = 24, BLUR_H = 18, BLUR_PASSES = 2, BLUR_DARKEN = 64 };
+
+static struct {
+    SDL_Texture *blur;
+    uint32_t blurred[BLUR_W * BLUR_H];
+    char screen_name[64];
+    char art_name[64];          /* the screen name the art below was looked for (found or not) */
+    SDL_Texture *art;
+    int art_w, art_h;
+} Sides;
+
+void plat_set_screen_name(const char *name)
+{
+    snprintf(Sides.screen_name, sizeof Sides.screen_name, "%s", name ? name : "");
+    if (getenv("RECOL_SCREEN_NAMES"))   /* (for making side art: which name each screen has) */
+        fprintf(stderr, "recol: screen %s\n", Sides.screen_name);
+}
+
+/* The side art for the screen shown, loaded the first time it is asked for. */
+static SDL_Texture *side_art(void)
+{
+    if (!Sides.screen_name[0])
+        return NULL;
+    if (strcmp(Sides.art_name, Sides.screen_name) != 0) {
+        snprintf(Sides.art_name, sizeof Sides.art_name, "%s", Sides.screen_name);
+        if (Sides.art)
+            SDL_DestroyTexture(Sides.art);
+        Sides.art = NULL;
+        char name[96];
+        snprintf(name, sizeof name, "sidebar/%s.png", Sides.screen_name);
+        int w, h;
+        uint8_t *rgba = plat_load_custom_rgba(name, &w, &h);
+        if (rgba) {
+            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+            Sides.art = SDL_CreateTexture(P.renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, w, h);
+            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+            if (Sides.art)
+                SDL_UpdateTexture(Sides.art, NULL, rgba, w * 4);
+            Sides.art_w = w;
+            Sides.art_h = h;
+            free(rgba);
+        }
+    }
+    return Sides.art;
+}
+
+/* Where a texture of the given shape covers the whole window (centred, the overflow cut off). */
+static SDL_Rect cover_rect(int w, int h, int out_w, int out_h)
+{
+    double scale = (double)out_w / w > (double)out_h / h ? (double)out_w / w : (double)out_h / h;
+    SDL_Rect r = {0, 0, (int)(w * scale + 0.999), (int)(h * scale + 0.999)};
+    r.x = (out_w - r.w) / 2;
+    r.y = (out_h - r.h) / 2;
+    return r;
+}
+
+/* The screen reduced to BLUR_W x BLUR_H (each cell the average of its pixels; the picture's 320x200
+ * is shown at 4:3, as the cells are), blurred, then stretched smoothly over the window and darkened:
+ * whatever is at the screen's edges, the sides carry its colours on, with no seams. */
+static void draw_blurred_sides(int out_w, int out_h, int width, int height)
+{
+    if (!Sides.blur) {
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+        Sides.blur = SDL_CreateTexture(P.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, BLUR_W,
+                                       BLUR_H);
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+        if (!Sides.blur)
+            return;
+    }
+    static uint32_t sums[BLUR_W * BLUR_H][3];
+    for (int cy = 0; cy < BLUR_H; cy++)
+        for (int cx = 0; cx < BLUR_W; cx++) {
+            int x0 = cx * width / BLUR_W, x1 = (cx + 1) * width / BLUR_W;
+            int y0 = cy * height / BLUR_H, y1 = (cy + 1) * height / BLUR_H;
+            uint32_t r = 0, g = 0, b = 0, n = 0;
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++) {
+                    uint32_t c = P.picture_pixels[(size_t)y * width + x];
+                    r += (c >> 16) & 0xff, g += (c >> 8) & 0xff, b += c & 0xff, n++;
+                }
+            if (!n)
+                n = 1;
+            sums[cy * BLUR_W + cx][0] = r / n, sums[cy * BLUR_W + cx][1] = g / n, sums[cy * BLUR_W + cx][2] = b / n;
+        }
+    for (int pass = 0; pass < BLUR_PASSES; pass++) {
+        static uint32_t next[BLUR_W * BLUR_H][3];
+        for (int cy = 0; cy < BLUR_H; cy++)
+            for (int cx = 0; cx < BLUR_W; cx++) {
+                uint32_t total[3] = {0, 0, 0}, n = 0;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int x = cx + dx, y = cy + dy;
+                        if (x < 0 || y < 0 || x >= BLUR_W || y >= BLUR_H)
+                            continue;
+                        for (int k = 0; k < 3; k++)
+                            total[k] += sums[y * BLUR_W + x][k];
+                        n++;
+                    }
+                for (int k = 0; k < 3; k++)
+                    next[cy * BLUR_W + cx][k] = total[k] / n;
+            }
+        memcpy(sums, next, sizeof sums);
+    }
+    for (int i = 0; i < BLUR_W * BLUR_H; i++)
+        Sides.blurred[i] = 0xff000000u | sums[i][0] << 16 | sums[i][1] << 8 | sums[i][2];
+    SDL_UpdateTexture(Sides.blur, NULL, Sides.blurred, BLUR_W * 4);
+    SDL_Rect r = cover_rect(BLUR_W, BLUR_H, out_w, out_h);
+    SDL_RenderCopy(P.renderer, Sides.blur, NULL, &r);
+    SDL_SetRenderDrawBlendMode(P.renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, BLUR_DARKEN);
+    SDL_RenderFillRect(P.renderer, NULL);
+    SDL_SetRenderDrawBlendMode(P.renderer, SDL_BLENDMODE_NONE);
+}
+
+static void draw_sides(SDL_Rect fitted, int out_w, int out_h, int width, int height)
+{
+    SDL_Texture *art = side_art();
+    if (art) {
+        SDL_Rect r = cover_rect(Sides.art_w, Sides.art_h, out_w, out_h);
+        SDL_RenderCopy(P.renderer, art, NULL, &r);
+    } else if (sides_style == SIDES_BLUR) {
+        draw_blurred_sides(out_w, out_h, width, height);
+    } else if (sides_style == SIDES_EDGES) {
+        extend_picture_edges(fitted, out_w, out_h, width, height);
+    }
+}
+
+/* RECOL_WINDOW_SHOTS=1: the script's screenshots are of the whole window as drawn (the sides too),
+ * not of the game's picture. */
+static struct {
+    uint32_t *pixels;
+    int w, h;
+} WindowShot;
+
+static void keep_window_shot(int out_w, int out_h)
+{
+    static int wanted = -1;
+    if (wanted < 0)
+        wanted = getenv("RECOL_WINDOW_SHOTS") != NULL;
+    if (!wanted)
+        return;
+    if (WindowShot.w != out_w || WindowShot.h != out_h) {
+        free(WindowShot.pixels);
+        WindowShot.pixels = malloc((size_t)out_w * (size_t)out_h * 4);
+        WindowShot.w = out_w;
+        WindowShot.h = out_h;
+    }
+    if (WindowShot.pixels)
+        SDL_RenderReadPixels(P.renderer, NULL, SDL_PIXELFORMAT_ARGB8888, WindowShot.pixels, out_w * 4);
+}
+
 void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int top, int bottom)
 {
     size_t size = (size_t)width * (size_t)height;
+    /* The mouse outside the window: the game's own pointer, drawn into the 320x200 picture, is
+     * shown without it (what is under it, plat_set_pointer_cover), so there aren't two pointers,
+     * the system's outside and the game's left at the window's edge. (In the map mode the game's
+     * pointer isn't drawn then: wide_draw_pointer.) */
+    static uint8_t without_pointer[SCREEN_W * SCREEN_H];
+    if (P.mouse_outside && cover.under && cover.w > 0 && cover.h > 0 && width == SCREEN_W && height == SCREEN_H) {
+        memcpy(without_pointer, pixels, sizeof without_pointer);
+        for (int row = 0; row < cover.h; row++)
+            for (int column = 0; column < cover.w; column++) {
+                int x = cover.x + column, y = cover.y + row;
+                if (x >= 0 && y >= 0 && x < width && y < height)
+                    without_pointer[(size_t)y * width + x] = cover.under[row * cover.stride + column];
+            }
+        pixels = without_pointer;
+        top = 0;
+        bottom = height - 1;
+    }
     if (!P.picture_texture || width != P.texture_width || height != P.texture_height) {
         if (P.picture_texture)
             SDL_DestroyTexture(P.picture_texture);
@@ -292,10 +475,11 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         P.edges_extended = 1;
         SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
         SDL_RenderClear(P.renderer);
-        extend_picture_edges(fitted, out_w, out_h, width, height);
+        draw_sides(fitted, out_w, out_h, width, height);
         SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &fitted);
         plat_profile_stop("present: draw (320x200)", profile);
         profile = plat_profile_start();
+        keep_window_shot(out_w, out_h);
         SDL_RenderPresent(P.renderer);
         plat_profile_stop("present: swap", profile);
         return;
@@ -327,6 +511,7 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
     SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &rect);
     plat_profile_stop("present: draw", profile);
     profile = plat_profile_start();
+    keep_window_shot(out_w, out_h);
     SDL_RenderPresent(P.renderer);
     plat_profile_stop("present: swap", profile);
 }
@@ -485,6 +670,13 @@ void plat_present(void)
 {
     for (int i = 0; i < SCREEN_W * SCREEN_H; i++)
         P.pixels[i] = P.palette[P.screen[i]];
+    if (P.mouse_outside && cover.under && cover.w > 0 && cover.h > 0)   /* (as plat_present_indexed_rows) */
+        for (int row = 0; row < cover.h; row++)
+            for (int column = 0; column < cover.w; column++) {
+                int x = cover.x + column, y = cover.y + row;
+                if (x >= 0 && y >= 0 && x < SCREEN_W && y < SCREEN_H)
+                    P.pixels[y * SCREEN_W + x] = P.palette[cover.under[row * cover.stride + column]];
+            }
     SDL_UpdateTexture(P.texture, NULL, P.pixels, SCREEN_W * 4);
     SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
     SDL_RenderClear(P.renderer);
@@ -579,9 +771,15 @@ static void poll_events(void)
             push_scancode(pc_scancode(e.key.keysym.scancode), 0);
             break;
         case SDL_WINDOWEVENT:   /* (exposed, resized, restored: the picture is shown again) */
+            if (e.window.event == SDL_WINDOWEVENT_LEAVE)
+                P.mouse_outside = 1;
+            else if (e.window.event == SDL_WINDOWEVENT_ENTER)
+                P.mouse_outside = 0;
             P.stale = 1;
             break;
         case SDL_MOUSEMOTION:
+            P.mouse_outside = 0;
+            /* fall through */
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP: {
             /* SDL maps window coordinates to the logical size (1600x1200); scale to the screen. */
@@ -718,6 +916,11 @@ int plat_key(void)
     int k = P.keys[P.key_head];
     P.key_head = (P.key_head + 1) % KEYBUF;
     return k;
+}
+
+int plat_pointer_in_window(void)
+{
+    return !P.mouse_outside;
 }
 
 void plat_mouse(int *x, int *y, int *buttons)
@@ -901,6 +1104,15 @@ int plat_list_game_files(const char *ext, char (*names)[16], int max)
 
 int plat_save_screenshot(const char *path)
 {
+    if (WindowShot.pixels) {
+        SDL_Surface *w = SDL_CreateRGBSurfaceWithFormatFrom(WindowShot.pixels, WindowShot.w, WindowShot.h, 32,
+                                                            WindowShot.w * 4, SDL_PIXELFORMAT_ARGB8888);
+        if (!w)
+            return -1;
+        int r = SDL_SaveBMP(w, path);
+        SDL_FreeSurface(w);
+        return r;
+    }
     int width = SCREEN_W, height = SCREEN_H;
     const uint8_t *pixels = P.screen;
     if (P.resizable && P.shown) {

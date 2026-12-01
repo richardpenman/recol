@@ -164,6 +164,11 @@ serve: web
 # (src/platform/custom.c): build/custom
 custom-template:
 	$(PYTHON) tools/export_custom.py $(GAME) build/custom
+# The game's full-screen pictures as a wider window shows them, with RECOL_SIDES's sides (or the side
+# art in custom/sidebar): build/sides_preview GAME OUT_DIR
+build/sides_preview: tools/sides_preview.c $(ENGINE_SRC) $(HDR)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -o $@ tools/sides_preview.c $(ENGINE_SRC) $(SDL_LIBS) -lm
 # The system's mouse pointer over the window (tests/pointer_sidebar.c): no game files needed.
 build/pointer_sidebar: tests/pointer_sidebar.c $(PLATFORM_SRC) $(HDR)
 	@mkdir -p build

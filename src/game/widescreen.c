@@ -357,14 +357,37 @@ static void picture_into_game_surface(void)
         set_arg_far(1 + i, surface_word(record, i));
 }
 
+/* The picture's name (e.g. LOADGAME for "LOADGAME.PIK") to the platform: the side art of a
+ * 320x200 screen in a wider window is looked for under it (custom/sidebar/NAME.png). */
+static void note_screen_name(void)
+{
+    char name[64];
+    uint16_t at = arg_far(0);
+    int n = 0, start = 0, end = -1;
+    for (; n < (int)sizeof name - 1; n++) {
+        uint8_t c = data_byte((uint16_t)(at + n));
+        if (!c)
+            break;
+        if (c == '\\' || c == '/' || c == ':')
+            start = n + 1, end = -1;
+        else if (c == '.')
+            end = n;
+        name[n] = (char)(c >= 'a' && c <= 'z' ? c - 32 : c);
+    }
+    name[end >= start ? end : n] = 0;
+    plat_set_screen_name(name + start);
+}
+
 LIFTED_FAR(picture_load) /* int (char *name, Surface, int, ...) */
 {
+    note_screen_name();
     picture_into_game_surface();
     picture_load_body();
 }
 
 LIFTED_FAR(picture_load_into_surface) /* int (char *name, Surface, int, ...) */
 {
+    note_screen_name();
     picture_into_game_surface();
     picture_load_into_surface_body();
 }
@@ -577,8 +600,8 @@ void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y, int 
 {
     *top = 0;
     *bottom = -1;
-    if (!game_ds || (int8_t)RB(game_ds, MOUSE_POINTER_LEVEL) < 0)
-        return;
+    if (!game_ds || (int8_t)RB(game_ds, MOUSE_POINTER_LEVEL) < 0 || !plat_pointer_in_window())
+        return;     /* (hidden, or the mouse outside the window) */
     x -= (int16_t)RW(game_ds, POINTER_HOT_X);
     y -= (int16_t)RW(game_ds, POINTER_HOT_Y);
     *top = y < 0 ? 0 : y;
