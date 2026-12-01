@@ -3,8 +3,7 @@
  * value if it failed.
  *
  * program_main never comes back while the game runs: LIFTED_FAR_UNCHECKED. The others are checked
- * (config_load with its DOS file calls replayed). The *_alias names are the same code reached
- * through segment 0. */
+ * (config_load with its DOS file calls replayed). */
 #include "reports.h"
 
 /* ---- the command line ---- */
@@ -12,7 +11,7 @@
 /* Moves the string pointer at BX past the next character AL (0: to the end), or to the end when
  * there is none; then back onto the last character if it reached the end. Returns 1 when it
  * found AL (not 0). */
-static void skip_past(void)
+LIFTED_FAR(argument_skip_past) /* int (char wanted in AL, char **cursor in BX) */
 {
     uint8_t wanted = AL;
     uint16_t cursor = BX, found = 0;
@@ -25,16 +24,6 @@ static void skip_past(void)
     if (data_byte(data_word(cursor)) == 0)
         set_data_word(cursor, U(data_word(cursor) - 1));
     AX = found;
-}
-
-LIFTED_FAR(argument_skip_past) /* int (char wanted in AL, char **cursor in BX) */
-{
-    skip_past();
-}
-
-LIFTED_FAR(argument_skip_past_alias) /* int (char wanted in AL, char **cursor in BX) */
-{
-    skip_past();
 }
 
 /* argument_skip_past from the C side (the original's call: AL, BX). */
@@ -113,7 +102,7 @@ LIFTED_FAR(command_line_option) /* void (char **cursor, char *program) */
 
 /* The sound settings the install program wrote (SOUND_CONFIG: as many words as can be read), then
  * the sound card's driver letter. */
-static void load_config(void)
+LIFTED_FAR(config_load) /* void (void) */
 {
     uint16_t file = CF(crt_fopen, CONFIG_FILE_NAME, CONFIG_READ_MODE);
     if (file)
@@ -127,22 +116,12 @@ static void load_config(void)
     set_data_byte(SOUND_DRIVER_LETTER, AL);
 }
 
-LIFTED_FAR(config_load) /* void (void) */
-{
-    load_config();
-}
-
-LIFTED_FAR(config_load_alias) /* void (void) */
-{
-    load_config();
-}
-
 /* ---- main ---- */
 
 /* XMS left unused, COLONIZE=MULTI looked for, CONFIG.COL read, every argument starting with '-'
  * or '/' read as option letters (several may follow one another: "-dz"), the map named "viceroy";
  * then the game, and its exit value printed when it failed (STARTUP_ERROR). */
-static void run_program(void)
+LIFTED_FAR_UNCHECKED(program_main) /* void (int argc, char **argv) */
 {
     enum { CURSOR = 2, ARGUMENT = 4, ZERO = 6, THREE = 8 };
     frame_enter(8);
@@ -172,12 +151,3 @@ static void run_program(void)
     frame_leave();
 }
 
-LIFTED_FAR_UNCHECKED(program_main) /* void (int argc, char **argv) */
-{
-    run_program();
-}
-
-LIFTED_FAR_UNCHECKED(program_main_alias) /* void (int argc, char **argv) */
-{
-    run_program();
-}

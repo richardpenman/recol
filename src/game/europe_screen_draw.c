@@ -100,16 +100,6 @@ LIFTED_FAR(europe_count_units) /* void (void) */
 
 /* ---- the picture ---- */
 
-/* What is under a part of the screen: the picture. Returns surface_copy_rectangle's result. */
-LIFTED_FAR(europe_screen_restore_background) /* int (int x, int y, int width, int height) */
-{
-    AX = arg_far(0);
-    DX = arg_far(1);
-    BX = arg_far(2);
-    call_far_function_popping(surface_copy_rectangle, 9, arg_far(3), SURFACE_ARGS(SCREEN_SURFACE),
-                              SURFACE_ARGS(BACKGROUND_SURFACE));
-}
-
 LIFTED_FAR(europe_load_picture) /* void (void): EUROPE.PIK into the background */
 {
     if (call_far_function(picture_load_into_surface, 6, EUROPE_PICTURE_NAME, SURFACE_ARGS(BACKGROUND_SURFACE), 0)) {
@@ -737,24 +727,6 @@ LIFTED_FAR(europe_screen_redraw) /* void (void) */
 
 /* ---- the status line ---- */
 
-LIFTED_FAR(europe_screen_status_show) /* void (int kind, long duration) */
-{
-    call_far_function(status_show, 3, arg_far(0), arg_far(1), arg_far(2));
-    call_far_function(status_draw, 3, 1, 0, 0);
-}
-
-LIFTED_FAR(status_append_message_label) /* void (int label): COLONY_MESSAGE_LABELS */
-{
-    call_far_function(status_append_table_string, 1, data_word((uint16_t)(COLONY_MESSAGE_LABELS + 2 * arg_far(0))));
-}
-
-LIFTED_FAR(europe_screen_status_cargo) /* void (int label, long duration) */
-{
-    call_far_function(status_hide, 1, 1);
-    call_far_function(status_append_message_label, 1, arg_far(0));
-    call_far_function(europe_screen_status_show, 3, 3, arg_far(1), arg_far(2));
-}
-
 /* "Buying <goods> for <amount * price> Gold (<treasury>)" or "Selling ...". */
 LIFTED_FAR(europe_screen_status_trade) /* void (int cargo, int amount, int buying, int price) */
 {
@@ -768,7 +740,7 @@ LIFTED_FAR(europe_screen_status_trade) /* void (int cargo, int amount, int buyin
     call_far_function(status_append_nation_gold, 1, (uint16_t)europe_nation());
     call_far_function(status_remove_last_character, 0);
     call_far_function(status_append, 2, EUROPE_STATUS_TEXT_AFTER_GOLD, DS);
-    call_far_function(europe_screen_status_show, 3, 1, 0, 0);
+    call_far_function(status_show_and_draw, 3, 1, 0, 0);
 }
 
 /* "English Caravel" and where it goes (LABELS.TXT word `label`, with the colony's country name for
@@ -785,7 +757,7 @@ LIFTED_FAR(europe_screen_status_ship) /* void (int unit, int label) */
         call_far_function(status_append, 2, (uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_COUNTRY_NAME), DS);
     else if (label == 26)
         call_far_function(status_append_table_string, 1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
-    call_far_function(europe_screen_status_show, 3, 1, 0, 0);
+    call_far_function(status_show_and_draw, 3, 1, 0, 0);
 }
 
 /* ---- the mouse ---- */

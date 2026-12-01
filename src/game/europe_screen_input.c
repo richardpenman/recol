@@ -440,7 +440,7 @@ LIFTED_FAR(europe_screen_describe_dock_unit) /* void (void) */
         call_far_function(status_append_table_string, 1, data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_NAME)));
         call_far_function(status_append, 2, EUROPE_ARM_CLOSE_PARENTHESIS, DS);
     }
-    call_far_function(europe_screen_status_show, 3, 1, data_word(MOUSE_PREVIOUS_BUTTONS) ? 0 : 0x78, 0);
+    call_far_function(status_show_and_draw, 3, 1, data_word(MOUSE_PREVIOUS_BUTTONS) ? 0 : 0x78, 0);
     return_nothing();
 }
 
@@ -719,7 +719,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_mouse) /* void (void) */
 static int trade_key(int buying, uint16_t key)
 {
     if (data_word(EUROPE_SHIP_COUNT) == 0) {
-        call_far_function(europe_screen_status_cargo, 3, 5, 0x78, 0);   /* no ship in port */
+        call_far_function(status_show_message_label, 3, 5, 0x78, 0);   /* no ship in port */
         return 1;
     }
     if (!tradable(market_cargo()))
@@ -992,7 +992,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
                           data_word((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
         call_far_function(status_append_table_string, 1, data_word(LABEL_IN));
         call_far_function(status_append_table_string, 1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
-        call_far_function(europe_screen_status_show, 3, 1, 0x78, 0);
+        call_far_function(status_show_and_draw, 3, 1, 0x78, 0);
     }
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) && !(data_byte(HEADER_TUTORIAL_SHOWN) & TUTORIAL_EUROPE)) {
         call_far_function(message_set_table_string, 2, 0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));

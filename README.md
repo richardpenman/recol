@@ -28,7 +28,7 @@ games, saving and loading, with the AdLib music and the digitized sound effects.
 program's own code, recompiled to C:
 
 - **Static recompiler** (`tools/recomp/`): every function of `VICEROY.EXE` (resident code and the
-  31 .RTLink overlays, about 1,900 functions and 150,000 instructions) becomes a C function over
+  31 .RTLink overlays, about 1,330 functions and 137,000 instructions) becomes a C function over
   an emulated 8086/286 state (registers, lazily evaluated flags, 1 MB of memory). Calls stay
   calls, jumps become gotos, jump tables switches. The translation of every instruction form in
   the program is checked against the Unicorn CPU emulator (`make insn-test`).

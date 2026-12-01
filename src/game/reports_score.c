@@ -76,12 +76,6 @@ LIFTED_NEAR(score_draw_next_icon) /* void (int icon) */
     draw_next_icon(arg_near(0));
 }
 
-/* (the same code reached from segment 0) */
-LIFTED_NEAR(score_draw_next_icon_alias) /* void (int icon) */
-{
-    draw_next_icon(arg_near(0));
-}
-
 /* What a citizen adds to the score: 2 without a specialty, 1 for a servant, a criminal or a
  * convert, 4 for the others. */
 static void count_citizen(uint16_t points_local, uint16_t specialty_local)

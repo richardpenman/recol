@@ -25,12 +25,6 @@ LIFTED_FAR(specialty_after_promotion) /* int (int specialty) */
     AX = (uint16_t)promoted_specialty((int16_t)arg_far(0));
 }
 
-/* (Called by unit_attack after a village destroyed for treasure: does nothing.) */
-LIFTED_FAR(nation_empty_hook) /* void (int nation) */
-{
-    return_nothing();
-}
-
 /* After a won battle, a soldier or dragoon may be promoted: the odds are the enemy's strength
  * against both strengths (George Washington: always), the difficulty favouring a human player;
  * criminals and servants are promoted less. Experts other than veterans are not promoted, veterans

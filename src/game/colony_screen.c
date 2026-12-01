@@ -27,7 +27,7 @@ LIFTED_FAR(colony_screen_load_picture) /* void (void): COLONY.PIK into the backg
 }
 
 /* What is under a part of the screen: the picture. Returns surface_copy_rectangle's result. */
-LIFTED_FAR(colony_screen_restore_background) /* int (int x, int y, int width, int height) */
+LIFTED_FAR(screen_restore_background) /* int (int x, int y, int width, int height) */
 {
     AX = arg_far(0);
     DX = arg_far(1);
@@ -144,24 +144,17 @@ LIFTED_FAR(colony_screen_redraw) /* void (void) */
 
 /* ---- the status line ---- */
 
-LIFTED_FAR(colony_screen_status_show) /* void (int kind, long duration) */
-{
-    call_far_function(status_show, 3, arg_far(0), arg_far(1), arg_far(2));
-    call_far_function(status_draw, 3, 1, 0, 0);
-    return_nothing();
-}
-
-LIFTED_FAR(status_append_message_label_2) /* void (int label): COLONY_MESSAGE_LABELS */
+LIFTED_FAR(status_append_message_label) /* void (int label): COLONY_MESSAGE_LABELS */
 {
     call_far_function(status_append_table_string, 1, data_word((uint16_t)(COLONY_MESSAGE_LABELS + 2 * arg_far(0))));
     return_nothing();
 }
 
-LIFTED_FAR(colony_screen_status_cargo) /* void (int label, long duration) */
+LIFTED_FAR(status_show_message_label) /* void (int label, long duration) */
 {
     call_far_function(status_hide, 1, 1);
-    call_far_function(status_append_message_label_2, 1, arg_far(0));
-    call_far_function(colony_screen_status_show, 3, 3, arg_far(1), arg_far(2));
+    call_far_function(status_append_message_label, 1, arg_far(0));
+    call_far_function(status_show_and_draw, 3, 3, arg_far(1), arg_far(2));
     return_nothing();
 }
 
@@ -169,9 +162,9 @@ LIFTED_FAR(colony_screen_status_cargo) /* void (int label, long duration) */
 LIFTED_FAR(colony_screen_status_transfer) /* void (int cargo, int unused, int loading) */
 {
     call_far_function(status_hide, 1, 1);
-    call_far_function(status_append_message_label_2, 1, arg_far(2) ? LABEL_LOADING : LABEL_UNLOADING);
+    call_far_function(status_append_message_label, 1, arg_far(2) ? LABEL_LOADING : LABEL_UNLOADING);
     call_far_function(status_append_table_string, 1, data_word((uint16_t)(CARGO_NAMES + 2 * arg_far(0))));
-    call_far_function(colony_screen_status_show, 3, 1, 0, 0);
+    call_far_function(status_show_and_draw, 3, 1, 0, 0);
     return_nothing();
 }
 

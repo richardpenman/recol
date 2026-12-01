@@ -56,8 +56,10 @@ from `re/names.txt` and `src/game` only (no game file is read):
 - `standalone_functions`: every function with C, and its original address (overlay, segment,
   offset);
 - for each named function without C of its own, a stand-in that calls the C function at its
-  address: these are the `*_alias` names, the same code as a replacement reached through another
-  segment (overlay 08's code reached from its segment 0000, and so on);
+  address (the C library's functions not in C yet, docs/FUNCTIONS_LEFT.md: their stand-ins end
+  the program, the standalone build never calls them);
+- for each copy of a function (`re/names.txt`'s `copy` lines: the same bytes at another
+  address), an entry of `standalone_functions` at the copy's address with the function's C;
 - for each `orig_NAME` (the original of a replacement, which the macros and a few checks name), a
   stand-in that ends the program with the name.
 

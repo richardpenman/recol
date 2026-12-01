@@ -15,9 +15,11 @@ re/names.txt and src/game only:
 With --standalone, there is no original code: lift_table.c lists every function of src/game with
 its address (standalone_functions, which src/dos/standalone.c places at start-up), the functions
 only the standalone build has in C (STANDALONE_FAR, src/game/standalone.c) among them; each other
-named function is a stand-in that calls whatever C function is at its address (the *_alias names:
-the same code as a replacement, reached through another segment), and each orig_NAME one that
-ends the program."""
+named function is a stand-in that calls whatever C function is at its address, and each orig_NAME
+one that ends the program.
+
+A copy of a function (re/names.txt's "ADDRESS NAME copy": the same code at another address) is an
+entry at the copy's address with the function's C, in both builds."""
 import os
 import re
 import sys
@@ -30,11 +32,23 @@ STANDALONE = re.compile(r'^STANDALONE_FAR\((\w+)\)', re.M)
 
 
 def names():
+    """{name: address} of re/names.txt's functions."""
     out = {}
     for line in open(os.path.join(REPO, 're', 'names.txt')):
         fields = line.split('#')[0].split()
-        if len(fields) >= 2:
+        if len(fields) == 2:
             out[fields[1]] = fields[0]
+    return out
+
+
+def copies():
+    """[(address, name)] of re/names.txt's copies of functions (the same code at another address):
+    a call to the copy's address reaches the function's C."""
+    out = []
+    for line in open(os.path.join(REPO, 're', 'names.txt')):
+        fields = line.split('#')[0].split()
+        if len(fields) == 3 and fields[2] == 'copy':
+            out.append((fields[0], fields[1]))
     return out
 
 
@@ -85,10 +99,11 @@ def standalone(outdir):
             c.append('void orig_%s(void) { lift_no_original("%s"); }' % (name, name))
         else:
             c.append('void %s(void) { standalone_call_named("%s", %d, 0x%04x, 0x%04x); }' % (name, name, overlay, seg, off))
-    entries = sorted(functions)
+    entries = sorted((named[name], name) for name in functions)
+    entries += sorted((address, name) for address, name in copies() if name in functions)
     c += ['', 'const StandaloneFunction standalone_functions[] = {']
-    for name in entries:
-        overlay, seg, off = where(named[name])
+    for address, name in entries:
+        overlay, seg, off = where(address)
         c.append('    {%d, 0x%04x, 0x%04x, %s},' % (overlay, seg, off, name))
     c += ['};',
           'const int standalone_function_count = %d;' % len(entries), '',
@@ -96,7 +111,7 @@ def standalone(outdir):
           'int recomp_table_count;']
     open(os.path.join(outdir, 'lift_table.c'), 'w').write('\n'.join(c) + '\n')
     print('lift_table --standalone: %d named functions, %d in C (%d only in the standalone build), %d stand-ins' % (
-        len(named), len(entries), len(own), len(named) - len(entries)))
+        len(named), len(functions), len(own), len(named) - len(functions)))
 
 
 def main():
@@ -138,10 +153,11 @@ def main():
             c.append('void orig_%s(void) { run_original(%d, 0x%04x, 0x%04x); }' % (name, overlay, seg, off))
         else:
             c.append('void %s(void) { call_named(%d, 0x%04x, 0x%04x); }' % (name, overlay, seg, off))
-    entries = sorted(lift)
+    entries = sorted((named[name], name) for name in lift)
+    entries += sorted((address, name) for address, name in copies() if name in lift)
     c += ['', 'static const struct { int overlay; uint16_t seg, off; RecompFn fn; } replacements[] = {']
-    for name in entries:
-        overlay, seg, off = where(named[name])
+    for address, name in entries:
+        overlay, seg, off = where(address)
         c.append('    {%d, 0x%04x, 0x%04x, %s},' % (overlay, seg, off, name))
     c += ['};', '',
           'RecompFunc recomp_table[%d];' % max(1, len(entries)),

@@ -101,14 +101,12 @@ static void call_hook(uint16_t offset, uint16_t segment)
     set_data_word(MEMORY_IN_HOOK, 0);
 }
 
-static void memory_call_hook_body(void) { call_hook(arg_far(0), arg_far(1)); }
-LIFTED_FAR(memory_call_hook) /* void (void (far *hook)(void)) */ { memory_call_hook_body(); }
-LIFTED_FAR(memory_call_hook_alias) { memory_call_hook_body(); }
+LIFTED_FAR(memory_call_hook) /* void (void (far *hook)(void)) */ { call_hook(arg_far(0), arg_far(1)); }
 
 /* A block of `size` bytes (DX:AX; the name is not used): from the upper memory blocks if the
  * largest is big enough, else from DOS. 0 when there is no memory (MEMORY_LAST_FAILED). The DOS
  * calls get the registers the original's have. */
-static void memory_allocate_named_body(void)
+LIFTED_FAR_POPPING(memory_allocate_named, 4) /* void far *(long size in DX:AX, char far *name) */
 {
     uint32_t size = result_long();
     uint32_t block = 0;
@@ -157,11 +155,6 @@ done:
     set_data_byte(MEMORY_LAST_FAILED, block == 0);
     return_long(block);
 }
-LIFTED_FAR_POPPING(memory_allocate_named, 4) /* void far *(long size in DX:AX, char far *name) */
-{
-    memory_allocate_named_body();
-}
-LIFTED_FAR_POPPING(memory_allocate_named_alias, 4) { memory_allocate_named_body(); }
 
 LIFTED_FAR(memory_allocate) /* void far *(long size in DX:AX) */
 {
@@ -170,7 +163,7 @@ LIFTED_FAR(memory_allocate) /* void far *(long size in DX:AX) */
 }
 
 /* Frees a block: 0, or -1 when DOS refuses (the free hook is called either way). */
-static void memory_free_body(void)
+LIFTED_FAR_POPPING(memory_free, 4) /* int (void far *block) */
 {
     uint16_t offset = arg_far(0), segment = arg_far(1);
     uint16_t result;
@@ -185,8 +178,6 @@ static void memory_free_body(void)
     call_far_function(memory_call_hook, 2, data_word(MEMORY_FREE_HOOK), data_word((uint16_t)(MEMORY_FREE_HOOK + 2)));
     AX = result;
 }
-LIFTED_FAR_POPPING(memory_free, 4) /* int (void far *block) */ { memory_free_body(); }
-LIFTED_FAR_POPPING(memory_free_alias, 4) { memory_free_body(); }
 
 /* Resizes a DOS block: 0, or -1. */
 LIFTED_FAR_POPPING(memory_resize, 4) /* int (long size in DX:AX, void far *block) */
@@ -202,14 +193,12 @@ LIFTED_FAR(memory_largest_dos_block) /* long (void) */
 }
 
 /* The largest block memory_allocate_named could give. */
-static void memory_largest_free_body(void)
+LIFTED_FAR(memory_largest_free) /* long (void) */
 {
     uint32_t dos_free = largest_dos_block();
     uint32_t upper_free = largest_upper_block();
     return_long((int32_t)upper_free >= (int32_t)dos_free ? upper_free : dos_free);
 }
-LIFTED_FAR(memory_largest_free) /* long (void) */ { memory_largest_free_body(); }
-LIFTED_FAR(memory_largest_free_alias) { memory_largest_free_body(); }
 
 /* ---- arenas ---- */
 
@@ -245,7 +234,7 @@ LIFTED_FAR_POPPING(arena_create, 12) /* int (char id in AL, char far *name, long
 }
 
 /* An arena over a block the caller has. */
-static void arena_init_body(void)
+LIFTED_FAR_POPPING(arena_init, 12) /* void (char id in AL, long size, void far *block, Arena far *arena) */
 {
     FarPointer arena = arg_far_pointer(4);
     uint32_t size = arg_long(0), block = arg_long(2);
@@ -257,14 +246,9 @@ static void arena_init_body(void)
     set_far_long(arena, ARENA_SIZE, size);
     return_long(size);  /* (what the original leaves in DX:AX) */
 }
-LIFTED_FAR_POPPING(arena_init, 12) /* void (char id in AL, long size, void far *block, Arena far *arena) */
-{
-    arena_init_body();
-}
-LIFTED_FAR_POPPING(arena_init_alias, 12) { arena_init_body(); }
 
 /* The next `size` bytes of the arena; 0 (reported) when it has not that much left. */
-static void arena_allocate_body(void)
+LIFTED_FAR_POPPING(arena_allocate, 4) /* void far *(long size in DX:AX, Arena far *arena) */
 {
     uint32_t size = result_long();
     FarPointer arena = arg_far_pointer(0);
@@ -283,14 +267,9 @@ static void arena_allocate_body(void)
     }
     return_long(piece);
 }
-LIFTED_FAR_POPPING(arena_allocate, 4) /* void far *(long size in DX:AX, Arena far *arena) */
-{
-    arena_allocate_body();
-}
-LIFTED_FAR_POPPING(arena_allocate_alias, 4) { arena_allocate_body(); }
 
 /* Gives back to DOS what the arena has not used (when it is 16 bytes or more): its size. */
-static void arena_shrink_body(void)
+LIFTED_FAR_POPPING(arena_shrink, 4) /* long (Arena far *arena) */
 {
     FarPointer arena = arg_far_pointer(0);
     uint32_t left = far_long(arena, ARENA_FREE);
@@ -305,8 +284,6 @@ static void arena_shrink_body(void)
     }
     return_long(far_long(arena, ARENA_SIZE));
 }
-LIFTED_FAR_POPPING(arena_shrink, 4) /* long (Arena far *arena) */ { arena_shrink_body(); }
-LIFTED_FAR_POPPING(arena_shrink_alias, 4) { arena_shrink_body(); }
 
 /* Frees the arena's block if it allocated it, and empties the record. */
 LIFTED_FAR_POPPING(arena_free, 4) /* void (Arena far *arena) */
@@ -350,16 +327,14 @@ LIFTED_FAR(surface_allocate) /* int (int width in AX, int height in DX, Surface 
 {
     surface_allocate_common(0);
 }
-LIFTED_FAR(surface_allocate_alias) { surface_allocate_common(0); }
 LIFTED_FAR_POPPING(surface_allocate_named, 2) /* int (int width in AX, int height in DX, Surface *record in BX,
                                                  char *name) */
 {
     surface_allocate_common(1);
 }
-LIFTED_FAR_POPPING(surface_allocate_named_alias, 2) { surface_allocate_common(1); }
 
 /* Frees the surface's pixels (if any) and empties its record: -1 if there were pixels, else 0. */
-static void surface_free_body(void)
+LIFTED_FAR(surface_free) /* int (Surface *record in BX) */
 {
     uint16_t record = BX, result = 0;
     uint16_t offset = data_word((uint16_t)(record + SURFACE_PIXELS));
@@ -373,8 +348,6 @@ static void surface_free_body(void)
     BX = record;
     AX = result;
 }
-LIFTED_FAR(surface_free) /* int (Surface *record in BX) */ { surface_free_body(); }
-LIFTED_FAR(surface_free_alias) { surface_free_body(); }
 
 /* The stack arguments of surface_save_area and surface_restore_area, clipped in place. */
 enum { AREA_HEIGHT, AREA_WIDTH, AREA_Y, AREA_X };

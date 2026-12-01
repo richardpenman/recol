@@ -110,7 +110,7 @@ LIFTED_FAR(save_file_name) /* char *(char *name, int slot) */
 
 /* Saves the game into the file named: 0, or 1 when it could not be written (2 on a large map: the
  * message says there was not memory enough). A file half written is removed. */
-static void game_save_file_body(void) /* int (char *name) */
+LIFTED_FAR(game_save_file) /* int (char *name) */
 {
     enum { VERSION = 0x02, SPARE = 0x06 };
     frame_enter(6);
@@ -153,8 +153,6 @@ static void game_save_file_body(void) /* int (char *name) */
     frame_leave();
     start_return_word(status);
 }
-LIFTED_FAR(game_save_file) { game_save_file_body(); }
-LIFTED_FAR(game_save_file_alias) { game_save_file_body(); }  /* (the same code reached from segment 0) */
 
 /* The checks game_load_file and save_file_read_header make before reading the game: the
  * signature and the version. 0 when they pass, otherwise the result (or -1: the file ended); the

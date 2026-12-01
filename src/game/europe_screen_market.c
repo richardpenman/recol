@@ -47,7 +47,7 @@ static void status_text(uint16_t string) { call_far_function(status_append, 2, s
 static void status_number(int16_t number) { call_far_function(status_append_number, 1, (uint16_t)number); }
 static void status_name(int16_t cargo) { call_far_function(status_append_table_string, 1, cargo_name(cargo)); }
 static void status_remove_last(void) { call_far_function(status_remove_last_character, 0); }
-static void status_show_for(uint16_t kind, uint16_t duration) { call_far_function(europe_screen_status_show, 3, kind, duration, 0); }
+static void status_show_for(uint16_t kind, uint16_t duration) { call_far_function(status_show_and_draw, 3, kind, duration, 0); }
 /* Shown for 0x78 ticks, or until the button is let go if it is held. */
 static uint16_t short_duration(void) { return data_word(MOUSE_PREVIOUS_BUTTONS) ? 0 : 0x78; }
 
@@ -659,7 +659,7 @@ static void transfer_goods_amount(void)
         }
         cargo = (int16_t)call_far_function(unit_unload_hold, 2, (uint16_t)from, (uint16_t)hold);
         if (cargo < 0) {
-            call_far_function(europe_screen_status_cargo, 3, 0xb, 0x78, 0);
+            call_far_function(status_show_message_label, 3, 0xb, 0x78, 0);
             break;
         }
         int16_t moved = (int16_t)data_word(HOLD_AMOUNT);

@@ -2474,7 +2474,7 @@ enum {
     LABEL_SELLS = 0x2e18,                   /* word: LABELS.TXT "sells" */
     LABEL_FOR = 0x2e1a,                     /* "for" */
     FULL_STOP_TEXT = 0xd88,                 /* "." */
-    CMESSAGE_TAX = 0x11,                    /* status_append_message_label_2's: before the tax */
+    CMESSAGE_TAX = 0x11,                    /* status_append_message_label's: before the tax */
     CMESSAGE_NET = 0x12,                    /* before what the nation gets */
     TRAINING_SOUND = 0x8025,                /* selected_colony_show_message's sound for the training */
     TUTORIAL_CARGO_READY = 0x02,            /* HEADER_TUTORIAL_SHOWN_2: TUTORIAL6 */

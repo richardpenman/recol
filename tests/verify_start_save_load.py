@@ -78,12 +78,12 @@ GAMES = {
 }
 
 # The callers of other replacements (what they call is not checked while they are).
-CALLERS = ['names_load', 'names_load_alias', 'buildings_init', 'terrain_sprites_load', 'screen_prepare_for_game',
+CALLERS = ['names_load', 'buildings_init', 'terrain_sprites_load', 'screen_prepare_for_game',
            'screen_prepare_for_opening', 'game_save_slot', 'save_slots_message_create', 'menu_bar_create',
-           'game_load_file', 'game_save_file', 'game_save_file_alias', 'map_load_size_and_allocate']
+           'game_load_file', 'game_save_file', 'map_load_size_and_allocate']
 # The saving functions run as the originals for the comparison of the files.
 SAVING = ['save_file_name', 'game_save_slot', 'save_slots_message_create', 'game_save_dialog', 'game_save_file',
-          'game_save_file_alias', 'save_file_read_header']
+          'save_file_read_header']
 
 
 def run(name, lines, verify, original=None):

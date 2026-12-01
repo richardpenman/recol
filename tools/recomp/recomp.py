@@ -63,32 +63,66 @@ class Program:
                 if line:
                     s, o = line.split()[0].split(':')   # the address as the program sees it
                     self.extra.append((int(s, 16), int(o, 16)))
-        self.names = read_names()
+        self.names, copies = read_names()
+        # One function per piece of code: a function reached through several segment:offset
+        # spellings is the one at its linear address (the first spelling met is its own); an entry
+        # stub (code that only jumps far to a function) and a copy (re/names.txt: the same bytes
+        # as a function, elsewhere) are not functions: their callers call the function, and
+        # their addresses go to the table of functions by address with it (generate).
+        self.by_linear = {}   # linear address -> (seg, off) of the function there
+        self.stubs = {}       # (seg, off) of a stub or a copy -> (seg, off) of its function
+        self.copies = {self.address_linear(address): name for address, name in copies.items()}
+        self.named = {name: address for address, name in self.names.items()}
 
-    def ghidra_seeds(self, path):
-        """Function entries Ghidra found (build/decomp/functions.tsv), in this image's addresses."""
-        import json
-        mp = json.load(open(os.path.join(os.path.dirname(path), '..', 'viceroy_map.json')))
-        flat = sorted((int(o['flat_seg'], 16), o['index']) for o in mp['overlays'])
-        seeds = []
-        for line in open(path).read().splitlines()[1:]:
-            addr = line.split('\t')[0]
-            gs, go = (int(x, 16) for x in addr.split(':'))
-            fs = gs - 0x1000
-            lin = fs * 16 + go
-            if fs < flat[0][0]:
-                seeds.append((fs + LOAD_SEG, go))
-                continue
-            for s0, k in reversed(flat):
-                if lin >= s0 * 16:
-                    rel = lin - s0 * 16
-                    seeds.append((self.img.overlay_seg[k] + (fs - s0), go) if fs >= s0 else
-                                 (self.img.overlay_seg[k], rel))
-                    break
-        return seeds
+    def address_key(self, address):
+        """(seg, off) of an address name (res_SEG_OFF, ovlNN_SEG_OFF)."""
+        m = re.match(r'^(?:res|ovl(\d\d))_([0-9a-f]{4})_([0-9a-f]{4})$', address)
+        if not m:
+            sys.exit('re/names.txt: %s is not an address' % address)
+        base = self.img.overlay_seg[int(m.group(1))] if m.group(1) else LOAD_SEG
+        return base + int(m.group(2), 16), int(m.group(3), 16)
+
+    def address_linear(self, address):
+        seg, off = self.address_key(address)
+        return seg * 16 + off
 
     def resolve_far(self, seg, off):
         return self.img.thunks.get(seg * 16 + off, (seg, off))
+
+    def stub_target(self, seg, off):
+        """Where an entry stub (a far jump into the program as its first instruction) at seg:off
+        goes, else None."""
+        i = self.decode(seg, off)
+        if i is None or i.mnemonic != 'ljmp' or len(i.operands) != 2 or i.operands[0].type != x86.X86_OP_IMM:
+            return None
+        ts, to = i.operands[0].imm & 0xFFFF, i.operands[1].imm & 0xFFFF
+        if ts < LOAD_SEG:
+            return None     # (a far jump patched at run time: the sound driver's entries)
+        ts, to = self.resolve_far(ts, to)
+        return None if in_rtlink(ts, to) else (ts, to)
+
+    def canonical(self, seg, off):
+        """The function a call or a jump to seg:off reaches (through the thunks, the entry stubs
+        and the copies): its one spelling."""
+        passed = []
+        for _ in range(16):
+            seg, off = self.resolve_far(seg, off)
+            lin = seg * 16 + off
+            if lin in self.by_linear:
+                break
+            if lin in self.copies:
+                passed.append((seg, off))
+                seg, off = self.address_key(self.named[self.copies[lin]])
+                continue
+            target = self.stub_target(seg, off)
+            if target is None:
+                break
+            passed.append((seg, off))
+            seg, off = target
+        key = self.by_linear.setdefault(seg * 16 + off, (seg, off))
+        for k in passed:
+            self.stubs[k] = key
+        return key
 
     def decode(self, seg, off):
         a = seg * 16 + off
@@ -97,31 +131,9 @@ class Program:
         return None
 
     def name(self, seg, off):
-        """The function's C name: its descriptive name from re/names.txt; for a jump-table stub
-        (one far jump, to a named function), NAME_from_ovlNN; else its address."""
+        """The function's C name: its descriptive name from re/names.txt, else its address."""
         address = self.address_name(seg, off)
-        if address in self.names:
-            return self.names[address]
-        stub = self.stub_name(seg, off, address)
-        return stub or address
-
-    def stub_name(self, seg, off, address):
-        if not hasattr(self, '_stub_names'):
-            self._stub_names, self._used_stub_names = {}, set(self.names.values())
-        if address in self._stub_names:
-            return self._stub_names[address]
-        name = None
-        insn = self.decode(seg, off)
-        if address.startswith('ovl') and insn is not None and insn.mnemonic == 'ljmp' and len(insn.operands) == 2:
-            ts, to = self.resolve_far(insn.operands[0].imm & 0xFFFF, insn.operands[1].imm & 0xFFFF)
-            target = self.names.get(self.address_name(ts, to))
-            if target:
-                name = '%s_from_%s' % (target, address[:5])
-                if name in self._used_stub_names:
-                    name = '%s_%s' % (name, address[6:].replace('_', ''))
-                self._used_stub_names.add(name)
-        self._stub_names[address] = name
-        return name
+        return self.names.get(address, address)
 
     def address_name(self, seg, off):
         if seg >= OVERLAY_BASE:
@@ -131,13 +143,11 @@ class Program:
         return 'res_%04x_%04x' % (seg - LOAD_SEG, off)
 
     def run(self):
-        work = [self.img.entry] + sorted(set(self.img.thunks.values())) + self.extra
-        tsv = os.path.join(REPO, 'build', 'decomp', 'functions.tsv')
-        if os.path.exists(tsv):
-            work += self.ghidra_seeds(tsv)
         # Not recompiled: .RTLink's own code, which never runs, and the thunks, which are only far
         # jumps (a call through one goes to its target: resolve_far, recomp_thunks).
-        work = [k for k in work if not in_rtlink(*k) and k[0] * 16 + k[1] not in self.img.thunks]
+        roots = [self.img.entry] + sorted(set(self.img.thunks.values())) + self.extra
+        work = [self.canonical(*k) for k in roots if not in_rtlink(*k)]
+        work.reverse()
         self.rtlink_calls = []
         while work:
             key = work.pop()
@@ -146,12 +156,40 @@ class Program:
             f = Function(self, *key)
             self.funcs[key] = f
             f.discover()
-            for t in f.calls:
+            for t in sorted(f.calls, reverse=True):
                 if t not in self.funcs:
                     work.append(t)
         if self.rtlink_calls:
             sys.exit('recomp: calls into .RTLink (give them a hook): ' + ', '.join(
                 '%s at %04x:%04x' % (self.address_name(*t), s - LOAD_SEG, o) for s, o, t in self.rtlink_calls))
+        self.check_copies()
+
+    def check_copies(self):
+        """A copy (re/names.txt) must be its function's code: the same instructions at the same
+        places, its calls reaching the same functions, nothing that depends on where the code is
+        (jump tables, indirect jumps, CS-relative data)."""
+        for lin, name in sorted(self.copies.items()):
+            codes = []
+            for seg, off in (self.address_key(self.named[name]), (lin // 16, lin % 16)):
+                f = Function(self, seg, off)
+                f.discover()
+                code = []
+                for o in sorted(f.insns):
+                    i = self.decode(seg, o)
+                    if i is None or f.tables or (i.mnemonic in ('call', 'jmp') and i.operands[0].type != x86.X86_OP_IMM) \
+                            or any(op.type == x86.X86_OP_MEM and op.mem.segment and i.reg_name(op.mem.segment) == 'cs'
+                                   for op in i.operands):
+                        sys.exit('re/names.txt: the copy of %s at %05x depends on where it is' % (name, lin))
+                    if i.mnemonic == 'call':
+                        what = ('call', self.canonical(seg, i.operands[0].imm & 0xFFFF))
+                    elif i.mnemonic in ('lcall', 'ljmp') and len(i.operands) == 2:
+                        what = (i.mnemonic, self.canonical(i.operands[0].imm & 0xFFFF, i.operands[1].imm & 0xFFFF))
+                    else:
+                        what = bytes(i.bytes)
+                    code.append(((o - off) & 0xFFFF, what))
+                codes.append(code)
+            if codes[0] != codes[1]:
+                sys.exit('re/names.txt: %05x is not a copy of %s' % (lin, name))
 
 
 class Function:
@@ -168,7 +206,7 @@ class Function:
             if (self.seg - LOAD_SEG, o) not in HOOKS:
                 self.p.rtlink_calls.append((self.seg, o, target))
             return
-        self.calls.add(target)
+        self.calls.add(self.p.canonical(*target))
 
     def discover(self):
         stack = [self.entry]
@@ -329,7 +367,7 @@ class Emitter:
         self.w('goto %s;' % self.label(to))
 
     def call_name(self, seg, off):
-        return self.p.name(seg, off)
+        return self.p.name(*self.p.canonical(seg, off))
 
     # the instruction ----------------------------------------------------------
     def insn(self, o, i):
@@ -603,18 +641,27 @@ class Emitter:
 def read_names():
     """re/names.txt: descriptive names of the functions identified so far, as lines
     "ADDRESS_NAME NAME" (e.g. "res_0d1d_0842 crt_strlen"), the address name being the one the
-    recompiler gives otherwise."""
-    names = {}
+    recompiler gives otherwise; and "ADDRESS_NAME NAME copy" for a copy of a named function (the
+    same bytes at another address, which is not another function). Returns ({address: name},
+    {address of a copy: name})."""
+    names, copies = {}, {}
     path = os.path.join(REPO, 're', 'names.txt')
     if os.path.exists(path):
         for line in open(path):
             fields = line.split('#')[0].split()
-            if fields:
+            if len(fields) == 3 and fields[2] == 'copy':
+                copies[fields[0]] = fields[1]
+            elif fields:
                 address, name = fields
                 if name in names.values():
                     sys.exit('re/names.txt: %s is used twice' % name)
+                if address in names:
+                    sys.exit('re/names.txt: %s is named twice' % address)
                 names[address] = name
-    return names
+    for address, name in copies.items():
+        if name not in names.values():
+            sys.exit('re/names.txt: %s, a copy of %s, which has no address' % (address, name))
+    return names, copies
 
 
 def write_if_changed(path, text):
@@ -635,12 +682,18 @@ def generate(prog, outdir):
             hdr.append('void orig_%s(void);' % n)
     hdr.append('#endif')
     write_if_changed(os.path.join(outdir, 'recomp.h'), '\n'.join(hdr) + '\n')
-    tbl = ['/* Generated: the recompiled functions by address, for indirect calls. */',
+    # The functions by address, for the calls through pointers: each function at its address, and
+    # the entry stubs and the copies (prog.stubs) at theirs, with the function they reach.
+    entries = {(f.seg, f.entry): prog.name(f.seg, f.entry) for f in funcs}
+    for k, target in prog.stubs.items():
+        entries.setdefault(k, prog.name(*target))
+    tbl = ['/* Generated: the recompiled functions by address, for indirect calls (with the entry',
+           ' * stubs and the copies of functions, at their own addresses). */',
            '#include "recomp.h"', 'const RecompFunc recomp_table[] = {']
-    for f in sorted(funcs, key=lambda f: (f.seg, f.entry)):
-        tbl.append('    {0x%04x, 0x%04x, %s},' % (f.seg, f.entry, prog.name(f.seg, f.entry)))
+    for (seg, off), n in sorted(entries.items()):
+        tbl.append('    {0x%04x, 0x%04x, %s},' % (seg, off, n))
     tbl.append('};')
-    tbl.append('const int recomp_table_count = %d;' % len(funcs))
+    tbl.append('const int recomp_table_count = %d;' % len(entries))
     open(os.path.join(outdir, 'recomp_table.c'), 'w').write('\n'.join(tbl) + '\n')
 
     img = prog.img
@@ -655,8 +708,8 @@ def generate(prog, outdir):
            '#define RECOMP_OVERLAY_COUNT %d' % len(v.overlays),
            'typedef struct { uint32_t file_ofs, size, reloc_ofs; uint16_t seg, nrelocs; } RecompOverlay;',
            'extern const RecompOverlay recomp_overlays[RECOMP_OVERLAY_COUNT];',
-           'void %s(void);' % prog.name(*img.entry),
-           '#define RECOMP_ENTRY %s' % prog.name(*img.entry),
+           'void %s(void);' % prog.name(*prog.canonical(*img.entry)),
+           '#define RECOMP_ENTRY %s' % prog.name(*prog.canonical(*img.entry)),
            '#endif']
     open(os.path.join(outdir, 'recomp_layout.h'), 'w').write('\n'.join(lay) + '\n')
     ovl = ['#include "recomp_layout.h"', 'const RecompOverlay recomp_overlays[RECOMP_OVERLAY_COUNT] = {']
@@ -667,8 +720,9 @@ def generate(prog, outdir):
     ovl.append('};')
     th = ['const RecompThunk recomp_thunks[] = {']
     for lin, (s, off) in sorted(img.thunks.items()):
-        if (s, off) in prog.funcs:
-            th.append('    {0x%05x, %s},' % (lin, prog.name(s, off)))
+        k = prog.canonical(s, off)
+        if k in prog.funcs:
+            th.append('    {0x%05x, %s},' % (lin, prog.name(*k)))
     th.append('};')
     th.append('const int recomp_thunk_count = %d;' % (len(th) - 2))
     open(os.path.join(outdir, 'recomp_layout.c'), 'w').write('\n'.join(ovl) + '\n')

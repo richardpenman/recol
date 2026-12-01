@@ -272,7 +272,7 @@ LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *
 }
 
 /* The new viceroy's audience with the King ("VICEROY"; the Dutch: "VICEROY2"). */
-static void viceroy_audience_show_body(void) /* void (void) */
+LIFTED_FAR_UNCHECKED(viceroy_audience_show) /* void (void) */
 {
     enum { SECTION = 0x14 };
     frame_enter(0x14);
@@ -284,8 +284,6 @@ static void viceroy_audience_show_body(void) /* void (void) */
     frame_leave();
     start_return_word(result);
 }
-LIFTED_FAR_UNCHECKED(viceroy_audience_show) { viceroy_audience_show_body(); }
-LIFTED_FAR_UNCHECKED(viceroy_audience_show_alias) { viceroy_audience_show_body(); }  /* (the same code reached from segment 0) */
 
 /* ---- the new game ---- */
 
@@ -415,7 +413,7 @@ static void unhide_mouse_pointer(void)
  * merchantman), a soldier and a pioneer, the Spanish soldier a veteran, the pioneer a hardy one for
  * the Spanish or a human player at the easier levels), the villages. 0, or 1 when the player went
  * back, or another failure. */
-static void new_game_create_body(void) /* int (int america) */
+LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
 {
     enum { RESULT = 0x02, NATION = 0x06, HUMAN = 0x08, I = 0x0a, UNIT = 0x0c };
     frame_enter(0xe);
@@ -541,7 +539,7 @@ static void new_game_create_body(void) /* int (int america) */
     while (!CF0(voyage_step))
         ;
     CF0(sprite_arena_reload);
-    CF0(screen_clear_and_show);
+    CF0(screen_clear);
     set_game_palette();
     unhide_mouse_pointer();
     CF(music_play_track, 0x25);
@@ -553,8 +551,6 @@ end:
     frame_leave();
     start_return_word(result);
 }
-LIFTED_FAR_UNCHECKED(new_game_create) { new_game_create_body(); }
-LIFTED_FAR_UNCHECKED(new_game_create_alias) { new_game_create_body(); }  /* (the same code reached from segment 0) */
 
 /* ---- the opening ---- */
 
@@ -599,7 +595,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
     slw(RECTANGLE - 4, 0);
     slw(RECTANGLE - 6, 0xa000);
     uint16_t name = lea(NAME), palette = lea(PALETTE);
-    CF0(opening_menu_prepare);     /* (an empty function in this version) */
+    CF0(empty_function);     /* (an empty function in this version) */
     if (data_word(OPTION_W)) {
         CF(music_set_next_mood, 3);
         CF(save_file_name, name, CONTINUE_SLOT);
@@ -768,7 +764,7 @@ static int draw_sheet_into(uint16_t name, uint16_t record, uint16_t sheet_local,
  * surfaces, the fonts, the names, the terrain, the mouse pointer, the message boxes' backgrounds,
  * the sound; then the opening menu and the game; then all undone again. STARTUP_ERROR says which
  * step failed. */
-static void program_run_body(void) /* void (void) */
+LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
 {
     enum { OLD_MODE = 0x02, SHEET_SEGMENT = 0x04, SHEET = 0x06, MODE = 0x08, WOOD_SEGMENT = 0x0a, WOOD = 0x0c };
     frame_enter(0xc);
@@ -918,5 +914,3 @@ shut_down:
     frame_leave();
     start_return_void();
 }
-LIFTED_FAR_UNCHECKED(program_run) { program_run_body(); }
-LIFTED_FAR_UNCHECKED(program_run_alias) { program_run_body(); }  /* (the same code reached from segment 0) */

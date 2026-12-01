@@ -4,8 +4,7 @@
  * for the America map) holds the size, a version word (4) and the first three layers.
  *
  * Each of these sets MAP_ERROR and returns 0 when it succeeded, 1 when not. The file functions are
- * checked against the originals with the DOS calls replayed (lift.c). The functions reached
- * through segment 0 (the *_alias names) are the same code. */
+ * checked against the originals with the DOS calls replayed (lift.c). */
 #include "reports.h"
 
 static uint32_t map_tile_count(void)
@@ -48,16 +47,10 @@ LIFTED_NEAR(map_layers_init_surfaces) /* void (void) */
     init_layer_surfaces();
 }
 
-/* (the same code reached from segment 0) */
-LIFTED_NEAR(map_layers_init_surfaces_alias) /* void (void) */
-{
-    init_layer_surfaces();
-}
-
 /* Allocates the four layers: MAP_TILE_COUNT bytes each (the low word of the width times the
  * height), MAP_LARGE_LAYER_BYTES when the map is large, MAP_SMALL_LAYER_BYTES when AX is set; and
  * sets the view's area on the screen (240 x 192 pixels). Stops at the first that cannot be had. */
-static void allocate_layers(void)
+LIFTED_FAR(map_allocate_layers) /* int (int small in AX) */
 {
     uint16_t small = AX;
     uint32_t bytes;
@@ -85,16 +78,6 @@ static void allocate_layers(void)
     }
     init_layer_surfaces();
     AX = 0;
-}
-
-LIFTED_FAR(map_allocate_layers) /* int (int small in AX) */
-{
-    allocate_layers();
-}
-
-LIFTED_FAR(map_allocate_layers_alias) /* int (int small in AX) */
-{
-    allocate_layers();
 }
 
 /* MAP_LARGE: more tiles than MAP_LARGE_TILES (then MAP_ERROR says so and the result is 1). */
@@ -133,7 +116,7 @@ static int transfer_layer(RecompFn transfer, uint16_t layer, uint32_t bytes)
 /* Reads the map file: its size, its version (4, or any while MAP_VERSION is negative), then
  * (unless the map is too large) the terrain, flags and occupation layers into the layers
  * allocated before. */
-static void load_map(void)
+LIFTED_FAR(map_load) /* int (void) */
 {
     frame_enter(6);
     slw(RESULT, 1);
@@ -171,16 +154,6 @@ close:
         CF(crt_fclose, lw(OPEN_FILE));
     AX = lw(RESULT);
     frame_leave();
-}
-
-LIFTED_FAR(map_load) /* int (void) */
-{
-    load_map();
-}
-
-LIFTED_FAR(map_load_alias) /* int (void) */
-{
-    load_map();
 }
 
 /* Writes the map file (as map_load reads it); a large map's layers are not written. A third
@@ -247,7 +220,7 @@ LIFTED_FAR(map_create_empty) /* int (int width, int height) */
 
 /* The map's size from the map file (MAP_DEFAULT_WIDTH x MAP_DEFAULT_HEIGHT if it cannot be read;
  * kept as it is when MAP_GENERATED), then the layers allocated for it (AX: as map_allocate_layers'). */
-static void load_size_and_allocate(void)
+LIFTED_FAR(map_load_size_and_allocate) /* int (int small in AX) */
 {
     enum { SIZE_FILE = 4, SMALL = 6 };
     frame_enter(4);
@@ -275,12 +248,3 @@ static void load_size_and_allocate(void)
     frame_leave();
 }
 
-LIFTED_FAR(map_load_size_and_allocate) /* int (int small in AX) */
-{
-    load_size_and_allocate();
-}
-
-LIFTED_FAR(map_load_size_and_allocate_alias) /* int (int small in AX) */
-{
-    load_size_and_allocate();
-}

@@ -117,7 +117,7 @@ LIFTED_FAR(map_cursor_move) /* void (int direction) */
 static int status_shown(void) { return data_byte(STATUS_VISIBLE) != 0; }
 
 /* As status_show_now. Checked when no status line is shown (status_show waits for it). */
-LIFTED_FAR_CHECKED_WHEN(map_status_show_now, !data_byte(STATUS_VISIBLE) || data_word(MOUSE_PREVIOUS_BUTTONS))
+LIFTED_FAR_CHECKED_WHEN(status_show_and_draw, !data_byte(STATUS_VISIBLE) || data_word(MOUSE_PREVIOUS_BUTTONS))
 /* void (int kind, long duration) */
 {
     call_far_function(status_show, 3, arg_far(0), arg_far(1), arg_far(2));
@@ -138,7 +138,7 @@ LIFTED_FAR_CHECKED_WHEN(status_show_label, !data_byte(STATUS_VISIBLE)) /* void (
 {
     call_far_function(status_hide, 1, 1);
     call_far_function(status_append_label, 1, arg_far(0));
-    call_far_function(map_status_show_now, 3, arg_far(1), 0x78, 0);
+    call_far_function(status_show_and_draw, 3, arg_far(1), 0x78, 0);
     result_none();
 }
 
@@ -175,7 +175,7 @@ static void status_show_unit(uint16_t unit, uint16_t label)
     call_far_function(status_append_label, 1, label);
     call_far_function(status_append_table_string, 1,
                       data_word((uint16_t)(HOME_PORT_NAMES + 2 * data_word(PLAYING_NATION))));
-    call_far_function(map_status_show_now, 3, 1, 0x78, 0);
+    call_far_function(status_show_and_draw, 3, 1, 0x78, 0);
     call_far_function(top_line_redraw, 1, 1);
     result_none();
 }
