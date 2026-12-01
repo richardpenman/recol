@@ -15,7 +15,8 @@
 #define EMS_FRAME_SEG 0x9000
 #define EMS_DEVICE_SEG 0x0070
 
-/* Load VICEROY.EXE from the game folder into memory as the recompiled code expects. 0 on success. */
+/* Load VICEROY.EXE from the game folder into memory as the recompiled code expects. 0 on success.
+ * (The standalone build reads no file: the data segment from src/game/data_segment.c.) */
 int machine_load(const char *exe_name);
 /* What machine_load found: the segment of overlay `index` (from 1; 0 if none), their count, and
  * the program's entry point and stack (relocated). */
@@ -42,6 +43,27 @@ void machine_builtin_vector(uint16_t n); /* a far call/jump to an original vecto
 int machine_foreign_call(uint16_t seg, uint16_t off); /* code loaded at run time (sound drivers) */
 void machine_fatal(void);
 void machine_exit(int code);
+
+/* The standalone build (docs/STANDALONE.md; src/dos/standalone.c, src/game/standalone.c): no
+ * VICEROY.EXE, no recompiled code, no interpreter. */
+/* A function of src/game at its original address (overlay: 0 the resident code, else the overlay's
+ * index; seg relative to the image or the overlay), from tools/lift_table.py --standalone. */
+typedef struct {
+    int overlay;
+    uint16_t seg, off;
+    void (*fn)(void);
+} StandaloneFunction;
+extern const StandaloneFunction standalone_functions[];
+extern const int standalone_function_count;
+/* The table of functions by address (and the thunks to them) made from standalone_functions. */
+void standalone_resolve(void);
+/* The C run-time's start-up in C, then the program (src/game/standalone.c): does not return. */
+void standalone_start(void);
+/* A call to an address without a C function: the address reported and the program ended. */
+void standalone_missing(uint16_t seg, uint16_t off);
+/* A named function without a C function of its own (tools/lift_table.py --standalone): called
+ * through its address (an alias of a replacement), else reported as missing. */
+void standalone_call_named(const char *name, int overlay, uint16_t seg, uint16_t off);
 
 /* ems.c */
 void ems_init(void);

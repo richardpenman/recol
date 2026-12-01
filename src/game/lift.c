@@ -17,6 +17,27 @@ static int name_listed(const char *list, const char *name)
     return 0;
 }
 
+#ifdef RECOL_STANDALONE
+/* The standalone build has no original code: none to run, none to check against. */
+int lift_running_original(const char *name)
+{
+    (void)name;
+    (void)name_listed;
+    return 0;
+}
+
+int lift_verifying(const char *name)
+{
+    (void)name;
+    return 0;
+}
+
+void lift_no_original(const char *name)
+{
+    fprintf(stderr, "recol: %s asked for the original code, which the standalone build does not have\n", name);
+    machine_fatal();
+}
+#else
 int lift_running_original(const char *name)
 {
     const char *list = getenv("RECOL_ORIGINAL");
@@ -41,6 +62,7 @@ int lift_verifying(const char *name)
     }
     return name_listed(list, name);
 }
+#endif
 
 int lift_poll_countdown;
 
@@ -134,8 +156,18 @@ uint16_t call_near_function_popping(RecompFn function, int count, ...)
     return result;
 }
 
-static uint8_t *snapshot, *after_original;
 int lift_result_long, lift_result_byte, lift_result_void, lift_result_carry;
+
+#ifdef RECOL_STANDALONE
+void lift_verify_call(const char *name, RecompFn original, RecompFn replacement, int far)
+{
+    (void)original;
+    (void)replacement;
+    (void)far;
+    lift_no_original(name);
+}
+#else
+static uint8_t *snapshot, *after_original;
 
 /* How often each replacement was verified, for the summary at exit. */
 static struct {
@@ -292,3 +324,4 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     }
     ems_verify_end(len != 0);
 }
+#endif

@@ -178,8 +178,9 @@ void STR_INSB(int mode, uint16_t seg);
 
 typedef void (*RecompFn)(void);
 typedef struct { uint16_t seg, off; RecompFn fn; } RecompFunc;
-#ifdef RECOL_INDEPENDENT
-/* The independent build: the replacements of src/game, placed at load time (tools/lift_table.py). */
+#if defined(RECOL_INDEPENDENT) || defined(RECOL_STANDALONE)
+/* The independent and standalone builds: the replacements of src/game, placed at start-up
+ * (tools/lift_table.py). */
 extern RecompFunc recomp_table[];
 extern int recomp_table_count;
 #else
@@ -188,8 +189,14 @@ extern const int recomp_table_count;
 #endif
 /* The .RTLink thunks (linear address -> the function they jump to), for calls through pointers. */
 typedef struct { uint32_t lin; RecompFn fn; } RecompThunk;
+#ifdef RECOL_STANDALONE
+/* (the standalone build: resolved at start-up from src/dos/standalone_layout.h) */
+extern RecompThunk recomp_thunks[];
+extern int recomp_thunk_count;
+#else
 extern const RecompThunk recomp_thunks[];
 extern const int recomp_thunk_count;
+#endif
 
 /* The return addresses of the calls in progress (seg << 16 | off), so that a jump to one of
  * them (the C runtime returning by jmp, longjmp) can unwind the C calls back to it. */
@@ -222,8 +229,11 @@ void cpu_call_near(uint16_t seg, uint16_t off);
 /* An indirect jump leaving the current function: continue at seg:off, as a tail call. */
 void cpu_tail_near(uint16_t seg, uint16_t off);
 void cpu_int(uint8_t n);
-/* Interpret the program's code from seg:off until it returns (src/dos/interp.c). */
+/* Interpret the program's code from seg:off until it returns (src/dos/interp.c; not in the
+ * standalone build). */
 void interp_run(uint16_t seg, uint16_t off);
+/* The function (recompiled or replacement) at seg:off, or NULL. */
+RecompFn recomp_find(uint16_t seg, uint16_t off);
 /* Everything through the interpreter, none of the recompiled code (RECOL_INTERPRET). */
 extern int cpu_interpret_only;
 void cpu_bad_code(uint16_t seg, uint16_t off);

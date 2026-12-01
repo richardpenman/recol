@@ -27,6 +27,7 @@ void cpu_ret_overflow(void)
     machine_fatal();
 }
 
+#ifndef RECOL_STANDALONE
 /* A jump to the return address of a call in progress: unwind to it. */
 static int unwind_to_return(uint16_t seg, uint16_t off)
 {
@@ -38,6 +39,7 @@ static int unwind_to_return(uint16_t seg, uint16_t off)
         }
     return 0;
 }
+#endif
 uint8_t mem[MEM_SIZE + 0x10000];
 
 int PF(void)
@@ -553,6 +555,27 @@ RecompFn recomp_find(uint16_t seg, uint16_t off)
     return fn;
 }
 
+#ifdef RECOL_STANDALONE
+/* The standalone build (docs/STANDALONE.md): the C function at the address, else the end of the
+ * program with the address (there is no code to interpret). */
+void cpu_call_far(uint16_t seg, uint16_t off)
+{
+    const struct CallCacheEntry *e = call_lookup(seg, off);
+    RecompFn fn = e->exact;
+    if (!fn && seg == BIOS_SEG) {
+        /* a chained-to original interrupt vector: iret frame (flags) is on the stack */
+        machine_builtin_vector(off);
+        return;
+    }
+    if (!fn)
+        fn = e->linear;
+    if (!fn) {
+        standalone_missing(seg, off);
+        return;
+    }
+    fn();
+}
+#else
 void cpu_call_far(uint16_t seg, uint16_t off)
 {
     const struct CallCacheEntry *e = cpu_interpret_only ? NULL : call_lookup(seg, off);
@@ -575,6 +598,7 @@ void cpu_call_far(uint16_t seg, uint16_t off)
     }
     fn();
 }
+#endif
 
 void cpu_call_near(uint16_t seg, uint16_t off) { cpu_call_far(seg, off); }
 void cpu_tail_near(uint16_t seg, uint16_t off) { cpu_call_far(seg, off); }
@@ -595,8 +619,12 @@ void cpu_int(uint8_t n)
 
 void cpu_bad_code(uint16_t seg, uint16_t off)
 {
+#ifdef RECOL_STANDALONE
+    standalone_missing(seg, off);   /* (only the recompiled code comes here) */
+#else
     /* execution went on past the code the recompiler decoded: interpret the rest of the function */
     interp_run(seg, off);
+#endif
 }
 
 void cpu_unsupported(uint16_t seg, uint16_t off)

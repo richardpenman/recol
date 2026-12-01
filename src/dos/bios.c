@@ -10,7 +10,7 @@
 #include "../platform/platform.h"
 #include "cpu.h"
 #include "machine.h"
-#ifdef RECOL_INDEPENDENT
+#if defined(RECOL_INDEPENDENT) || defined(RECOL_STANDALONE)
 #include "recomp.h"
 #else
 #include "recomp_layout.h"
@@ -709,7 +709,14 @@ int machine_run(void)
     cpu.fexpl = 0x0202;
     cpu.irq_countdown = 2000;
     timer_due = machine_ms();
-#ifdef RECOL_INDEPENDENT
+#if defined(RECOL_STANDALONE)
+    /* No VICEROY.EXE and no interpreter: the C run-time's start-up in C, then the program, all
+     * in the C of src/game (docs/STANDALONE.md). */
+    (void)entry_seg;
+    (void)entry_off;
+    standalone_resolve();
+    standalone_start();
+#elif defined(RECOL_INDEPENDENT)
     /* No recompiled code: the program's own code in the interpreter, with the replacements of
      * src/game at their addresses. */
     lift_table_resolve();

@@ -473,6 +473,18 @@ static void dos_int21_run(void)
         /* Load overlay (AL=3): the sound drivers (*SOUND.COL), run by the interpreter.
          * EXEC of other programs is not supported. */
         dos_name(DS, DX, name, sizeof name);
+#ifdef RECOL_STANDALONE
+        /* The drivers are x86 code, and the standalone build runs none: refused, the game goes
+         * on without sound (as with RECOL_NO_SOUND_DRIVER). docs/STANDALONE.md */
+        if (AL == 3) {
+            static int told;
+            if (!told++)
+                fprintf(stderr, "recol: the sound driver %s is x86 code, which the standalone build does not run: "
+                                "no music or sound effects\n", name);
+            fail(2);
+            break;
+        }
+#endif
         if (AL == 3 && !getenv("RECOL_NO_SOUND_DRIVER")) {
             int err = load_overlay(name, RW(ES, BX), RW(ES, (uint16_t)(BX + 2)));
             if (verbose || err)

@@ -163,6 +163,44 @@ extern int lift_poll_countdown;
 void lift_poll(void);
 #define LIFT_POLL() (--lift_poll_countdown < 0 ? lift_poll() : (void)0)
 
+/* A replacement run without its check: what it says of its result (lift_result_long...) is its
+ * own, not its caller's (a caller being checked compares its own result as it says). */
+static inline void lift_run_unchecked(RecompFn replacement)
+{
+    int result_long = lift_result_long, result_byte = lift_result_byte, result_void = lift_result_void;
+    replacement();
+    lift_result_long = result_long;
+    lift_result_byte = result_byte;
+    lift_result_void = result_void;
+}
+#ifdef RECOL_STANDALONE
+/* The standalone build (docs/STANDALONE.md): no original to run or to check against. Each entry
+ * runs its replacement and returns as the original did; the checks' conditions are not used. */
+#define LIFTED_(name, far, ret)                                \
+    static void lifted_##name(void);                           \
+    void name(void) { LIFT_POLL(); lifted_##name(); ret; }     \
+    static void lifted_##name(void)
+#define LIFTED_FAR(name) LIFTED_(name, 1, RET_FAR(0))
+#define LIFTED_FAR_POPPING(name, bytes) LIFTED_(name, 1, RET_FAR(bytes))
+#define LIFTED_FAR_UNCHECKED(name) LIFTED_(name, 1, RET_FAR(0))
+#define LIFTED_FAR_UNCHECKED_POPPING(name, bytes) LIFTED_(name, 1, RET_FAR(bytes))
+#define LIFTED_FAR_CHECKED_WHEN(name, condition) LIFTED_FAR_CHECKED_WHEN_POPPING(name, 0, condition)
+#define LIFTED_FAR_CHECKED_WHEN_POPPING(name, bytes, condition)                            \
+    static void lifted_##name(void);                                                       \
+    static int lifted_when_##name(void) { return (condition); }                            \
+    void name(void) { (void)lifted_when_##name; LIFT_POLL(); lifted_##name(); RET_FAR(bytes); } \
+    static void lifted_##name(void)
+#define LIFTED_NEAR(name) LIFTED_(name, 0, RET_NEAR(0))
+#define LIFTED_INTERRUPT(name) LIFTED_(name, 1, (void)0)
+#define LIFTED_NEAR_UNCHECKED(name) LIFTED_(name, 0, RET_NEAR(0))
+#define LIFTED_NEAR_POPPING(name, bytes) LIFTED_(name, 0, RET_NEAR(bytes))
+/* A far function of the program that only the standalone build has in C (src/game/standalone.c:
+ * the C library's start and end), at the address re/names.txt gives it. */
+#define STANDALONE_FAR(name) LIFTED_(name, 1, RET_FAR(0))
+/* There is no original to run: the program ends with the name. */
+void lift_no_original(const char *name);
+#define RUN_ORIGINAL(name, popped) lift_no_original(#name)
+#else
 #define LIFTED_(name, far, ret)                                                  \
     static void lifted_##name(void);                                             \
     static void lifted_ret_##name(void) { lifted_##name(); ret; }                \
@@ -209,16 +247,6 @@ void lift_poll(void);
         RET_FAR(bytes);                                            \
     }                                                              \
     static void lifted_##name(void)
-/* A replacement run without its check: what it says of its result (lift_result_long...) is its
- * own, not its caller's (a caller being checked compares its own result as it says). */
-static inline void lift_run_unchecked(RecompFn replacement)
-{
-    int result_long = lift_result_long, result_byte = lift_result_byte, result_void = lift_result_void;
-    replacement();
-    lift_result_long = result_long;
-    lift_result_byte = result_byte;
-    lift_result_void = result_void;
-}
 /* A far replacement checked only on the calls where `condition` holds at the entry (it may look at
  * the arguments, arg_far): for functions that wait for the player only in some cases (a battle or
  * a message shown to a human player), checked in the others. */
@@ -260,5 +288,7 @@ static inline void lift_run_unchecked(RecompFn replacement)
         orig_##name();                                                     \
         SP = (uint16_t)(SP - 4 - (popped)); /* (popped by the original) */ \
     } while (0)
+
+#endif /* RECOL_STANDALONE */
 
 #endif

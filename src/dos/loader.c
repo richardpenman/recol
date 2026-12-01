@@ -16,6 +16,7 @@
  *
  * With RECOL_BUILTIN_DATA=1 the data segment's initial contents come from reCol's own copy
  * (src/game/data_segment.c) instead of the file's: the image's bytes there are cleared first. */
+#ifndef RECOL_STANDALONE   /* (the standalone build has no VICEROY.EXE: src/dos/standalone.c) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -185,3 +186,4 @@ int machine_load(const char *exe_name)
     }
     return 0;
 }
+#endif

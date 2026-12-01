@@ -4,6 +4,7 @@
  * recompiled functions when it reaches them, and returns to its C caller when the code it was
  * started on returns. With RECOL_LEARN set, the entry points it ran are recorded so the
  * next build compiles them. */
+#ifndef RECOL_STANDALONE   /* (no interpreter in the standalone build: docs/STANDALONE.md) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -637,3 +638,4 @@ done:
 }
 #undef ENTER_FRAME
 #undef DROP_LEFT_FRAMES
+#endif
