@@ -72,6 +72,11 @@ make web-independent                        # build/web-independent
 The **recompiled build** (below) turns your `VICEROY.EXE` into C at build time, so it needs the
 game to build. It is faster, and it is what the verification of the hand-written C runs against.
 
+The **standalone build** (`make standalone`: `build/recol-standalone`; `make web-standalone`)
+needs no `VICEROY.EXE` at all: no recompiled code, no interpreter, only the hand-written C of
+`src/game`, with the game's pictures, texts and other files read from its folder. It has no music
+or sound effects yet (the sound drivers are x86 code). See [docs/STANDALONE.md](docs/STANDALONE.md).
+
 What to install first:
 
 - **Linux:** a C compiler, make, Python 3, `libsdl2-dev` and `pkg-config`.
