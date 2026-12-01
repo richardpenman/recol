@@ -210,6 +210,13 @@ static int call_native(uint16_t seg, uint16_t off)
         SP = (uint16_t)(SP + 4);
         return 1;
     }
+    if (seg == script_frame_call_seg && off == script_frame_call_off && seg)
+        script_frame_call();
+    if (script_sound_calls)
+        script_sound_call(seg, off);
+    /* (the original of another program, all interpreted: the sound driver's C still runs) */
+    if (cpu_interpret_only && machine_foreign_call(seg, off))
+        return 1;
     RecompFn fn = recomp_find(seg, off);
     if (!fn)
         return 0;

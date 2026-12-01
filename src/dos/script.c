@@ -72,8 +72,13 @@ static int key_scancode(const char *name)
     return -1;
 }
 
+static void frames_open(void);
+static void sound_log_open(void);
+
 void script_init(void)
 {
+    frames_open();
+    sound_log_open();
     const char *path = getenv("RECOL_SCRIPT");
     if (getenv("RECOL_SHOTS"))
         shot_dir = getenv("RECOL_SHOTS");
@@ -194,4 +199,132 @@ void script_tick(uint32_t now)
     }
     if (pos >= nlines && (int32_t)(now - next_ms) >= 0 && getenv("RECOL_SCRIPT_QUIT"))
         machine_exit(0);
+}
+
+/* ---- the screens of the opening and the closing, tick by tick (tests/verify_opening.py) ----
+ *
+ * RECOL_FRAMES=file records, each time the program reads its clock and finds a new value, that
+ * value and a hash of the screen as it is then (the VGA's 64000 bytes and its palette): a line
+ * "clock hash" per value. With RECOL_FRAMES_RAW=file the screens themselves too (the clock, 4
+ * bytes, the palette's 768 bytes of 6 bits, the 64000 pixels), for looking at a difference.
+ * The C of the programs (src/game/opening.c, closing.c) calls script_frame where it reads its
+ * clock; the original's run (RECOL_DOS_PROGRAM, interpreted) at the call of the address
+ * RECOL_FRAME_CALL=SEG:OFF (its clock's reading routine, SEG relative to the image) with the clock
+ * read at RECOL_FRAME_CLOCK=SEG:OFF (a long, SEG relative to the image). */
+uint16_t script_frame_call_seg, script_frame_call_off;
+static uint32_t frame_clock_linear;
+static FILE *frames_file, *frames_raw;
+static int frames_started, frames_any;
+static uint32_t frames_last;
+
+static void frames_open(void)
+{
+    if (frames_started)
+        return;
+    frames_started = 1;
+    const char *path = getenv("RECOL_FRAMES");
+    if (!path || !*path)
+        return;
+    frames_file = fopen(path, "w");
+    const char *raw = getenv("RECOL_FRAMES_RAW");
+    if (raw && *raw)
+        frames_raw = fopen(raw, "wb");
+    unsigned seg, off;
+    const char *call = getenv("RECOL_FRAME_CALL"), *clock = getenv("RECOL_FRAME_CLOCK");
+    if (call && sscanf(call, "%x:%x", &seg, &off) == 2) {
+        script_frame_call_seg = (uint16_t)(LOAD_SEG + seg);
+        script_frame_call_off = (uint16_t)off;
+    }
+    if (clock && sscanf(clock, "%x:%x", &seg, &off) == 2)
+        frame_clock_linear = (LOAD_SEG + seg) * 16u + off;
+}
+
+void script_frame(uint32_t clock)
+{
+    frames_open();
+    if (!frames_file || (frames_any && clock == frames_last))
+        return;
+    frames_any = 1;
+    frames_last = clock;
+    uint32_t hash = 2166136261u;
+    for (int i = 0; i < 768; i++)
+        hash = (hash ^ (vga_dac[i] & 63)) * 16777619u;
+    for (int i = 0; i < 64000; i++)
+        hash = (hash ^ mem[0xA0000 + i]) * 16777619u;
+    fprintf(frames_file, "%u %08x\n", (unsigned)clock, (unsigned)hash);
+    fflush(frames_file);
+    if (frames_raw) {
+        uint8_t head[4] = {(uint8_t)clock, (uint8_t)(clock >> 8), (uint8_t)(clock >> 16), (uint8_t)(clock >> 24)};
+        uint8_t dac[768];
+        for (int i = 0; i < 768; i++)
+            dac[i] = vga_dac[i] & 63;
+        fwrite(head, 1, 4, frames_raw);
+        fwrite(dac, 1, 768, frames_raw);
+        fwrite(mem + 0xA0000, 1, 64000, frames_raw);
+        fflush(frames_raw);
+    }
+}
+
+/* RECOL_SOUND_LOG=file: what the program asks of its sound driver (the driver's set-up, its
+ * commands, its shutdown), a line each with the clock (as script_frame last had it) and the first
+ * three arguments: the C of the programs calls script_sound_log; the original's run logs its calls
+ * of the routines RECOL_SOUND_CALLS=init=SEG:OFF,command=SEG:OFF,shutdown=SEG:OFF (SEG relative
+ * to the image), from the interpreter. */
+int script_sound_calls;
+static struct {
+    char what[16];
+    uint16_t seg, off;
+} sound_calls[4];
+static FILE *sound_log;
+static int sound_log_started;
+
+static void sound_log_open(void)
+{
+    if (sound_log_started)
+        return;
+    sound_log_started = 1;
+    const char *path = getenv("RECOL_SOUND_LOG");
+    if (path && *path)
+        sound_log = fopen(path, "w");
+    const char *calls = getenv("RECOL_SOUND_CALLS");
+    while (sound_log && calls && *calls && script_sound_calls < 4) {
+        unsigned seg, off;
+        char what[16];
+        if (sscanf(calls, "%15[^=]=%x:%x", what, &seg, &off) != 3)
+            break;
+        strcpy(sound_calls[script_sound_calls].what, what);
+        sound_calls[script_sound_calls].seg = (uint16_t)(LOAD_SEG + seg);
+        sound_calls[script_sound_calls].off = (uint16_t)off;
+        script_sound_calls++;
+        calls = strchr(calls, ',');
+        if (calls)
+            calls++;
+    }
+}
+
+void script_sound_log(const char *what, uint16_t a, uint16_t b, uint16_t c)
+{
+    sound_log_open();
+    if (!sound_log)
+        return;
+    fprintf(sound_log, "%u %s %04x %04x %04x\n", (unsigned)frames_last, what, a, b, c);
+    fflush(sound_log);
+}
+
+/* The original's call of seg:off, after its return address was pushed (interp.c). */
+void script_sound_call(uint16_t seg, uint16_t off)
+{
+    for (int i = 0; i < script_sound_calls; i++)
+        if (sound_calls[i].seg == seg && sound_calls[i].off == off)
+            script_sound_log(sound_calls[i].what, RW(SS, (uint16_t)(SP + 4)), RW(SS, (uint16_t)(SP + 6)),
+                             RW(SS, (uint16_t)(SP + 8)));
+}
+
+/* The original's call of its clock's reading routine (interp.c). */
+void script_frame_call(void)
+{
+    const uint8_t *at = mem + frame_clock_linear;
+    script_frame(frame_clock_linear ? (uint32_t)at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 |
+                                          (uint32_t)at[3] << 24
+                                    : 0);
 }

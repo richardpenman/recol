@@ -18,6 +18,10 @@
 /* Load VICEROY.EXE from the game folder into memory as the recompiled code expects. 0 on success.
  * (The standalone build reads no file: the data segment from src/game/data_segment.c.) */
 int machine_load(const char *exe_name);
+/* Set before machine_load: the program is another of the game's DOS programs (OPENING.EXE,
+ * CLOSING.EXE: no overlays), run all in the interpreter with none of src/game's replacements, as
+ * the reference that their C (src/game/opening.c, closing.c) is compared with (RECOL_DOS_PROGRAM). */
+extern int machine_plain_program;
 /* What machine_load found: the segment of overlay `index` (from 1; 0 if none), their count, and
  * the program's entry point and stack (relocated). */
 uint16_t machine_overlay_seg(int index);
@@ -25,6 +29,14 @@ int machine_overlay_count(void);
 void machine_entry(uint16_t *seg, uint16_t *off, uint16_t *ss, uint16_t *sp);
 /* Set up DOS, the BIOS data area and the hardware, then run the program. Returns its exit code. */
 int machine_run(void);
+/* The program machine_load loaded, from its entry point (does not return). */
+void machine_enter_program(void);
+/* The game's programs, one after the other as DOS runs them (src/dos/programs.c): at the start
+ * the opening (OPENING.EXE in C, unless RECOL_OPENING=0 or the run is scripted), then the game
+ * (VICEROY.EXE); a program's chaining to another ("opening -o", "closing -gok", "viceroy -o")
+ * runs that one in its place. Neither returns. */
+void machine_programs_start(void);
+void machine_chain(const char *command);
 
 /* The PC's time in ms: the host's clock, or with RECOL_VCLOCK a virtual clock that advances
  * with the program's work and polling, so that runs are reproducible (tests). */
@@ -81,6 +93,8 @@ void ems_verify_between(void);
 void ems_verify_end(int keep_original);
 /* dos.c */
 void dos_init(void);
+/* The command line's tail the next program gets in its PSP (dos_init). */
+void dos_set_command_line(const char *tail);
 void dos_int21(void);
 /* The verification of the replacements (src/game/lift.c): the DOS calls of the original are
  * recorded, then those of the replacement matched against them and given the same results;
@@ -112,5 +126,15 @@ int kbd_pending(void);
 void script_init(void);
 void script_tick(uint32_t now_ms);
 int script_mouse(int *x, int *y, int *buttons);
+/* The screens tick by tick (RECOL_FRAMES): the program read its clock (`clock`); the original's
+ * call of the routine at script_frame_call_seg:off (RECOL_FRAME_CALL), from the interpreter. */
+void script_frame(uint32_t clock);
+extern uint16_t script_frame_call_seg, script_frame_call_off;
+void script_frame_call(void);
+/* What the program asks of its sound driver (RECOL_SOUND_LOG); the original's calls of the routines
+ * RECOL_SOUND_CALLS names, from the interpreter. */
+void script_sound_log(const char *what, uint16_t a, uint16_t b, uint16_t c);
+extern int script_sound_calls;
+void script_sound_call(uint16_t seg, uint16_t off);
 
 #endif

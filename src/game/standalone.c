@@ -2,7 +2,7 @@
  * start-up of VICEROY.EXE does before main (segment 0d1d: _astart at 0150, _setenvp at 1420,
  * _setargv at 128e, _cinit at 0248), and the three functions of its library the program calls
  * that the other builds leave to the original: exit (0d1d:030d), execv (0d1d:0e2c, chaining to
- * another program: dropped) and the run-time error's end (_amsg_exit, 0d1d:0223).
+ * another program: the game's own in C, src/dos/programs.c) and the run-time error's end (_amsg_exit, 0d1d:0223).
  *
  * The start-up works on the emulated machine as the original does (the same stack, heap, argv and
  * environment in the data segment), so that the program finds everything where it expects it.
@@ -100,8 +100,9 @@ STANDALONE_FAR(crt_exit) /* void exit(int status) */
     machine_exit(status & 0xff);
 }
 
-/* execv: running another program in place of this one (program_chain: the opening's choices
- * that leave the game) is not possible without DOS: the program ends instead. */
+/* execv: another program in place of this one (program_chain: OPENING.EXE at the end of a
+ * demonstration, CLOSING.EXE when the game is won): the game's own run in C; any other is not
+ * possible without DOS: the program ends instead. */
 STANDALONE_FAR(crt_execv) /* int execv(const char *path, char **argv) */
 {
     char path[80];
@@ -109,6 +110,18 @@ STANDALONE_FAR(crt_execv) /* int execv(const char *path, char **argv) */
     for (uint16_t at = arg_far(0); data_byte(at) && length + 1 < sizeof path; at++)
         path[length++] = (char)data_byte(at);
     path[length] = 0;
+    /* the game's own programs (OPENING.EXE, CLOSING.EXE: in C, src/game/opening.c, closing.c)
+     * run in its place (src/dos/programs.c: does not return) */
+    char command[160];
+    size_t n = 0;
+    for (uint16_t argv = arg_far(1); data_word(argv) && n + 2 < sizeof command; argv = (uint16_t)(argv + 2)) {
+        if (n)
+            command[n++] = ' ';
+        for (uint16_t at = data_word(argv); data_byte(at) && n + 1 < sizeof command; at++)
+            command[n++] = (char)data_byte(at);
+    }
+    command[n] = 0;
+    machine_chain(command);
     fprintf(stderr, "recol: the program chains to %s, which the standalone build does not do: it ends\n", path);
     machine_exit(0);
 }

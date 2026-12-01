@@ -68,7 +68,10 @@ int main(int argc, char **argv)
     free(marker);
     if (!has_files || machine_load(NULL) != 0) {
 #else
-    if (machine_load("VICEROY.EXE") != 0) {
+    /* (development: another of the game's programs, interpreted: OPENING.EXE, CLOSING.EXE) */
+    const char *program = getenv("RECOL_DOS_PROGRAM");
+    machine_plain_program = program && *program;
+    if (machine_load(machine_plain_program ? program : "VICEROY.EXE") != 0) {
 #endif
         char msg[2600];
         snprintf(msg, sizeof msg,

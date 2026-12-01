@@ -106,8 +106,34 @@ Three functions of the C library that the other builds leave to the original hav
 - `crt_exit` (`exit`): the atexit and exit tables run as the original runs them (the streams
   flushed), then the program ends with the status;
 - `crt_execv` (`execv`, which `program_chain` uses to run `OPENING.EXE` or `CLOSING.EXE`): the
-  program ends instead (the other builds refuse the exec, print "Chain failed." and exit);
+  game's own programs, in C, run in its place (`src/dos/programs.c`, below), as DOS's EXEC runs
+  them in the other builds; any other program ends it;
 - `crt_fatal_error` (`_amsg_exit`): the run-time error's message (R6000 ...) and the end.
+
+### The opening and the ending
+
+`OPENING.EXE` and `CLOSING.EXE` are C in every build: `src/game/opening.c` and `closing.c`, each
+reconstructed from its program's module (`opening.obj`, `closing.obj`: Microsoft C, whose
+debugging information, CodeView's, the programs keep, names their routines and variables), and
+`src/game/cinematics.c`, the part of the MADS library they use (pictures, sprite series, the
+buffers' rectangles, the font, the palette and its fades, the dissolve onto the screen, the timer's
+interrupt, the keys and the mouse, the text files, the sound driver's loading and commands: the
+same library as `VICEROY.EXE`'s, so the drawing follows `src/game/draw.c`). They run on the
+emulated PC between two runs of `VICEROY.EXE` (`src/dos/programs.c`): the machine reset as DOS
+leaves it for a new program (its memory, the interrupt vectors), the screen and the palette kept;
+their pictures and sprites in the host's memory, the screen in the VGA's, the clock the PC's (the
+timer's interrupt counted from its time: the music ticks 61 times a second as with the original),
+the sound driver the configured `*SOUND.COL` loaded into the emulated memory and called through its
+entries as the game calls it (its C, `src/game/sound_drivers.c`). `play_opening` and `play_ending`
+(`src/game/programs.h`) are their only entries, so that another way of playing them (videos, for
+a player without the game's files) can take their place.
+
+The sequence: `opening -g` at the start (the logo, the voyage; a key or a click skips each) chains
+to `viceroy -o` (the game keeps the opening's last screen under its menu); the game won,
+`closing -gok` (after `COLONY10.SAV` is saved) chains to `viceroy -ow` (the game reloaded, the
+score shown); a demonstration's end, `opening -od`, to `viceroy -od`. `tests/verify_opening.py`
+compares them with the originals interpreted from the player's files (`RECOL_DOS_PROGRAM`), screen by
+screen at each tick of their clocks, and their calls of the sound driver.
 
 ### Sound
 
@@ -165,8 +191,8 @@ against its original:
   digitized cards other than the Sound Blaster 16 (0x20), the MPU-401's time-outs and
   `GSOUND.COL`'s MPU-401 interrupt; and the score instructions and commands the scripted game does
   not reach. A few procedures nothing calls are not in C.
-- **No other program.** `execv` ends the program (above). The original's own exits from the game
-  (the opening and closing programs) are not run, in any build.
+- **No other program** than the game's three: `OPENING.EXE` and `CLOSING.EXE` are C (below);
+  `MAPEDIT.EXE` and the installer are not run.
 - **The divide error's and DOS's critical error's handlers** have C (`crt_divide_error_handler`,
   the C library's at `0D1D:0213`, which `_cinit` installs in the standalone start-up too: the
   run-time error R6003 and the end; `critical_error_handler`, `game_file_test_open`'s at
