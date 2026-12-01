@@ -447,13 +447,27 @@ LIFTED_FAR(crt_atol) /* long atol(const char *s) */
     return_long(parse_long(arg_far(0)));
 }
 
-/* itoa / ltoa: negative numbers with a sign in radix 10 only; digits past 9 are lower-case. */
+/* A division by zero (a DIV by 0): the processor's divide error, interrupt 0, whose handler (the
+ * run-time library's, "divide error") ends the program. */
+static void divide_error(void)
+{
+    cpu_int(0);
+}
+
+/* itoa / ltoa: negative numbers with a sign in radix 10 only; digits past 9 are lower-case.
+ * Radix 0 is a division by zero. Radix 1 ends only for 0 ("0"); any other number never ends in
+ * the original either (it writes '0's on through the data segment). */
 static void format_number(uint32_t value, int is_signed, uint16_t radix, uint16_t buffer)
 {
     uint16_t p = buffer;
     if (is_signed && radix == 10 && (int32_t)value < 0) {
         set_data_byte(p++, '-');
         value = (uint32_t)-value;
+    }
+    if (!radix) {
+        divide_error();
+        AX = buffer;
+        return;
     }
     uint16_t first = p;
     do {
@@ -475,10 +489,6 @@ static void format_number(uint32_t value, int is_signed, uint16_t radix, uint16_
 LIFTED_FAR(crt_itoa) /* char *itoa(int value, char *buffer, int radix) */
 {
     uint16_t radix = arg_far(2);
-    if (radix < 2) {    /* a division by zero or no end: as the original does */
-        RUN_ORIGINAL(crt_itoa, 0);
-        return;
-    }
     uint16_t value = arg_far(0);
     format_number(radix == 10 ? (uint32_t)(int32_t)(int16_t)value : value, 1, radix, arg_far(1));
 }
@@ -486,10 +496,6 @@ LIFTED_FAR(crt_itoa) /* char *itoa(int value, char *buffer, int radix) */
 LIFTED_FAR(crt_ltoa) /* char *ltoa(long value, char *buffer, int radix) */
 {
     uint16_t radix = arg_far(3);
-    if (radix < 2) {
-        RUN_ORIGINAL(crt_ltoa, 0);
-        return;
-    }
     format_number((uint32_t)arg_far(1) << 16 | arg_far(0), 1, radix, arg_far(2));
 }
 
@@ -498,7 +504,8 @@ LIFTED_FAR(crt_ltoa) /* char *ltoa(long value, char *buffer, int radix) */
 static uint32_t arg_long(int n) { return (uint32_t)arg_far(n + 1) << 16 | arg_far(n); }
 
 /* Signed division as the helper does it: on the magnitudes, which it writes back into its
- * arguments (the caller's stack sees them). */
+ * arguments (the caller's stack sees them). A divisor of 0 is a division by zero (after the
+ * magnitudes are written back, as in the original). */
 static uint32_t long_divide(int dividend_arg, uint32_t dividend, uint32_t divisor)
 {
     int negative = 0;
@@ -518,16 +525,16 @@ static uint32_t long_divide(int dividend_arg, uint32_t dividend, uint32_t diviso
             set_arg_far(dividend_arg + 3, (uint16_t)(divisor >> 16));
         }
     }
+    if (!divisor) {
+        divide_error();
+        return 0;
+    }
     uint32_t quotient = dividend / divisor;
     return negative ? (uint32_t)-quotient : quotient;
 }
 
 LIFTED_FAR_POPPING(crt_long_divide, 8) /* long (long dividend, long divisor) */
 {
-    if (!arg_long(2)) {
-        RUN_ORIGINAL(crt_long_divide, 8);
-        return;
-    }
     return_long(long_divide(0, arg_long(0), arg_long(2)));
 }
 
@@ -540,10 +547,6 @@ LIFTED_FAR_POPPING(crt_long_divide_assign, 6) /* long (long *value, long divisor
 {
     uint16_t value = arg_far(0);
     uint32_t divisor = arg_long(1);
-    if (!divisor) {
-        RUN_ORIGINAL(crt_long_divide_assign, 6);
-        return;
-    }
     uint32_t quotient = long_divide(-1, (uint32_t)data_word((uint16_t)(value + 2)) << 16 | data_word(value), divisor);
     set_data_word(value, (uint16_t)quotient);
     set_data_word((uint16_t)(value + 2), (uint16_t)(quotient >> 16));

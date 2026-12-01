@@ -495,15 +495,28 @@ LIFTED_FAR(map_view_show_area) /* void (int x, int y, int width, int height) */
     return_nothing();
 }
 
+enum {
+    ILLEGAL_VILLAGE_ENTRY_TEXT = 0x1cc,  /* "Illegal entry into village" */
+    ILLEGAL_VILLAGE_ENTRY_ERROR = 0xffac, /* error_report's code (-84), its severity and module */
+    ILLEGAL_VILLAGE_ENTRY_SEVERITY = 1,
+    ILLEGAL_VILLAGE_ENTRY_MODULE = 0x2d,
+    BUG_SAVE_SLOT = 5,                   /* game_save_slot's slot for the game as the bug found it */
+};
+
 /* Sets the nation whose units or settlement are on the tile (the occupation layer's high 4 bits).
- * A European nation on a native village's tile is a bug the original reports (DEBUG.TXT, a save,
- * an error): left to it. */
+ * A European nation on a native village's tile is a bug: reported (debug_warning), the game saved
+ * in slot 5, and an error of severity 1 (which ends the program only at a low threshold); the
+ * nation is set all the same. */
 LIFTED_FAR(map_set_occupant_nation) /* void (int x, int y, int nation) */
 {
     int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), nation = (int16_t)arg_far(2);
     if (nation < EUROPEAN_NATION_COUNT && (int16_t)call_far_function(map_village_nation, 2, (uint16_t)x, (uint16_t)y) >= 0) {
-        RUN_ORIGINAL(map_set_occupant_nation, 0);
-        return;
+        call_far_function(debug_warning, 4, ILLEGAL_VILLAGE_ENTRY_TEXT, (uint16_t)nation, (uint16_t)x, (uint16_t)y);
+        call_far_function(game_save_slot, 1, BUG_SAVE_SLOT);
+        AX = ILLEGAL_VILLAGE_ENTRY_ERROR;
+        DX = ILLEGAL_VILLAGE_ENTRY_SEVERITY;
+        BX = ILLEGAL_VILLAGE_ENTRY_MODULE;
+        call_far_function_popping(error_report, 4, (uint16_t)y, (uint16_t)(y >> 15), (uint16_t)x, (uint16_t)(x >> 15));
     }
     call_far_function(map_occupation_pointer, 2, (uint16_t)x, (uint16_t)y);
     FarPointer tile = far_pointer(DX, AX);

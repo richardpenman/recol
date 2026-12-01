@@ -28,6 +28,7 @@ enum {
     NEAR_HEAP = 0x2778,         /* the near heap's descriptor (start +6, rover +8, end +10) */
     CRT_PSP = 0x27B2,           /* word: _psp, the program's PSP segment */
     STACK_BOTTOM = 0x27E6,      /* word: the stack's limit (STACK_LIMIT in game.h) */
+    STACK_OVERFLOW_HANDLER = 0x27E2, /* far pointer: where _chkstk jumps on a stack overflow (offset -1: none) */
     BLOCK_SIZE = 0x2AB8,        /* word: _amblksiz, the heap's growth from DOS */
     STDOUT = 0x2916,
     STDERR = 0x291E,
@@ -339,6 +340,30 @@ static uint16_t io_write_nothing(uint16_t handle, uint16_t buffer, uint16_t resu
     return io_fail(ENOSPC << 8);
 }
 
+/* write()'s text mode with too little stack for its buffer (0xa8 bytes or less): the original
+ * asks _chkstk for 0xfffc bytes, a stack overflow (run-time error R6000, the end of the program),
+ * from its frame: BP, 8 bytes of locals (the counts of bytes written and of newlines at -2 and -4
+ * cleared, at -8 the stack pointer after DI and SI), DI, SI. */
+static void write_stack_overflow(uint16_t entry)
+{
+    uint16_t saved_sp = SP, bp = BP, frame = (uint16_t)(entry - 2);
+    WW(SS, frame, BP);
+    WW(SS, (uint16_t)(frame - 2), 0);
+    WW(SS, (uint16_t)(frame - 4), 0);
+    WW(SS, (uint16_t)(frame - 8), (uint16_t)(frame - 12));
+    WW(SS, (uint16_t)(frame - 10), DI);
+    WW(SS, (uint16_t)(frame - 12), SI);
+    BP = frame;
+    SP = (uint16_t)(frame - 12);
+    AX = 0xFFFC;
+    PUSH(CRT_SEGMENT);
+    PUSH(0x20B2);
+    crt_chkstk();
+    /* (a stack overflow handler that returns: on as with room) */
+    SP = saved_sp;
+    BP = bp;
+}
+
 /* write(): in text mode LF becomes CR LF, through a buffer on the stack. `entry`: the stack
  * pointer at the original's entry. */
 static uint16_t io_write(uint16_t handle, uint16_t buffer, uint16_t count, uint16_t entry)
@@ -369,6 +394,8 @@ static uint16_t io_write(uint16_t handle, uint16_t buffer, uint16_t count, uint1
      * check, after its frame of 8 bytes and two saved registers) */
     uint16_t check_sp = (uint16_t)(entry - 2 - 8 - 4);
     uint16_t available = data_word(STACK_LIMIT) < check_sp ? (uint16_t)(check_sp - data_word(STACK_LIMIT)) : 0;
+    if (available <= 0xA8)
+        write_stack_overflow(entry);
     uint16_t size = available >= 0x228 ? 0x200 : 0x80;
     uint16_t end = (uint16_t)(check_sp - 2), start = (uint16_t)(end - size), out = start;
     uint16_t saved_sp = SP;
@@ -427,15 +454,6 @@ LIFTED_FAR(crt_write) /* int write(int handle, const void *buffer, unsigned coun
 {
     uint16_t entry = SP;
     uint16_t handle = arg_far(0), buffer = arg_far(1), count = arg_far(2);
-    if (handle < data_word(HANDLE_COUNT) && (handle_flags(handle) & HANDLE_TEXT)) {
-        /* too little stack for the text mode's buffer: the original's stack overflow */
-        uint16_t check_sp = (uint16_t)(entry - 2 - 8 - 4);
-        uint16_t available = data_word(STACK_LIMIT) < check_sp ? (uint16_t)(check_sp - data_word(STACK_LIMIT)) : 0;
-        if (available <= 0xA8) {
-            RUN_ORIGINAL(crt_write, 0);
-            return;
-        }
-    }
     enter();
     AX = io_write(handle, buffer, count, entry);
     leave(entry);
@@ -2112,8 +2130,18 @@ LIFTED_FAR(crt_output) /* int _output(FILE *stream, const char *format, va_list 
 {
     uint16_t entry = SP;
     if (output_stack_overflows(entry)) {
-        RUN_ORIGINAL(crt_output, 0);
-        return;
+        /* the original's push bp / mov bp, sp / mov ax, 171h / call _chkstk: run-time error R6000
+         * and the end of the program */
+        uint16_t bp = BP;
+        PUSH(BP);
+        BP = SP;
+        AX = 0x171;
+        PUSH(CRT_SEGMENT);
+        PUSH(0x1978);
+        crt_chkstk();
+        /* (a stack overflow handler that returns: on as with room) */
+        SP = entry;
+        BP = bp;
     }
     uint16_t format = arg_far(1), arguments = arg_far(2);
     uint16_t si = SI, di = DI;
@@ -2219,19 +2247,29 @@ LIFTED_NEAR(crt_call_far_pointer_table) /* registers: SI the table, DI its end *
 }
 
 /* _chkstk (register AX: the bytes of locals): the stack pointer moved down by AX past the return
- * address, unless that goes below the stack's limit (a stack overflow: the original's message
- * and exit). CX:DX the return address, BX the new stack pointer. */
+ * address, unless that goes below the stack's limit. CX:DX the return address, BX the new stack
+ * pointer. A stack overflow jumps, the return address left on the stack, to the handler at
+ * STACK_OVERFLOW_HANDLER (AX its offset + 1), or with none (offset -1) to run-time error R6000
+ * (_amsg_exit with AX 0: the message and the end of the program). */
 LIFTED_FAR(crt_chkstk)
 {
     uint16_t offset = RW(SS, SP), segment = RW(SS, (uint16_t)(SP + 2));
     uint16_t top = (uint16_t)(SP + 4);
-    if (top < AX || (uint16_t)(top - AX) < data_word(STACK_BOTTOM)) {
-        RUN_ORIGINAL(crt_chkstk, 0);
-        return;
-    }
+    int overflow = top < AX || (uint16_t)(top - AX) < data_word(STACK_BOTTOM);
     BX = (uint16_t)(top - AX);
     CX = offset;
     DX = segment;
+    if (overflow) {
+        AX = (uint16_t)(data_word(STACK_OVERFLOW_HANDLER) + 1);
+        if (!AX) {
+            crt_fatal_error(); /* does not return */
+            return;
+        }
+        cpu_call_far(data_word((uint16_t)(STACK_OVERFLOW_HANDLER + 2)), data_word(STACK_OVERFLOW_HANDLER));
+        /* (the handler's retf took the return address: the macro's return takes it again) */
+        SP = (uint16_t)(SP - 4);
+        return;
+    }
     SP = (uint16_t)(BX - 4);
     WW(SS, SP, offset);
     WW(SS, (uint16_t)(SP + 2), segment);
