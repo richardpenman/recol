@@ -4,6 +4,7 @@
 #ifndef RECOL_CPU_H
 #define RECOL_CPU_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 typedef union {
@@ -245,6 +246,17 @@ uint8_t port_in8(uint16_t port);
 uint16_t port_in16(uint16_t port);
 void port_out8(uint16_t port, uint8_t v);
 void port_out16(uint16_t port, uint16_t v);
+/* The sound hardware's ports (the OPL, the Sound Blaster, the MPU, the DMA controllers, the
+ * interrupt masks): their writes captured, for the replacement verification (src/game/lift.c
+ * compares the original's and the replacement's), and with RECOL_PORT_LOG=file written to the
+ * file with the time (tests/verify_sound_driver.py compares whole games). */
+typedef struct {
+    uint32_t *writes;   /* port << 8 | value */
+    size_t count, capacity;
+} PortCapture;
+extern PortCapture *port_capture;   /* while set, the writes are appended to it */
+extern int port_log_paused;         /* while set, RECOL_PORT_LOG does not log */
+int port_is_sound(uint16_t port);
 
 /* ---- hardware interrupts: polled at loops' back edges ---- */
 void cpu_irq_service(void);

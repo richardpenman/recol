@@ -569,6 +569,8 @@ void cpu_call_far(uint16_t seg, uint16_t off)
     }
     if (!fn)
         fn = e->linear;
+    if (!fn && machine_foreign_call(seg, off))
+        return;
     if (!fn) {
         standalone_missing(seg, off);
         return;

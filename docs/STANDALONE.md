@@ -109,19 +109,52 @@ Three functions of the C library that the other builds leave to the original hav
   program ends instead (the other builds refuse the exec, print "Chain failed." and exit);
 - `crt_fatal_error` (`_amsg_exit`): the run-time error's message (R6000 ...) and the end.
 
+### Sound
+
+The game loads its sound driver at run time (`*SOUND.COL`, DOS's exec with function 3, "load
+overlay") and calls it through the five entries of its header (`src/game/sound_driver.c`). The
+default driver, `ASOUND.COL` (CONFIG.COL's music card 0x10, AdLib, which reCol sets unless
+`RECOL_MUSIC` says otherwise), has its code in C: `src/game/adlib_driver.c`, written from its
+disassembly. DOS loads the player's file as in the other builds (its image in memory: the music's
+scores, the instruments, the variables, which the C reads and writes where the original does; its
+code bytes are there but not run), and a call to an address in it (its entries, the interrupt
+handlers it installs for the Sound Blaster) goes to the C (`machine_foreign_call`, then
+`adlib_driver_call`). The C knows the driver by a checksum of its code: another version is
+refused, as the other drivers are.
+
+The driver plays the music on the emulated OPL2 (nine channels: six of music, three of sound
+effects, each running a score of a small byte code) and the digitized sound effects
+(`COLDIG.BIN`, read into EMS at init) on the Sound Blaster CONFIG.COL names, by DMA, a block at a
+time from its interrupt. All the builds use the C (`RECOL_ORIGINAL=adlib_driver` interprets the
+original in the other two); `tests/verify_sound_driver.py` checks it against the original:
+
+- a scripted game played with the original and with the C writes the same values to the sound
+  ports at the same (virtual) times, and records the same sound (`RECOL_WAV`), sample for sample:
+  the C does what the x86 does, the interrupts polled where the interpreter polls them;
+- every call to the driver (its commands, ticks, services and interrupts: `adlib_driver_*`) run
+  twice from the same state with `RECOL_VERIFY`, the original's and the C's registers, memory and
+  sound port writes compared (the writes are part of every check now, `src/game/lift.c`);
+- the standalone build plays the same game with music and sound effects. Its recording is not the
+  same as the independent build's sample for sample: the two builds' clocks differ from the
+  start-up on (which the independent build interprets, as `tests/standalone_compare.py` says of
+  the screenshots), so the music starts and the effects come at other times; the sound ports'
+  writes are the same ones until then.
+
 ## What it does not do
 
-- **No music and no sound effects.** The sound drivers (`ASOUND.COL` and the others) are x86 code
-  the game loads at run time; the standalone build runs none, so DOS refuses to load them and
-  the game goes on without a driver, as with `RECOL_NO_SOUND_DRIVER` in the other builds. The
-  emulated sound hardware (OPL2, Sound Blaster) is there, waiting for a driver in C.
+- **Only the AdLib driver.** `PSOUND.COL`, `RSOUND.COL` and `GSOUND.COL` (Pro Audio Spectrum,
+  Roland, General MIDI: CONFIG.COL's music cards 0x19 to 0x22, 0x30, 0x31, 0x38, kept with
+  `RECOL_MUSIC=midi`) are x86 code; the standalone build refuses to load them and the game goes on
+  silent, as with `RECOL_NO_SOUND_DRIVER`. `ASOUND.COL`'s paths for the music cards other than the
+  AdLib (the Sound Blaster Pro's and the PAS's mixers, an OPL3's two halves) and for the digitized
+  cards other than the Sound Blaster 16 (0x20) are in the C but not tried by the tests.
 - **No other program.** `execv` ends the program (above). The original's own exits from the game
   (the opening and closing programs) are not run, in any build.
-- **The divide error** ends the program with the machine's "divide error" instead of the C
-  library's R6003 message: the original start-up points interrupt 0 at a handler inside its code
-  (`0D1D:0213`) that has no C version, so the standalone start-up leaves the vector alone.
-- **DOS's critical error handler** (int 24h, installed by `game_file_test_open` at `0C32:000C`)
-  has no C version; the emulated DOS never raises int 24h, so it is never called.
+- **The divide error's and DOS's critical error's handlers** have C (`crt_divide_error_handler`,
+  the C library's at `0D1D:0213`, which `_cinit` installs in the standalone start-up too: the
+  run-time error R6003 and the end; `critical_error_handler`, `game_file_test_open`'s at
+  `0C32:000C`), but no test reaches them: the game divides by zero only on bad data, and the
+  emulated DOS never raises int 24h.
 - **The C library's exit checks** (`crt_null_check`'s test of the data segment's start for null
   pointer writes, `crt_restore_vectors`) are not done: DOS ends with the program.
 - **Code bytes.** Any read of the program's code as data finds zeros. None is known.
@@ -138,8 +171,10 @@ Three functions of the C library that the other builds leave to the original hav
 ```sh
 make standalone build/recol-independent
 python3 tests/standalone_compare.py GAME_DIR [CYCLES]
+python3 tests/verify_sound_driver.py GAME_DIR [CYCLES]
 ```
 
-plays the scripted game of `tests/verify_lifted.py` in the standalone build (its copy of the game
-folder without `VICEROY.EXE`) and in the independent build (without its sound driver, with the
-built-in data segment), and compares their screenshots.
+The first plays the scripted game of `tests/verify_lifted.py` in the standalone build (its copy
+of the game folder without `VICEROY.EXE`) and in the independent build (with the built-in data
+segment), and compares their screenshots. The second checks the AdLib driver in C against the
+original (above, Sound) and that the standalone build plays music and sound effects.

@@ -76,8 +76,12 @@ hand-written C against the original the same way (`RECOL_BINARY=build/recol` run
 
 The **standalone build** (`make standalone`: `build/recol-standalone`; `make web-standalone`)
 needs no `VICEROY.EXE` at all: no recompiled code, no interpreter, only the hand-written C of
-`src/game`, with the game's pictures, texts and other files read from its folder. It has no music
-or sound effects yet (the sound drivers are x86 code). See [docs/STANDALONE.md](docs/STANDALONE.md).
+`src/game`, with the game's pictures, texts and other files read from its folder. It plays the
+music and the sound effects with the AdLib driver (`ASOUND.COL`, the default) written in C
+(`src/game/adlib_driver.c`, its music and instruments read from the player's file): AdLib FM
+music, and the digitized effects on the configured Sound Blaster. The other drivers (Roland,
+General MIDI, Pro Audio Spectrum) are x86 code, which it does not run: with them it is silent.
+See [docs/STANDALONE.md](docs/STANDALONE.md).
 
 What to install first:
 

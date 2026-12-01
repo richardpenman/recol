@@ -1296,6 +1296,7 @@ res_0d1d_26dc crt_malloc_or_exit
 res_0d1d_0ba2 crt_filelength
 res_0d1d_190a crt_flushall
 res_0d1d_328a crt_access
+res_0d1d_0213 crt_divide_error_handler
 res_0d1d_0223 crt_fatal_error
 res_0c2e_0022 palette_write_range
 res_0a58_03ce mouse_pointer_hold_if_drawn
@@ -1365,6 +1366,7 @@ res_0427_0204 unit_stack_count_type
 res_0427_043e unit_stack_swap
 res_0427_0ab0 map_find_adjacent_foreign_unit
 res_09f6_0138 game_file_exists
+res_0b22_000c critical_error_handler
 res_0b22_0022 game_file_test_open
 res_0b4e_0004 file_path_join
 res_0a29_0209 timer_set_sound_driver
