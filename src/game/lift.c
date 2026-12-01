@@ -261,7 +261,15 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     machine_clock_keep();   /* (the timer's port answers from the clock, which polling advances) */
     depth++;
     dos_journal_record();
+    /* the sound ports' writes, compared: the original's (not logged: the replacement's are, as
+     * they are the ones kept) */
+    static PortCapture original_writes, replacement_writes;
+    original_writes.count = replacement_writes.count = 0;
+    port_capture = &original_writes;
+    port_log_paused++;
     original();
+    port_log_paused--;
+    port_capture = NULL;
     Cpu orig = cpu;
     int orig_carry = CF();
     memcpy(after_original, mem, MEM_SIZE);
@@ -281,7 +289,9 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     lift_result_carry = 0;
     dos_journal_replay();
     machine_clock_restore();
+    port_capture = &replacement_writes;
     replacement();
+    port_capture = NULL;
     char journal_diff[64] = "";
     int journal_differs = dos_journal_end(journal_diff, sizeof journal_diff);
     depth--;
@@ -292,6 +302,21 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     size_t len = 0;
     if (journal_differs)
         len += (size_t)snprintf(diffs + len, sizeof diffs - len, "%s", journal_diff);
+    if (original_writes.count != replacement_writes.count ||
+        memcmp(original_writes.writes, replacement_writes.writes, original_writes.count * sizeof *original_writes.writes)) {
+        size_t i = 0;
+        while (i < original_writes.count && i < replacement_writes.count &&
+               original_writes.writes[i] == replacement_writes.writes[i])
+            i++;
+        len += (size_t)snprintf(diffs + len, sizeof diffs - len, " port writes (%zu, %zu) differ at %zu:", original_writes.count,
+                                replacement_writes.count, i);
+        if (i < original_writes.count)
+            len += (size_t)snprintf(diffs + len, sizeof diffs - len, " %x<-%02x", original_writes.writes[i] >> 8,
+                                    original_writes.writes[i] & 0xff);
+        if (i < replacement_writes.count)
+            len += (size_t)snprintf(diffs + len, sizeof diffs - len, " != %x<-%02x", replacement_writes.writes[i] >> 8,
+                                    replacement_writes.writes[i] & 0xff);
+    }
 #define CHECK(reg)                                                                       \
     if (orig.reg != cpu.reg)                                                             \
         len += (size_t)snprintf(diffs + len, sizeof diffs - len, " " #reg " %04x != %04x", \

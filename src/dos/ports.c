@@ -35,10 +35,13 @@ void ports_state_load(const int *from)
     port61 = (uint8_t)from[4];
 }
 static int verbose;
+static FILE *port_log;    /* RECOL_PORT_LOG */
 uint8_t kbd_port60(void);
 
 void ports_init(void)
 {
+    if (getenv("RECOL_PORT_LOG") && !port_log)
+        port_log = fopen(getenv("RECOL_PORT_LOG"), "w");
     verbose = getenv("RECOL_TRACE_PORTS") != NULL;
     pit_divisor = 0;
 }
@@ -80,8 +83,39 @@ uint16_t port_in16(uint16_t port)
     return (uint16_t)(port_in8(port) | port_in8((uint16_t)(port + 1)) << 8);
 }
 
+PortCapture *port_capture;
+int port_log_paused;
+
+int port_is_sound(uint16_t port)
+{
+    return (port >= 0x388 && port <= 0x38b) || (port >= 0x220 && port <= 0x22f) || port == 0x330 || port == 0x331 ||
+           port <= 0x0f || (port >= 0x81 && port <= 0x8f) || (port >= 0xc0 && port <= 0xdf) || port == 0x21 ||
+           port == 0xa1 || (port >= 0xb88 && port <= 0xb8b) || (port >= 0xf88 && port <= 0xf8b) ||
+           (port >= 0x1388 && port <= 0x138b);
+}
+
+static void port_record(uint16_t port, uint8_t v)
+{
+    if (port_capture) {
+        PortCapture *c = port_capture;
+        if (c->count == c->capacity) {
+            size_t capacity = c->capacity ? c->capacity * 2 : 1024;
+            uint32_t *writes = realloc(c->writes, capacity * sizeof *writes);
+            if (!writes)
+                return;
+            c->writes = writes;
+            c->capacity = capacity;
+        }
+        c->writes[c->count++] = (uint32_t)port << 8 | v;
+    }
+    if (port_log && !port_log_paused)
+        fprintf(port_log, "%u %x %02x\n", (unsigned)machine_ms(), port, v);
+}
+
 void port_out8(uint16_t port, uint8_t v)
 {
+    if ((port_capture || port_log) && port_is_sound(port))
+        port_record(port, v);
     if (sound_port_out(port, v))
         return;
     switch (port) {

@@ -234,6 +234,16 @@ static int load_overlay(const char *name, uint16_t seg, uint16_t reloc)
         return 8;
     }
     memcpy(mem + base, d + hdr, end - hdr);
+    int c_driver = adlib_driver_loaded(name, seg, d + hdr, end - hdr);
+#ifdef RECOL_STANDALONE
+    if (!c_driver) {
+        /* x86 code, which the standalone build does not run */
+        free(d);
+        return 2;
+    }
+#else
+    (void)c_driver;
+#endif
     unsigned nrel = U16(d + 6), relofs = U16(d + 24);
     for (unsigned i = 0; i < nrel && relofs + 4 * i + 4 <= size; i++) {
         const uint8_t *r = d + relofs + 4 * i;
@@ -473,20 +483,21 @@ static void dos_int21_run(void)
         /* Load overlay (AL=3): the sound drivers (*SOUND.COL), run by the interpreter.
          * EXEC of other programs is not supported. */
         dos_name(DS, DX, name, sizeof name);
-#ifdef RECOL_STANDALONE
-        /* The drivers are x86 code, and the standalone build runs none: refused, the game goes
-         * on without sound (as with RECOL_NO_SOUND_DRIVER). docs/STANDALONE.md */
-        if (AL == 3) {
-            static int told;
-            if (!told++)
-                fprintf(stderr, "recol: the sound driver %s is x86 code, which the standalone build does not run: "
-                                "no music or sound effects\n", name);
-            fail(2);
-            break;
-        }
-#endif
         if (AL == 3 && !getenv("RECOL_NO_SOUND_DRIVER")) {
             int err = load_overlay(name, RW(ES, BX), RW(ES, (uint16_t)(BX + 2)));
+#ifdef RECOL_STANDALONE
+            /* The drivers are x86 code, which the standalone build does not run: only ASOUND.COL,
+             * whose code is in C (src/game/adlib_driver.c), is loaded; the others refused, the
+             * game goes on without sound (as with RECOL_NO_SOUND_DRIVER). docs/STANDALONE.md */
+            if (err == 2) {
+                static int told;
+                if (!told++)
+                    fprintf(stderr, "recol: the sound driver %s is x86 code, which the standalone build does not run "
+                                    "(only ASOUND.COL's is in C): no music or sound effects\n", name);
+                fail(2);
+                break;
+            }
+#endif
             if (verbose || err)
                 fprintf(stderr, "dos: load overlay %s at %04x -> %d\n", name, RW(ES, BX), err);
             if (err) fail((uint16_t)err);

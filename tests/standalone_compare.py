@@ -4,8 +4,9 @@ compare their screenshots.  Usage: standalone_compare.py GAME_DIR [CYCLES]
 
 The script is tests/verify_lifted.py's (a new game, England, the defaults, a fixed seed: to the
 coast, Jamestown founded, CYCLES turns with the reports every fifth), without the verification.
-The reference runs without its sound driver and with the built-in data segment, as the standalone
-build does (it has no sound driver: they are x86 code). Without the verification's pace the
+The reference runs with the built-in data segment, as the standalone build does, and both play
+the music and the sound effects with the AdLib driver in C (src/game/adlib_driver.c; RECOL_WAV
+records them, tests/verify_sound_driver.py compares them). Without the verification's pace the
 script's keys do not land where verify_lifted.py's do, and the game may end before the script
 does (exit code 108 in both, the game's normal exit to DOS, as after Exit to DOS in
 tests/verify_resident.py): the standalone run must end as the reference's and take every
@@ -85,7 +86,7 @@ with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # n
     for line in stderr.splitlines()[-30:]:
         print('  ' + line)
     ref_code, ref_stderr, ref_shots = run(reference, os.path.join(work, 'reference'), work,
-                                          {'RECOL_NO_SOUND_DRIVER': '1', 'RECOL_BUILTIN_DATA': '1'})
+                                          {'RECOL_BUILTIN_DATA': '1'})
     print('reference (%s): exit code %d' % (os.path.basename(reference), ref_code))
     differing, missing = [], []
     for name in sorted(os.listdir(ref_shots)):
