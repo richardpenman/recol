@@ -144,7 +144,7 @@ def run(lines, verify, keep):
                    RECOL_NO_AUDIO='1')   # (no audio thread: the sound card's state moves only with the game)
         limit = int(os.environ.get('RECOL_LIMIT', 2400))
         try:
-            result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol')), copy],
+            result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol-independent')), copy],
                                     env=env, stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
         except subprocess.TimeoutExpired as expired:
             stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''

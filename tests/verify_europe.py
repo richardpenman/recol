@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # n
                SDL_VIDEODRIVER='offscreen', RECOL_SCREEN='320x200', RECOL_RESIZABLE='0')
     limit = 900
     try:
-        result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol')), copy], env=env,
+        result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol-independent')), copy], env=env,
                                 stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
     except subprocess.TimeoutExpired as expired:
         stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''

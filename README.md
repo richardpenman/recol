@@ -69,8 +69,10 @@ make macos-independent                      # build/macos-independent-aarch64/re
 make web-independent                        # build/web-independent
 ```
 
-The **recompiled build** (below) turns your `VICEROY.EXE` into C at build time, so it needs the
-game to build. It is faster, and it is what the verification of the hand-written C runs against.
+The **recompiled build** (`make build/recol GAME=...`, below) turns your `VICEROY.EXE` into C at
+build time, so it needs the game to build, and its recompiler needs about 2 GB of memory. It is
+optional: the tests (`tests/verify_*.py`) run on the independent build, which checks the
+hand-written C against the original the same way (`RECOL_BINARY=build/recol` runs them on this one).
 
 The **standalone build** (`make standalone`: `build/recol-standalone`; `make web-standalone`)
 needs no `VICEROY.EXE` at all: no recompiled code, no interpreter, only the hand-written C of
@@ -88,15 +90,16 @@ Then (the recompiler needs Python with capstone, which `make venv` installs in `
 
 ```sh
 make venv
-make GAME=/path/to/MPS/COLONIZE             # build/recol: recompiles your VICEROY.EXE, then builds
-build/recol /path/to/MPS/COLONIZE         # or: make run GAME=...
+make                                        # build/recol-independent (and build/recol-viewer)
+build/recol-independent /path/to/MPS/COLONIZE   # or: make run GAME=...
+make build/recol GAME=/path/to/MPS/COLONIZE # optional: the recompiled build
 ```
 
 Without an argument the game looks for a folder named `game` next to the program (next to
 `reCol.app` on macOS), then in the program's own folder: the program (or `reCol.app`) can
 also go into the Colonization folder itself. The game writes its saves and settings in that folder, as the original
 does. Keys and mouse are the original's; F11 or Alt+Enter toggles fullscreen. The first build
-takes several minutes (the generated code is large); later ones compile only what changed.
+of the recompiled one takes several minutes (the generated code is large); later ones compile only what changed.
 
 Options (environment variables): `RECOL_MUSIC=adlib|midi|none` (default AdLib: the music
 through the emulated OPL2; `midi` keeps CONFIG.COL's General MIDI, silent for now),

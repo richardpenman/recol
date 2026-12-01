@@ -91,7 +91,7 @@ for verify in passes:
                    SDL_VIDEODRIVER='offscreen', RECOL_SCREEN='320x200', RECOL_RESIZABLE='0')
         limit = 1500
         try:
-            result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol')), copy],
+            result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol-independent')), copy],
                                     env=env, stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
         except subprocess.TimeoutExpired as expired:
             stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''

@@ -83,7 +83,7 @@ for title, seed, lines, verify, extra in GAMES:
                    RECOL_SCRIPT=script, RECOL_SHOTS=work, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen')
         env.update(extra)
         try:
-            result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol')), copy],
+            result = subprocess.run([os.environ.get('RECOL_BINARY', os.path.join(REPO, 'build', 'recol-independent')), copy],
                                     env=env, stderr=subprocess.PIPE, text=True, errors='replace', timeout=900)
         except subprocess.TimeoutExpired as expired:
             stderr = expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else expired.stderr or ''
