@@ -42,6 +42,12 @@ void plat_present_indexed(const uint8_t *pixels, int width, int height);
  * looked at (all of them when the picture's size, the palette or the window changed). */
 void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int top, int bottom);
 
+/* Where the game drew the mouse pointer into the 320x200 picture (x, y, w, h in its pixels; w 0:
+ * none) and the pixels it covers (rows of `stride` bytes): the background carried on past the
+ * picture's edges (a 320x200 screen in a window of another shape) takes those instead, so the
+ * pointer is not repeated there. */
+void plat_set_pointer_cover(int x, int y, int w, int h, const uint8_t *under, int stride);
+
 /* Development timing (RECOL_PROFILE set): the time between plat_profile_start and
  * plat_profile_stop is added up under the name (a string literal), and the sums are listed on
  * stderr at the end. Without RECOL_PROFILE they do nothing. */
