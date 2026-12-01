@@ -18,6 +18,7 @@ from capstone import x86
 
 sys.path.insert(0, os.path.dirname(__file__))
 from image import Image, LOAD_SEG, OVERLAY_BASE, in_rtlink  # noqa: E402
+from lifted import lifted_names  # noqa: E402
 
 REPO = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..'))
 
@@ -212,6 +213,14 @@ class Function:
                     self.labels.add(t)
                     stack.append(t)
                 o = nxt
+        # Keep only the offsets: capstone's decoded instructions (with their details) take a few
+        # KB each, and there are several hundred thousand; the emitter decodes them again
+        # (insn()). Each offset keeps True, or None where nothing could be decoded.
+        self.insns = {o: (True if i is not None else None) for o, i in self.insns.items()}
+
+    def insn(self, o):
+        """The instruction at offset o, decoded again (None where nothing could be)."""
+        return self.p.decode(self.seg, o) if self.insns[o] else None
 
     def jump_table(self, o, i):
         """jmp word ptr cs:[bx + T] after `cmp reg, N; ja default`: the N + 1 targets."""
@@ -572,7 +581,7 @@ class Emitter:
             self.w('goto %s;' % self.label(f.entry))
         labels = set(f.labels) | {f.entry}
         for n, o in enumerate(order):
-            i = f.insns[o]
+            i = f.insn(o)
             if o in labels:
                 self.w('%s:' % self.label(o))
             if i is not None:
@@ -605,17 +614,6 @@ def read_names():
                 if name in names.values():
                     sys.exit('re/names.txt: %s is used twice' % name)
                 names[address] = name
-    return names
-
-
-def lifted_names():
-    """Functions replaced by hand-written C (the LIFTED_ macros in src/game): generated as orig_NAME."""
-    names = set()
-    gdir = os.path.join(REPO, 'src', 'game')
-    if os.path.isdir(gdir):
-        for fn in sorted(os.listdir(gdir)):
-            if fn.endswith('.c'):
-                names |= set(re.findall(r'^LIFTED_(?:FAR|NEAR|FAR_UNCHECKED|FAR_UNCHECKED_POPPING|NEAR_UNCHECKED|FAR_POPPING|NEAR_POPPING|FAR_CHECKED_WHEN|FAR_CHECKED_WHEN_POPPING|INTERRUPT)\((\w+)[,)]', open(os.path.join(gdir, fn)).read(), re.M))
     return names
 
 
