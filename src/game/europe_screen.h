@@ -40,10 +40,10 @@ static inline int16_t europe_next_unit(int16_t unit)
     return (int16_t)call_far_function(unit_next_on_tile, 0);
 }
 
-/* What is under a part of the screen: the picture (europe_screen_restore_background). */
+/* What is under a part of the screen: the picture (screen_restore_background). */
 static inline void europe_restore_background(int16_t x, int16_t y, int16_t width, int16_t height)
 {
-    call_far_function(europe_screen_restore_background, 4, (uint16_t)x, (uint16_t)y, (uint16_t)width, (uint16_t)height);
+    call_far_function(screen_restore_background, 4, (uint16_t)x, (uint16_t)y, (uint16_t)width, (uint16_t)height);
 }
 
 #endif

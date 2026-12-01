@@ -4,7 +4,7 @@
 #include "unit_actions.h"
 
 /* Adds AX to the byte at BX, up to 255; the sum in AX (near, registers). */
-static void byte_add_capped_body(void)
+LIFTED_NEAR(byte_add_capped) /* int (int amount in AX, char *byte in BX) */
 {
     uint8_t old = data_byte(BX);
     CX = old;
@@ -13,17 +13,6 @@ static void byte_add_capped_body(void)
         sum = 0xff;
     set_data_byte(BX, (uint8_t)sum);
     AX = U16(sum);
-}
-
-LIFTED_NEAR(byte_add_capped) /* int (int amount in AX, char *byte in BX) */
-{
-    byte_add_capped_body();
-}
-
-/* (the same code reached through segment 0's copy of overlay 08) */
-LIFTED_NEAR(byte_add_capped_alias) /* int (int amount in AX, char *byte in BX) */
-{
-    byte_add_capped_body();
 }
 
 static uint16_t region_field(uint16_t array, int16_t nation, int16_t region)
@@ -220,15 +209,6 @@ static void gather_statistics_body(void)
 
 /* (gathered for a European nation at the start of its turn, and by the reports) */
 LIFTED_FAR(nation_gather_statistics) /* void (int nation) */
-{
-    actions_frame_open(0x18, 1);
-    gather_statistics_body();
-    actions_frame_close();
-    actions_return_void();
-}
-
-/* (the copy its callers reach, through segment 0) */
-LIFTED_FAR(nation_gather_statistics_alias) /* void (int nation) */
 {
     actions_frame_open(0x18, 1);
     gather_statistics_body();

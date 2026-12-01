@@ -1,5 +1,5 @@
-/* Two functions of the overlays reached only through the overlay manager's table, which nothing
- * in the program calls: the king's welcome (overlay 04) and an empty function (overlay 25). */
+/* A function of the overlays reached only through the overlay manager's table, which nothing in
+ * the program calls: the king's welcome (overlay 04). */
 #include "frame.h"
 
 enum {
@@ -18,10 +18,4 @@ LIFTED_FAR_UNCHECKED(king_welcome_show) /* void (void) */
     AX = KING_WELCOME_SECTION;
     DX = 0;
     call_far_function(message_show, 0);
-}
-
-/* Does nothing. */
-LIFTED_FAR(empty_function_25) /* void (void) */
-{
-    return_nothing();
 }

@@ -1194,20 +1194,6 @@ LIFTED_FAR(selected_colony_nth_buildable) /* int (int n) */
     AX = (uint16_t)found;
 }
 
-/* The same as nation_has_founding_father (another copy of it). */
-LIFTED_FAR(nation_has_founding_father_2) /* int (int nation, int father) */
-{
-    int16_t nation = (int16_t)arg_far(0), father = (int16_t)arg_far(1);
-    if (father < 0)
-        AX = 1;
-    else if (nation >= EUROPEAN_NATION_COUNT)
-        AX = 0;
-    else
-        AX = data_byte((uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_FATHERS +
-                                  (father >> 3))) &
-             (uint8_t)(1 << (father & 7));
-}
-
 /* ---- colonists at work ---- */
 
 static int is_human_nation(uint16_t nation)

@@ -621,7 +621,7 @@ static void nation_process_turn_body(void)
     for (int16_t colony = (int16_t)(data_word(COLONY_COUNT) - 1); colony >= 0; colony--)
         if (colony_byte_of(colony, COLONY_NATION) == (uint8_t)nation)
             CALLF(colony_process_turn, U16(colony));
-    CALLF(nation_gather_statistics_alias, U16(nation));
+    CALLF(nation_gather_statistics, U16(nation));
     CALLF(nation_update_rebel_sentiment, U16(nation));
     if ((data_byte(AI_COLONIES_NEAR_PRIVATEERS) || data_byte(AI_COLONIES_NEAR_SHIPS) > 3) &&
         data_byte((uint16_t)(NATION_UNIT_TYPE_COUNTS + nation * UNIT_TYPE_COUNT + FRIGATE)) == 0 &&
@@ -752,14 +752,14 @@ static void colony_goods_turn(int16_t nation, int16_t before[16], int16_t spoili
                     rate = (int8_t)data_byte((uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_TAX_RATE));
                     CALLF(status_append_number, U16(rate));
                     CALLF0(status_remove_last_character);
-                    CALLF(status_append_message_label_2, CMESSAGE_TAX);
+                    CALLF(status_append_message_label, CMESSAGE_TAX);
                     CALLF(status_append_number, U16(tax));
                     CALLF0(status_remove_last_character);
-                    CALLF(status_append_message_label_2, CMESSAGE_NET);
+                    CALLF(status_append_message_label, CMESSAGE_NET);
                     CALLF(status_append_number, U16(income));
                 }
                 if (player_colony())
-                    CALLF(colony_screen_status_show, 1, 0x78, 0);
+                    CALLF(status_show_and_draw, 1, 0x78, 0);
             }
         }
         if (cargo != FOOD)
@@ -1396,8 +1396,8 @@ static void game_check_end_conditions_body(void)
 {
     int go_on = 1;
     if (independence_declared())
-        CALLF(nation_gather_statistics_alias, data_word(TORY_NATION));
-    CALLF(nation_gather_statistics_alias, data_word(PLAYER_NATION));
+        CALLF(nation_gather_statistics, data_word(TORY_NATION));
+    CALLF(nation_gather_statistics, data_word(PLAYER_NATION));
     uint16_t count = (uint16_t)(NATION_COLONY_COUNTS + data_word(PLAYER_NATION));
     set_data_byte(count, 0);
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++)

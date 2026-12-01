@@ -11,3 +11,64 @@
 0b68:043a
 0c32:000c # critical_error_handler (int 24h, installed by game_file_test_open)
 0e2d:0213 # crt_divide_error_handler (int 0, installed by _cinit)
+
+# Functions nothing in the program calls by their address: no call reaches them, or only
+# jumps from other functions' code (crt_fatal_error, crt_atol, map_view_set_zoom). C replaces
+# them (src/game), so their originals are recompiled too, to be checked against.
+0119:01d8 # status_append_long
+015b:0092 # text_append_highlight_on
+015b:00a2 # text_append_highlight_off
+015b:00fc # text_append_highlighted_table_string
+015b:035c # large_text_draw
+035c:00c4 # map_distance_max
+035c:00f4 # map_distance_max_between
+0372:003c # wait_for_key
+048f:01dc # map_set_region
+04f4:00a2 # map_is_forested
+0537:012e # unit_nth_on_tile
+0537:01dc # unit_count_on_tile
+0537:0204 # unit_stack_count_type
+0537:043e # unit_stack_swap
+0537:0ab0 # map_find_adjacent_foreign_unit
+06fb:0258 # colony_land_region
+06fb:04c0 # selected_colony_covers_tile
+06fb:0ed4 # selected_colony_colonist_experience_level
+06fb:13e2 # selected_colony_count_experts_at_their_job
+06fb:14e4 # selected_colony_building_family_slot
+06fb:1526 # selected_colony_building_slot
+06fb:1782 # map_has_flags
+06fb:17ba # map_count_neighbours_with_flags
+06fb:3620 # selected_colony_unload_unit_hold
+0a94:0040 # aux_surface_plot
+0b1a:007a # palette_cycle_step
+0c0b:003c # string_append_newline
+0d3e:000e # wait_vertical_retrace
+0e2d:0223 # crt_fatal_error
+0e2d:04f0 # crt_fprintf
+0e2d:0750 # crt_putchar
+0e2d:0ba2 # crt_filelength
+0e2d:223c # crt_atol
+116f:0046 # sound_card_index
+1198:0048 # xms_initialize
+bda3:1d28 # european_market_lower_price
+c7eb:003c # nation_lacks_founding_father
+c7eb:00e0 # nation_count_fathers_in_category
+cc41:0b26 # map_tile_fishing_value
+cffe:15a4 # form_load_colors
+d16c:0092 # tribe_declare_war
+d6c3:03a6 # ai_local_goals_clear
+e924:06c2 # trade_route_delete
+ef45:0f7a # map_view_redraw_selected_unit
+ef45:1028 # map_view_set_zoom
+ef45:14a4 # map_tile_orthogonal_neighbours_with_flags
+ef45:163c # map_tile_draw_phys0_sprite_behind
+f158:00fc # pedia_swap_entries
+f41a:095a # message_enable_all_elements
+f41a:388a # message_load_colors
+f7e0:1456 # map_save
+f7e0:1560 # map_create_empty
+fe08:020a # madspack_set_compression
+fe08:048a # madspack_set_work_buffer
+fef2:02b4 # debug_log
+ff5f:040a # memory_resize
+ff5f:05cc # arena_free

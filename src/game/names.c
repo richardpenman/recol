@@ -52,7 +52,7 @@ static void read_terrain_type(uint16_t type)
         set_data_byte(U(record + TERRAIN_TYPE_YIELDS + i), (uint8_t)read_number());
 }
 
-static void names_read_terrain_type_body(void) /* void (int type) */
+LIFTED_FAR(names_read_terrain_type) /* void (int type) */
 {
     PUSH(BP);
     BP = SP;
@@ -62,8 +62,6 @@ static void names_read_terrain_type_body(void) /* void (int type) */
     frame_leave();
     start_return_void();
 }
-LIFTED_FAR(names_read_terrain_type) { names_read_terrain_type_body(); }
-LIFTED_FAR(names_read_terrain_type_alias) { names_read_terrain_type_body(); }  /* (the same code reached from segment 0) */
 
 /* ---- NAMES.TXT ---- */
 
@@ -280,11 +278,6 @@ LIFTED_FAR(names_load) /* void (void) */
     names_load_body();
     start_return_void();
 }
-LIFTED_FAR(names_load_alias) /* (the same code reached from segment 0) */
-{
-    names_load_body();
-    start_return_void();
-}
 
 /* ---- the buildings and the purchases ---- */
 
@@ -311,11 +304,6 @@ LIFTED_FAR_POPPING(building_set_levels, 4) /* void (int building in AX, int prev
     set_building_levels();
     start_return_void();
 }
-LIFTED_FAR_POPPING(building_set_levels_alias, 4)
-{
-    set_building_levels();
-    start_return_void();
-}
 
 /* What Europe sells: purchase n (argument) is a unit type (DX) at a price (BX), with two bytes
  * (arguments); AL goes into the byte before the record. */
@@ -333,11 +321,6 @@ static void set_purchase(void)
     DX = n;
 }
 LIFTED_FAR_POPPING(cargo_set_attributes, 6) /* void (AL, int unit_type in DX, int price in BX, int n, int a, int b) */
-{
-    set_purchase();
-    start_return_void();
-}
-LIFTED_FAR_POPPING(cargo_set_attributes_alias, 6)
 {
     set_purchase();
     start_return_void();

@@ -200,7 +200,7 @@ static void unload_all_cargo_body(void)
         CALLF(status_append_table_string, cargo_name(cargo));
         CALLF(status_append_label, STATUS_LABEL_IN);
         CALLF(status_append, U16(colony_record() + COLONY_NAME), DS);
-        CALLF(map_status_show_now, 1, 0x78, 0);
+        CALLF(status_show_and_draw, 1, 0x78, 0);
     } else {
         if (CALLF(european_market_boycotted, cargo) && !CALLF(europe_offer_lift_boycott, cargo)) {
             actions_return_word(1);
@@ -286,7 +286,7 @@ static void load_colony_goods_body(void)
     CALLF(status_append_table_string, cargo_name(U16(chosen)));
     CALLF(status_append_label, STATUS_LABEL_ONTO);
     CALLF(status_append_table_string, unit_type_word_name(unit_type_of(unit)));
-    CALLF(map_status_show_now, 1, 0x78, 0);
+    CALLF(status_show_and_draw, 1, 0x78, 0);
     actions_return_word(0);
 }
 

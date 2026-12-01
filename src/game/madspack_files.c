@@ -61,7 +61,7 @@ LIFTED_FAR(madspack_set_work_buffer) /* void (void far *buffer, void (far *relea
     DX = arg_far(3);
 }
 
-static void release_work_buffer(void)
+LIFTED_FAR(madspack_release_work_buffer) /* void (void) */
 {
     uint16_t offset = data_word(MADSPACK_WORK_BUFFER_RELEASE), segment = data_word(MADSPACK_WORK_BUFFER_RELEASE + 2);
     AX = (uint16_t)(segment | offset);
@@ -73,12 +73,10 @@ static void release_work_buffer(void)
     call_stored_procedure(MADSPACK_WORK_BUFFER_RELEASE, 0, 0);
     SP = entry;
 }
-LIFTED_FAR(madspack_release_work_buffer) /* void (void) */ { release_work_buffer(); }
-LIFTED_FAR(madspack_release_work_buffer_alias) { release_work_buffer(); }
 
 /* A stored entry: the input copied to the output a buffer at a time while the input limit is
  * positive: 0, or 4 when a read came short. */
-static void copy_stored(void)
+LIFTED_FAR(madspack_copy_stored) /* int (void) */
 {
     uint16_t entry = SP;
     uint16_t count = (uint16_t)(entry - 4);    /* the original's [bp - 2] */
@@ -108,13 +106,11 @@ static void copy_stored(void)
     DI = di;
     AX = failed;
 }
-LIFTED_FAR(madspack_copy_stored) /* int (void) */ { copy_stored(); }
-LIFTED_FAR(madspack_copy_stored_alias) { copy_stored(); }
 
 /* Moves the entry's data with the coder for its compression: AX 0 compressing, 1 decompressing
  * (DX: 0 to the output procedure, 1 to a file, 2 from memory), above: a stored copy. The coder's
  * result. */
-static void run_method(void)
+LIFTED_FAR(madspack_run_method) /* int (int method in AX, int target in DX) */
 {
     uint16_t method = AX, target = DX;
     uint16_t entry = SP;
@@ -150,8 +146,6 @@ static void run_method(void)
     }
     SP = entry;
 }
-LIFTED_FAR(madspack_run_method) /* int (int method in AX, int target in DX) */ { run_method(); }
-LIFTED_FAR(madspack_run_method_alias) { run_method(); }
 
 /* fwrite for a far buffer, in pieces of at most 0xf000 bytes (the buffer argument advanced in
  * place): `count` items of `size` bytes (DX:AX) to the stream at BX. The items written. */

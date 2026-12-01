@@ -730,7 +730,7 @@ static int16_t enter_foreign_colony(int16_t unit, int16_t colony)
     return done;
 }
 
-static void enter_foreign_colony_framed(void)
+LIFTED_FAR_CHECKED_WHEN(unit_enter_foreign_colony, !is_human_european(S16(unit_nation_of(S16(arg_far(0)))))) /* int (int unit, int colony) */
 {
     int16_t unit = S16(arg_far(0)), colony = S16(arg_far(1));
     uint16_t saved = frame_open(4);
@@ -739,12 +739,3 @@ static void enter_foreign_colony_framed(void)
     AX = U16(done);
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_enter_foreign_colony, !is_human_european(S16(unit_nation_of(S16(arg_far(0)))))) /* int (int unit, int colony) */
-{
-    enter_foreign_colony_framed();
-}
-
-LIFTED_FAR_CHECKED_WHEN(unit_enter_foreign_colony_alias, !is_human_european(S16(unit_nation_of(S16(arg_far(0))))))
-{
-    enter_foreign_colony_framed();
-}

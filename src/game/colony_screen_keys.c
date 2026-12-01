@@ -313,14 +313,14 @@ LIFTED_FAR_UNCHECKED(colony_screen_handle_key) /* void (int key) */
             call_far_function(colony_unload_cargo, 3, selected_ship_unit(), data_byte(COLONY_SCREEN_SELECTED_GOODS),
                               key == '_');
         else
-            call_far_function(colony_screen_status_cargo, 3, 5, 0x78, 0);
+            call_far_function(status_show_message_label, 3, 5, 0x78, 0);
         break;
     case '+': case '=':
         if (data_word(SELECTED_COLONY_CARRIER_COUNT))
             call_far_function(colony_load_cargo, 4, selected_ship_unit(), data_byte(COLONY_SCREEN_SELECTED_GOODS), 1,
                               key == '+');
         else
-            call_far_function(colony_screen_status_cargo, 3, 5, 0x78, 0);
+            call_far_function(status_show_message_label, 3, 5, 0x78, 0);
         break;
     case 'b': case 'c': case 'B': case 'C':
         if (data_byte(COLONY_SCREEN_INFO_MODE) != INFO_BUILDING) {

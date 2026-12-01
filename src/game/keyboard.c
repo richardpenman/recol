@@ -4,9 +4,8 @@
 #include "game.h"
 #include "lift.h"
 
-/* Whether a key is waiting (int 16h, function 1: ZF clear). The same code is reached at two
- * addresses (0bf3:0042 and 0bf7:0002). */
-static void key_waiting(void)
+/* Whether a key is waiting (int 16h, function 1: ZF clear). */
+LIFTED_FAR(key_available) /* int (void) */
 {
     PUSH(BP);
     BP = SP;
@@ -15,16 +14,6 @@ static void key_waiting(void)
     AX = ZF() ? 0 : 1;
     SP = BP;
     BP = POP();
-}
-
-LIFTED_FAR(bios_key_available) /* int (void) */
-{
-    key_waiting();
-}
-
-LIFTED_FAR(key_available) /* int (void) */
-{
-    key_waiting();
 }
 
 /* The next key (waited for): its character, or 0x100 + its scan code for an extended key. */

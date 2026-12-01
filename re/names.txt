@@ -1,6 +1,11 @@
 # Descriptive names of VICEROY.EXE's functions: "ADDRESS_NAME NAME", the address name being the
 # one tools/recomp/recomp.py gives otherwise (res_SEG_OFF for the resident code, SEG relative to
 # the load segment; ovlNN_SEG_OFF in overlay NN). The generated C and src/game use these names.
+# Each function has one name, at the segment:offset its own code is linked for (a function
+# reached through another spelling of the same linear address is the same function); an entry
+# stub (a far jump to a function) is not a function. "ADDRESS_NAME NAME copy" gives a copy of a
+# function: the same bytes at another address, whose callers call NAME (the recompiler checks
+# that the bytes are the same and do not depend on where they are).
 
 # Microsoft C run-time library (segment 0d1d)
 res_0d1d_0528 crt_fread
@@ -240,6 +245,9 @@ ovl23_0000_37cc message_show_with_european
 res_0b70_003a screen_show_rectangle
 res_0d11_001c surface_copy_to_vga
 res_0d1d_0132 screen_dissolve
+res_0d1d_0016 screen_dissolve_pixels
+res_0d1d_00ca screen_dissolve_calibrate
+res_0d1d_00ff screen_dissolve_frame_pixels
 res_0c36_000a sprite_draw
 res_0009_017e status_append
 res_0009_01a2 status_append_table_string
@@ -391,24 +399,24 @@ res_037f_003c map_offset_within_radius
 res_05eb_23f2 selected_colony_tile_in_reach
 ovl11_0000_0356 village_find_nearest
 ovl28_0079_000c file_write_far_block
-ovl08_0000_1c76 byte_add_capped
+ovl08_01c7_0006 byte_add_capped
 ovl04_0000_0016 european_market_buy_price
 ovl04_0000_0040 european_market_sell_price
 ovl04_0000_0666 europe_nth_ship
 ovl04_0000_05e8 european_market_boycotted
 ovl04_0000_05fc europe_count_ships
-ovl04_0000_19f8 status_append_message_label
+ovl04_0000_19f8 status_append_message_label copy
 res_05eb_3650 selected_colony_can_build
 ovl26_011e_1418 cargo_set_attributes
 res_05eb_09c0 selected_colony_count_tile_units
 res_05eb_1f72 selected_colony_compute_production
 res_05eb_394c selected_colony_recompute
-ovl02_0000_2eb2 status_append_message_label_2
+ovl02_0000_2eb2 status_append_message_label
 ovl15_0000_102a message_set_great_text
 ovl05_0000_0000 report_load_background
 ovl27_006c_000e picture_load
 ovl27_0061_000c picture_load_into_surface
-ovl04_0000_0836 europe_screen_restore_background
+ovl04_0000_0836 screen_restore_background copy
 ovl22_0000_0424 screen_draw_wood_panel
 ovl14_0000_0214 selected_colony_try_to_build
 ovl21_0000_1028 map_view_set_zoom
@@ -573,8 +581,7 @@ ovl31_0000_00be surface_restore_area
 
 # The colony screen (overlay 02), Europe and the European market (04), the advisers' reports,
 # the score and the Hall of Fame (05), unit orders, pioneers, trade routes and the voyages to and
-# from Europe (08). Overlay 08's segments 0138 and 01c7 and overlay 05's segment 02b1 are also
-# reached from segment 0: those copies are the _alias names
+# from Europe (08).
 ovl02_0000_2e2a colony_screen_redraw
 ovl02_0000_2d90 colony_screen_redraw_and_check_shortage
 ovl02_0000_6cd4 colony_screen_run
@@ -583,7 +590,7 @@ ovl02_0000_2d0e colony_screen_reload
 ovl02_0000_05b6 colony_screen_load_picture
 ovl02_0000_05b0 colony_screen_place_buildings_entry
 ovl04_0000_086c europe_load_picture
-ovl02_0000_0a3e colony_screen_restore_background
+ovl02_0000_0a3e screen_restore_background
 ovl02_0000_2d1c colony_screen_blink
 ovl02_0000_0332 selected_colony_sort_colonists
 ovl02_0000_0ba8 colony_screen_draw_land
@@ -614,7 +621,6 @@ ovl05_0000_20b4 report_naval_title
 ovl05_02b1_0092 report_score
 ovl05_02b1_000e score_load_background
 ovl05_02b1_0048 score_draw_next_icon
-ovl05_0000_2b58 score_draw_next_icon_alias
 ovl05_02b1_0b70 score_show_exploits
 ovl05_02b1_0f56 hall_of_fame_show
 ovl05_02b1_14a8 game_end_show_score
@@ -650,9 +656,7 @@ ovl04_0000_4884 europe_recruit
 ovl04_0000_41ce europe_train
 ovl04_0000_4b50 europe_purchase
 ovl04_0000_4df4 europe_screen_click_buttons
-ovl08_01c7_0006 byte_add_capped_alias
-ovl08_0000_1c88 nation_gather_statistics
-ovl08_01c7_0018 nation_gather_statistics_alias
+ovl08_01c7_0018 nation_gather_statistics
 ovl08_0000_0000 nation_next_colony_name
 ovl08_0000_0158 unit_use_pioneer_tools
 ovl08_0000_00ca nation_auto_buy_native_land
@@ -667,21 +671,13 @@ ovl08_0000_0f60 unit_unload_all_cargo
 ovl08_0000_11a4 unit_load_colony_goods
 ovl08_0138_0002 voyage_leg_turns
 ovl08_0138_007a unit_sail_to_europe
-ovl08_0000_13fa unit_sail_to_europe_alias
 ovl08_0138_0346 unit_sail_from_europe
-ovl08_0000_16c6 unit_sail_from_europe_alias
 ovl08_0138_015e unit_head_for_sea_lane
-ovl08_0000_14de unit_head_for_sea_lane_alias
 ovl08_0138_03d0 voyage_advance
-ovl08_0000_1750 voyage_advance_alias
 ovl08_0138_0434 map_is_free_sea_lane
-ovl08_0000_17b4 map_is_free_sea_lane_alias
 ovl08_0138_048e unit_arrive_from_europe
-ovl08_0000_180e unit_arrive_from_europe_alias
 ovl08_0138_064e voyage_land_arriving_ships
-ovl08_0000_19ce voyage_land_arriving_ships_alias
 ovl08_0138_06ba nation_advance_voyages
-ovl08_0000_1a3a nation_advance_voyages_alias
 ovl02_0000_4da6 colony_unload_cargo
 ovl02_0000_4b62 colony_load_cargo
 
@@ -751,7 +747,7 @@ ovl22_0000_203c pedia_show_misc
 ovl22_0000_214a pedia_draw_index
 ovl22_0000_2322 pedia_fill_category
 ovl22_027e_0062 woodcut_show
-ovl22_027e_0004 screen_clear_and_show
+ovl22_027e_0004 screen_clear copy
 ovl01_0000_3b68 human_turn_run
 ovl01_0000_3802 map_process_input
 ovl01_0000_3ae6 selected_unit_follow_orders
@@ -937,7 +933,7 @@ ovl16_0000_0ec0 unit_stack_lose_battle
 ovl16_0000_0f14 tribe_raid_colony
 ovl16_0000_172c unit_try_promote
 ovl16_0000_16ea specialty_after_promotion
-ovl16_0000_1906 nation_empty_hook
+ovl16_0000_1906 empty_function copy
 ovl16_0000_1908 unit_cash_treasure
 ovl17_0000_0000 combat_show_analysis
 ovl15_0000_153e nations_negotiate
@@ -1030,7 +1026,7 @@ res_05eb_3956 selected_colony_update
 res_05eb_26e4 selected_colony_compute_native_claims
 res_0009_02cc status_draw
 res_0009_0402 status_show_now
-res_0984_043a map_status_show_now
+res_0984_043a status_show_and_draw
 res_0984_045a status_append_label
 res_0984_046e status_show_label
 res_0984_053a status_show_unit_sailing
@@ -1167,7 +1163,7 @@ ovl02_0000_21da colony_screen_draw_production_buttons
 ovl02_0000_22b6 colony_screen_draw_production
 ovl02_0000_2484 colony_screen_carrier_slot_position
 ovl02_0000_289e colony_screen_outline_goods_cell
-ovl02_0000_2e92 colony_screen_status_show
+ovl02_0000_2e92 status_show_and_draw copy
 ovl02_0000_4284 colony_screen_drag_colonist
 ovl02_0000_42be colony_screen_drag_goods
 ovl02_0000_42f2 colony_screen_end_drag
@@ -1201,7 +1197,7 @@ ovl02_0000_4a1c colony_screen_click_info_tabs
 ovl02_0000_2b66 colony_screen_draw_tab_icons
 ovl02_0000_2c3c colony_screen_draw_info_tabs
 ovl02_0000_2b2c colony_screen_tab_metrics
-ovl02_0000_2ec6 colony_screen_status_cargo
+ovl02_0000_2ec6 status_show_message_label
 ovl04_0000_55b6 europe_screen_run
 ovl04_0000_5580 europe_screen_update
 ovl04_0000_4e8e europe_screen_handle_mouse
@@ -1223,8 +1219,8 @@ ovl04_0000_0e16 europe_screen_draw_ship
 ovl04_0000_14e2 europe_screen_draw_dock_unit
 ovl04_0000_1660 europe_screen_button_size
 ovl04_0000_1696 europe_screen_draw_button
-ovl04_0000_19d8 europe_screen_status_show
-ovl04_0000_1a0c europe_screen_status_cargo
+ovl04_0000_19d8 status_show_and_draw copy
+ovl04_0000_1a0c status_show_message_label copy
 ovl04_0000_1a30 europe_screen_status_trade
 ovl04_0000_1b9e europe_screen_drag_goods
 ovl04_0000_1c64 europe_screen_drag_ship
@@ -1247,7 +1243,7 @@ res_03f1_000a map_reveal_tile
 res_024c_013c directions_adjacent
 res_02dd_0064 fill_with_background_pattern
 res_0984_03ca map_cursor_move
-res_030d_019c opening_menu_prepare
+res_030d_019c empty_function
 res_030d_019e program_run_opening
 res_030d_0222 program_run_closing
 res_0000_0000 string_table_create
@@ -1266,9 +1262,7 @@ res_0d1d_16fc crt_openfile
 res_0d1d_17e4 crt_stbuf
 res_0d1d_1857 crt_ftbuf
 res_0d1d_2702 crt_getbuf
-res_0d1d_2916 crt_malloc
 res_0d1d_2c65 crt_nmalloc
-res_0d1d_291c crt_free
 res_0d1d_2c44 crt_nfree
 res_0d1d_0a3e crt_fseek
 res_0d1d_0abe crt_fsetpos
@@ -1298,6 +1292,35 @@ res_0d1d_190a crt_flushall
 res_0d1d_328a crt_access
 res_0d1d_0213 crt_divide_error_handler
 res_0d1d_0223 crt_fatal_error
+# The C library's start (the program's entry, _astart) and its parts: _cinit, _setargv, _setenvp
+res_0d1d_0150 crt_start
+res_0d1d_0248 crt_cinit
+res_0d1d_128e crt_setargv
+res_0d1d_1420 crt_setenvp
+# execv's spawning: the PATH search, the extensions tried, the file's header, the command tail and
+# environment blocks, DOS's exec (the program replaced)
+res_0d1d_2586 crt_spawn_search_path
+res_0d1d_2b32 crt_spawn_try_extensions
+res_0d1d_299e crt_spawn_file
+res_0d1d_2c8e crt_spawn_build_blocks
+res_0d1d_2f06 crt_dos_exec
+# The library's helpers that only the originals of functions in C call: printf's (crt_output)
+# arguments, characters and digits; write's buffer to DOS; the near heap's search, last block, free
+# total, room and growth of the DOS block; sopen's attribute from the umask
+res_0d1d_1d79 crt_output_next_word
+res_0d1d_1d81 crt_output_next_long
+res_0d1d_1d8d crt_output_next_pointer
+res_0d1d_1daa crt_output_put_char
+res_0d1d_1dd4 crt_output_put_chars
+res_0d1d_1df2 crt_output_put_repeated
+res_0d1d_1e0e crt_output_convert_number
+res_0d1d_20b2 crt_write_flush
+res_0d1d_2922 crt_heap_search
+res_0d1d_221b crt_heap_last_block
+res_0d1d_24c6 crt_heap_free_total
+res_0d1d_2510 crt_heap_room_to_grow
+res_0d1d_21ca crt_heap_grow_dos_block
+res_0d1d_28f1 crt_sopen_attribute
 res_0c2e_0022 palette_write_range
 res_0a58_03ce mouse_pointer_hold_if_drawn
 res_0a58_036b mouse_store_position
@@ -1305,12 +1328,10 @@ ovl07_0131_002c colony_gun_unit_create
 ovl07_0131_00d0 colony_gun_unit_delete
 ovl07_0131_007e display_unit_create
 ovl07_0131_0002 colony_gun_type_set
-ovl07_0000_133c colony_gun_unit_create_alias
-ovl07_0000_138e display_unit_create_alias
 ovl26_0000_0000 menu_bar_create
 
 # Colony jobs, the mouse pointer and screen showing, madspack's procedures and FAB decoder, the sound
-# driver's hooks, and copies (_alias) of named functions in other overlays
+# driver's hooks
 ovl02_0000_2262 colony_screen_draw_change_button
 ovl02_0000_2eea colony_screen_status_transfer
 ovl02_0000_2f26 colony_screen_set_job_tile
@@ -1328,9 +1349,7 @@ ovl04_0000_4e78 europe_screen_click_exit
 ovl04_0642_0006 lfsr_step
 ovl01_0000_0b08 unit_order_abilities
 ovl08_01c7_0606 nation_count_specialties
-ovl08_0000_2276 nation_count_specialties_alias
 ovl08_01c7_06b6 tribe_gather_statistics
-ovl08_0000_2326 tribe_gather_statistics_alias
 ovl08_0000_0b26 map_tile_fishing_value
 ovl14_0000_0280 ai_colony_needs_better_factory
 ovl14_0000_02f4 selected_colony_unit_production_code
@@ -1344,16 +1363,13 @@ ovl26_011e_024c message_style_set_opening
 ovl26_011e_2758 screen_prepare_for_game
 ovl26_011e_276e screen_prepare_for_opening
 ovl28_0046_0014 madspack_release_work_buffer
-ovl28_0000_0474 madspack_release_work_buffer_alias
 ovl31_0021_0006 memory_call_hook
-ovl31_0000_0216 memory_call_hook_alias
 res_05eb_0bd4 selected_colony_set_manufacturing_demand
 res_05eb_0fea selected_colony_job_change_kind
 res_05eb_1604 colony_food_for_new_colonist
 res_05eb_28c8 selected_colony_place_colonist_on_best_tile
 res_05eb_3454 selected_colony_job_availability
 res_05eb_3620 selected_colony_unload_unit_hold
-res_05eb_3960 nation_has_founding_father_2
 res_0009_0004 status_kind_position
 res_024c_00c4 map_distance_max
 res_024c_00f4 map_distance_max_between
@@ -1388,7 +1404,6 @@ res_0a58_070f screen_show_copy_rows
 res_0b70_0002 screen_show_init
 res_0acb_0006 mouse_within_bounds
 res_0aea_000c key_alt_to_letter
-res_0ae3_0042 bios_key_available
 res_0afb_003c string_append_newline
 res_0bd4_0006 surface_replace_color
 res_0c83_0002 sprite_scaled_rectangle
@@ -1410,76 +1425,6 @@ res_10a5_0460 madspack_fab_decode_memory
 res_10a5_01c3 madspack_fab_refill_input
 res_10a5_01f7 madspack_fab_flush_output
 res_10a5_0424 madspack_fab_refill_input_2
-ovl06_0000_0ba2 war_unit_type_alias
-ovl06_0000_0c28 nation_withdraw_alias
-ovl06_0000_0ca8 nation_seize_units_in_europe_alias
-ovl06_0000_1032 tile_capture_rebel_units_alias
-ovl06_0000_112a selected_colony_defence_strength_alias
-ovl06_0000_11c6 tory_uprising_alias
-ovl06_0000_2048 intervention_declare_war_alias
-ovl06_0000_2862 nation_king_expand_ref_alias
-ovl06_0000_29ea nation_mobilize_continental_army_alias
-ovl06_0000_2f44 nation_update_rebel_sentiment_alias
-ovl06_0000_3084 menu_declare_independence_alias
-ovl07_0000_0dac unit_check_move_alias
-ovl15_0000_3e52 unit_enter_foreign_colony_alias
-ovl20_0000_0358 path_grid_cell_tile_alias
-ovl20_0000_06bc map_compute_site_values_alias
-ovl20_0000_08d4 map_generate_plot_land_alias
-ovl20_0000_096c map_generate_walk_diagonal_alias
-ovl20_0000_09e6 map_generate_walk_wide_alias
-ovl20_0000_0aec map_generate_walk_narrow_alias
-ovl20_0000_0b78 map_generate_add_landmass_alias
-ovl20_0000_0cb4 map_generate_try_lake_alias
-ovl21_0000_0602 map_view_clip_area_alias
-ovl21_0000_0678 map_view_copy_background_area_alias
-ovl21_0000_0718 map_view_dissolve_alias
-ovl21_0000_07ec map_view_show_area_alias
-ovl21_0000_0832 map_view_draw_villages_alias
-ovl21_0000_0b7c map_view_draw_unit_alias
-ovl21_0000_0c26 map_view_draw_selected_unit_alias
-ovl21_0000_0c58 map_view_draw_unit_or_selected_alias
-ovl21_0000_0cec map_view_draw_units_alias
-ovl21_0000_11d4 map_tile_count_land_neighbours_alias
-ovl21_0000_1334 map_tile_neighbours_with_terrain_bits_alias
-ovl21_0000_1394 map_tile_neighbours_with_raised_terrain_alias
-ovl21_0000_1404 map_tile_forest_at_offset_alias
-ovl21_0000_143e map_tile_forest_neighbours_alias
-ovl21_0000_1504 map_tile_neighbour_flags_mask_alias
-ovl21_0000_1578 map_tile_draw_phys0_sprite_alias
-ovl21_0000_15d8 map_tile_draw_terrain_sprite_alias
-ovl21_0000_169c map_tile_draw_terrain_sprite_behind_alias
-ovl21_0000_2048 map_view_draw_alias
-ovl21_0000_20de map_clear_occupant_nations_alias
-ovl25_0000_0e7c argument_skip_past_alias
-ovl25_0000_0ff8 config_load_alias
-ovl25_0000_10ca program_main_alias
-ovl25_0000_11b0 map_layers_init_surfaces_alias
-ovl25_0000_1208 map_allocate_layers_alias
-ovl25_0000_1316 map_load_alias
-ovl25_0000_15e4 map_load_size_and_allocate_alias
-ovl26_0000_1468 game_save_file_alias
-ovl26_0000_2560 names_read_terrain_type_alias
-ovl26_0000_25bc building_set_levels_alias
-ovl26_0000_25f8 cargo_set_attributes_alias
-ovl26_0000_2950 names_load_alias
-ovl26_0000_3504 viceroy_audience_show_alias
-ovl26_0000_353c new_game_create_alias
-ovl26_0000_3f26 program_run_alias
-ovl28_0000_04aa madspack_transfer_alias
-ovl28_0000_08a4 madspack_copy_stored_alias
-ovl28_0000_0922 madspack_run_method_alias
-ovl30_0000_0272 debug_warning_alias
-ovl30_0000_0372 palette_scale_down_alias
-ovl31_0000_0162 surface_allocate_alias
-ovl31_0000_019c surface_allocate_named_alias
-ovl31_0000_01de surface_free_alias
-ovl31_0000_0232 memory_allocate_named_alias
-ovl31_0000_03ba memory_free_alias
-ovl31_0000_04ce memory_largest_free_alias
-ovl31_0000_058e arena_init_alias
-ovl31_0000_0608 arena_allocate_alias
-ovl31_0000_0672 arena_shrink_alias
 # The last of the resident code: the colony screen's building slots (segment 05eb)
 res_05eb_14e4 selected_colony_building_family_slot
 res_05eb_1526 selected_colony_building_slot
@@ -1487,4 +1432,4 @@ res_05eb_15c6 job_building_kind
 res_0984_0040 aux_surface_plot
 # The overlays' last functions (reached only through the overlay manager's table)
 ovl04_0000_462e king_welcome_show
-ovl25_00e7_000a empty_function_25
+ovl25_00e7_000a empty_function copy

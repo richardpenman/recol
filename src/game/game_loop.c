@@ -94,8 +94,9 @@ LIFTED_FAR(game_autosave) /* void (void) */
     result_none();
 }
 
-/* (Nothing to do before the opening menu in this version.) */
-LIFTED_FAR(opening_menu_prepare) /* void (void) */
+/* Does nothing: the hook before the opening menu, after a village destroyed for treasure and after
+ * a rumour's treasure, all empty in this version (overlays 16 and 25 have copies of it). */
+LIFTED_FAR(empty_function) /* void (void) */
 {
     return_nothing();
 }

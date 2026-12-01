@@ -712,7 +712,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 set_message_number(0, (int16_t)(treasure * 100));
                 CALLF(music_change_mood, 2);
                 show_advisor(COMBAT_LOOT_SECTION, ADVISOR_MILITARY);
-                CALLF(nation_empty_hook, U16(nation));
+                CALLF(empty_function, U16(nation));
             } else
                 treasure = 0;
         } else

@@ -290,8 +290,8 @@ static void war_of_succession_body(void)
         if ((data_byte(mission) & 0x0f) == loser)
             set_data_byte(mission, (uint8_t)((data_byte(mission) & 0xf0) | (uint8_t)winner));
     }
-    CALLF(nation_gather_statistics_alias, U16(loser));
-    CALLF(nation_gather_statistics_alias, U16(winner));
+    CALLF(nation_gather_statistics, U16(loser));
+    CALLF(nation_gather_statistics, U16(winner));
     set_player_control(loser, 2);
     set_data_word(TORY_NATION, U16(loser));
     CALLF(map_view_redraw, 1);

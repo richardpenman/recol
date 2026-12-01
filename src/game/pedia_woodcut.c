@@ -7,14 +7,6 @@
  * widescreen.c (the map mode left first), which calls woodcut_show_body here. */
 #include "pedia.h"
 
-/* Clears the screen surface and shows it. */
-LIFTED_FAR(screen_clear_and_show) /* void (void) */
-{
-    AX &= 0xff00;
-    call_far_function_popping(surface_fill, 4, SURFACE_ARGS(SCREEN_SURFACE));
-    show_rectangle(0, 0, 0x140, 0xc8);
-}
-
 /* Sprite 1 of the sheet, placed by sprite 0's +8 and +10 words (its centre's x, its bottom). */
 LIFTED_NEAR(woodcut_draw_centred) /* void (SpriteSheet far *sheet) */
 {
@@ -96,7 +88,7 @@ void woodcut_show_body(void)
     FarPointer picture = load_sheet(name);
     if (far_pointer_is_null(picture))
         goto cleanup;
-    call_far_function(screen_clear_and_show, 0);
+    call_far_function(screen_clear, 0);
     if (!no_wait)
         set_data_word(PALETTE_CYCLING, 0);
     call_far_function_popping(palette_set, 2, palette, SS);
@@ -153,7 +145,7 @@ void woodcut_show_body(void)
     if (!no_wait) {
         call_far_function(keys_discard, 0);
         call_far_function(wait_for_key_or_click, 0);
-        call_far_function(screen_clear_and_show, 0);
+        call_far_function(screen_clear, 0);
     }
     WW(SS, (uint16_t)(BP - W_RESULT), 0);
 

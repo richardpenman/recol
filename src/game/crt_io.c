@@ -814,21 +814,7 @@ LIFTED_FAR(crt_nmalloc) /* void *_nmalloc(size_t size) */
     DI = di;
 }
 
-LIFTED_FAR(crt_malloc) /* void *malloc(size_t size) */
-{
-    uint16_t si = SI, di = DI;
-    AX = heap_allocate(arg_far(0));
-    SI = si;
-    DI = di;
-}
-
 LIFTED_FAR(crt_nfree) /* void _nfree(void *block) */
-{
-    heap_free(arg_far(0));
-    return_nothing();
-}
-
-LIFTED_FAR(crt_free) /* void free(void *block) */
 {
     heap_free(arg_far(0));
     return_nothing();
@@ -2215,7 +2201,7 @@ LIFTED_NEAR(crt_malloc_or_exit)
     uint16_t bx = BX, es = ES, error = CX, size = AX;
     uint16_t growth = data_word(BLOCK_SIZE);
     set_data_word(BLOCK_SIZE, 0x400);
-    AX = call_far_function(crt_malloc, 1, size);
+    AX = call_far_function(crt_nmalloc, 1, size);
     set_data_word(BLOCK_SIZE, growth);
     CX = error;
     DX = DS;

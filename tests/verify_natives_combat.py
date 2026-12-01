@@ -73,7 +73,7 @@ lines.append('quit\n')
 # Two games: every replacement checked; then the callers of others left unchecked (a call made
 # while another is checked is not checked itself), so that what they call is checked on its own.
 CALLERS = ['unit_check_contacts', 'nations_negotiate', 'nations_update_relations', 'unit_enter_foreign_colony',
-           'unit_enter_foreign_colony_alias', 'unit_enter_village', 'natives_process_turn', 'tribe_process_turn',
+           'unit_enter_village', 'natives_process_turn', 'tribe_process_turn',
            'village_process_turn', 'unit_attack', 'unit_stack_lose_battle', 'tribe_raid_colony', 'ai_colony_turn',
            'ai_nation_plan', 'ai_unit_plan', 'unit_speak_with_chief', 'unit_trade_with_village', 'unit_learn_from_village',
            'unit_demand_tribute', 'unit_trade_with_hostile_village', 'native_unit_move']
