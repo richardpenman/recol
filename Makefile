@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all build recomp run build/recol windows macos web-independent windows-independent macos-independent custom-template insn-test test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: all build recomp run build/recol windows macos web-independent standalone web-standalone windows-independent macos-independent custom-template insn-test test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -59,6 +59,17 @@ $(INDEP_DIR)/lift_table.c: re/names.txt $(GAME_SRC) tools/lift_table.py
 build/recol-independent: $(INDEP_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
 	$(CC) $(CFLAGS) -DRECOL_INDEPENDENT $(SDL_CFLAGS) -I src -I $(INDEP_DIR) -o $@ src/game_main.c $(DOS_SRC) \
 	  $(GAME_SRC) $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c $(SDL_LIBS) -lm
+
+# The standalone build (docs/STANDALONE.md): no VICEROY.EXE at all, no recompiled code and no
+# interpreter: the C of src/game alone, every call by address dispatched to it, the data segment
+# from src/game/data_segment.c. It still reads the game's pictures, sounds and texts at run time.
+SA_DIR := build/standalone
+$(SA_DIR)/lift_table.c: re/names.txt $(GAME_SRC) tools/lift_table.py
+	$(PYTHON) tools/lift_table.py --standalone $(SA_DIR)
+standalone: build/recol-standalone
+build/recol-standalone: $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	$(CC) $(CFLAGS) -DRECOL_STANDALONE $(SDL_CFLAGS) -I src -I $(SA_DIR) -o $@ src/game_main.c $(DOS_SRC) \
+	  $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c $(SDL_LIBS) -lm
 
 # The asset viewer (pictures, sprite sets) from the reconstructed MADS engine code.
 build/recol-viewer: src/viewer.c $(ENGINE_SRC) $(HDR)
@@ -124,6 +135,16 @@ build/web-independent/index.html: $(INDEP_DIR)/lift_table.c src/game_main.c $(DO
 	$(EMCC) $(WEBCFLAGS) -DRECOL_INDEPENDENT $(WEBLDFLAGS) $(WEB_JSPI) -I src -I $(INDEP_DIR) \
 	  -o build/web-independent/recol-jspi.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c
 	cp web/index.html build/web-independent/index.html
+
+# The browser version of the standalone build: build/web-standalone.
+web-standalone: build/web-standalone/index.html
+build/web-standalone/index.html: $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
+	@mkdir -p build/web-standalone
+	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_ASYNCIFY) -I src -I $(SA_DIR) \
+	  -o build/web-standalone/recol.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c
+	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_JSPI) -I src -I $(SA_DIR) \
+	  -o build/web-standalone/recol-jspi.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c
+	cp web/index.html build/web-standalone/index.html
 
 # The browser build in headless Chromium (Playwright): choose the game folder, start, screenshot.
 test-web: web
