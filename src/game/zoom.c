@@ -15,7 +15,8 @@
  * functions that work with 16 >> VIEW_ZOOM pixels (a unit's slide, the cursor's blink, a click on
  * the map) are run with the size instead.
  *
- * Outside the map mode, and at the original sizes, everything runs as the original. */
+ * Outside the map mode, and at the original sizes, everything runs as the original (its behaviour
+ * written in C: the *_body functions). */
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -324,14 +325,15 @@ static void draw_unit_full_size(const uint16_t record[4], void *context)
     AX = drawing->unit;
     DX = drawing->flags;
     BX = SPRITE_TILE_X;
-    call_far_function_popping(orig_unit_draw, 3, FULL_SCALE, FULL_TILE, SPRITE_TILE_Y);
+    call_far_function_popping(unit_draw_plain, 3, FULL_SCALE, FULL_TILE, SPRITE_TILE_Y);
     write_record(SCREEN_SURFACE, screen);
 }
 
 LIFTED_FAR_POPPING(unit_draw, 6) /* void (int unit in AX, int flags in DX, int x in BX, int scale, int width, int y) */
 {
     if (!reduced_scale(arg_far(0))) {
-        RUN_ORIGINAL(unit_draw, 6);
+        unit_draw_body();
+        return_nothing();
         return;
     }
     UnitDrawing drawing = {AX, DX};
@@ -351,7 +353,7 @@ static void draw_village_full_size(const uint16_t record[4], void *context)
     AX = drawing->index;
     DX = SPRITE_TILE_X;
     BX = SPRITE_TILE_Y;
-    call_far_function_popping(orig_village_draw, 5, FULL_SCALE, record[0], record[1], record[2], record[3]);
+    call_far_function_popping(village_draw_plain, 5, FULL_SCALE, record[0], record[1], record[2], record[3]);
 }
 
 static void draw_colony_full_size(const uint16_t record[4], void *context)
@@ -360,14 +362,15 @@ static void draw_colony_full_size(const uint16_t record[4], void *context)
     AX = drawing->index;
     DX = SPRITE_TILE_X;
     BX = SPRITE_TILE_Y;
-    call_far_function_popping(orig_colony_draw, 7, drawing->labelled, drawing->labelled, FULL_SCALE, record[0],
+    call_far_function_popping(colony_draw_plain, 7, drawing->labelled, drawing->labelled, FULL_SCALE, record[0],
                               record[1], record[2], record[3]);
 }
 
 LIFTED_FAR_POPPING(village_draw, 10) /* void (int village in AX, int x in DX, int y in BX, int scale, Surface) */
 {
     if (!reduced_scale(arg_far(0))) {
-        RUN_ORIGINAL(village_draw, 10);
+        village_draw_body();
+        return_nothing();
         return;
     }
     SettlementDrawing drawing = {AX, 0};
@@ -419,7 +422,8 @@ LIFTED_FAR_POPPING(colony_draw, 14) /* void (int colony in AX, int x in DX, int 
                                        int labelled, int scale, Surface) */
 {
     if (!reduced_scale(arg_far(2))) {
-        RUN_ORIGINAL(colony_draw, 14);
+        colony_draw_body();
+        return_nothing();
         return;
     }
     uint16_t colony = AX, labelled = arg_far(0);
@@ -526,10 +530,11 @@ static void surface_blit_records(int16_t from_x, int16_t from_y, uint16_t from, 
                               data_word((uint16_t)(from + 4)), data_word((uint16_t)(from + 6)));
 }
 
-/* unit_animate_move at a fine size: the unit slides from tile to tile a pixel a step, a tile's
- * size of steps in the time of the original's 16. */
+/* unit_animate_move: the unit slides from tile to tile a pixel a step, `steps` steps (the tile's
+ * size) `ticks_per_step` apart; the other unit (or -1: the one it attacks, say) is drawn on its
+ * tile meanwhile, and again after (with flag 0x10) under the unit back on its tile. */
 static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t from_x, int16_t from_y, int16_t to_x,
-                       int16_t to_y)
+                       int16_t to_y, int16_t steps, int32_t ticks_per_step)
 {
     call_far_function(map_view_redraw_area, 5, (uint16_t)from_x, (uint16_t)from_y, (uint16_t)from_x,
                       (uint16_t)from_y, 1);
@@ -537,7 +542,6 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
     int16_t columns = to_x != from_x ? 2 : 1, rows = to_y != from_y ? 2 : 1;
     int16_t tile_width = word_at(VIEW_TILE_PIXELS_COPY), tile_height = word_at(VIEW_TILE_PIXELS);
     int16_t width = (int16_t)(tile_width * columns), height = (int16_t)(tile_height * rows);
-    int16_t steps = (int16_t)zoom_tile_pixels();
     call_far_function(map_view_copy_background_area, 4, (uint16_t)left, (uint16_t)top, (uint16_t)columns,
                       (uint16_t)rows);
     call_far_function(map_view_draw_units, 4, (uint16_t)left, (uint16_t)top, (uint16_t)columns, (uint16_t)rows);
@@ -561,7 +565,6 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
     set_data_word(TIMER_TICKS, 0);
     set_data_word(TIMER_TICKS + 2, 0);
     uint32_t last = timer_now();
-    int32_t ticks_per_step = ((data_word(HEADER_FLAGS) & HEADER_FLAG_FAST_SLIDE) ? 8 : 10) * FULL_TILE / steps;
     for (int16_t step = 0; step < steps; step++) {
         surface_blit_records(0, 0, UNIT_SLIDE_SAVE_SURFACE, pixel_x, pixel_y, SCREEN_SURFACE, width, height);
         draw_unit_at(unit, flags, unit_x, unit_y);
@@ -598,12 +601,29 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
 LIFTED_FAR_UNCHECKED(unit_animate_move) /* void (int unit, int flags, int other_unit, int from_x, int from_y,
                                            int to_x, int to_y) */
 {
-    if (!zoom_is_fine()) {
-        RUN_ORIGINAL(unit_animate_move, 0);
-        return;
+    /* the original's: 16 >> VIEW_ZOOM steps, 10 ticks apart at zoom 0 (8 with the fast slide),
+     * twice as many at each level after; at a fine size, a tile's size of steps in the time of
+     * the original's 16 */
+    uint16_t ticks = (data_word(HEADER_FLAGS) & HEADER_FLAG_FAST_SLIDE) ? 8 : 10;
+    uint8_t zoom = data_byte(VIEW_ZOOM) & 0x1f;
+    int16_t steps = (int16_t)(FULL_TILE >> zoom);
+    int32_t ticks_per_step = (int16_t)(uint16_t)((uint32_t)ticks << zoom);
+    if (zoom_is_fine()) {
+        steps = (int16_t)zoom_tile_pixels();
+        ticks_per_step = ticks * FULL_TILE / steps;
     }
-    slide_unit(arg_far(0), arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3), (int16_t)arg_far(4),
-               (int16_t)arg_far(5), (int16_t)arg_far(6));
+    PUSH(BP);
+    BP = SP;
+    SP = (uint16_t)(SP - 0x24);
+    PUSH(DI);
+    PUSH(SI);
+    slide_unit(RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 8)), (int16_t)RW(SS, (uint16_t)(BP + 0xa)),
+               (int16_t)RW(SS, (uint16_t)(BP + 0xc)), (int16_t)RW(SS, (uint16_t)(BP + 0xe)),
+               (int16_t)RW(SS, (uint16_t)(BP + 0x10)), (int16_t)RW(SS, (uint16_t)(BP + 0x12)), steps, ticks_per_step);
+    SI = POP();
+    DI = POP();
+    SP = BP;
+    BP = POP();
     return_nothing();
 }
 
@@ -625,7 +645,7 @@ LIFTED_FAR_UNCHECKED(map_view_handle_click) /* void (void) (not checked: it can 
         set_data_word(MOUSE_X, Zoom.given_x);
         set_data_word(MOUSE_Y, Zoom.given_y);
     }
-    RUN_ORIGINAL(map_view_handle_click, 0);
+    map_view_handle_click_body();
     if (getenv("RECOL_WIDE_DEBUG"))
         fprintf(stderr, "click (%d, %d) given (%d, %d): view %d,%d margin %d,%d tile %d cursor %d,%d\n",
                 (int16_t)Zoom.real_x, (int16_t)Zoom.real_y, (int16_t)Zoom.given_x, (int16_t)Zoom.given_y,
@@ -649,11 +669,18 @@ void zoom_mouse_restore(void)
 
 /* ---- zooming ---- */
 
+/* map_view_zoom_to as the original (map_input.c), called as a far function. */
+static void map_view_zoom_to_plain(void)
+{
+    map_view_zoom_to_body();
+    RET_FAR(0);
+}
+
 /* The view at another tile size (the original zoom functions do the rest). */
 static void zoom_to_tile(int16_t tile)
 {
     set_tile(tile);
-    call_far_function(orig_map_view_zoom_to, 1, (uint16_t)Zoom.zoom);
+    call_far_function(map_view_zoom_to_plain, 1, (uint16_t)Zoom.zoom);
 }
 
 /* The menu's zoom levels (and anything else zooming to a level): its original size. */
@@ -664,7 +691,7 @@ LIFTED_FAR_UNCHECKED(map_view_zoom_to) /* void (int zoom) (not checked: it redra
         zoom = zoom < 0 ? 0 : zoom > MAX_ZOOM ? MAX_ZOOM : zoom;
         set_tile((int16_t)(FULL_TILE >> zoom));
     }
-    RUN_ORIGINAL(map_view_zoom_to, 0);
+    map_view_zoom_to_body();
 }
 
 /* Zoom In and Zoom Out: in the map mode, a tile size at a time. */
@@ -672,7 +699,7 @@ LIFTED_FAR_UNCHECKED(menu_command_execute) /* void (int command) (not checked: d
 {
     uint16_t command = arg_far(0);
     if (!wide_map_mode() || (command != COMMAND_ZOOM_IN && command != COMMAND_ZOOM_OUT)) {
-        RUN_ORIGINAL(menu_command_execute, 0);
+        menu_command_execute_body();
         return;
     }
     int16_t tile = (int16_t)zoom_tile_pixels();

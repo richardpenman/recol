@@ -395,3 +395,113 @@ LIFTED_FAR_UNCHECKED(map_handle_key) /* int (void) */
     orders_frame_close();
     orders_return_word(taken);
 }
+
+/* ---- the map view's zoom and a click on it (as the originals; zoom.c lifts them for the map
+ * mode's finer zoom and runs these) ---- */
+
+/* The view at a zoom level (0 to 3, clamped: the argument becomes it), laid out again and
+ * redrawn around the cursor (recentred if need be). */
+void map_view_zoom_to_body(void)
+{
+    orders_frame_open(0, 0);
+    int16_t zoom = S16(orders_arg(0));
+    if (zoom < 0)
+        zoom = 0;
+    if (zoom > 3)
+        zoom = 3;
+    WW(SS, (uint16_t)(BP + 6), U16(zoom));
+    set_data_word(VIEW_ZOOM, U16(zoom));
+    CALLF0(map_view_layout);
+    uint16_t x = data_word(CURSOR_X), y = data_word(CURSOR_Y);
+    if (!CALLF(map_view_redraw_area, x, y, x, y, 0))
+        CALLF(map_view_redraw, 1);
+    orders_frame_close();
+}
+
+enum {
+    MOUSE_PRESS_CLOCK = 0x2d0a,     /* long: the clock at the last press on the map view */
+    MOUSE_HOLD_TICKS = 0x14,        /* held longer, the press drags the selected unit somewhere */
+    MOUSE_POINTER_GO_TO = 2,        /* the pointer's sprite meanwhile */
+};
+
+/* A press or a release on the map view (where it was pressed). The right button (out of view
+ * mode) enters the view mode; in view mode the cursor goes to the tile under the mouse. A press
+ * held long enough (the pointer changed) and released on a tile sends the selected unit there: a
+ * step to a next tile, else go-to orders. A plain release opens the player's colony on the tile
+ * (any colony with the whole map shown), or picks among the player's units there, or else centres
+ * the view on the tile. Returns whether the click opened or ordered something. */
+void map_view_handle_click_body(void)
+{
+    orders_frame_open(0x1e, 0);
+    uint16_t done = 0;
+    if (data_word(MOUSE_AREA) != data_word(MOUSE_PRESSED_AREA))
+        goto end;
+    int32_t now = clock_now();
+    if (data_word(MOUSE_PRESSED)) {
+        set_data_byte(MOUSE_POINTER_CHANGED, 0);
+        set_data_long(MOUSE_PRESS_CLOCK, now);
+        CALLF0(mouse_pointer_set_default);
+    }
+    if (!data_word(MOUSE_ACTIVE))
+        goto menu;
+    if (!data_word(VIEW_MODE) && data_word(MOUSE_RIGHT_PRESS) && !data_byte(MOUSE_POINTER_CHANGED))
+        CALLF0(view_mode_enter);
+    if (!data_word(VIEW_MODE) && (int32_t)((uint32_t)now - (uint32_t)data_long(MOUSE_PRESS_CLOCK)) > MOUSE_HOLD_TICKS) {
+        set_data_byte(MOUSE_POINTER_CHANGED, 1);
+        CALLF(mouse_pointer_set_sprite, MOUSE_POINTER_GO_TO);
+    }
+    /* the tile under the mouse, at the zoom level's tile size */
+    int16_t tile = (int16_t)(16 >> (data_byte(VIEW_ZOOM) & 0x1f));
+    int16_t x = (int16_t)(S16(data_word(MOUSE_X)) / tile - S16(data_word(VIEW_MARGIN_X)) + S16(data_word(VIEW_LEFT)));
+    int16_t y = (int16_t)(S16(data_word(MOUSE_Y) - VIEW_SCREEN_TOP) / tile - S16(data_word(VIEW_MARGIN_Y)) +
+                          S16(data_word(VIEW_TOP)));
+    if (data_word(VIEW_MODE) == 1 && (U16(x) != data_word(CURSOR_X) || U16(y) != data_word(CURSOR_Y))) {
+        if (data_word(CURSOR_SHOWN))
+            CALLF0(map_cursor_blink);
+        CALLF(map_cursor_set, U16(x), U16(y));
+        CALLF0(map_cursor_blink);
+        CALLF(status_panel_draw, 1, 0);
+    }
+    if (data_word(MOUSE_RELEASED) && data_byte(MOUSE_POINTER_CHANGED)) {
+        done = 1;
+        int16_t unit = selected_unit();
+        int16_t dx = (int16_t)(x - unit_byte(unit, UNIT_X)), dy = (int16_t)(y - unit_byte(unit, UNIT_Y));
+        CALLF0(mouse_pointer_set_default);
+        if ((dx < 0 ? -dx : dx) <= 1 && (dy < 0 ? -dy : dy) <= 1 && (dx || dy)) {
+            CALLF(selected_unit_move_by, U16(dx > 0 ? 1 : dx < 0 ? -1 : 0), U16(dy > 0 ? 1 : dy < 0 ? -1 : 0));
+        } else {
+            set_unit_orders(unit, ORDERS_GO_TO);
+            set_unit_byte(unit, UNIT_GOTO_X, (uint8_t)x);
+            set_unit_byte(unit, UNIT_GOTO_Y, (uint8_t)y);
+        }
+    }
+    if (!data_word(MOUSE_RELEASED) || data_byte(MOUSE_POINTER_CHANGED))
+        goto menu;
+    /* (the cursor or the unit shown steadily again) */
+    if (data_word(CURSOR_SHOWN) == (data_word(VIEW_MODE) == 0))
+        CALLF0(map_cursor_blink);
+    if (!data_word(MOUSE_RIGHT_PRESS)) {
+        int16_t colony = colony_on(x, y);
+        if (colony >= 0 && (data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_NATION)) ==
+                                data_byte(VIEWING_NATION) ||
+                            data_word(REVEAL_MAP))) {
+            CALLF(colony_screen_run, U16(colony));
+            done = 1;
+        } else {
+            AX = U16(x);
+            DX = U16(y);
+            int16_t stack = (int16_t)CALLF0(unit_stack_at);
+            if (stack >= 0 && unit_nation_of(stack) == data_byte(VIEWING_NATION)) {
+                CALLF(unit_stack_choose_active, U16(x), U16(y));
+                done = 1;
+            }
+        }
+    }
+    if (!done)
+        CALLF(map_view_centre_on, U16(x), U16(y), 1);
+menu:
+    CALLF0(orders_menu_update);
+end:
+    orders_frame_close();
+    AX = done;
+}

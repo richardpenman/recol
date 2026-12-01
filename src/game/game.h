@@ -261,6 +261,32 @@ uint8_t *zoom_surface_pixels(uint16_t handle, int32_t *stride);    /* its host s
 void zoom_mouse_restore(void);          /* the mouse's real place, if map_view_handle_click changed it */
 void zoom_cursor_blink(void);           /* map_cursor_blink at a fine tile size */
 
+/* The functions widescreen.c and zoom.c lift for the map mode, as the originals (run with the
+ * machine state of the call, without the final return, which their replacement makes). */
+void map_view_zoom_to_body(void);       /* map_input.c */
+void map_view_handle_click_body(void);
+void menu_command_execute_body(void);   /* menu_commands.c */
+void unit_draw_body(void);              /* icons.c; the *_plain ones return as the originals (retf n) */
+void unit_draw_plain(void);
+void village_draw_body(void);
+void village_draw_plain(void);
+void colony_draw_body(void);
+void colony_draw_plain(void);
+void screen_redraw_all_body(void);      /* map_cursor.c */
+void map_cursor_blink_body(void);
+void picture_load_body(void);           /* sprites.c */
+void picture_load_into_surface_body(void);
+void form_draw_bar_body(void);          /* forms.c */
+void message_run_body(void);            /* message_boxes.c (message_run removes its argument: retf 4) */
+void screen_dissolve_body(void);        /* screen_effects.c */
+void status_panel_draw_body(void);      /* status_panel.c */
+void status_panel_show_body(void);
+void status_panel_draw_terrain_line_body(void);
+void status_panel_draw_feature_line_body(void);
+void status_panel_draw_end_of_turn_body(void);
+void status_panel_draw_cargo_body(void);
+void status_panel_draw_background_body(void);
+
 /* The status line (segment 0009): text gathered word by word, then shown at the top. */
 enum {
     STATUS_TEXT = 0x2d54,           /* the text */
