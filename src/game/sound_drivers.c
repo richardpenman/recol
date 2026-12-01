@@ -7,7 +7,7 @@
 
 #include "sound_c_driver.h"
 
-static const SoundCDriver *const drivers[] = {&adlib_driver};
+static const SoundCDriver *const drivers[] = {&adlib_driver, &pas_driver};
 
 const SoundCDriver *c_driver;
 uint16_t c_driver_segment;
@@ -61,6 +61,68 @@ void c_driver_time_from_clock(void)
     DL = 0;
     AH = 0x2d;
     cpu_int(0x21);
+}
+
+/* ASOUND.COL's 0fe4, PSOUND.COL's 016a: the mixer driver found (once): its version, its entries
+ * (the first; the fifth if it has 4 or more). */
+void c_driver_mixer_pas_find(const CDriverMixerPas *mixer)
+{
+    if (db(mixer->found))
+        return;
+    AX = 0xbc00;
+    BX = 0x3f3f;
+    CX = 0;
+    DX = 0;
+    cpu_int(0x2f);
+    if (BH != 0x6d || CL != 0x76)
+        return;
+    AX = 0xbc01;
+    cpu_int(0x2f);
+    set_dw(mixer->version, BX);
+    set_dw(mixer->version_2, CX);
+    uint16_t es = ES, si = SI;
+    CX = 0;
+    AX = 0xbc03;
+    cpu_int(0x2f);
+    SI = BX;
+    ES = DX;
+    set_dw(mixer->calls, CX);
+    set_cw(mixer->call, RW(ES, SI));
+    set_cw((uint16_t)(mixer->call + 2), RW(ES, (uint16_t)(SI + 2)));
+    if (CX >= 4) {
+        set_cw(mixer->call_2, RW(ES, (uint16_t)(SI + 0x10)));
+        set_cw((uint16_t)(mixer->call_2 + 2), RW(ES, (uint16_t)(SI + 0x12)));
+    }
+    SI = si;
+    ES = es;
+    set_db(mixer->found, 1);
+}
+
+/* ASOUND.COL's 1151, 116e; PSOUND.COL's 02e6, 0303 (with 02e0's wait). */
+uint16_t c_driver_mixer_22_read(uint16_t music_port, uint8_t index)
+{
+    uint16_t flags = cpu_get_flags();
+    cli();
+    uint16_t port = (uint16_t)(2 + music_port);
+    out(port, 0xff);
+    out(port, index);
+    uint8_t value = in((uint16_t)(port + 1));
+    out((uint16_t)(port + 1), 0xfe);
+    cpu_set_flags(flags);
+    return (uint16_t)(index << 8 | value);
+}
+void c_driver_mixer_22_write(uint16_t music_port, uint8_t index, uint8_t value)
+{
+    uint16_t flags = cpu_get_flags();
+    cli();
+    uint16_t port = (uint16_t)(2 + music_port);
+    out(port, 0xff);
+    out(port, index);
+    out((uint16_t)(port + 1), value);
+    while (in(port) & 0xc0)
+        POLL();
+    out(port, 0xfe);
+    cpu_set_flags(flags);
 }
 
 #ifndef RECOL_STANDALONE

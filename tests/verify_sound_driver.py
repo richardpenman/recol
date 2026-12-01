@@ -19,8 +19,8 @@ fixed seed: the voyage, Jamestown founded, CYCLES turns, Europe) played:
    games run the same);
 2. in build/recol-independent with every call of the driver checked against the original
    (RECOL_VERIFY: <name>_command, _tick, _service, _irq, _irq_test; each call run twice from the
-   same state, the registers, the memory and the sound ports' writes compared): no call may
-   differ;
+   same state, the registers, the memory, the sound ports' writes and the interrupt polls
+   (RECOL_VERIFY_POLLS) compared): no call may differ;
 3. in build/recol-standalone (no VICEROY.EXE, no interpreter), recording its sound: the music's
    writes and the sound effects must be there, and are compared with the independent build's (the
    two builds' clocks differ from the start-up on, which the independent build interprets, so the
@@ -141,7 +141,7 @@ def check(driver, work, script):
     runs = {}
     for run_name, binary, extra in (('original', independent, {'RECOL_ORIGINAL': name}),
                                     ('c', independent, {}),
-                                    ('verify', independent, {'RECOL_VERIFY': ','.join(
+                                    ('verify', independent, {'RECOL_VERIFY_POLLS': '1', 'RECOL_VERIFY': ','.join(
                                         name + '_' + entry for entry in ('command', 'tick', 'service', 'irq', 'irq_test'))}),
                                     ('standalone', standalone, {})):
         folder = os.path.join(work, driver, run_name)

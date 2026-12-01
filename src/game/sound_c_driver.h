@@ -95,6 +95,21 @@ enum { DIGI_IRQ_TEST_HANDLER = 0x067b, DIGI_IRQ_HANDLER = 0x06e4 };
 void digi_irq_test_entry(void);
 void digi_irq_entry(void);
 
+/* ---- the music cards' mixers (ASOUND.COL's and PSOUND.COL's, the same code at other addresses) ---- */
+
+/* The Pro Audio Spectrum's mixer driver (int 2fh bc00h: its version, its entries): where a
+ * driver keeps what it found (data segment: bytes found, words version, version_2, calls; code
+ * segment: far pointers call, call_2). */
+typedef struct {
+    uint16_t found, version, version_2, calls;
+    uint16_t call, call_2;
+} CDriverMixerPas;
+void c_driver_mixer_pas_find(const CDriverMixerPas *mixer);
+/* Card 0x22's indexed registers, through the music port + 2: read (AX: the index and the value),
+ * written (waiting for the card). */
+uint16_t c_driver_mixer_22_read(uint16_t music_port, uint8_t index);
+void c_driver_mixer_22_write(uint16_t music_port, uint8_t index, uint8_t value);
+
 /* DOS's time set from the clock (int 1ah), at shutdown: the time the game's timer kept from it
  * (the same procedure in the four drivers). */
 void c_driver_time_from_clock(void);
