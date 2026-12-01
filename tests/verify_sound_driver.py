@@ -63,7 +63,7 @@ def run(binary, folder, script, extra):
     shutil.copytree(game, copy, ignore=shutil.ignore_patterns('VICEROY.EXE', 'viceroy.exe')
                     if 'standalone' in binary else None)
     log, wav = os.path.join(folder, 'ports.log'), os.path.join(folder, 'sound.wav')
-    env = dict(os.environ, RECOL_SEED='1', RECOL_VCLOCK='1', RECOL_SCRIPT=script, RECOL_PORT_LOG=log,
+    env = dict(os.environ, RECOL_FIXES='none', RECOL_SEED='1', RECOL_VCLOCK='1', RECOL_SCRIPT=script, RECOL_PORT_LOG=log,
                RECOL_WAV=wav, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen', **extra)
     for name in ('RECOL_VERIFY', 'RECOL_ORIGINAL', 'RECOL_MUSIC', 'RECOL_NO_SOUND_DRIVER'):
         if name not in extra:
