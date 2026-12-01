@@ -154,6 +154,7 @@ the zlib licence).
 ```sh
 make insn-test GAME=...                     # the recompiler and interpreter against Unicorn
 make test GAME=...                          # the C asset decoders against the Python ones
+make test-pointer                           # the mouse pointer over the window's side bars (no game files)
 make ref-game GAME=...; python harness/refrun.py SCRIPT OUT   # the original, scripted
 make flat GAME=...                          # build/viceroy_flat.exe: overlays in place
 make decomp                                 # Ghidra analysis + decompiled C (build/decomp)

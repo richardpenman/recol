@@ -37,6 +37,8 @@ static struct {
     uint8_t *shown;                 /* the last picture shown (screenshots) */
     int shown_width, shown_height;
     SDL_Rect shown_rect;            /* where, in the renderer's output */
+    int edges_extended;             /* its edges were drawn out to the window's sides (a 320x200
+                                       screen in a wider window): the window is all picture */
     int stale;                      /* the palette or the window changed since the last one */
     int shown_out_w, shown_out_h;   /* the renderer's output size then */
 } P;
@@ -287,6 +289,7 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         fitted.x = (out_w - fitted.w) / 2;
         fitted.y = (out_h - fitted.h) / 2;
         P.shown_rect = fitted;
+        P.edges_extended = 1;
         SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
         SDL_RenderClear(P.renderer);
         extend_picture_edges(fitted, out_w, out_h, width, height);
@@ -310,6 +313,7 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         rect.y = (out_h - rect.h) / 2;
     }
     P.shown_rect = rect;
+    P.edges_extended = 0;
     /* black around it: only the borders are filled (clearing all of a large window first doubles
      * what is drawn) */
     SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
@@ -596,9 +600,13 @@ static void poll_events(void)
                 limit_w = P.shown_width ? P.shown_width : SCREEN_W;
                 limit_h = P.shown_height ? P.shown_height : SCREEN_H;
                 if (P.shown_rect.w > 0 && P.shown_rect.h > 0) {
-                    /* the system's pointer outside the picture (the game's own is drawn in it) */
-                    int inside = x >= P.shown_rect.x && x < P.shown_rect.x + P.shown_rect.w &&
-                                 y >= P.shown_rect.y && y < P.shown_rect.y + P.shown_rect.h;
+                    /* the system's pointer outside the picture (the game's own is drawn in it); where
+                     * the picture's edges are drawn out to the window's sides, the window is all
+                     * picture: the game's pointer stays, held at the picture's edge (as the
+                     * original's is at the screen's) */
+                    int inside = P.edges_extended ||
+                                 (x >= P.shown_rect.x && x < P.shown_rect.x + P.shown_rect.w &&
+                                  y >= P.shown_rect.y && y < P.shown_rect.y + P.shown_rect.h);
                     if (inside != P.pointer_hidden) {
                         SDL_ShowCursor(inside ? SDL_DISABLE : SDL_ENABLE);
                         P.pointer_hidden = inside;

@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: FORCE all build recomp run build/recol windows macos web-independent standalone web-standalone windows-independent macos-independent custom-template insn-test test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: FORCE test-pointer all build recomp run build/recol windows macos web-independent standalone web-standalone windows-independent macos-independent custom-template insn-test test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -164,6 +164,12 @@ serve: web
 # (src/platform/custom.c): build/custom
 custom-template:
 	$(PYTHON) tools/export_custom.py $(GAME) build/custom
+# The system's mouse pointer over the window (tests/pointer_sidebar.c): no game files needed.
+build/pointer_sidebar: tests/pointer_sidebar.c $(PLATFORM_SRC) $(HDR)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -o $@ tests/pointer_sidebar.c $(PLATFORM_SRC) $(SDL_LIBS) -lm
+test-pointer: build/pointer_sidebar
+	build/pointer_sidebar
 build/custom_files: tests/custom_files.c $(PLATFORM_SRC) $(HDR)
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -o $@ tests/custom_files.c $(PLATFORM_SRC) $(SDL_LIBS) -lm
 
