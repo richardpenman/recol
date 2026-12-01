@@ -325,6 +325,9 @@ void lift_verify_call(const char *name, RecompFn original, RecompFn replacement,
     if (lift_result_carry && orig_carry != CF())
         len += (size_t)snprintf(diffs + len, sizeof diffs - len, " CF %d != %d", orig_carry, CF());
     if (lift_result_long) { CHECK(d.w) } CHECK(si) CHECK(di) CHECK(bp) CHECK(sp) CHECK(ds) CHECK(ss)
+    /* RECOL_VERIFY_POLLS: the interrupt polls counted too (their countdown: the replacement polls
+     * where the original does, for the same timing; the sound drivers in C) */
+    if (getenv("RECOL_VERIFY_POLLS")) { CHECK(irq_countdown) }
 #undef CHECK
     /* the stack below the caller's frame is the callee's scratch space: not compared */
     uint32_t scratch_end = LIN(before.ss, before.sp), scratch_start = scratch_end - 0x1000;

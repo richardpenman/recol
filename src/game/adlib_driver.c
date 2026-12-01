@@ -175,39 +175,11 @@ static void mixer_sbpro_restore(void)
     }
 }
 
-/* 0fe4: the Pro Audio Spectrum's mixer driver (int 2fh bc00h): its entries. */
-static void mixer_pas_find(void)
-{
-    if (db(MIXER_FOUND))
-        return;
-    AX = 0xbc00;
-    BX = 0x3f3f;
-    CX = 0;
-    DX = 0;
-    cpu_int(0x2f);
-    if (BH != 0x6d || CL != 0x76)
-        return;
-    AX = 0xbc01;
-    cpu_int(0x2f);
-    set_dw(MIXER_VERSION, BX);
-    set_dw(MIXER_VERSION_2, CX);
-    uint16_t es = ES, si = SI;
-    CX = 0;
-    AX = 0xbc03;
-    cpu_int(0x2f);
-    SI = BX;
-    ES = DX;
-    set_dw(MIXER_CALLS, CX);
-    set_cw(MIXER_CALL, RW(ES, SI));
-    set_cw(MIXER_CALL + 2, RW(ES, (uint16_t)(SI + 2)));
-    if (CX >= 4) {
-        set_cw(MIXER_CALL_2, RW(ES, (uint16_t)(SI + 0x10)));
-        set_cw(MIXER_CALL_2 + 2, RW(ES, (uint16_t)(SI + 0x12)));
-    }
-    SI = si;
-    ES = es;
-    set_db(MIXER_FOUND, 1);
-}
+/* 0fe4: the Pro Audio Spectrum's mixer driver found (int 2fh bc00h): its entries. */
+static const CDriverMixerPas pas_mixer = {
+    .found = MIXER_FOUND, .version = MIXER_VERSION, .version_2 = MIXER_VERSION_2, .calls = MIXER_CALLS,
+    .call = MIXER_CALL, .call_2 = MIXER_CALL_2,
+};
 
 /* 1140: its level BX for the channel DX set (through its first entry). */
 static void mixer_pas_set(uint16_t level, uint16_t channel)
@@ -224,7 +196,7 @@ static void mixer_pas_save(void)
 {
     static const uint8_t channels[6] = {1, 8, 6, 0xd, 0, 0xf};
     static const uint8_t levels[6] = {0x5c, 0x5c, 0x32, 0x32, 0x32, 0x32};
-    mixer_pas_find();
+    c_driver_mixer_pas_find(&pas_mixer);
     if (dw(MIXER_CALLS) >= 5) {
         for (int i = 0; i < 6; i++) {
             CX = 0;
@@ -247,31 +219,8 @@ static void mixer_pas_restore(void)
 }
 
 /* 1151, 116e: card 0x22's registers read, written (through the music port + 2). */
-static uint16_t mixer_22_read(uint8_t index)
-{
-    uint16_t flags = cpu_get_flags();
-    cli();
-    uint16_t port = (uint16_t)(2 + cw(MUSIC_PORT));
-    out(port, 0xff);
-    out(port, index);
-    uint8_t value = in((uint16_t)(port + 1));
-    out((uint16_t)(port + 1), 0xfe);
-    cpu_set_flags(flags);
-    return (uint16_t)(index << 8 | value);
-}
-static void mixer_22_write(uint8_t index, uint8_t value)
-{
-    uint16_t flags = cpu_get_flags();
-    cli();
-    uint16_t port = (uint16_t)(2 + cw(MUSIC_PORT));
-    out(port, 0xff);
-    out(port, index);
-    out((uint16_t)(port + 1), value);
-    while (in(port) & 0xc0)
-        POLL();
-    out(port, 0xfe);
-    cpu_set_flags(flags);
-}
+static uint16_t mixer_22_read(uint8_t index) { return c_driver_mixer_22_read(cw(MUSIC_PORT), index); }
+static void mixer_22_write(uint8_t index, uint8_t value) { c_driver_mixer_22_write(cw(MUSIC_PORT), index, value); }
 
 /* 118d, 11cb: its levels saved and set; put back. */
 static void mixer_22_save(void)
