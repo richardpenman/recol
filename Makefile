@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: all build recomp run build/recol windows macos web-independent standalone web-standalone windows-independent macos-independent custom-template insn-test test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: FORCE all build recomp run build/recol windows macos web-independent standalone web-standalone windows-independent macos-independent custom-template insn-test test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -25,14 +25,21 @@ ENGINE_SRC := $(filter-out src/engine/madspack.c,$(wildcard src/engine/*.c)) $(P
 DOS_SRC := $(wildcard src/dos/*.c)
 GAME_SRC := $(wildcard src/game/*.c)
 
-build: build/recol build/recol-viewer
+build: build/recol-independent build/recol-viewer
 
 # The game: the program's own code, recompiled to C from your VICEROY.EXE (build/recomp, not in
 # the repository), running on the emulated PC of src/dos.
 RECOMP_DIR := build/recomp
 RECOMP_STAMP := $(RECOMP_DIR)/.stamp
 RECOMP_CFLAGS ?= -O1 -g0 -w
-$(RECOMP_STAMP): $(GAME)/VICEROY.EXE $(wildcard tools/recomp/*.py) tools/rtlink.py $(wildcard re/entry_points.txt re/names.txt) $(GAME_SRC)
+# The recompiler only needs to run again when the set of functions replaced in src/game changes
+# (they are generated as orig_NAME), not on every edit to src/game: $(LIFTED_LIST) is rewritten
+# only when that set changes.
+LIFTED_LIST := $(RECOMP_DIR)/lifted.txt
+$(LIFTED_LIST): FORCE
+	@$(PYTHON) tools/recomp/lifted.py $@
+FORCE:
+$(RECOMP_STAMP): $(GAME)/VICEROY.EXE $(wildcard tools/recomp/*.py) tools/rtlink.py $(wildcard re/entry_points.txt re/names.txt) $(LIFTED_LIST)
 	@mkdir -p $(RECOMP_DIR)
 	$(PYTHON) tools/recomp/recomp.py $< $(RECOMP_DIR)
 	touch $@
@@ -76,8 +83,8 @@ build/recol-viewer: src/viewer.c $(ENGINE_SRC) $(HDR)
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -o $@ src/viewer.c $(ENGINE_SRC) $(SDL_LIBS) -lm
 
-run: build/recol
-	build/recol $(GAME)
+run: build/recol-independent
+	build/recol-independent $(GAME)
 
 # The C and Python decoders must agree on every picture, sprite set and font of the game.
 build/asset_checksums: tests/asset_checksums.c $(ENGINE_SRC) $(HDR)
