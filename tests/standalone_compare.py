@@ -5,8 +5,10 @@ compare their screenshots.  Usage: standalone_compare.py GAME_DIR [CYCLES]
 The script is tests/verify_lifted.py's (a new game, England, the defaults, a fixed seed: to the
 coast, Jamestown founded, CYCLES turns with the reports every fifth), without the verification.
 The reference runs without its sound driver and with the built-in data segment, as the standalone
-build does (it has no sound driver: they are x86 code). The standalone build must reach the end
-of the script (exit code 0); the screenshots that differ are listed (timing makes a few differ at
+build does (it has no sound driver: they are x86 code). Without the verification's pace the
+script's keys do not land where verify_lifted.py's do, and the game may end before the script
+does (exit code 108 in both): the standalone run must end as the reference's and take every
+screenshot the reference takes; the screenshots that differ are listed (timing makes a few differ at
 times: the clock runs differently in the start-up, which the reference interprets).
 RECOL_KEEP=dir keeps both runs' folders and screenshots in dir."""
 import os
@@ -100,4 +102,4 @@ with tempfile.TemporaryDirectory(dir=os.path.join(REPO, 'build')) as work:   # n
     if os.environ.get('RECOL_KEEP'):
         shutil.rmtree(os.environ['RECOL_KEEP'], ignore_errors=True)
         shutil.copytree(work, os.environ['RECOL_KEEP'])
-sys.exit(1 if code or missing else 0)
+sys.exit(1 if code != ref_code or missing else 0)

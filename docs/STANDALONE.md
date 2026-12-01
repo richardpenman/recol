@@ -127,7 +127,9 @@ Three functions of the C library that the other builds leave to the original hav
 - **Code bytes.** Any read of the program's code as data finds zeros. None is known.
 - **Untested addresses.** A call by address to anything without C (a mid-function entry the
   original reaches by a computed jump, a procedure only some path stores) ends the program with
-  its address; the scripted games of `tests/` have found none, but they do not reach every path.
+  its address. The scripted games run so far (`tests/verify_lifted.py` with `RECOL_BINARY`, 3 turns;
+  `tests/standalone_compare.py`) found none, but they do not reach every path (Europe, combat,
+  diplomacy, independence, loading a saved game and the web build are not yet tried).
 - `RECOL_VERIFY`, `RECOL_ORIGINAL`, `RECOL_INTERPRET`, `RECOL_LEARN` and `RECOL_BUILTIN_DATA` have no
   effect (there is no original); `RUN_ORIGINAL` and `orig_NAME` end the program with the name.
 
