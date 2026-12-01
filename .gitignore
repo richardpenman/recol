@@ -34,3 +34,6 @@ __pycache__/
 
 # The README's screenshots (an exception to the rule above, kept small)
 !docs/screenshots/*.png
+
+# The free asset pack (CC0, made for reCol: docs/ASSETS.md), never the game's files
+!/assets/**/*.png

@@ -13,6 +13,8 @@
 int plat_init(const char *game_dir, int scale);
 /* The folder the program is in (ends with a separator), or "" if unknown. */
 const char *plat_base_path(void);
+/* The player's own data folder (SDL's preference path, made if needed), or NULL. */
+const char *plat_data_path(void);
 /* Show a message to the player (a dialog box where there is a desktop). */
 void plat_message(const char *title, const char *text);
 
@@ -100,10 +102,15 @@ uint8_t *plat_load_custom_rgba(const char *name, int *width, int *height);
 /* The full-screen picture the game loaded last (e.g. "LOADGAME" for LOADGAME.PIK): the side art of a
  * 320x200 screen in a wider window is looked for under its name (custom/sidebar/NAME.png). */
 void plat_set_screen_name(const char *name);
-/* The game's own file (not the custom one), for reading. */
+/* The game's own file (not the custom one: the game folder's, else the pack's), for reading. */
 FILE *plat_open_original_file(const char *name);
 /* A custom version of a game file, or NULL (src/platform/custom.c). */
 FILE *custom_open(const char *name);
+/* The free asset pack's folder ("" none), a file's path in it, and a game file made from its
+ * sources (docs/ASSETS.md), or NULL. */
+const char *plat_pack_dir(void);
+int plat_find_pack_file(const char *name, char *path, size_t size);
+FILE *pack_open(const char *name);
 /* Read a whole game file into memory (malloc'd); NULL if missing. */
 uint8_t *plat_load_game_file(const char *name, size_t *size);
 

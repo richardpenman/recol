@@ -13,10 +13,13 @@ Linux, macOS and Windows, and in web browsers.
 <img src="docs/screenshots/europe.png" width="320" alt="Europe: the docks and the market">
 </p>
 
-The repository holds no part of the game, apart from the four small screenshots above. You need
-your own copy (e.g. GOG's): its folder with `VICEROY.EXE`, the pictures, sprites, fonts, texts
-and sounds. Everything derived from it (including the recompiled code) goes into `build/`, which
-is not committed.
+The repository holds no part of the game, apart from the four small screenshots above. The
+standalone build (below) plays without it, on reCol's own free asset pack (`assets/`, CC0:
+placeholder art and texts for now, real art on its way: [docs/ASSETS.md](docs/ASSETS.md),
+[docs/ART_SPEC.md](docs/ART_SPEC.md)); give it your own copy of Colonization (e.g. GOG's) and it
+uses the classic pictures, sprites, fonts, texts, map, music and sounds instead. The other builds
+need your copy: its folder with `VICEROY.EXE`. Everything derived from it (including the
+recompiled code) goes into `build/`, which is not committed.
 
 ## Status
 
@@ -76,7 +79,12 @@ hand-written C against the original the same way (`RECOL_BINARY=build/recol` run
 
 The **standalone build** (`make standalone`: `build/recol-standalone`; `make web-standalone`)
 needs no `VICEROY.EXE` at all: no recompiled code, no interpreter, only the hand-written C of
-`src/game`, with the game's pictures, texts and other files read from its folder. It plays the
+`src/game`. It needs no Colonization either: started with no folder (or an empty one) it plays
+on the free asset pack, `assets/` next to it or one folder up (`$RECOL_ASSETS`), keeping its saved
+games in the player's data folder; given Colonization's folder, it reads the game's own pictures,
+texts and other files from it, the pack filling in only what the folder lacks
+([docs/ASSETS.md](docs/ASSETS.md)). In the browser, the standalone page starts at once and offers
+the Colonization folder as an option. It plays the
 music and the sound effects with the game's four sound drivers written in C (their music and
 instruments read from the player's files): `ASOUND.COL` (AdLib, the default:
 `src/game/adlib_driver.c`), `PSOUND.COL` (Sound Blaster 16 / Pro Audio Spectrum OPL3:
@@ -147,9 +155,11 @@ folder: put them in a folder named `custom` inside it (or the folder `RECOL_CUST
 browser version takes the `custom` folder along with the game's when you choose the folder.
 
 - `NAME.EXT`: any file as it is (`GAME.TXT`, a map, a sound, a picture in the game's format)
-- `NAME.png`: the picture `NAME.PIK`
+- `NAME.png`: the picture `NAME.PIK`, or the font `NAME.FF` as a font sheet
 - `NAME/000.png`, `NAME/001.png` ...: sprites of the sprite set `NAME.SS` (the others stay the
   game's own: you can replace a single unit's sprite)
+- `NAME.gpl`: the palette `NAME.PAL` (a GIMP palette); `NAME.EXT.hex`: any file as hexadecimal
+  text (the forms are in [docs/ASSETS.md](docs/ASSETS.md))
 
 `make custom-template GAME=...` exports every picture and sprite in that layout to
 `build/custom`, as PNGs with the game's palette: edit them keeping the palette and the colours
@@ -169,6 +179,13 @@ make flat GAME=...                          # build/viceroy_flat.exe: overlays i
 make decomp                                 # Ghidra analysis + decompiled C (build/decomp)
 make assets GAME=...                        # every picture and sprite set as PNG
 ```
+
+The free asset pack ([docs/ASSETS.md](docs/ASSETS.md), [docs/ART_SPEC.md](docs/ART_SPEC.md)):
+`tools/make_placeholders.py` (the placeholders), `tools/art_spec.py` (the art spec),
+`tools/generate_art.py` (optional: the spec's images and videos with the Gemini API, from
+`$GEMINI_API_KEY`), `tools/import_art.py` (generated images into the pack), `tools/art_preview.py`
+(contact sheets, a test map); `python3 tests/pack_run.py` plays a new game, saves and loads with no
+Colonization at all.
 
 Development aids: `tools/recomp/disasm.py EXE SEG:OFF` disassembles the recompiler's memory
 image; `RECOL_TRACE_DOS`, `RECOL_TRACE_CALLS` (or `RECOL_TRACE_AFTER=ms`),
@@ -191,6 +208,7 @@ takes about 15 minutes. The recompiler also uses its function list when present.
 | `re/` | Entry points for the recompiler, Ghidra scripts |
 | `harness/` | The original in DOSBox-X, scripted |
 | `web/` | The browser page |
+| `assets/` | The free asset pack (CC0): pictures, sprites, fonts, palette, texts in editable forms |
 | `tests/` | Decoder cross-check, browser smoke test |
 | `tools/` | Format decoders, the overlay unpacker |
 | `docs/` | Notes on the formats and the reconstruction |

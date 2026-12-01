@@ -184,11 +184,11 @@ static uint8_t *png_colours(const Png *png, const uint8_t *palette, int transpar
     return out;
 }
 
-/* The game's palette (6-bit RGB): VICEROY.PAL. */
+/* The game's palette (6-bit RGB): VICEROY.PAL (the custom folder's, the game's or the pack's). */
 static int game_palette(uint8_t rgb6[768])
 {
     size_t size;
-    uint8_t *d = read_file(plat_open_original_file("VICEROY.PAL"), &size);
+    uint8_t *d = read_file(plat_open_game_file("VICEROY.PAL", "rb"), &size);
     if (!d || size < 768) {
         free(d);
         return -1;
@@ -408,17 +408,487 @@ static int has_extension(const char *name, const char *ext)
     }
 }
 
+/* ---- source forms shared by the custom folder and the pack (docs/ASSETS.md) ---- */
+
+/* A palette in GIMP's .gpl form: 256 lines "R G B FLAGS" (8-bit components; the flags, the game's
+ * per-colour byte, in the name column) to VICEROY.PAL's form: 768 bytes of 6-bit RGB, 256 flags. */
+static FILE *make_palette(const char *name, const char *gpl_path)
+{
+    FILE *in = fopen(gpl_path, "r");
+    if (!in)
+        return NULL;
+    uint8_t out[1024] = {0};
+    char line[256];
+    int n = 0;
+    while (n < 256 && fgets(line, sizeof line, in)) {
+        int r, g, b, flags = 0;
+        if (line[0] == '#')
+            continue;
+        int got = sscanf(line, "%d %d %d %d", &r, &g, &b, &flags);
+        if (got < 3)
+            continue;
+        out[3 * n] = (uint8_t)((r & 255) * 63 / 255);
+        out[3 * n + 1] = (uint8_t)((g & 255) * 63 / 255);
+        out[3 * n + 2] = (uint8_t)((b & 255) * 63 / 255);
+        out[768 + n] = (uint8_t)(got >= 4 ? flags : 0);
+        n++;
+    }
+    fclose(in);
+    return n ? as_file(name, out, sizeof out) : NULL;
+}
+
+/* Any binary file as text: its bytes in hexadecimal pairs separated by white space; '#' to the
+ * end of a line is a comment. */
+static FILE *make_from_hex(const char *name, const char *hex_path)
+{
+    size_t size;
+    uint8_t *text = read_path(hex_path, &size);
+    if (!text)
+        return NULL;
+    uint8_t *out = malloc(size / 2 + 1);
+    size_t n = 0;
+    int high = -1;
+    for (size_t i = 0; out && i < size; i++) {
+        int c = text[i];
+        if (c == '#') {
+            while (i < size && text[i] != '\n')
+                i++;
+            c = ' ';
+        }
+        int v = isdigit(c) ? c - '0' : isxdigit(c) ? tolower(c) - 'a' + 10 : -1;
+        if (v < 0) {
+            if (high >= 0)
+                out[n++] = (uint8_t)high;
+            high = -1;
+        } else if (high < 0) {
+            high = v;
+        } else {
+            out[n++] = (uint8_t)(high << 4 | v);
+            high = -1;
+        }
+    }
+    if (out && high >= 0)
+        out[n++] = (uint8_t)high;
+    FILE *f = out ? as_file(name, out, n) : NULL;
+    free(out);
+    free(text);
+    return f;
+}
+
+/* A font sheet (PNG): 16 x 8 cells, cell n the character n (cell 0 the character 128); each cell
+ * is (sheet width / 16) wide and (sheet height / 8) = the font's height + 1 tall: the glyph's
+ * rows, then its width row (as many marker pixels from the left as the character advances).
+ * Pixel values: an indexed PNG's colour numbers 0-3 (0 background, 1-3 the text's three colours;
+ * 4 or more: the marker), else the nearest of black (0), white (1), red (2), blue (3) and green
+ * (the marker); transparent pixels are 0. To the game's .FF: height, widest, 128 widths and
+ * offsets, 2-bit glyphs. */
+static FILE *make_font(const char *name, const char *png_path)
+{
+    Png png;
+    if (png_read(png_path, &png) != 0)
+        return NULL;
+    static const int ref[5][3] = {{0, 0, 0}, {255, 255, 255}, {255, 0, 0}, {0, 0, 255}, {0, 255, 0}};
+    int cw = (int)png.width / 16, ch = (int)png.height / 8, height = ch - 1;
+    FILE *f = NULL;
+    uint8_t *data = NULL, *v = NULL;
+    if (cw < 1 || height < 1 || height > 64)
+        goto done;
+    size_t n = (size_t)png.width * png.height;
+    v = malloc(n);
+    if (!v)
+        goto done;
+    for (size_t i = 0; i < n; i++) {
+        if (png.indexed) {
+            uint8_t c = png.pixels[i];
+            v[i] = png.palette[4 * c + 3] < 128 ? 0 : c > 4 ? 4 : c;
+        } else {
+            const uint8_t *p = png.pixels + 4 * i;
+            int best = 0;
+            long best_d = -1;
+            for (int k = 0; k < 5 && p[3] >= 128; k++) {
+                long d = (long)(p[0] - ref[k][0]) * (p[0] - ref[k][0]) + (long)(p[1] - ref[k][1]) * (p[1] - ref[k][1]) +
+                         (long)(p[2] - ref[k][2]) * (p[2] - ref[k][2]);
+                if (best_d < 0 || d < best_d)
+                    best_d = d, best = k;
+            }
+            v[i] = (uint8_t)best;
+        }
+    }
+    int widths[128], widest = 0;
+    size_t total = 386;
+    for (int k = 0; k < 128; k++) {
+        int cell = (k + 1) & 127, x0 = (cell % 16) * cw, y0 = (cell / 16) * ch, w = 0;
+        while (w < cw && v[(size_t)(y0 + height) * png.width + x0 + w] == 4)
+            w++;
+        widths[k] = w;
+        if (w > widest)
+            widest = w;
+        total += (size_t)height * ((w + 3) / 4);
+    }
+    data = calloc(1, total);
+    if (!data)
+        goto done;
+    data[0] = (uint8_t)height;
+    data[1] = (uint8_t)widest;
+    size_t at = 386;
+    for (int k = 0; k < 128; k++) {
+        int cell = (k + 1) & 127, x0 = (cell % 16) * cw, y0 = (cell / 16) * ch, w = widths[k];
+        data[2 + k] = (uint8_t)w;
+        set16(data + 130 + 2 * k, (unsigned)at);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < w; x++) {
+                uint8_t value = v[(size_t)(y0 + y) * png.width + x0 + x];
+                if (value > 3)
+                    value = 0;
+                data[at + x / 4] |= (uint8_t)(value << (6 - 2 * (x % 4)));
+            }
+            at += (size_t)(w + 3) / 4;
+        }
+    }
+    {
+        MadsPack pack;
+        memset(&pack, 0, sizeof pack);
+        pack.count = 1;
+        pack.item[0].size = (uint32_t)total;
+        pack.item[0].data = data;
+        size_t size;
+        uint8_t *file = madspack_write(&pack, &size);
+        if (file)
+            f = as_file(name, file, size);
+        free(file);
+    }
+done:
+    free(v);
+    free(data);
+    free(png.pixels);
+    return f;
+}
+
+/* ---- the free asset pack (docs/ASSETS.md): the game's files made from its sources ---- */
+
+/* assets/layout.txt: the sizes and counts the pack's pictures and sprite sets have, and the few
+ * header fields the game reads (tools/pack_layout.py). */
+typedef struct {
+    char name[16];
+    int count, mode, flags;
+    uint16_t words[16];
+    int first;              /* its sprites in Layout.sprites */
+} LayoutSet;
+typedef struct {
+    char name[16];
+    int palette;
+} LayoutPicture;
+static struct {
+    int loaded;
+    LayoutSet *sets;
+    int set_count;
+    LayoutPicture *pictures;
+    int picture_count;
+    uint16_t (*sprites)[4];     /* width, height, x, y */
+    int sprite_count;
+} Layout;
+
+static void layout_load(void)
+{
+    if (Layout.loaded)
+        return;
+    Layout.loaded = 1;
+    char path[2048], line[512];
+    if (!plat_find_pack_file("layout.txt", path, sizeof path))
+        return;
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return;
+    while (fgets(line, sizeof line, f)) {
+        char kind[16], name[32], words[256];
+        int a, b, c, d, e;
+        if (sscanf(line, "%15s %31s", kind, name) != 2 || strlen(name) >= 16)
+            continue;
+        if (!strcmp(kind, "picture") && sscanf(line, "%*s %*s %d %d %d", &a, &b, &c) == 3) {
+            LayoutPicture *p = realloc(Layout.pictures, (size_t)(Layout.picture_count + 1) * sizeof *p);
+            if (!p)
+                break;
+            Layout.pictures = p;
+            p += Layout.picture_count++;
+            snprintf(p->name, sizeof p->name, "%s", name);
+            p->palette = c;
+        } else if (!strcmp(kind, "set") && sscanf(line, "%*s %*s %d %d %d %255s", &a, &b, &c, words) == 4) {
+            LayoutSet *s = realloc(Layout.sets, (size_t)(Layout.set_count + 1) * sizeof *s);
+            if (!s)
+                break;
+            Layout.sets = s;
+            s += Layout.set_count++;
+            memset(s, 0, sizeof *s);
+            snprintf(s->name, sizeof s->name, "%s", name);
+            s->count = a, s->mode = b, s->flags = c, s->first = Layout.sprite_count;
+            char *w = words;
+            for (int i = 0; i < 16 && *w; i++) {
+                s->words[i] = (uint16_t)strtoul(w, &w, 10);
+                if (*w == ',')
+                    w++;
+            }
+        } else if (!strcmp(kind, "sprite") && sscanf(line, "%*s %*s %d %d %d %d %d", &a, &b, &c, &d, &e) == 5) {
+            uint16_t (*sp)[4] = realloc(Layout.sprites, (size_t)(Layout.sprite_count + 1) * sizeof *sp);
+            if (!sp)
+                break;
+            Layout.sprites = sp;
+            sp[Layout.sprite_count][0] = (uint16_t)b;
+            sp[Layout.sprite_count][1] = (uint16_t)c;
+            sp[Layout.sprite_count][2] = (uint16_t)d;
+            sp[Layout.sprite_count][3] = (uint16_t)e;
+            Layout.sprite_count++;
+        }
+    }
+    fclose(f);
+}
+
+static const LayoutSet *layout_set(const char *name)
+{
+    layout_load();
+    for (int i = 0; i < Layout.set_count; i++)
+        if (!strcmp(Layout.sets[i].name, name))
+            return &Layout.sets[i];
+    return NULL;
+}
+
+static int layout_picture_palette(const char *name)
+{
+    layout_load();
+    for (int i = 0; i < Layout.picture_count; i++)
+        if (!strcmp(Layout.pictures[i].name, name))
+            return Layout.pictures[i].palette;
+    return 1;
+}
+
+/* A PNG's colour numbers in the game's palette: an indexed PNG's as they are where its palette
+ * is the game's (the pack's art is drawn on the pack's palette), else matched to the nearest of
+ * the game's (the pack's art under another palette: the player's VICEROY.PAL). */
+static uint8_t *pack_png_colours(const Png *png, const uint8_t *palette, int transparency)
+{
+    uint8_t *out = png_colours(png, palette, transparency);
+    if (!png->indexed || !out)
+        return out;
+    uint8_t map[256];
+    for (int i = 0; i < 256; i++) {
+        const uint8_t *c = png->palette + 4 * i;
+        int same = c[0] * 63 / 255 == palette[3 * i] && c[1] * 63 / 255 == palette[3 * i + 1] &&
+                   c[2] * 63 / 255 == palette[3 * i + 2];
+        map[i] = same || i == TRANSPARENT ? (uint8_t)i : nearest(palette, c[0], c[1], c[2]);
+    }
+    size_t n = (size_t)png->width * png->height;
+    for (size_t i = 0; i < n; i++)
+        if (!(transparency && out[i] == TRANSPARENT))
+            out[i] = map[out[i]];
+    return out;
+}
+
+/* A picture of the pack: its size and pixels, and (all but COLONY) its own palette: an indexed
+ * PNG's, else the game's. */
+static FILE *pack_picture(const char *name, const char *base, const char *png_path)
+{
+    Png png;
+    if (png_read(png_path, &png) != 0)
+        return NULL;
+    uint8_t palette[768];
+    if (game_palette(palette) != 0)
+        memset(palette, 0, sizeof palette);
+    int own = layout_picture_palette(base);
+    MadsPack pack;
+    memset(&pack, 0, sizeof pack);
+    pack.count = own ? 3 : 2;
+    pack.item[0].size = 8;
+    pack.item[0].data = calloc(1, 8);
+    pack.item[1].size = png.width * png.height;
+    pack.item[1].data = own && png.indexed ? png_colours(&png, palette, 0) : pack_png_colours(&png, palette, 0);
+    if (own) {
+        pack.item[2].size = 768;
+        pack.item[2].data = malloc(768);
+        if (pack.item[2].data) {
+            memcpy(pack.item[2].data, palette, 768);
+            if (png.indexed)
+                for (int i = 0; i < 768; i++)
+                    pack.item[2].data[i] = (uint8_t)(png.palette[4 * (i / 3) + i % 3] * 63 / 255);
+        }
+    }
+    FILE *f = NULL;
+    if (pack.item[0].data && pack.item[1].data && (!own || pack.item[2].data)) {
+        set16(pack.item[0].data, png.height);
+        set16(pack.item[0].data + 2, png.width);
+        size_t size;
+        uint8_t *file = madspack_write(&pack, &size);
+        if (file)
+            f = as_file(name, file, size);
+        free(file);
+    }
+    free(png.pixels);
+    madspack_free(&pack);
+    return f;
+}
+
+/* A sprite set of the pack: sprites/NAME/nnn.png, as many as layout.txt says (else up to the last
+ * file), a missing one empty; the header's fields and each sprite's position from layout.txt. */
+static FILE *pack_sprite_set(const char *name, const char *base, const char *dir)
+{
+    const LayoutSet *ls = layout_set(base);
+    int count = ls ? ls->count : 0;
+    char path[2400];
+    if (!ls)
+        for (int i = 0; i < 1000; i++) {
+            snprintf(path, sizeof path, "%s/%03d.png", dir, i);
+            FILE *t = fopen(path, "rb");
+            if (t) {
+                fclose(t);
+                count = i + 1;
+            }
+        }
+    if (count <= 0)
+        return NULL;
+    uint8_t palette[768];
+    if (game_palette(palette) != 0)
+        memset(palette, 0, sizeof palette);
+    MadsPack pack;
+    memset(&pack, 0, sizeof pack);
+    pack.count = 4;
+    pack.item[0].size = 152;
+    pack.item[0].data = calloc(1, 152);
+    pack.item[1].size = 16u * (uint32_t)count;
+    pack.item[1].data = calloc((size_t)count, 16);
+    pack.item[2].size = 768;
+    pack.item[2].data = malloc(768);
+    uint8_t **pixels = calloc((size_t)count, sizeof *pixels);
+    int *sizes = calloc((size_t)count * 2, sizeof *sizes);
+    size_t data_size = 1;
+    FILE *f = NULL;
+    if (!pack.item[0].data || !pack.item[1].data || !pack.item[2].data || !pixels || !sizes)
+        goto done;
+    memcpy(pack.item[2].data, palette, 768);
+    for (int i = 0; i < count; i++) {
+        Png png;
+        snprintf(path, sizeof path, "%s/%03d.png", dir, i);
+        if (png_read(path, &png) == 0) {
+            pixels[i] = pack_png_colours(&png, palette, 1);
+            sizes[2 * i] = (int)png.width;
+            sizes[2 * i + 1] = (int)png.height;
+            free(png.pixels);
+        }
+        uint8_t *rec = pack.item[1].data + 16 * i;
+        if (ls && ls->first + i < Layout.sprite_count) {
+            set16(rec + 8, Layout.sprites[ls->first + i][2]);
+            set16(rec + 10, Layout.sprites[ls->first + i][3]);
+        }
+        set16(rec + 12, (unsigned)sizes[2 * i]);
+        set16(rec + 14, (unsigned)sizes[2 * i + 1]);
+        data_size += (size_t)sizes[2 * i] * sizes[2 * i + 1] * 3 + (size_t)sizes[2 * i + 1] * 2 + 1;
+    }
+    uint8_t *data = malloc(data_size);
+    if (!data)
+        goto done;
+    size_t o = 0;
+    for (int i = 0; i < count; i++) {
+        uint8_t *rec = pack.item[1].data + 16 * i;
+        size_t n = pixels[i] ? encode_sprite(pixels[i], sizes[2 * i], sizes[2 * i + 1], data + o) : 0;
+        set32(rec, (uint32_t)o);
+        set32(rec + 4, (uint32_t)n);
+        o += n;
+    }
+    pack.item[3].data = data;
+    pack.item[3].size = (uint32_t)o;
+    uint8_t *head = pack.item[0].data;
+    head[1] = 1;
+    set16(head + 2, ls ? (unsigned)ls->mode : 0);
+    set16(head + 4, ls ? (unsigned)ls->flags : 3);
+    for (int k = 0; k < 16; k++)
+        set16(head + 6 + 2 * k, ls ? ls->words[k] : 0);
+    if (!get16(head + 12))
+        set16(head + 12, 1);    /* (the game refuses a sheet without it) */
+    set16(head + 0x26, (unsigned)count);
+    set16(head + 0x8c, 200);
+    set32(head + 0x94, (uint32_t)o);
+    size_t size;
+    uint8_t *file = madspack_write(&pack, &size);
+    if (file)
+        f = as_file(name, file, size);
+    free(file);
+done:
+    for (int i = 0; pixels && i < count; i++)
+        free(pixels[i]);
+    free(pixels);
+    free(sizes);
+    madspack_free(&pack);
+    return f;
+}
+
+/* The source forms a folder may hold for a file besides the file itself (the custom folder's
+ * flat, the pack's by kind): NAME.EXT.hex (any file as hexadecimal text), NAME.gpl (a palette),
+ * NAME.png (a font sheet, for a .FF). */
+static FILE *from_sources(const char *name, const char *base, int (*find)(const char *, char *, size_t),
+                          const char *fonts, const char *palettes, const char *data)
+{
+    char path[2048], other[160];
+    snprintf(other, sizeof other, "%s%s.hex", data, name);
+    if (find(other, path, sizeof path))
+        return make_from_hex(name, path);
+    if (has_extension(name, "PAL")) {
+        snprintf(other, sizeof other, "%s%s.gpl", palettes, base);
+        if (find(other, path, sizeof path))
+            return make_palette(name, path);
+    }
+    if (has_extension(name, "FF")) {
+        snprintf(other, sizeof other, "%s%s.png", fonts, base);
+        if (find(other, path, sizeof path))
+            return make_font(name, path);
+    }
+    return NULL;
+}
+
+static int split_name(const char *name, char *base, size_t size)
+{
+    const char *dot = strrchr(name, '.');
+    size_t n = dot ? (size_t)(dot - name) : strlen(name);
+    if (n >= size || strchr(name, '/') || strchr(name, '\\'))
+        return -1;
+    memcpy(base, name, n);
+    base[n] = 0;
+    return 0;
+}
+
+/* A game file made from the pack: as it is in text/, data/, map/ or sound/; a picture from
+ * pictures/NAME.png; a sprite set from sprites/NAME/; a font from fonts/NAME.png; the palette
+ * from palette/NAME.gpl; any file from its .hex in data/ (maps: map/, CYCLE.DAT: palette/). */
+FILE *pack_open(const char *name)
+{
+    char path[2048], base[64], other[160];
+    if (!plat_pack_dir()[0] || split_name(name, base, sizeof base) != 0)
+        return NULL;
+    static const char *const raw[] = {"text/", "data/", "map/", "sound/", NULL};
+    for (int i = 0; raw[i]; i++) {
+        snprintf(other, sizeof other, "%s%s", raw[i], name);
+        if (plat_find_pack_file(other, path, sizeof path))
+            return fopen(path, "rb");
+    }
+    if (has_extension(name, "PIK")) {
+        snprintf(other, sizeof other, "pictures/%s.png", base);
+        return plat_find_pack_file(other, path, sizeof path) ? pack_picture(name, base, path) : NULL;
+    }
+    if (has_extension(name, "SS")) {
+        snprintf(other, sizeof other, "sprites/%s", base);
+        return plat_find_pack_file(other, path, sizeof path) ? pack_sprite_set(name, base, path) : NULL;
+    }
+    FILE *f = from_sources(name, base, plat_find_pack_file, "fonts/", "palette/", "data/");
+    if (!f && has_extension(name, "MP"))
+        f = from_sources(name, base, plat_find_pack_file, "fonts/", "palette/", "map/");
+    if (!f && has_extension(name, "DAT"))
+        f = from_sources(name, base, plat_find_pack_file, "fonts/", "palette/", "palette/");
+    return f;
+}
+
 FILE *custom_open(const char *name)
 {
     char path[2048], base[64], other[80];
     if (plat_find_custom_file(name, path, sizeof path))
         return fopen(path, "rb");
-    const char *dot = strrchr(name, '.');
-    size_t n = dot ? (size_t)(dot - name) : strlen(name);
-    if (n >= sizeof base)
+    if (split_name(name, base, sizeof base) != 0)
         return NULL;
-    memcpy(base, name, n);
-    base[n] = 0;
     if (has_extension(name, "PIK")) {
         snprintf(other, sizeof other, "%s.png", base);
         if (plat_find_custom_file(other, path, sizeof path))
@@ -426,6 +896,7 @@ FILE *custom_open(const char *name)
     } else if (has_extension(name, "SS")) {
         if (plat_find_custom_file(base, path, sizeof path))
             return make_sprite_set(name, path);
+        return NULL;
     }
-    return NULL;
+    return from_sources(name, base, plat_find_custom_file, "", "", "");
 }

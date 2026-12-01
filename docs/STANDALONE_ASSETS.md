@@ -1,23 +1,24 @@
 # What a standalone reCol needs to replace
 
-reCol reads everything from the player's Colonization folder today. To run without it, every
-file below that the game uses needs a replacement made for reCol, and `VICEROY.EXE` must be
-entirely C (see the progress in the README). This lists them all, by kind, with what each is for
-and how a replacement gets into the game.
+To run without the player's Colonization, every file below that the game uses needs a
+replacement made for reCol. The standalone build does run without it now, on the free asset pack
+(`assets/`, docs/ASSETS.md), whose pictures, sprites, fonts, palette and texts are placeholders
+until the real ones are made (docs/ART_SPEC.md for the art). This lists the files, by kind, with
+what each is for.
 
 Counts are from the DOS version (GOG's), 3.0 of 7 February 1995.
 
 ## Summary
 
-| Kind | Files | Items to make | Can be replaced today |
+| Kind | Files | Items to make | In the pack (`assets/`) |
 | --- | ---: | ---: | --- |
-| [Pictures](#pictures-pik) (`.PIK`) | 35 | 35 full screens | yes: `custom/NAME.png` |
-| [Sprites](#sprites-ss) (`.SS`) | 206 | about 1,500 | yes: `custom/NAME/nnn.png` |
-| [Fonts](#fonts-ff) (`.FF`) | 5 | 5 fonts | not yet |
-| [Palette](#palette-and-colour-cycling) (`VICEROY.PAL`, `CYCLE.DAT`) | 2 | 1 palette, its cycles | not yet |
-| [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (12 used) | about 200 KB of text | not yet |
-| [Map](#the-map-of-america-mp) (`AMER2.MP`) | 1 | 1 map | not yet |
-| [Music and sound](#music-and-sound) | 5 (+ GOG's CD music) | the music, about 30 effects | not yet |
+| [Pictures](#pictures-pik) (`.PIK`) | 35 | 35 full screens | placeholders: `pictures/NAME.png` |
+| [Sprites](#sprites-ss) (`.SS`) | 206 | about 1,500 | placeholders: `sprites/NAME/nnn.png` (the opening's and ending's: video) |
+| [Fonts](#fonts-ff) (`.FF`) | 5 | 5 fonts | placeholders: `fonts/NAME.png` (font sheets) |
+| [Palette](#palette-and-colour-cycling) (`VICEROY.PAL`, `CYCLE.DAT`) | 2 | 1 palette, its cycles | a placeholder palette (`palette/VICEROY.gpl`); no cycles |
+| [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (12 used) | about 200 KB of text | placeholders (`text/`): keys, rules' numbers, no sentences |
+| [Map](#the-map-of-america-mp) (`AMER2.MP`) | 1 | 1 map | not yet (`map/AMER2.MP.hex`) |
+| [Music and sound](#music-and-sound) | 5 (+ GOG's CD music) | the music, about 30 effects | not yet (forms defined in docs/ASSETS.md) |
 | [Programs](#programs) | `VICEROY.EXE`, `OPENING.EXE`, `CLOSING.EXE` | the code | in progress (step 5) |
 
 `make custom-template GAME=...` exports every picture and sprite as an indexed PNG in the custom

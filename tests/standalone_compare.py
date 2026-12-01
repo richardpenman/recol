@@ -19,38 +19,13 @@ import subprocess
 import sys
 import tempfile
 
+from scripted_game import script_lines
+
 REPO = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
 game = sys.argv[1]
 cycles = int(sys.argv[2]) if len(sys.argv) > 2 else 3
 
-lines = [line for line in open(os.path.join(REPO, 'harness', 'scripts', 'newgame.txt'))
-         if not line.startswith('shot')]
-lines = lines[:lines.index(next(l for l in lines if l.startswith('wait 50'))) + 1]
-lines.append('shot start\n')
-
-
-def keys(*names, wait=1.5):
-    return ['key %s\nwait %s\n' % (name, wait) for name in names]
-
-
-lines += keys('Return', wait=1)
-for turn in range(4):
-    lines += keys('Left', 'Left', 'Left', 'Left', wait=0.5) + keys('Return', 'Return', wait=1)
-    lines.append('shot voyage%d\n' % turn)
-lines += keys('Left', 'Down', wait=2) + ['click 90 161\nwait 2\n'] + keys('Down', 'Return', wait=2)
-lines += keys('space', wait=3) + keys('Return', 'Return', 'Return', 'Return') + keys('b', wait=2)
-lines += keys('Return', wait=4)
-lines.append('shot colony\n')
-lines += keys('Escape', wait=2)
-for cycle in range(cycles):
-    lines += keys('Return', 'p', 'Return', 'space', 'space', 'Return')
-    lines.append('shot turn%02d\n' % cycle)
-    if cycle % 5 == 4:
-        for f in range(1, 11):
-            lines += keys('F%d' % f, wait=1) + keys('Escape', wait=0.5) + keys('Return', wait=0.3)
-lines += keys('e', wait=3)
-lines.append('shot europe\n')
-lines.append('quit\n')
+lines = script_lines(cycles)
 
 
 def run(binary, folder, work, extra):

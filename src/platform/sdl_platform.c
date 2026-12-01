@@ -22,6 +22,7 @@ static struct {
     uint32_t pixels[SCREEN_W * SCREEN_H];
     char game_dir[1024];
     char custom_dir[1100];   /* custom files, used before the game's own: see plat_open_game_file */
+    char pack_dir[1100];     /* the free asset pack, used after them ("" none): src/platform/custom.c */
     int keys[KEYBUF];
     int key_head, key_tail;
     int scancodes[KEYBUF];
@@ -516,6 +517,42 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
     plat_profile_stop("present: swap", profile);
 }
 
+static int is_pack(const char *dir)
+{
+    char path[1200];
+    snprintf(path, sizeof path, "%s/layout.txt", dir);
+    FILE *f = fopen(path, "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
+/* The free asset pack (docs/ASSETS.md): $RECOL_ASSETS, else "assets" next to the program (in a
+ * macOS app its Resources), one folder up (build/ in the repository), or in the current folder;
+ * RECOL_ASSETS=none: no pack. */
+static void find_pack(void)
+{
+    const char *env = getenv("RECOL_ASSETS");
+    P.pack_dir[0] = 0;
+    if (env) {
+        if (strcmp(env, "none") != 0)
+            snprintf(P.pack_dir, sizeof P.pack_dir, "%s", env);
+        return;
+    }
+    const char *base = plat_base_path();
+    const char *candidates[] = {"assets", "../assets", "../Resources/assets", NULL};
+    for (int i = 0; candidates[i]; i++) {
+        char dir[1100];
+        snprintf(dir, sizeof dir, "%s%s", base, candidates[i]);
+        if (is_pack(dir)) {
+            snprintf(P.pack_dir, sizeof P.pack_dir, "%s", dir);
+            return;
+        }
+    }
+    if (is_pack("assets"))
+        snprintf(P.pack_dir, sizeof P.pack_dir, "assets");
+}
+
 static void set_dirs(const char *game_dir)
 {
     snprintf(P.game_dir, sizeof P.game_dir, "%s", game_dir);
@@ -524,7 +561,10 @@ static void set_dirs(const char *game_dir)
         snprintf(P.custom_dir, sizeof P.custom_dir, "%s", custom);
     else
         snprintf(P.custom_dir, sizeof P.custom_dir, "%s/custom", game_dir);
+    find_pack();
 }
+
+const char *plat_pack_dir(void) { return P.pack_dir; }
 
 int plat_init(const char *game_dir, int scale)
 {
@@ -585,6 +625,20 @@ const char *plat_base_path(void)
             base = SDL_strdup("");
     }
     return base;
+}
+
+const char *plat_data_path(void)
+{
+    static char *data;
+    if (!data) {
+        data = SDL_GetPrefPath("reCol", "reCol");
+        if (data) {
+            size_t n = strlen(data);
+            if (n > 1 && (data[n - 1] == '/' || data[n - 1] == '\\'))
+                data[n - 1] = 0;
+        }
+    }
+    return data;
 }
 
 void plat_message(const char *title, const char *text)
@@ -1015,15 +1069,22 @@ int plat_find_custom_file(const char *name, char *path, size_t size)
     return find_file(P.custom_dir, name, path, size);
 }
 
+int plat_find_pack_file(const char *name, char *path, size_t size)
+{
+    return P.pack_dir[0] && find_file(P.pack_dir, name, path, size);
+}
+
+/* The file under the custom folder's: the game's folder's, else the pack's. */
 FILE *plat_open_original_file(const char *name)
 {
     char path[2048];
-    return find_game_file(name, path, sizeof path) ? fopen(path, "rb") : NULL;
+    return find_game_file(name, path, sizeof path) ? fopen(path, "rb") : pack_open(name);
 }
 
-/* Files read only come from the custom folder when it has them (as they are, or made from
- * PNG pictures: custom_open), else from the game's folder; files written (saved games, the
- * settings) are in the game's folder. */
+/* Files read come from the custom folder when it has them (as they are, or made from PNG
+ * pictures: custom_open), else from the game's folder (the player's Colonization, or only the
+ * saved games when there is none), else from the free asset pack (pack_open); files written
+ * (saved games, the settings) are in the game's folder. */
 FILE *plat_open_game_file(const char *name, const char *mode)
 {
     char path[2048];
@@ -1038,6 +1099,8 @@ FILE *plat_open_game_file(const char *name, const char *mode)
         snprintf(path, sizeof path, "%s/%s", P.game_dir, name);
         return fopen(path, mode);
     }
+    if (strcmp(mode, "rb") == 0)
+        return pack_open(name);
     return NULL;
 }
 

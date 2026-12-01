@@ -143,15 +143,19 @@ build/web-independent/index.html: $(INDEP_DIR)/lift_table.c src/game_main.c $(DO
 	  -o build/web-independent/recol-jspi.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c
 	cp web/index.html build/web-independent/index.html
 
-# The browser version of the standalone build: build/web-standalone.
+# The browser version of the standalone build: build/web-standalone, with the free asset pack
+# (assets/, docs/ASSETS.md) in its files: it starts without Colonization (the page offers the
+# player's folder as an option).
+PACK_FILES := $(shell find assets -type f 2>/dev/null)
+WEB_PACK := --preload-file assets@/assets --exclude-file 'assets/art_spec.*' --exclude-file assets/placeholders.txt
 web-standalone: build/web-standalone/index.html
-build/web-standalone/index.html: $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
+build/web-standalone/index.html: $(PACK_FILES) $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
 	@mkdir -p build/web-standalone
-	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_ASYNCIFY) -I src -I $(SA_DIR) \
+	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_ASYNCIFY) $(WEB_PACK) -I src -I $(SA_DIR) \
 	  -o build/web-standalone/recol.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c
-	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_JSPI) -I src -I $(SA_DIR) \
+	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_JSPI) $(WEB_PACK) -I src -I $(SA_DIR) \
 	  -o build/web-standalone/recol-jspi.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c
-	cp web/index.html build/web-standalone/index.html
+	sed 's/data-standalone="0"/data-standalone="1"/' web/index.html > build/web-standalone/index.html
 
 # The browser build in headless Chromium (Playwright): choose the game folder, start, screenshot.
 test-web: web

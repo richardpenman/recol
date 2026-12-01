@@ -20,20 +20,28 @@
     background: #000; outline: none; }
 </style>
 </head>
-<body>
+<!-- data-standalone="1" (make web-standalone): the game runs without Colonization, on the free
+     asset pack built into the page (docs/ASSETS.md); the player's folder is optional. -->
+<body data-standalone="0">
 <div id="setup">
   <h1>reCol</h1>
   <p id="intro">reCol needs your own copy of Sid Meier's Colonization (DOS). Choose its folder: the one
   with <code>VICEROY.EXE</code> (in GOG's version, <code>MPS/COLONIZE</code>). The files stay in
   this browser; nothing is uploaded.</p>
+  <p id="intro-free" hidden>reCol plays with its own free pictures, sprites and texts. If you have
+  Sid Meier's Colonization (DOS), you can use its classic art, texts and sounds instead: choose its
+  folder (in GOG's version, <code>MPS/COLONIZE</code>). The files stay in this browser; nothing is
+  uploaded.</p>
   <button id="play" class="button" hidden>Click to play</button>
   <label class="button" id="choose">Choose the Colonization folder
     <input id="folder" type="file" webkitdirectory multiple></label>
+  <button id="forget" class="button" hidden>Use the free art instead</button>
   <div id="status"></div>
 </div>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <script>
   const GAME = '/game';
+  const STANDALONE = document.body.dataset.standalone === '1';
   const status = (t) => { document.getElementById('status').textContent = t; };
   var Module = {
     canvas: document.getElementById('canvas'),
@@ -43,13 +51,37 @@
       FS.mkdir(GAME);
       FS.mount(IDBFS, {}, GAME);
       FS.syncfs(true, (err) => {
-        if (!err && haveGame()) ready();
+        if (STANDALONE) free();
+        else if (!err && haveGame()) ready();
         else status('');
       });
     },
   };
   function haveGame() {
     try { return FS.readdir(GAME).some((n) => n.toUpperCase() === 'VICEROY.PAL'); } catch (e) { return false; }
+  }
+  // The standalone build: playable at once; the player's Colonization folder is optional (its
+  // files then come before the free pack's, file by file), and can be forgotten again.
+  function free() {
+    document.getElementById('intro').hidden = true;
+    document.getElementById('intro-free').hidden = false;
+    document.getElementById('choose').firstChild.textContent = 'Use my Colonization folder (optional)';
+    const forget = document.getElementById('forget');
+    forget.hidden = !haveGame();
+    status(haveGame() ? 'Using your Colonization files.' : '');
+    forget.onclick = () => {
+      // the game's files go; the saved games (*.SAV, HALLFAME.DAT) and the settings stay
+      for (const n of FS.readdir(GAME)) {
+        if (n === '.' || n === '..' || /\.(sav)$/i.test(n) || /^hallfame\.dat$/i.test(n)) continue;
+        const path = GAME + '/' + n;
+        if (FS.isDir(FS.stat(path).mode)) continue;
+        FS.unlink(path);
+      }
+      FS.syncfs(false, () => free());
+    };
+    const play = document.getElementById('play');
+    play.hidden = false;
+    play.onclick = start;
   }
   // A click starts the game: the browser lets the game's sound play only after one.
   function ready() {
@@ -99,7 +131,8 @@
     }
     FS.syncfs(false, (err) => {
       if (err) console.warn('could not keep the files in this browser', err);
-      ready();
+      if (STANDALONE) free();
+      else ready();
     });
   });
 </script>

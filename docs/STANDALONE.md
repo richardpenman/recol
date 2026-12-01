@@ -8,10 +8,12 @@ build of reCol, next to the recompiled one (`build/recol`) and the independent o
 - no x86 interpreter (`src/dos/interp.c` is left out);
 - no verifier (`lift_verify_call` and the memory snapshots are left out of `src/game/lift.c`).
 
-The program runs entirely from the hand-written C of `src/game`. It still reads the game's other
-files from the player's folder (or the custom folder) as the other builds do: pictures, sprites,
-fonts, the palette, the texts, the map. The folder is recognised by `VICEROY.PAL` instead of
-`VICEROY.EXE`.
+The program runs entirely from the hand-written C of `src/game`. It reads the game's other files
+(pictures, sprites, fonts, the palette, the texts, the map) from the custom folder and the
+player's folder as the other builds do, and what neither has from the free asset pack
+(`assets/`, docs/ASSETS.md): with no Colonization at all, everything comes from the pack, and the
+saved games go to the folder given or the player's data folder. A Colonization folder is
+recognised by `VICEROY.PAL` instead of `VICEROY.EXE`.
 
 The other two builds are unchanged: they remain the way to check the C against the original
 (`RECOL_VERIFY`, `tests/verify_*.py`).
@@ -156,6 +158,10 @@ against its original:
 
 ## What it does not do
 
+- **Without Colonization: no sound, no opening or ending.** The pack has no music or effects yet
+  and no sound driver to play them (docs/ASSETS.md); its texts, fonts and palette are
+  placeholders, and "Start a Game in AMERICA" needs `AMER2.MP`, which it does not have.
+
 - **No MIDI synthesizer.** With `RSOUND.COL` and `GSOUND.COL` the music leaves the emulated
   MPU-401 as MIDI bytes, which go nowhere (`src/dos/midi.c`), in every build; and the emulated
   OPL is an OPL2, so `PSOUND.COL`'s OPL3 music plays only its first half's voices.
@@ -187,6 +193,7 @@ against its original:
 
 ```sh
 make standalone build/recol-independent
+python3 tests/pack_run.py [CYCLES]          # no Colonization: the free asset pack alone
 python3 tests/standalone_compare.py GAME_DIR [CYCLES]
 python3 tests/verify_sound_driver.py GAME_DIR [CYCLES] [adlib|pas|roland|gm ...]
 ```

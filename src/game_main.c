@@ -8,8 +8,10 @@
  * "game" next to the program (or next to reCol.app on macOS), else "game" in the current one.
  *
  * The standalone build (-DRECOL_STANDALONE, docs/STANDALONE.md) runs the C of src/game alone:
- * it needs the game's pictures, sounds and texts, not VICEROY.EXE (its folder is recognised by
- * VICEROY.PAL).
+ * it needs no VICEROY.EXE, and no Colonization at all: the files the game folder does not have
+ * come from the free asset pack (docs/ASSETS.md). Its folder is recognised by VICEROY.PAL; with
+ * none given or found, the game's folder is the player's data folder (SDL's preference path:
+ * the saved games and settings), and everything else comes from the pack.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,6 +52,14 @@ int main(int argc, char **argv)
          * path is reCol.app/Contents/Resources/), or the program's own folder */
         const char *candidates[] = {"game", "../../../game", "../../game", ".", "../../..", NULL};
         game = "game";
+#ifdef RECOL_STANDALONE
+        {
+            /* no Colonization: the saved games and settings in the player's data folder */
+            const char *data = plat_data_path();
+            if (data && *data)
+                game = data;
+        }
+#endif
         for (int i = 0; candidates[i]; i++) {
             snprintf(found, sizeof found, "%s%s", base, candidates[i]);
             if (has_game(found)) {
@@ -71,10 +81,16 @@ int main(int argc, char **argv)
     if (machine_load("VICEROY.EXE") != 0) {
 #endif
         char msg[2600];
+#ifdef RECOL_STANDALONE
+        snprintf(msg, sizeof msg,
+                 "The game's files were not found: neither the free asset pack (the folder \"assets\" next to "
+                 "reCol, or $RECOL_ASSETS) nor Colonization's files in '%s'.", game);
+#else
         snprintf(msg, sizeof msg,
                  "Colonization's files were not found in '%s'.\n\nreCol needs your own copy of Sid Meier's "
                  "Colonization (DOS): put its folder (the one with " GAME_MARKER "; in GOG's version MPS/COLONIZE) "
                  "next to reCol, named \"game\", put reCol in that folder, or give the folder as the first argument.", game);
+#endif
         plat_message("reCol", msg);
         plat_shutdown();
         return 1;
