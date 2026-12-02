@@ -1,7 +1,8 @@
 /* The fifth sound driver: the game's music and sound effects played from files (docs/ASSETS.md),
- * for a game without the original's drivers: when the game folder has no *SOUND.COL to load (no
- * Colonization: the standalone build on the free asset pack and FreeCol's files), or one the
- * standalone build cannot run, or with RECOL_MUSIC=files. With the player's Colonization the
+ * for a game without the original's drivers: when the game folder has no *SOUND.COL at all (no
+ * Colonization: the standalone build on the free asset pack and FreeCol's files), or with
+ * RECOL_MUSIC=files. (With Colonization's drivers there, a missing one, as the sound card "none"
+ * chosen asks for, NSOUND.COL, means silence, as in the original.) With the player's Colonization the
  * original's drivers (adlib_driver.c ...) play as before and this one is never loaded.
  *
  * DOS's "load overlay" (src/dos/dos.c) loads it in place of the driver's file: a header like the
@@ -39,6 +40,11 @@ enum {
     ENTRY_TICK,
     ENTRY_SERVICE,
     HEADER_SIZE = 0x100,        /* the driver's memory: its header only */
+    MUSIC_PIECE = 0x40,         /* word in it: the count of the pieces started (0: none). The
+                                   checks (RECOL_VERIFY) run a call twice from the same memory,
+                                   while the stream is the host's: command 8 says a piece plays
+                                   only if the stream is the one this word counts, so both runs
+                                   get the same answer, and write the same count */
     MUSIC_STREAM = 0,           /* the platform's streams: the music, then the effects' */
     EFFECT_STREAMS = PLAT_STREAMS - 1,
     MUSIC_VOLUME = 176,         /* (of 256: the files are mixed with nothing else, but the music
@@ -49,6 +55,7 @@ enum {
 };
 
 static int trace = -1;
+static uint16_t stream_piece;   /* the MUSIC_PIECE count of the piece the music stream plays */
 static int next_effect;
 
 static void tracef(const char *format, unsigned code, const char *path)
@@ -129,11 +136,18 @@ static void music_play(unsigned code)
     char path[1400];
     int loop = 0;
     plat_stream_stop(MUSIC_STREAM, 0);
+    uint16_t piece = (uint16_t)(cw(MUSIC_PIECE) + 1);
+    if (!piece)
+        piece = 1;
+    set_cw(MUSIC_PIECE, piece);
+    stream_piece = 0;
     if (!find_sound("music", code, path, sizeof path, &loop)) {
         tracef("music %04x: no file", code, "");
         return;
     }
     int ok = plat_stream_play(MUSIC_STREAM, path, loop, MUSIC_VOLUME);
+    if (ok)
+        stream_piece = piece;
     tracef(ok ? "music %04x: %s" : "music %04x: %s cannot be read", code, path);
 }
 
@@ -196,7 +210,9 @@ static void command(unsigned code)
     case 5: effects_stop(STOP_FADE_MS); break;
     case 6: plat_stream_pause(MUSIC_STREAM, 1); break;
     case 7: plat_stream_pause(MUSIC_STREAM, 0); break;
-    case 8: AX = (uint16_t)plat_stream_playing(MUSIC_STREAM); break;
+    case 8:
+        AX = (uint16_t)(cw(MUSIC_PIECE) && cw(MUSIC_PIECE) == stream_piece && plat_stream_playing(MUSIC_STREAM));
+        break;
     }
 }
 
@@ -281,9 +297,24 @@ int sound_files_driver_wanted(void)
     return music && strcmp(music, "files") == 0;
 }
 
+/* Whether the game's folder has Colonization's own drivers (an install): then a driver it lacks
+ * (the card "none" chosen: NSOUND.COL) means no sound, as in the original. */
+static int colonization_drivers_present(void)
+{
+    static const char *const names[] = {"ASOUND.COL", "PSOUND.COL", "RSOUND.COL", "GSOUND.COL"};
+    for (int i = 0; i < 4; i++) {
+        FILE *f = plat_open_game_file(names[i], "rb");
+        if (f) {
+            fclose(f);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int sound_files_driver_load(const char *name, uint16_t segment)
 {
-    if (!sound_files_driver_wanted() && !sound_files_present())
+    if (!sound_files_driver_wanted() && (!sound_files_present() || colonization_drivers_present()))
         return 0;
     for (uint16_t i = 0; i < HEADER_SIZE; i++)
         WB(segment, i, 0);
@@ -294,6 +325,7 @@ int sound_files_driver_load(const char *name, uint16_t segment)
         WW(segment, (uint16_t)(0x32 + 2 * i), entries[i].offset);
     c_driver = &files_driver;
     c_driver_segment = segment;
+    stream_piece = 0;
     tracef("loaded at %04x in place of %s", segment, name);
     static int told;
     if (!told++)
