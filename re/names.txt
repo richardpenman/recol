@@ -1292,6 +1292,10 @@ res_0d1d_190a crt_flushall
 res_0d1d_328a crt_access
 res_0d1d_0213 crt_divide_error_handler
 res_0d1d_0223 crt_fatal_error
+# exit's other entries: _exit (through the pointer at DS:2774), _cexit and _c_exit (unused)
+res_0d1d_0314 crt_exit_quick
+res_0d1d_031c crt_cexit
+res_0d1d_0326 crt_cexit_quick
 # The C library's start (the program's entry, _astart) and its parts: _cinit, _setargv, _setenvp
 res_0d1d_0150 crt_start
 res_0d1d_0248 crt_cinit

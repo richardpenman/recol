@@ -62,7 +62,7 @@ int sound_c_driver_call(uint16_t segment, uint16_t offset);
 void machine_fatal(void);
 void machine_exit(int code);
 
-/* The standalone build (docs/STANDALONE.md; src/dos/standalone.c, src/game/standalone.c): no
+/* The standalone build (docs/STANDALONE.md; src/dos/standalone.c, src/game/crt_start.c): no
  * VICEROY.EXE, no recompiled code, no interpreter. */
 /* A function of src/game at its original address (overlay: 0 the resident code, else the overlay's
  * index; seg relative to the image or the overlay), from tools/lift_table.py --standalone. */
@@ -75,13 +75,8 @@ extern const StandaloneFunction standalone_functions[];
 extern const int standalone_function_count;
 /* The table of functions by address (and the thunks to them) made from standalone_functions. */
 void standalone_resolve(void);
-/* The C run-time's start-up in C, then the program (src/game/standalone.c): does not return. */
-void standalone_start(void);
 /* A call to an address without a C function: the address reported and the program ended. */
 void standalone_missing(uint16_t seg, uint16_t off);
-/* A named function without a C function of its own (tools/lift_table.py --standalone): called
- * through its address (an alias of a replacement), else reported as missing. */
-void standalone_call_named(const char *name, int overlay, uint16_t seg, uint16_t off);
 
 /* ems.c */
 void ems_init(void);

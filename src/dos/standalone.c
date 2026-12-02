@@ -26,7 +26,7 @@
 
 enum {
     OVERLAY_BASE = 0xB000,
-    /* the start-up's address (the Microsoft C start-up, which src/game/standalone.c replaces) and
+    /* the start-up's address (the Microsoft C start-up, which src/game/crt_start.c replaces) and
      * the stack VICEROY.EXE's header gives (image 25E5:4096) */
     ENTRY_SEG = LOAD_SEG + 0x0D1D,
     ENTRY_OFF = 0x0150,
@@ -144,17 +144,6 @@ void standalone_missing(uint16_t seg, uint16_t off)
     machine_fatal();
 }
 
-void standalone_call_named(const char *name, int overlay, uint16_t seg, uint16_t off)
-{
-    uint16_t real = real_segment(overlay, seg);
-    RecompFn fn = recomp_find(real, off);
-    if (!fn) {
-        fprintf(stderr, "recol: %s has no C function in the standalone build\n", name);
-        standalone_missing(real, off);
-        return;
-    }
-    fn();
-}
 #else
 typedef int standalone_unused;  /* (ISO C wants something in a file) */
 #endif
