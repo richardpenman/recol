@@ -93,7 +93,7 @@
     document.getElementById('classic-note').hidden = have;
     document.getElementById('classic-have').hidden = !have;
     status('');
-    document.getElementById('play-free').onclick = () => { Module.ENV.RECOL_CLASSIC = '0'; start(); };
+    document.getElementById('play-free').onclick = () => start(['RECOL_CLASSIC=0']);
     document.getElementById('play-classic').onclick = () => {
       if (haveGame()) {
         start();
@@ -128,10 +128,11 @@
     // The game's files are in the browser now: nothing more to choose.
     document.getElementById('intro').style.display = 'none';
     document.getElementById('choose').style.display = 'none';
-    play.onclick = start;
+    play.onclick = () => start();
     play.focus();
   }
-  function start() {
+  // (settings: RECOL_NAME=VALUE after the folder, which the game takes as its environment)
+  function start(settings = []) {
     document.getElementById('setup').style.display = 'none';
     const c = document.getElementById('canvas');
     c.style.display = 'block';
@@ -140,7 +141,7 @@
     const save = () => FS.syncfs(false, (err) => { if (err) console.warn('could not save to browser storage', err); });
     setInterval(save, 5000);
     addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-    Module.callMain([GAME]);
+    Module.callMain([GAME, ...settings]);
   }
   // The game's own files (the top folder: pictures, sprites, fonts, texts, sounds, the program),
   // and the player's custom files (its "custom" folder, as it is: src/platform/custom.c).

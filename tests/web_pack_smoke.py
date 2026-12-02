@@ -71,16 +71,26 @@ with sync_playwright() as p:
         page.goto(url)
         page.wait_for_selector('#play-classic', state='visible', timeout=60000)
         page.set_input_files('#folder', game)
-        page.wait_for_selector('#classic-have', state='visible', timeout=120000)
+        try:
+            page.wait_for_selector("#classic-have", state="visible", timeout=120000)
+        except Exception:
+            print("status:", page.inner_text("#status"), "| haveGame:", page.evaluate("haveGame()"), "| files:", page.evaluate("FS.readdir(\"/game\").length"))
+            raise
         classic = play(page, 'install', '#play-classic')
         page = ctx.new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto(url)
         experimental = play(page, 'experimental', '#play-free')
-        if experimental == classic:
-            failures.append('"experimental" with the folder there shows the classic screens')
-        if experimental != pack:
-            print('note: "experimental" with the folder there differs from the pack alone (see the screenshots)')
+        # the same screens as the pack alone (no classic art), not the classic ones
+        from PIL import Image, ImageChops, ImageStat
+        def shot(name):
+            return Image.open('%s-%s-difficulty.png' % (out, name)).convert('L')
+        def apart(a, b):
+            return ImageStat.Stat(ImageChops.difference(shot(a), shot(b))).mean[0]
+        print('difference from the pack alone: experimental %.1f, classic %.1f' % (apart('experimental', 'pack'),
+                                                                                    apart('install', 'pack')))
+        if apart('experimental', 'pack') > 8 or apart('install', 'pack') < 8:
+            failures.append('"experimental" with the folder there does not show the pack screens')
         page = ctx.new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto(url)
