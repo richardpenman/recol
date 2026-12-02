@@ -131,8 +131,12 @@ def diplomacy_lines():
     return lines
 
 
-def run(binary, game, work, name, lines, limit):
-    assert len(lines) <= 512, '%s: %d script lines (the runner reads 512)' % (name, len(lines))
+def run(binary, game, work, name, lines, limit, pack=True, extra=None):
+    """Plays `lines` in `binary` on the folder `game`: with the asset pack (`pack`), else on the
+    folder's own files alone; `extra`: more environment. Returns (good, the screenshots' folder,
+    the standard error)."""
+    count = len([l for l in ''.join(lines).splitlines() if l.split('#')[0].strip()])
+    assert count <= 4096, '%s: %d script lines (the runner reads 4096: src/dos/script.c)' % (name, count)
     shots = os.path.join(work, 'shots-' + name)
     os.makedirs(shots)
     script_path = os.path.join(work, 'script-%s.txt' % name)
@@ -144,6 +148,9 @@ def run(binary, game, work, name, lines, limit):
     for k in ('RECOL_VERIFY', 'RECOL_CUSTOM'):
         env.pop(k, None)
     env['RECOL_FREECOL'] = FREECOL
+    if not pack:
+        env.pop('RECOL_ASSETS')
+    env.update(extra or {})
     try:
         r = subprocess.run([binary, game], env=env, stderr=subprocess.PIPE, text=True, errors='replace', timeout=limit)
         code, err = r.returncode, r.stderr
@@ -152,7 +159,7 @@ def run(binary, game, work, name, lines, limit):
     wanted = [l.split()[1] for l in lines if l.startswith('shot ')]
     taken = sorted(f[:-4] for f in os.listdir(shots))
     missing = [w for w in wanted if w not in taken]
-    no_c = [l for l in err.splitlines() if 'has no C function' in l]
+    no_c = [l for l in err.splitlines() if 'has no C function' in l or 'Assertion' in l]
     print('%s: exit code %d, screenshots: %s; missing: %s' % (name, code, ', '.join(taken), ', '.join(missing) or 'none'))
     for line in no_c[:3] + [l for l in err.splitlines() if not l.startswith(('dos:', 'int21', 'files_driver'))][-4:]:
         print('  ' + line)

@@ -485,6 +485,7 @@ table back from them.
 | `tools/make_hd_demo.py` | demonstration HD art (docs/HD.md) |
 | `tests/pack_run.py` | the standalone build with no Colonization: menus, a new game, screenshots |
 | `tests/pack_paths.py` | the same on the paths `pack_run.py` does not take: independence and the war, loading a saved game (its own, the player's with `--saves`), diplomacy |
+| `tests/pack_combat.py` | the same in combat: a village burned (its treasure), a native raid, a Dutch unit, colony and artillery attacked, a fortress attacked, naval battles (`--compare GAME_DIR`: also on the classic files, in the standalone and the independent build) |
 | `tests/pack_formats_test.py`, `tests/import_art_test.py` | the conversions and the importer |
 | `tests/game_text_test.py` | the built-in `GAME.TXT`: its limits, how it is served, against the original |
 | `tests/pack_texts_test.py` | the other built-in texts: what the game reads of them, how they are served, against the original |

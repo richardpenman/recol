@@ -225,10 +225,12 @@ against its original:
 - **Untested addresses.** A call by address to anything without C (a mid-function entry the
   original reaches by a computed jump, a procedure only some path stores) ends the program with
   its address. The scripted games run so far (`tests/verify_lifted.py` with `RECOL_BINARY`, 3 turns;
-  `tests/standalone_compare.py`; with the pack alone `tests/pack_run.py` and `tests/pack_paths.py`:
-  a new game, Europe, saving and loading, independence and the war, diplomacy, the player's own
-  saved games) found none, but they do not reach every path (most of combat and the web build are
-  not yet tried without Colonization).
+  `tests/standalone_compare.py`; with the pack alone `tests/pack_run.py`, `tests/pack_paths.py` and
+  `tests/pack_combat.py`: a new game, Europe, saving and loading, independence and the war,
+  diplomacy, the player's own saved games, combat: a village burned for its treasure, a native raid
+  on a colony, a foreign unit, colony and artillery attacked, a fortress attacked, ships damaged
+  and sent to be repaired) found none, but they do not reach every path (dragoons, ships sunk and
+  the web build are not yet tried without Colonization).
 - `RECOL_VERIFY`, `RECOL_ORIGINAL`, `RECOL_INTERPRET`, `RECOL_LEARN` and `RECOL_BUILTIN_DATA` have no
   effect (there is no original); `RUN_ORIGINAL` and `orig_NAME` end the program with the name.
 
@@ -239,6 +241,7 @@ make standalone build/recol-independent
 make freecol-assets                         # FreeCol's music and sounds in build/freecol
 python3 tests/pack_run.py [CYCLES]          # no Colonization: the pack (and FreeCol's files; RECOL_FREECOL=none: without)
 python3 tests/pack_paths.py [--saves GAME_DIR]  # the same: independence, loading a saved game, diplomacy
+python3 tests/pack_combat.py [--compare GAME_DIR [--verify]]  # the same: combat (and the classic files, both builds)
 python3 tests/standalone_compare.py GAME_DIR [CYCLES]
 python3 tests/verify_sound_driver.py GAME_DIR [CYCLES] [adlib|pas|roland|gm ...]
 ```
