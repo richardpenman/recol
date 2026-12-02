@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "../engine/mads.h"
 #include "game_text.h"
@@ -87,6 +88,54 @@ uint8_t *plat_load_custom_rgba(const char *name, int *width, int *height)
 {
     char path[1024];
     if (!plat_find_custom_file(name, path, sizeof path))
+        return NULL;
+    size_t size;
+    uint8_t *data = read_path(path, &size);
+    if (!data)
+        return NULL;
+    unsigned char *pixels = NULL;
+    unsigned w, h, error = lodepng_decode32(&pixels, &w, &h, data, size);
+    free(data);
+    if (error) {
+        fprintf(stderr, "recol: %s: %s\n", path, lodepng_error_text(error));
+        free(pixels);
+        return NULL;
+    }
+    *width = (int)w;
+    *height = (int)h;
+    return pixels;
+}
+
+/* ---- HD art (src/game/hd_art.c) ---- */
+
+/* The path of hd/RELATIVE in the custom folder, $RECOL_HD_ART (a folder laid out as hd/ is) or the
+ * pack, the first that has it. */
+static int find_hd(const char *relative, char *path, size_t size)
+{
+    char name[1024];
+    snprintf(name, sizeof name, "hd/%s", relative);
+    struct stat st;
+    if (plat_find_custom_file(name, path, size) && stat(path, &st) == 0)
+        return 1;
+    const char *extra = getenv("RECOL_HD_ART");
+    if (extra && *extra) {
+        snprintf(path, size, "%s/%s", extra, relative);
+        if (stat(path, &st) == 0)
+            return 1;
+    }
+    return plat_find_pack_file(name, path, size) && stat(path, &st) == 0;
+}
+
+int plat_hd_exists(const char *relative)
+{
+    char path[2048];
+    return find_hd(relative, path, sizeof path);
+}
+
+uint8_t *plat_load_hd_rgba(const char *relative, int *width, int *height)
+{
+    char path[2048];
+    if (!find_hd(relative, path, sizeof path))
         return NULL;
     size_t size;
     uint8_t *data = read_path(path, &size);

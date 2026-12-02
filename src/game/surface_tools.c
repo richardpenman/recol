@@ -1,6 +1,7 @@
 /* A colour replaced in a rectangle of a surface (segment 0ce4) and the width of a text in a font
  * (segment 0d3a). */
 #include "frame.h"
+#include "hd.h"
 
 /* In the rectangle (x, y, width x rows) of the surface, the pixels of colour `from` set to `to`;
  * whether the surface has pixels. The pointer moves on by rows, the offset kept below 0x8000
@@ -42,8 +43,10 @@ LIFTED_FAR_POPPING(surface_replace_color, 14) /* int (int x in AX, int y in DX, 
             uint32_t count = CX ? CX : 0x10000;
             for (uint32_t i = 0; i < count; i++) {
                 BL = RB(ES, DI);
-                if (BL == AH)
+                if (BL == AH) {
                     WB(ES, DI, AL);
+                    hd_recolour(&mem[LIN(ES, DI)], AH, AL);
+                }
                 DI++;
             }
             CX = 0;

@@ -16,6 +16,7 @@
 #include "recomp_layout.h"
 #endif
 #include "sound.h"
+#include "game/hd.h"
 
 #define BDA 0x0040
 
@@ -115,6 +116,21 @@ static void present(int pointer_x, int pointer_y)
         plat_set_palette(rgb);
         vga_dac_dirty = 0;
     }
+    if (hd_n) {     /* the HD layer (src/game/hd.c) */
+        const uint8_t *pixels, *pointer = NULL;
+        int width, height, top, bottom, left = 0, pointer_top = 0;
+        if (video_mode != 0x13) {
+            hd_present(screen, SCREEN_W, SCREEN_H, SCREEN_W, NULL, 0, 0, vga_dac);
+        } else if (plat_resizable() && wide_display(&pixels, &width, &height, &top, &bottom)) {
+            int origin_x = 0, origin_y = 0, view_width, view_height;
+            wide_mouse_origin(&origin_x, &origin_y, &view_width, &view_height);
+            pointer = wide_pointer_image((pointer_x >> 1) + origin_x, pointer_y + origin_y, &left, &pointer_top);
+            hd_present(pixels, width, height, width, pointer, left, pointer_top, vga_dac);
+        } else {
+            hd_present(mem + 0xA0000, SCREEN_W, SCREEN_H, SCREEN_W, NULL, 0, 0, vga_dac);
+        }
+        return;
+    }
     if (!plat_resizable()) {
         plat_present();
         return;
@@ -163,8 +179,10 @@ static void int10(void)
     switch (AH) {
     case 0x00:
         video_mode = AL & 0x7F;
-        if (video_mode == 0x13 && !(AL & 0x80))
+        if (video_mode == 0x13 && !(AL & 0x80)) {
             memset(mem + 0xA0000, 0, 0x10000);
+            hd_plain(mem + 0xA0000, 0x10000);
+        }
         WB(BDA, 0x49, (uint8_t)video_mode);
         break;
     case 0x0F:
@@ -648,6 +666,7 @@ int machine_foreign_call(uint16_t seg, uint16_t off)
 
 void bios_init(void)
 {
+    hd_init();
     for (int n = 0; n < 256; n++) {
         WW(0, (uint16_t)(n * 4), (uint16_t)n);
         WW(0, (uint16_t)(n * 4 + 2), BIOS_SEG);

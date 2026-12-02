@@ -10,10 +10,16 @@
   art_preview.py colony [-o OUT.png]
       the colony screen's band (COLONY) with the buildings placed on it
 
---pack DIR reads another pack folder (default assets/, or $RECOL_ASSETS)."""
+--pack DIR reads another pack folder (default assets/, or $RECOL_ASSETS).
+--hd N shows the art as the HD layer does (docs/HD.md) at N times the size: each picture and
+sprite from its full-colour HD art (--hd-art DIR, default the pack's hd/ folder: laid out as
+pictures/NAME.png, sprites/NAME/nnn.png) scaled to N times its size, else the 8-bit one enlarged;
+e.g. `art_preview.py map --hd 4 --hd-art build/hd-demo`."""
 import argparse
 import os
 import sys
+
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageDraw  # noqa: E402
@@ -36,9 +42,29 @@ def load(path, transparent=True):
     return im.convert('RGBA'), None
 
 
+HD = {'n': 1, 'art': None}     # --hd: the scale, and the HD art's folder
+
+
+def hd_version(relative, im, idx):
+    """An image at the HD scale: its HD art if there is some, else itself enlarged."""
+    n = HD['n']
+    if n == 1 or im is None:
+        return im, idx
+    size = (im.width * n, im.height * n)
+    path = os.path.join(HD['art'], relative) if HD['art'] else None
+    big_idx = idx.resize(size, Image.NEAREST) if idx is not None else None
+    if path and os.path.exists(path):
+        art = Image.open(path).convert('RGBA')
+        return art.resize(size, Image.LANCZOS if art.width > size[0] else Image.BILINEAR), big_idx
+    return im.resize(size, Image.NEAREST), big_idx
+
+
 def sprite(pack, name, i):
     path = os.path.join(pack, 'sprites', name, '%03d.png' % i)
-    return load(path) if os.path.exists(path) else (None, None)
+    if not os.path.exists(path):
+        return None, None
+    im, idx = load(path)
+    return hd_version('sprites/%s/%03d.png' % (name, i), im, idx)
 
 
 def checker(w, h, s=4):
@@ -53,11 +79,12 @@ def checker(w, h, s=4):
 def sheet(pack, name, scale):
     if name == 'pictures':
         files = sorted(f for f in os.listdir(os.path.join(pack, 'pictures')) if f.endswith('.png'))
-        items = [(f[:-4], load(os.path.join(pack, 'pictures', f), False)[0]) for f in files]
+        items = [(f[:-4], hd_version('pictures/' + f, load(os.path.join(pack, 'pictures', f), False)[0], None)[0])
+                 for f in files]
     else:
         folder = os.path.join(pack, 'sprites', name)
         files = sorted(f for f in os.listdir(folder) if f.endswith('.png'))
-        items = [(f[:-4], load(os.path.join(folder, f))[0]) for f in files]
+        items = [(f[:-4], sprite(pack, name, int(f[:-4]))[0]) for f in files if f[:-4].isdigit()]
     cw = max(im.width for _, im in items) * scale + 6
     ch = max(im.height for _, im in items) * scale + 14
     cols = max(1, min(len(items), 1600 // cw))
@@ -70,7 +97,7 @@ def sheet(pack, name, scale):
         bg = checker(big.width, big.height)
         bg.alpha_composite(big)
         out.paste(bg, (x + 2, y + 12))
-        d.text((x + 2, y), '%s %dx%d' % (label, im.width, im.height), fill=(0, 0, 0, 255))
+        d.text((x + 2, y), '%s %dx%d' % (label, im.width // HD['n'], im.height // HD['n']), fill=(0, 0, 0, 255))
     return out
 
 
@@ -91,8 +118,9 @@ LAND = {'G': 4, 'g': 4, 'P': 2, 'm': 0, 'h': 3, 'f': 5, 'S': 7, 'T': 0, 'D': 1}
 
 def map_preview(pack, scale):
     H, W = len(MAP), len(MAP[0])
+    u = 16 * HD['n']        # a tile's pixels
     tiles = [sprite(pack, 'TERRAIN', i)[0] for i in range(12)]
-    canvas = Image.new('RGBA', (W * 16, H * 16), (0, 0, 0, 255))
+    canvas = Image.new('RGBA', (W * u, H * u), (0, 0, 0, 255))
 
     def terrain_at(x, y):
         if not (0 <= x < W and 0 <= y < H):
@@ -107,7 +135,7 @@ def map_preview(pack, scale):
     for y in range(H):
         for x in range(W):
             t = terrain_at(x, y)
-            put(tiles[t], x * 16, y * 16)
+            put(tiles[t], x * u, y * u)
             if t < 10:
                 for side, (dx, dy) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
                     n = terrain_at(x + dx, y + dy)
@@ -115,46 +143,42 @@ def map_preview(pack, scale):
                         # the edge mask's colour-0 pixels show the neighbour's tile
                         _, idx = sprite(pack, 'PHYS0', 104 + side)
                         if idx is not None and tiles[n] is not None:
-                            ip = idx.load()
-                            nb = tiles[n].load()
-                            for yy in range(16):
-                                for xx in range(16):
-                                    if ip[xx, yy] == packlib.MASK:
-                                        canvas.putpixel((x * 16 + xx, y * 16 + yy), nb[xx, yy])
+                                mask = Image.fromarray(((np.asarray(idx) == packlib.MASK) * 255).astype(np.uint8))
+                                canvas.paste(tiles[n], (x * u, y * u), mask)
             c = MAP[y][x]
             if c == 'm':
                 put(sprite(pack, 'PHYS0', 32 + (8 if MAP[y - 1][x] == 'm' else 0) + (1 if MAP[y][x + 1] == 'm' else 0)
-                           + (4 if MAP[y + 1][x] == 'm' else 0) + (2 if MAP[y][x - 1] == 'm' else 0))[0], x * 16, y * 16)
+                           + (4 if MAP[y + 1][x] == 'm' else 0) + (2 if MAP[y][x - 1] == 'm' else 0))[0], x * u, y * u)
             if c == 'h':
-                put(sprite(pack, 'PHYS0', 48)[0], x * 16, y * 16)
+                put(sprite(pack, 'PHYS0', 48)[0], x * u, y * u)
             if c in 'fg':
-                put(sprite(pack, 'PHYS0', 64)[0], x * 16, y * 16)
+                put(sprite(pack, 'PHYS0', 64)[0], x * u, y * u)
             if c == 'S':
-                put(sprite(pack, 'PHYS0', 149)[0], x * 16, y * 16)
+                put(sprite(pack, 'PHYS0', 149)[0], x * u, y * u)
     # a river, a road, a colony, a ship and units
     for x, y, i in ((4, 5, 16 + 1 + 2), (5, 5, 16 + 2 + 1), (6, 5, 16 + 2 + 4)):
-        put(sprite(pack, 'PHYS0', i)[0], x * 16, y * 16)
+        put(sprite(pack, 'PHYS0', i)[0], x * u, y * u)
     put(sprite(pack, 'PHYS0', 81 + 2)[0], 3 * 16, 3 * 16)
     put(sprite(pack, 'PHYS0', 81 + 6)[0], 4 * 16, 3 * 16)
     for x, y, i in ((3, 3, 0), (1, 1, 5), (8, 6, 103), (2, 4, 109)):
         im = sprite(pack, 'ICONS', i)[0]
         if im is not None:
-            put(im, x * 16 + (16 - im.width) // 2, y * 16 + 16 - im.height)
+            put(im, x * u + (u - im.width) // 2, y * u + u - im.height)
     return canvas.resize((canvas.width * scale, canvas.height * scale), Image.NEAREST)
 
 
 def colony_preview(pack, scale):
-    band = load(os.path.join(pack, 'pictures', 'COLONY.png'), False)[0]
+    band = hd_version('pictures/COLONY.png', load(os.path.join(pack, 'pictures', 'COLONY.png'), False)[0], None)[0]
     canvas = band.copy()
-    x = 2
+    x = 2 * HD['n']
     for i in (0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 32, 35, 37, 39):
         im = sprite(pack, 'BUILDING', i)[0]
         if im is None:
             continue
         if x + im.width > canvas.width:
             break
-        canvas.alpha_composite(im, (x, canvas.height - im.height - 2))
-        x += im.width + 2
+        canvas.alpha_composite(im, (x, canvas.height - im.height - 2 * HD['n']))
+        x += im.width + 2 * HD['n']
     return canvas.resize((canvas.width * scale, canvas.height * scale), Image.NEAREST)
 
 
@@ -165,7 +189,14 @@ def main():
     ap.add_argument('-o', '--out')
     ap.add_argument('--scale', type=int, default=3)
     ap.add_argument('--pack', default=packlib.pack_path())
+    ap.add_argument('--hd', type=int, default=0)
+    ap.add_argument('--hd-art')
     a = ap.parse_args()
+    if a.hd:
+        HD['n'] = a.hd
+        HD['art'] = a.hd_art or os.path.join(a.pack, 'hd')
+        if a.scale == 3:
+            a.scale = 1
     if a.what == 'sheet':
         im = sheet(a.pack, a.name, a.scale)
     elif a.what == 'map':

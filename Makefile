@@ -111,7 +111,7 @@ EMSDK ?= toolchain/emsdk
 EMCC  ?= $(if $(wildcard $(EMSDK)/upstream/emscripten/emcc),$(EMSDK)/upstream/emscripten/emcc,emcc)
 WEBCFLAGS := -O2 -std=c11 -D_DEFAULT_SOURCE -sUSE_SDL=2
 WEBLDFLAGS := -O2 -sUSE_SDL=2 -sSTACK_SIZE=4MB -sALLOW_MEMORY_GROWTH \
-	-sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,callMain -sENVIRONMENT=web -lidbfs.js
+	-sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV -sENVIRONMENT=web -lidbfs.js
 # The game waits for the browser (emscripten_sleep, EM_ASYNC_JS) from deep in its calls. Two
 # builds of it: recol-jspi.js with JSPI (WebAssembly's promise integration: the game runs about a
 # third faster), for the browsers that have it, and recol.js with ASYNCIFY (every function that

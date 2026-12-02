@@ -2,6 +2,7 @@
  * ICONS.SS, BUILDING.SS) are loaded one after the other into a block of SPRITE_ARENA_SIZE bytes;
  * a font (*.FF) is read from its MADSPACK file into a block of its own. */
 #include "game.h"
+#include "hd.h"
 #include "lift.h"
 
 enum {
@@ -312,6 +313,7 @@ static void sprite_sheet_load_body(void)
     if (pixels_too && !sheet_read(sheet_local_long(SHEET_PIXELS_SIZE), pixels))
         goto done;
     result = sheet;
+    hd_sheet_loaded(LIN(sheet.segment, sheet.offset), (const char *)&mem[LIN(SS, short_name)]);
 done:
     if (sheet_local(SHEET_RECORD))
         call_far_function_popping(madspack_close, 2, (uint16_t)(BP - SHEET_RECORD), SS);
@@ -394,9 +396,13 @@ static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette
     int32_t pixels = (int32_t)(int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)) * (int16_t)RW(SS, size);
     AX = (uint16_t)pixels;
     DX = (uint16_t)((uint32_t)pixels >> 16);
+    uint16_t pixels_offset = DI;
     call_far_function_popping(madspack_read, 6, record, SS, 1, 0, DI, segment);
     if (!(AX | DX))
         return SI;
+    /* (the HD layer: the picture's pixels, and its HD art if it has some) */
+    hd_picture_loaded((const char *)&mem[LIN(SS, name)], &mem[LIN(segment, pixels_offset)],
+                      (int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)), (int16_t)RW(SS, size));
     if (with_palette) {
         AX = PICTURE_PALETTE_SIZE;
         DX = 0;

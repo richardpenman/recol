@@ -112,6 +112,9 @@ void machine_host_poll(void);
  * mouse pointer drawn on a copy of it. */
 int wide_display(const uint8_t **pixels, int *width, int *height, int *dirty_top, int *dirty_bottom);
 void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y, int *top, int *bottom);
+/* The pointer's 16 x 16 image (colour 0xff transparent) and its top left for the mouse at x, y, or
+ * NULL when it is not shown (the HD layer draws it). */
+const uint8_t *wide_pointer_image(int x, int y, int *left, int *top);
 /* In a view of the screen that takes the mouse (a message box centred): its origin and size. */
 int wide_mouse_origin(int *x, int *y, int *width, int *height);
 /* ports.c */

@@ -2,6 +2,7 @@
  * page, the voyage's pictures, the choice of the music, showing the screen, the patterned
  * backgrounds, the enlarged dithered copy (the colony screen's land map), the game's "firsts". */
 #include "frame.h"
+#include "hd.h"
 #include "dos/machine.h"
 
 /* ---- memory (segment 0101) ---- */
@@ -304,7 +305,9 @@ LIFTED_FAR(surface_copy_enlarged_dithered) /* void (Surface from, Surface to, in
             if ((di & 3) == 0)
                 bx = (uint16_t)(bx + 0x11);
             al = dither(al, (uint8_t)bx, RW(SS, rows_argument), di);
-            WB(to.segment, di++, al);
+            WB(to.segment, di, al);
+            hd_plain(&mem[LIN(to.segment, di)], 1);
+            di++;
             slw(WRITTEN, lw(WRITTEN) + 1);
             dl = (uint8_t)~dl;
             if (dl) {
@@ -313,7 +316,9 @@ LIFTED_FAR(surface_copy_enlarged_dithered) /* void (Surface from, Surface to, in
                     slw(ROW_DITHER, lw(ROW_DITHER) + 0x11);
                 }
                 al = dither(al, (uint8_t)bx, RW(SS, rows_argument), di);
-                WB(to.segment, di++, al);
+                WB(to.segment, di, al);
+                hd_plain(&mem[LIN(to.segment, di)], 1);
+                di++;
                 slw(WRITTEN, lw(WRITTEN) + 1);
             }
         } while (--cx);
@@ -461,6 +466,7 @@ static uint16_t dissolve_measure(uint16_t from, uint16_t to, uint16_t delay)
         IRQ_POLL();
     for (;;) {
         state = dissolve_next(state);
+        hd_copy(&mem[LIN(to, 0xffff)], &mem[LIN(from, state - 1)], 1);
         WB(to, 0xffff, RB(from, (uint16_t)(state - 1)));
         dissolve_delay(delay);
         count++;
@@ -552,6 +558,7 @@ static void dissolve(uint16_t from, uint16_t to, uint16_t speed)
     uint16_t state = 1;
     for (uint16_t left = DISSOLVE_PIXELS;;) {
         state = dissolve_next(state);
+        hd_copy(&mem[LIN(to, state - 1)], &mem[LIN(from, state - 1)], 1);
         WB(to, (uint16_t)(state - 1), RB(from, (uint16_t)(state - 1)));
         if (delay > 1)
             dissolve_delay(delay);

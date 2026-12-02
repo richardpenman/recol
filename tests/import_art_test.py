@@ -144,6 +144,29 @@ class ImportTest(unittest.TestCase):
         lum = lambda im: np.asarray(im, dtype=float)[..., :3][np.asarray(im)[..., 3] > 0].mean()  # noqa: E731
         self.assertLess(lum(d), lum(b))
 
+    def test_full_colour_copies(self):
+        """Every import also keeps the image in full colour for the HD layer (assets/hd), at 8 times
+        the game's size when the image is that large, less when not; the derived ones too."""
+        img = os.path.join(self.tmp, 'one.png')
+        sheet(1, 1, 400).save(img)
+        self.run_import('entry', 'sprite/ICONS/081', img)
+        hd = Image.open(import_art.hd_entry_path(self.pack, 'sprite/ICONS/081'))
+        small = self.load('sprite/ICONS/081')
+        self.assertEqual(hd.mode, 'RGBA')
+        self.assertEqual(hd.size, (small.width * 8, small.height * 8))
+        colours = {tuple(c) for c in np.asarray(hd).reshape(-1, 4).tolist() if c[3] == 255}
+        self.assertGreater(len(colours), 3)
+        pic = os.path.join(self.tmp, 'pic.png')
+        Image.fromarray(np.random.default_rng(2).integers(0, 255, (300, 480, 3), dtype=np.uint8)).save(pic)
+        self.run_import('entry', 'picture/REPORT1', pic)
+        self.assertEqual(Image.open(import_art.hd_entry_path(self.pack, 'picture/REPORT1')).size, (480, 300))
+        job = next(j for j in self.spec['jobs'] if j['id'].startswith('buildings-23x27'))
+        b = os.path.join(self.tmp, 'b.png')
+        sheet(job['cols'], job['rows'], 200, colours=[(200, 180, 140)], shape='rectangle').save(b)
+        self.run_import('job', job['id'], b)
+        first = next(e for e in job['entries'] if e)
+        self.assertTrue(os.path.exists(import_art.hd_entry_path(self.pack, first.replace('BUILDING', 'BDARK'))))
+
     def test_video_command(self):
         cmd = import_art.video_command(['a.mp4', 'b.mp4'], 'pal.png', (320, 200), 'OUT.MPG', 0.5)
         s = ' '.join(cmd)
