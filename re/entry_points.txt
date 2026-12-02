@@ -72,3 +72,9 @@ fe08:048a # madspack_set_work_buffer
 fef2:02b4 # debug_log
 ff5f:040a # memory_resize
 ff5f:05cc # arena_free
+
+# exit's other entries (0d1d): _exit, reached through the near pointer at DS:2774 (by _amsg_exit),
+# and _cexit and _c_exit, which nothing reaches
+0e2d:0314 # crt_exit_quick
+0e2d:031c # crt_cexit
+0e2d:0326 # crt_cexit_quick

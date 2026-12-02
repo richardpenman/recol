@@ -63,13 +63,8 @@ extern const StandaloneFunction standalone_functions[];
 extern const int standalone_function_count;
 /* The table of functions by address (and the thunks to them) made from standalone_functions. */
 void standalone_resolve(void);
-/* The C run-time's start-up in C, then the program (src/game/standalone.c): does not return. */
-void standalone_start(void);
 /* A call to an address without a C function: the address reported and the program ended. */
 void standalone_missing(uint16_t seg, uint16_t off);
-/* A named function without a C function of its own (tools/lift_table.py --standalone): called
- * through its address (an alias of a replacement), else reported as missing. */
-void standalone_call_named(const char *name, int overlay, uint16_t seg, uint16_t off);
 
 /* ems.c */
 void ems_init(void);

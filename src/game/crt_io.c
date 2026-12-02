@@ -450,6 +450,61 @@ done:
     return (uint16_t)(written - newlines);
 }
 
+/* write()'s text mode buffer (DS:DX to DI) written to the handle (at BP + 6, in write's frame: the
+ * bytes written counted at BP - 2, the newlines at BP - 4); DI back at the buffer's start. A
+ * failed or short write returns from write itself (0d1d:20b2): what was written, else the DOS
+ * error, or ENOSPC (but for a ^Z on a device, accepted). */
+LIFTED_NEAR(crt_write_flush)
+{
+    uint16_t ax = AX, bx = BX, cx = CX, count = (uint16_t)(DI - DX);
+    if (count) {
+        BX = RW(SS, (uint16_t)(BP + 6));
+        CX = count;
+        AH = 0x40;
+        cpu_int(0x21);
+        int failed = CF();
+        if (!failed)
+            WW(SS, (uint16_t)(BP - 2), (uint16_t)(RW(SS, (uint16_t)(BP - 2)) + AX));
+        if (failed || count > AX) {
+            uint16_t flags = cpu_get_flags();
+            if (!failed)
+                flags &= (uint16_t)~1u;    /* (the carry of the comparison: clear) */
+            AH = (uint8_t)flags;
+            if (RW(SS, (uint16_t)(BP - 2))) {
+                AX = (uint16_t)(RW(SS, (uint16_t)(BP - 2)) - RW(SS, (uint16_t)(BP - 4)));
+                cpu_set_cf(0);
+            } else if (!failed) {
+                if ((handle_flags(BX) & HANDLE_DEVICE) && data_byte(RW(SS, (uint16_t)(BP + 8))) == 0x1A) {
+                    cpu_set_cf(0);
+                } else {
+                    cpu_set_cf(1);
+                    AX = ENOSPC << 8;
+                }
+            } else {
+                AH = 9;
+                cpu_set_cf(1);
+            }
+            /* write's end (0d1d:2102): its stack, SI and DI back, DOS's error mapped */
+            SP = RW(SS, (uint16_t)(BP - 8));
+            SI = POP();
+            DI = POP();
+            if (CF()) {
+                call_near_function(crt_dos_map_error, 0);
+                AX = 0xFFFF;
+                DX = 0xFFFF;
+            }
+            SP = BP;
+            BP = POP();
+            SP = (uint16_t)(SP + 4 - 2);    /* (write's far return; the macro's near return adds 2) */
+            return;
+        }
+    }
+    AX = ax;
+    BX = bx;
+    CX = cx;
+    DI = DX;
+}
+
 LIFTED_FAR(crt_write) /* int write(int handle, const void *buffer, unsigned count) */
 {
     uint16_t entry = SP;
@@ -535,46 +590,44 @@ LIFTED_FAR(crt_dos_findnext) /* unsigned _dos_findnext(struct find_t *find) */
 
 /* ---- the near heap ---- */
 
-/* The search of _nmalloc (a register routine at 0d1d:2922): first fit from the rover, joining
- * free blocks on the way, up to the end, then from the start up to the rover. A block is a
- * word (its size, bit 0 set if free) and the data. 0 if there is no room; *last_free is left as
- * the routine leaves DI (the last free block looked at in the last pass, or 0), which the heap's
- * growing uses. */
-static uint16_t heap_search(uint16_t heap, uint16_t size, uint16_t *last_free)
+/* The search of _nmalloc (0d1d:2922, registers: BX the heap, CX the size, rounded up to even):
+ * first fit from the rover, joining free blocks on the way, up to the end, then from the start up
+ * to the rover. A block is a word (its size, bit 0 set if free) and the data. Found: the block's
+ * data in AX and SI, DX the data segment, DI past the block (the new rover). Not found (the carry
+ * flag): the rover back at the start (also in AX), DI the last free block looked at in the last
+ * pass (or 0), which the heap's growing uses. */
+static int heap_search_registers(void)
 {
-    uint16_t at = data_word((uint16_t)(heap + 8)), limit = data_word((uint16_t)(heap + 10));
-    *last_free = 0;
+    uint16_t heap = BX, size = (uint16_t)((CX + 1) & ~1u), word, joined;
+    uint16_t at = data_word((uint16_t)(heap + 8)), limit = data_word((uint16_t)(heap + 10)), last_free = 0;
+    CX = size;
     for (;;) {
-        uint16_t header = at, word = data_word(header);
-        at = (uint16_t)(header + 2);
-        while (word & 1) {
+        word = data_word(at);
+        at = (uint16_t)(at + 2);
+        if (word & 1) {
             /* free: joined with the free blocks after it while it is too small */
-            uint16_t data = at, free_size = (uint16_t)(word - 1);
-            *last_free = data;
+            last_free = at;
             for (;;) {
-                if (free_size >= size) {
-                    set_data_word(header, size);
-                    uint16_t rover = (uint16_t)(data + size);
-                    if (free_size != size)
-                        set_data_word(rover, (uint16_t)(free_size - size - 1));
-                    set_data_word((uint16_t)(heap + 8), rover);
-                    return data;
-                }
-                uint32_t next = (uint32_t)data + free_size;
+                word--;
+                if (word >= size)
+                    goto found;
+                uint32_t next = (uint32_t)at + word;
+                at = (uint16_t)next;
                 if (next > 0xFFFF)
                     goto fail;
-                word = data_word((uint16_t)next);
-                if (!(word & 1)) {
-                    header = (uint16_t)next;
-                    at = (uint16_t)(header + 2);
+                joined = word;
+                word = data_word(at);
+                at = (uint16_t)(at + 2);
+                if (!(word & 1))
                     break;
-                }
-                free_size = (uint16_t)(free_size + word + 1);
-                set_data_word(header, (uint16_t)(free_size + 1));
+                word = (uint16_t)(joined + word + 2);
+                at = last_free;
+                set_data_word((uint16_t)(at - 2), word);
             }
         }
         /* in use (or the end's marker): past it, or to the second pass at the limit */
-        if (header >= limit) {
+        DX = (uint16_t)(at - 2);
+        if (DX >= limit) {
             if (limit & 1)
                 goto fail;
             at = data_word((uint16_t)(heap + 6));
@@ -582,17 +635,52 @@ static uint16_t heap_search(uint16_t heap, uint16_t size, uint16_t *last_free)
             if (limit == at)
                 goto fail;
             limit--;
-            *last_free = 0;
+            last_free = 0;
             continue;
         }
         uint32_t next = (uint32_t)at + word;
+        at = (uint16_t)next;
         if (next > 0xFFFF)
             goto fail;
-        at = (uint16_t)next;
     }
-fail:
-    set_data_word((uint16_t)(heap + 8), data_word((uint16_t)(heap + 6)));
+found:
+    set_data_word((uint16_t)(at - 2), size);
+    if (word != size)
+        set_data_word((uint16_t)(last_free + size), (uint16_t)(word - size - 1));
+    DI = (uint16_t)(last_free + size);
+    set_data_word((uint16_t)(heap + 8), DI);
+    SI = at;
+    AX = at;
+    DX = DS;
     return 0;
+fail:
+    AX = data_word((uint16_t)(heap + 6));
+    set_data_word((uint16_t)(heap + 8), AX);
+    SI = at;
+    DI = last_free;
+    return 1;
+}
+
+LIFTED_NEAR(crt_heap_search) /* registers: BX the heap, CX the size; carry: no room */
+{
+    return_carry(heap_search_registers());
+}
+
+/* The search from C: the block, or 0; *last_free as the search leaves DI. The registers kept. */
+static uint16_t heap_search(uint16_t heap, uint16_t size, uint16_t *last_free)
+{
+    uint16_t ax = AX, bx = BX, cx = CX, dx = DX, si = SI, di = DI;
+    BX = heap;
+    CX = size;
+    uint16_t block = heap_search_registers() ? 0 : AX;
+    *last_free = DI;
+    AX = ax;
+    BX = bx;
+    CX = cx;
+    DX = dx;
+    SI = si;
+    DI = di;
+    return block;
 }
 
 /* The heap's last block before its end marker (0xfffe), from the rover (or the start if the rover
@@ -614,6 +702,11 @@ static uint16_t heap_last_block(uint16_t heap)
     return (uint16_t)(data - 2);
 }
 
+LIFTED_NEAR(crt_heap_last_block) /* registers: BX the heap; the block's header in SI */
+{
+    SI = heap_last_block(BX);
+}
+
 /* DOS's setblock (4ah) to make the heap end at AX (0d1d:21ca); DX is left at the new end (less
  * one where the heap is in the data segment, whose top it records). The carry flag: no room. */
 static int heap_set_end(uint16_t heap)
@@ -622,7 +715,8 @@ static int heap_set_end(uint16_t heap)
     DX = AX;
     if (in_data) {
         DX--;
-        if (DX >= (uint16_t)(data_word((uint16_t)(heap + 4)) - 1) && data_word((uint16_t)(heap - 2)) >= DX)
+        SI = (uint16_t)(data_word((uint16_t)(heap + 4)) - 1);
+        if (DX >= SI && data_word((uint16_t)(heap - 2)) >= DX)
             return 0;   /* the data segment's block is already that large */
         DX++;
     }
@@ -652,6 +746,11 @@ static int heap_set_end(uint16_t heap)
         set_data_word((uint16_t)(heap - 2), DX);
     }
     return 0;
+}
+
+LIFTED_NEAR(crt_heap_grow_dos_block) /* registers: BX the heap, AX its new end; carry: no room */
+{
+    return_carry(heap_set_end(BX));
 }
 
 /* The heap grown from DOS for a block of CX bytes (0d1d:213e): BX the heap's descriptor, DI the
@@ -734,6 +833,54 @@ LIFTED_NEAR(crt_heap_grow) /* registers: BX the heap, CX the size, DI the last f
 {
     return_carry(heap_grow());
     return_nothing();
+}
+
+/* The heap's free bytes (0d1d:24c6, registers: BX the heap, AX a block size or -1), its free blocks
+ * joined first: their total in DX, the largest in CX, and in AX (and DI) how many blocks of the
+ * size (with their headers) they could give. */
+LIFTED_NEAR(crt_heap_free_total)
+{
+    uint16_t heap = BX, per = AX;
+    CX = 0xFFFE;
+    call_near_function(crt_heap_search, 0);
+    uint16_t at = data_word((uint16_t)(heap + 6)), largest = 0, total = 0, count = 0;
+    if (per != 0xFFFF)
+        per = (uint16_t)((per + 3) & ~1u);
+    cpu.df = 0;
+    for (;;) {
+        uint16_t word = data_word(at);
+        at = (uint16_t)(at + 2);
+        if (word & 1) {
+            word--;
+            total = (uint16_t)(total + word);
+            if (word >= largest)
+                largest = word;
+            if (per != 0xFFFF) {
+                if (!per) {
+                    cpu_int(0);     /* (div by 0: the divide error) */
+                    return;
+                }
+                count = (uint16_t)(count + word / per);
+            }
+        }
+        if (word == 0xFFFE)
+            break;
+        at = (uint16_t)(at + word);
+    }
+    AX = count;
+    BX = heap;
+    CX = largest;
+    DX = total;
+    SI = at;
+    DI = count;
+}
+
+/* The room above the heap's end in the data segment's block (0d1d:2510, BX the heap): AX. */
+LIFTED_NEAR(crt_heap_room_to_grow)
+{
+    uint16_t above = (uint16_t)(data_word((uint16_t)(BX - 2)) - 2);
+    DX = (uint16_t)(data_word((uint16_t)(BX + 4)) - 1);
+    AX = above > DX ? (uint16_t)(above - DX) : 0;
 }
 
 /* _memmax: the largest block malloc could give, the heap's free blocks joined first (a search
@@ -1133,8 +1280,9 @@ enum {
     EEXIST = 0x11, EMFILE = 0x18,
 };
 
-/* _umask applied to the permission mode (CX): DOS's attribute, read-only unless writable. */
-static void permission_attribute(void)
+/* _umask applied to the permission mode (CX): DOS's attribute in CX, read-only unless writable
+ * (0d1d:28f1). */
+LIFTED_NEAR(crt_sopen_attribute) /* registers: CX the permission mode */
 {
     AX = (uint16_t)(~data_word(UMASK) & CX);
     CX = 0;
@@ -1163,7 +1311,7 @@ static uint16_t file_open_shared(uint16_t entry)
         /* not there: created */
         existed = 0;
         CX = arg_at(entry, 2);
-        permission_attribute();
+        call_near_function(crt_sopen_attribute, 0);
         set_arg_at(entry, 2, CX);
         if (share || !(oflag & O_RDWR))
             CL &= 0xFE;
@@ -2103,6 +2251,132 @@ static int16_t output(uint16_t stream, uint16_t *format, uint16_t *arguments, ui
     SP = saved_sp;
     *arguments = o.arguments;
     return o.count;
+}
+
+/* ---- _output's register routines (0d1d:1d79 to 1e3e), which its original calls in its frame (BP):
+ * the arguments' pointer at BP + 0xa, the stream at BP + 6, the count of characters written at
+ * BP - 8, the flags at BP - 4, the letters' offset at BP - 1. The C of crt_output does their work
+ * itself. ---- */
+
+/* The next argument, a word (SI past it). */
+LIFTED_NEAR(crt_output_next_word)
+{
+    uint16_t at = RW(SS, (uint16_t)(BP + 0xa));
+    AX = data_word(at);
+    SI = (uint16_t)(at + 2);
+    WW(SS, (uint16_t)(BP + 0xa), SI);
+}
+
+/* The next argument, a long (DX:AX; SI past it). */
+LIFTED_NEAR(crt_output_next_long)
+{
+    uint16_t at = RW(SS, (uint16_t)(BP + 0xa));
+    SI = (uint16_t)(at + 4);
+    WW(SS, (uint16_t)(BP + 0xa), SI);
+    return_long((uint32_t)data_word((uint16_t)(at + 2)) << 16 | data_word(at));
+}
+
+/* The next argument, a pointer: far with the flag 0x20 (ES:DI), else near (DI, ES the data segment,
+ * or 0 for a null pointer). */
+LIFTED_NEAR(crt_output_next_pointer)
+{
+    if (RB(SS, (uint16_t)(BP - 4)) & 0x20) {
+        call_near_function(crt_output_next_long, 0);
+        ES = DX;
+        DI = AX;
+        return_long((uint32_t)DX << 16 | AX);
+        return;
+    }
+    call_near_function(crt_output_next_word, 0);
+    DI = AX;
+    ES = AX ? DS : AX;
+}
+
+/* A character (AL) to the stream (_flsbuf when its buffer is full): 0, or -1 if that fails. */
+LIFTED_NEAR(crt_output_put_char)
+{
+    AX = (uint16_t)(int16_t)(int8_t)AL;
+    uint16_t stream = RW(SS, (uint16_t)(BP + 6));
+    uint16_t count = (uint16_t)(data_word((uint16_t)(stream + FILE_COUNT)) - 1);
+    set_data_word((uint16_t)(stream + FILE_COUNT), count);
+    BX = stream;
+    if (!(count & 0x8000)) {
+        uint16_t at = data_word((uint16_t)(stream + FILE_PTR));
+        set_data_word((uint16_t)(stream + FILE_PTR), (uint16_t)(at + 1));
+        set_data_byte(at, AL);
+        AX = 0;
+        return;
+    }
+    uint16_t es = ES, cx = CX, dx = DX;
+    call_far_function(crt_flsbuf, 2, AX, stream);
+    DX = dx;
+    CX = cx;
+    ES = es;
+    if (AX != 0xFFFF)
+        AX = 0;
+}
+
+/* CX characters from ES:DI (SI past them) to the stream; the count at BP - 8 grows by CX, or is
+ * -1 if a character could not be written. */
+LIFTED_NEAR(crt_output_put_chars)
+{
+    if (!CX)
+        return;
+    SI = DI;
+    WW(SS, (uint16_t)(BP - 8), (uint16_t)(RW(SS, (uint16_t)(BP - 8)) + CX));
+    uint16_t failed = 0;
+    do {
+        AL = RB(ES, SI);
+        SI++;
+        call_near_function(crt_output_put_char, 0);
+        failed |= AX;
+    } while (--CX);
+    if (failed)
+        WW(SS, (uint16_t)(BP - 8), 0xFFFF);
+}
+
+/* The character DL CX times (padding), as crt_output_put_chars counts them. */
+LIFTED_NEAR(crt_output_put_repeated)
+{
+    if (!CX)
+        return;
+    WW(SS, (uint16_t)(BP - 8), (uint16_t)(RW(SS, (uint16_t)(BP - 8)) + CX));
+    uint16_t failed = 0;
+    do {
+        AL = DL;
+        call_near_function(crt_output_put_char, 0);
+        failed |= AX;
+    } while (--CX);
+    if (failed)
+        WW(SS, (uint16_t)(BP - 8), 0xFFFF);
+}
+
+/* The digits of DX:AX in radix CX, written backwards from ES:DI (at least SI digits; letters past
+ * 9 offset by the byte at BP - 1): DI at the first, CX their count. */
+LIFTED_NEAR(crt_output_convert_number)
+{
+    uint16_t start = DI, low = AX, high = DX, result = BX;
+    cpu.df = 1;
+    while ((int16_t)SI > 0 || low || high) {
+        uint16_t new_high = (uint16_t)(high / CX), remainder = (uint16_t)(high % CX);
+        uint32_t rest = (uint32_t)remainder << 16 | low;
+        uint16_t new_low = (uint16_t)(rest / CX), digit = (uint16_t)(rest % CX);
+        uint8_t c = (uint8_t)(digit + '0');
+        if (c > '9')
+            c = (uint8_t)(c + RB(SS, (uint16_t)(BP - 1)));
+        WB(ES, DI, c);
+        DI--;
+        low = new_low;
+        high = new_high;
+        result = high;
+        SI--;
+    }
+    BX = low;
+    DX = high;
+    AX = result;
+    CX = (uint16_t)(start - DI);
+    DI++;
+    cpu.df = 0;
 }
 
 /* The original's stack check of its 0x171 bytes of locals: a stack overflow ends the program. */

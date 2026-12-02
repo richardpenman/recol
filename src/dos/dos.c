@@ -12,6 +12,8 @@
 
 #define MAX_FILES 40
 #define MEM_TOP EMS_FRAME_SEG   /* conventional memory ends at the EMS page frame */
+#define LIST_OF_LISTS_SEG 0x00D0    /* below the environment (ENV_SEG): function 52h's answer */
+#define LIST_OF_LISTS_OFF 0x0010
 
 static FILE *files[MAX_FILES];
 static int is_config[MAX_FILES];
@@ -565,6 +567,13 @@ static void dos_int21_run(void)
         set_cf(0);
         break;
     case 0x59: AX = 0; BH = 0; BL = 0; CH = 0; break;
+    case 0x29: AL = 0; break;   /* parse a file name into an FCB: left blank (the C library's exec) */
+    case 0x52:  /* the list of lists: only the first MCB's segment, before it (the library's exec) */
+        WW(LIST_OF_LISTS_SEG, LIST_OF_LISTS_OFF - 2, PSP_SEG - 1);
+        ES = LIST_OF_LISTS_SEG;
+        BX = LIST_OF_LISTS_OFF;
+        break;
+    case 0x67: set_cf(0); break;   /* the handle count: accepted */
     default:
         fprintf(stderr, "recol: unimplemented DOS function %02x (ax=%04x)\n", ah, AX);
         fail(1);

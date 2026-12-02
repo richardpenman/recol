@@ -144,17 +144,6 @@ void standalone_missing(uint16_t seg, uint16_t off)
     machine_fatal();
 }
 
-void standalone_call_named(const char *name, int overlay, uint16_t seg, uint16_t off)
-{
-    uint16_t real = real_segment(overlay, seg);
-    RecompFn fn = recomp_find(real, off);
-    if (!fn) {
-        fprintf(stderr, "recol: %s has no C function in the standalone build\n", name);
-        standalone_missing(real, off);
-        return;
-    }
-    fn();
-}
 #else
 typedef int standalone_unused;  /* (ISO C wants something in a file) */
 #endif

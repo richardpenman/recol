@@ -472,11 +472,27 @@ static uint16_t dissolve_measure(uint16_t from, uint16_t to, uint16_t delay)
     return count;
 }
 
-static void dissolve_calibrate(uint16_t from, uint16_t to)
+/* The pixels copied in a frame with the delay BX, from segment DS onto segment ES (0d1d:00ff): CX.
+ * Not checked (it times the display). */
+LIFTED_NEAR_UNCHECKED(screen_dissolve_frame_pixels)
 {
-    uint16_t fast = dissolve_measure(from, to, 1);
+    CX = dissolve_measure(DS, ES, BX);
+}
+
+static uint16_t frame_pixels(uint16_t delay)
+{
+    BX = delay;
+    call_near_function(screen_dissolve_frame_pixels, 0);
+    return CX;
+}
+
+/* The measures (0d1d:00ca): the pixels in a frame with a delay of 1, and what a step of delay
+ * costs, from segment DS onto segment ES. Not checked. */
+LIFTED_NEAR_UNCHECKED(screen_dissolve_calibrate)
+{
+    uint16_t fast = frame_pixels(1);
     WW(DISSOLVE_SEGMENT, DISSOLVE_FRAME_PIXELS, fast);
-    uint16_t slow = dissolve_measure(from, to, 0x11);
+    uint16_t slow = frame_pixels(0x11);
     uint32_t scaled = (uint32_t)slow << 8;
     uint16_t lost = (uint16_t)(fast - slow);
     if (!lost)
@@ -490,6 +506,7 @@ static void dissolve_calibrate(uint16_t from, uint16_t to)
     }
     cost = (uint16_t)(cost + ((lost >> 1) < remainder));    /* rounded */
     WW(DISSOLVE_SEGMENT, DISSOLVE_DELAY_COST, cost);
+    AX = cost;
 }
 
 /* The original's routine (0d1d:0016): the picture in segment `from` onto segment `to` (both at
@@ -500,8 +517,14 @@ static void dissolve(uint16_t from, uint16_t to, uint16_t speed)
     WB(0, BIOS_MOTOR_COUNTDOWN, 1);
     while (RB(0, BIOS_MOTOR_COUNTDOWN) == 1)
         IRQ_POLL();
-    if (!RW(DISSOLVE_SEGMENT, DISSOLVE_FRAME_PIXELS))
-        dissolve_calibrate(from, to);
+    if (!RW(DISSOLVE_SEGMENT, DISSOLVE_FRAME_PIXELS)) {
+        uint16_t ds = DS, es = ES;
+        DS = from;
+        ES = to;
+        call_near_function(screen_dissolve_calibrate, 0);
+        DS = ds;
+        ES = es;
+    }
     /* the delay after each pixel: the frame's pixels at the speed's delay, scaled */
     uint16_t delay = 0;
     if (speed) {
@@ -541,12 +564,26 @@ static void dissolve(uint16_t from, uint16_t to, uint16_t speed)
     CX = 0;
 }
 
+/* The routine's entry (0d1d:0016): the picture in segment `from` onto segment `to` at the speed.
+ * Not checked (its delays are timed). */
+LIFTED_FAR_UNCHECKED(screen_dissolve_pixels) /* void (int speed, segment from, segment to) */
+{
+    uint16_t si = SI, di = DI, ds = DS;
+    dissolve(arg_far(1), arg_far(2), arg_far(0));
+    SI = si;
+    DI = di;
+    DS = ds;
+    ES = arg_far(2);
+    return_nothing();
+}
+
 /* screen_dissolve as the original: the pictures' segments (their offsets are taken as 0) and the
  * speed to the routine. */
 void screen_dissolve_body(void) /* void (char far *from, char far *to, int speed) */
 {
     PUSH(BP);
     BP = SP;
-    dissolve(RW(SS, (uint16_t)(BP + 8)), RW(SS, (uint16_t)(BP + 0xc)), RW(SS, (uint16_t)(BP + 0xe)));
+    call_far_function(screen_dissolve_pixels, 3, RW(SS, (uint16_t)(BP + 0xe)), RW(SS, (uint16_t)(BP + 8)),
+                      RW(SS, (uint16_t)(BP + 0xc)));
     BP = POP();
 }

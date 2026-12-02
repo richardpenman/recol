@@ -25,7 +25,7 @@ games, saving and loading, with the AdLib music and the digitized sound effects.
 program's own code, recompiled to C:
 
 - **Static recompiler** (`tools/recomp/`): every function of `VICEROY.EXE` (resident code and the
-  31 .RTLink overlays, about 1,330 functions and 137,000 instructions) becomes a C function over
+  31 .RTLink overlays, 1,334 functions and about 137,000 instructions) becomes a C function over
   an emulated 8086/286 state (registers, lazily evaluated flags, 1 MB of memory). Calls stay
   calls, jumps become gotos, jump tables switches. The translation of every instruction form in
   the program is checked against the Unicorn CPU emulator (`make insn-test`).
@@ -44,11 +44,10 @@ program's own code, recompiled to C:
   containers, `.PIK` pictures, `.SS` sprite sets, `.FF` fonts and the palette, in C
   (`src/engine`) and Python; `build/recol-viewer` shows every picture and sprite set.
 
-Ongoing: making the code readable. `re/names.txt` gives the functions identified so far
-descriptive names, which the generated C uses (about 370: the C run-time library, text building
-and drawing, the text files, messages, the map, units, colonies, buildings, nations and tribes,
-the mouse pointer, units' cargo, colony production, messages, sound and music, input, the status
-line, the European market, production). About 190 functions are replaced by hand-written C in `src/game`, with the
+Every function of the program has a descriptive name in `re/names.txt` (1,334, which the
+generated C uses) and is replaced by hand-written C in `src/game`
+([docs/FUNCTIONS_LEFT.md](docs/FUNCTIONS_LEFT.md): the last ones, and what the recompiler emitted
+that was not a function), with the
 game's data layout in `src/game/game.h` (the save file is read straight into the data segment:
 units, colonies, nations, tribes, villages, the unit types and buildings from NAMES.TXT, enums
 for unit types, goods, buildings, specialties and founding fathers). Each replacement is

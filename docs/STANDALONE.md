@@ -51,11 +51,8 @@ in the other builds. The names come from `re/names.txt`; `tools/lift_table.py --
 generates `build/standalone/recomp.h` (their declarations) and `build/standalone/lift_table.c`
 from `re/names.txt` and `src/game` only (no game file is read):
 
-- `standalone_functions`: every function with C, and its original address (overlay, segment,
-  offset);
-- for each named function without C of its own, a stand-in that calls the C function at its
-  address (the C library's functions not in C yet, docs/FUNCTIONS_LEFT.md: their stand-ins end
-  the program, the standalone build never calls them);
+- `standalone_functions`: every function, all with C (lift_table.py refuses a named function
+  without C), and its original address (overlay, segment, offset);
 - for each copy of a function (`re/names.txt`'s `copy` lines: the same bytes at another
   address), an entry of `standalone_functions` at the copy's address with the function's C;
 - for each `orig_NAME` (the original of a replacement, which the macros and a few checks name), a
@@ -85,10 +82,10 @@ way (`cpu_int`, the mouse's `cpu_call_far`), so they reach the C directly.
 
 ### The C library's start and end
 
-The original start-up of Microsoft C (`_astart` at `0D1D:0150`, `_setenvp`, `_setargv`,
-`_cinit`) is still the original code in the other builds. `src/game/standalone.c` does what it
-does, on the emulated machine, then calls `program_main` (overlay 25) with `argc`, `argv` and
-`environ`, and `exit` with its result:
+The start-up of Microsoft C (`crt_start`, `_astart` at `0D1D:0150`, the program's entry, with
+`crt_setenvp`, `crt_setargv` and `crt_cinit`) is in C in every build (`src/game/crt_start.c`):
+it does what the original does, on the emulated machine, then calls `program_main` (overlay
+25) with `argc`, `argv` and `environ`, and `exit` with its result:
 
 - the stack in the data segment (`SS` = DGROUP, its top `0xE944`), at most 64 KB of data
   segment (`_asizds`), the near heap's descriptor at `DS:2778` with its first block just above
@@ -102,14 +99,12 @@ does, on the emulated machine, then calls `program_main` (overlay 25) with `argc
 - `_cinit`: the divide error's vector kept, `_C_FILE_INFO`'s handle flags taken, the first five
   handles' device flags.
 
-Three functions of the C library that the other builds leave to the original have C here
-(`STANDALONE_FAR`, at their addresses in `re/names.txt`):
-
-- `crt_exit` (`exit`): the atexit and exit tables run as the original runs them (the streams
-  flushed), then the program ends with the status;
-- `crt_execv` (`execv`, which `program_chain` uses to run `OPENING.EXE` or `CLOSING.EXE`): the
-  program ends instead (the other builds refuse the exec, print "Chain failed." and exit);
-- `crt_fatal_error` (`_amsg_exit`): the run-time error's message (R6000 ...) and the end.
+The end is the original's too: `crt_exit` (`exit`: the atexit and exit tables, the check for null
+pointer writes, the vectors put back, DOS's exit), `crt_fatal_error` (`_amsg_exit`: the run-time
+error's message, R6000 ..., and `_exit(255)`), and `crt_execv` (`execv`, which `program_chain`
+uses to run `OPENING.EXE` or `CLOSING.EXE`), which goes as far as DOS's exec (`src/game/crt_spawn.c`).
+DOS refuses to load another program, so the program prints the library's "not enough memory on
+exec" message and ends with 255, as in the other builds.
 
 ### Sound
 

@@ -1,6 +1,10 @@
 # The functions left
 
-What `tools/recomp/recomp.py` emits that has no C replacement in `src/game`, checked one by one.
+None: every function the recompiler emits (1,334) has a C replacement in `src/game`, registered
+with the LIFTED macros, and the standalone build has C for every named function (no stand-ins).
+This page records how the last ones were found and written: what the recompiler emitted under
+several names, the 182 emitted functions that had no C (34 real functions, 148 that were not
+functions), and three entries of `exit` found on the way.
 
 ## One function per piece of code
 
@@ -34,17 +38,20 @@ piece of code once, under one name, and every caller calls that name:
   Ghidra's list reached (nothing in the program calls them by address; C replaces them) are in
   `re/entry_points.txt`.
 
-| (VICEROY.EXE, GOG 3.0) | before | after |
-|---|---|---|
-| functions emitted (with `build/decomp/functions.tsv`) | 2,124 | 1,331 |
-| functions emitted (without it) | 1,758 | 1,331 |
-| distinct names | 2,124 | 1,331 |
-| entry stubs emitted as functions (`_from_ovlNN`, `crt_malloc`, `crt_free`) | 548 | 0 |
-| `_alias` and other second spellings of one address | 169 | 0 |
-| copies emitted as separate functions | 9 | 0 |
-| addresses that are only table entries (stubs, copies) | 0 | 487 |
-| names in `re/names.txt` | 1,404 | 1,331 (+9 copy lines) |
-| LIFTED registrations in `src/game` | 1,341 | 1,297 |
+| (VICEROY.EXE, GOG 3.0) | before (607506f) | one name each | all in C |
+|---|---|---|---|
+| functions emitted (with `build/decomp/functions.tsv`) | 2,124 | 1,331 | 1,334 |
+| functions emitted (without it) | 1,758 | 1,331 | 1,334 |
+| distinct names | 2,124 | 1,331 | 1,334 |
+| entry stubs emitted as functions (`_from_ovlNN`, `crt_malloc`, `crt_free`) | 548 | 0 | 0 |
+| `_alias` and other second spellings of one address | 169 | 0 | 0 |
+| copies emitted as separate functions | 9 | 0 | 0 |
+| addresses that are only table entries (stubs, copies) | 0 | 487 | 487 |
+| names in `re/names.txt` | 1,404 | 1,331 (+9 copy lines) | 1,334 (+9 copy lines) |
+| LIFTED registrations in `src/game` | 1,341 | 1,297 | 1,334 |
+
+("All in C": the 34 real functions below and the three other entries of `exit`; the three are
+the 1,334 - 1,331.)
 
 The remaining single-`ljmp` functions are `sound_driver_init`, `sound_driver_shutdown`,
 `sound_driver_tick` and `sound_driver_service`: their far jumps are patched at run time to point
@@ -64,16 +71,12 @@ callers come from the recompiler's call graph.
 | (b) real function, only called by originals that C replaces | 17 |
 | (c) not a function | 148 |
 
-None of the 148 is emitted now, and the 34 real ones have names. 26 of them were unnamed.
+None of the 148 is emitted now. The 34 real ones have names (26 of them were unnamed) and C
+(below: "In C").
 
 ### (a) Real, reached at run time (17)
 
-The C library's start, end, `execv` and run-time errors. The recompiled and independent builds
-run the original start-up, and its exit path, `execv` and run-time error messages. The
-standalone build has its own C for `crt_start` (with `crt_cinit`, `crt_setargv` and
-`crt_setenvp`), `crt_exit`, `crt_execv` and `crt_fatal_error` (`src/game/standalone.c`,
-`STANDALONE_FAR`). That C is not registered as their replacement in the other builds, so it is
-not checked against the originals.
+The C library's start, end, `execv` and run-time errors.
 
 | address | name | what | reached from |
 |---|---|---|---|
@@ -124,14 +127,66 @@ The C of their callers does the work itself, so these run only when the original
 | 0d1d:21ca | `crt_heap_grow_dos_block` | the DOS block resized for the heap (int 21h 4Ah) | `crt_heap_grow` |
 | 0d1d:28f1 | `crt_sopen_attribute` | the read-only attribute from the umask | `crt_sopen` |
 
-### Left in assembly
+### Three more: exit's other entries
 
-These 34 are not in C yet. The task was reprioritised to the de-duplication above before their C
-was started. The standalone build's C for the start-up and the exit, exec and fatal paths covers
-group (a)'s work but is not registered as their replacement. Registering it means making
-`crt_start` the replacement of the entry (unchecked: it never returns), `crt_cinit`,
-`crt_setargv` and `crt_setenvp` checked replacements, and writing the exec chain, the run-time
-messages and the (b) helpers.
+`exit` (0d1d:030d) shares its code with three entries the recompiler did not emit, because no call
+reaches them: `_exit` at 0d1d:0314 (`crt_exit_quick`), which `_amsg_exit` reaches through the near
+pointer at `DS:2774`; and `_cexit` at 0d1d:031c (`crt_cexit`) and `_c_exit` at 0d1d:0326
+(`crt_cexit_quick`), which nothing reaches (no call, no pointer to them in the program). They are
+in `re/entry_points.txt` now, so their originals are emitted for the C to replace.
+
+### In C
+
+All 37 are in C in every build:
+
+- `src/game/crt_start.c`: the start (`crt_start`, the program's entry in every build: the
+  recompiled build calls it as `RECOMP_ENTRY`, the independent and standalone builds by its
+  address), `crt_setenvp`, `crt_setargv`, `crt_cinit`, the four entries of exit, the null pointer
+  check, the vectors put back, `_amsg_exit` and the run-time error messages. It replaces
+  `src/game/standalone.c`, whose start-up it took over (the standalone build no longer has C of
+  its own: `STANDALONE_FAR` is gone).
+- `src/game/crt_spawn.c`: `crt_execv` and its spawning, down to DOS's exec. The loader the
+  original copies to the top of memory (from the library's code, at run time) is copied as the
+  original copies it, and what it does (DOS's load overlay, 4B03h, its message on failure, the
+  new program started) is done in C. The emulated DOS loads no other program, so `program_chain`
+  (OPENING.EXE, CLOSING.EXE) ends the program with the library's exec failure message and 255,
+  in every build (the standalone build used to end with its own message and 0). `src/dos/dos.c`
+  answers the three DOS functions the exec uses that it did not have: 29h (parse a file name:
+  left blank), 52h (the list of lists: only the first MCB's segment) and 67h (the handle count).
+- `src/game/crt_io.c`: `_output`'s register routines, `write`'s flush, the near heap's search,
+  last block, free total, room to grow and growth of the DOS block (`heap_search`, which the C
+  allocator uses, is now the register routine itself), sopen's attribute.
+- `src/game/screen_effects.c`: the dissolve's routine, its measure of a frame and its
+  calibration, which `screen_dissolve`'s C now calls.
+
+How they are checked (`tests/verify_crt.py`, which runs the originals of `_output`, `write`,
+`malloc`, `_memmax`, the heap's growth and `sopen` in place of their C, RECOL_ORIGINAL, so that
+those originals call the internal routines):
+
+| | checked against the original, 0 differing calls |
+|---|---|
+| `crt_setenvp`, `crt_cinit`, `crt_null_check`, `crt_restore_vectors` | yes (the start; Exit to DOS) |
+| `crt_setargv` | yes, in the recompiled build only (`RECOL_BINARY=build/recol`): its original returns by a far jump to its return address, which the independent build's interpreter would follow into the rest of the original start |
+| `crt_heap_search`, `crt_heap_last_block`, `crt_heap_grow_dos_block`, `crt_sopen_attribute` | yes |
+| `crt_start`, `crt_exit`, `crt_exit_quick`, `crt_fatal_error` | not checked: they do not return (`crt_start` and `crt_exit` run in every test) |
+| `crt_execv`, `crt_spawn_search_path`, `crt_spawn_try_extensions`, `crt_spawn_file`, `crt_dos_exec` | not checked: they end the program; no test chains to another program |
+| `crt_spawn_build_blocks` | checked (LIFTED_FAR), but no test reaches it |
+| `crt_cexit`, `crt_cexit_quick` | checked, but nothing reaches them |
+| `crt_runtime_error_banner`, `crt_runtime_message_text`, `crt_runtime_message_write` | checked, but no test has a run-time error |
+| the seven `crt_output_*` | checked, but no test reaches them: `_output` (printf, sprintf) runs only in the game's debugging and cheat-mode texts and when the program fails to start or to chain |
+| `crt_write_flush` | checked, but no test reaches it: only text-mode writes use it, the game writes in binary |
+| `crt_heap_free_total`, `crt_heap_room_to_grow` | checked, but no test reaches them: only `_memmax` calls them, and nothing in the game calls `_memmax` |
+| `screen_dissolve_pixels`, `screen_dissolve_calibrate`, `screen_dissolve_frame_pixels` | not checked: they time the display (as `screen_dissolve` is not checked) |
+
+### status_show_and_draw
+
+`status_show_and_draw` (the map's `map_status_show_now` and its copies in the colony screen and
+Europe) is checked only when no status line is visible (or a mouse button is held). In the other
+calls `status_show` waits for the clock to take the visible status line away, and the check holds
+the interrupts, so the clock does not move: checking them would wait for ever. The colony
+screen's and Europe's callers take the status line away first (`status_hide`, or
+`status_show_message_label`, which hides it), so all their calls are still checked; the calls that
+are not are the map's, where a status line can still be shown.
 
 ## The 148 that are not functions
 

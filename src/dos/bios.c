@@ -709,17 +709,15 @@ int machine_run(void)
     cpu.irq_countdown = 2000;
     timer_due = machine_ms();
 #if defined(RECOL_STANDALONE)
-    /* No VICEROY.EXE and no interpreter: the C run-time's start-up in C, then the program, all
-     * in the C of src/game (docs/STANDALONE.md). */
-    (void)entry_seg;
-    (void)entry_off;
+    /* No VICEROY.EXE and no interpreter: the C run-time's start-up (crt_start), then the program,
+     * all in the C of src/game (docs/STANDALONE.md). */
     standalone_resolve();
-    standalone_start();
+    cpu_call_far(entry_seg, entry_off);
 #elif defined(RECOL_INDEPENDENT)
     /* No recompiled code: the program's own code in the interpreter, with the replacements of
-     * src/game at their addresses. */
+     * src/game at their addresses (the entry, crt_start, among them). */
     lift_table_resolve();
-    interp_run(entry_seg, entry_off);
+    cpu_call_far(entry_seg, entry_off);
 #else
     cpu_interpret_only = getenv("RECOL_INTERPRET") != NULL;
     if (cpu_interpret_only)   /* everything through the interpreter, the replacements too */

@@ -194,9 +194,6 @@ static inline void lift_run_unchecked(RecompFn replacement)
 #define LIFTED_INTERRUPT(name) LIFTED_(name, 1, (void)0)
 #define LIFTED_NEAR_UNCHECKED(name) LIFTED_(name, 0, RET_NEAR(0))
 #define LIFTED_NEAR_POPPING(name, bytes) LIFTED_(name, 0, RET_NEAR(bytes))
-/* A far function of the program that only the standalone build has in C (src/game/standalone.c:
- * the C library's start and end), at the address re/names.txt gives it. */
-#define STANDALONE_FAR(name) LIFTED_(name, 1, RET_FAR(0))
 /* There is no original to run: the program ends with the name. */
 void lift_no_original(const char *name);
 #define RUN_ORIGINAL(name, popped) lift_no_original(#name)
