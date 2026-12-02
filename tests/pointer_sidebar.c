@@ -1,11 +1,11 @@
 /* pointer_sidebar: the system's mouse pointer over the window (src/platform/sdl_platform.c).
  *
- * A 320x200 screen (the colony, Europe, the reports, the menus) in a wider window is drawn with
- * its edges carried out to the window's sides: the window is all picture there, so moving the mouse
- * into those side bars keeps the system's pointer hidden and the game's own pointer held at the
- * picture's edge (it used to turn into the system's pointer as soon as the mouse left the 320
- * columns). A picture shown with black borders around it (the map screen in a window it doesn't
- * fill) still shows the system's pointer over the borders.
+ * A 320x200 screen (the title, the colony, Europe, the reports, the menus) in a wider window is
+ * drawn with the sides filled (blurred, by default): the mouse moves freely into those side bars,
+ * where the system's pointer shows and the game's own pointer goes (it is held at the picture's
+ * edge only with RECOL_SIDES=edges, where the window is all picture). A picture shown with black
+ * borders around it (the map screen in a window it doesn't fill) shows the system's pointer over
+ * the borders too.
  *
  * When the mouse leaves the window, the game's own pointer goes too (it used to stay at the window's
  * edge beside the system's: two pointers), and comes back when the mouse comes back.
@@ -91,15 +91,15 @@ int main(void)
         palette[i] = (uint8_t)(i & 63);
     plat_set_palette(palette);
 
-    /* a 320x200 screen: fitted at 4:3 in the middle (600 high: 800 wide, from x 240), its edges
-     * carried out to the sides */
+    /* a 320x200 screen: fitted at 4:3 in the middle (600 high: 800 wide, from x 240), the sides
+     * blurred */
     static uint8_t screen[320 * 200];
     for (int i = 0; i < 320 * 200; i++)
         screen[i] = (uint8_t)(i % 251);
     plat_present_indexed(screen, 320, 200);
     check("320x200, the middle", WINDOW_W / 2, WINDOW_H / 2, 1, 160);
-    check("320x200, the left side bar", 20, WINDOW_H / 2, 1, 0);
-    check("320x200, the right side bar", WINDOW_W - 20, WINDOW_H / 2, 1, 319);
+    check("320x200, the left side bar", 20, WINDOW_H / 2, 0, 0);
+    check("320x200, the right side bar", WINDOW_W - 20, WINDOW_H / 2, 0, 319);
     check("320x200, back in the middle", WINDOW_W / 2, WINDOW_H / 2, 1, 160);
 
     /* a picture smaller than the window that isn't 320x200 (the map screen before the window is
@@ -134,6 +134,20 @@ int main(void)
     int ok = pointer != reference && left == reference && back == pointer;
     printf("%s the mouse leaving the window: the game's pointer %s, then %s on coming back\n", ok ? "ok  " : "FAIL",
            left == reference ? "gone" : "still shown", back == pointer ? "shown again" : "not shown");
+    if (!ok)
+        failures++;
+
+    /* the mouse beside the picture, in a side bar: the game's pointer goes as when it leaves the
+     * window, and comes back with the mouse */
+    move_to(20, WINDOW_H / 2);
+    plat_present_indexed(screen, 320, 200);
+    uint32_t beside = window_pixel(511, 325);
+    move_to(WINDOW_W / 2, WINDOW_H / 2);
+    plat_present_indexed(screen, 320, 200);
+    uint32_t again = window_pixel(511, 325);
+    ok = beside == reference && again == pointer;
+    printf("%s the mouse in a side bar: the game's pointer %s, then %s on coming back\n", ok ? "ok  " : "FAIL",
+           beside == reference ? "gone" : "still shown", again == pointer ? "shown again" : "not shown");
     if (!ok)
         failures++;
 

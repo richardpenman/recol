@@ -516,7 +516,9 @@ static void show_picture(int width, int height, int out_w, int out_h)
         fitted.x = (out_w - fitted.w) / 2;
         fitted.y = (out_h - fitted.h) / 2;
         P.shown_rect = fitted;
-        P.edges_extended = 1;
+        /* only edges drawn out to the sides make the window all picture (the pointer held at its
+         * edge); beside blurred, black or drawn sides the system's pointer shows outside it */
+        P.edges_extended = sides_style == SIDES_EDGES && !side_art();
         SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
         SDL_RenderClear(P.renderer);
         draw_sides(fitted, out_w, out_h, width, height);
@@ -564,6 +566,13 @@ static void show_picture(int width, int height, int out_w, int out_h)
 
 void plat_present_hd(const uint32_t *rgba, int n, const uint8_t *indexed, int width, int height, int top, int bottom)
 {
+    /* The mouse outside the 320x200 picture: the HD frame has the game's pointer drawn in, so the
+     * 8-bit picture without it is shown instead until the mouse is back (to do: the HD frame
+     * without the pointer) */
+    if (P.mouse_outside && cover.under && cover.w > 0 && cover.h > 0 && width == SCREEN_W && height == SCREEN_H) {
+        plat_present_indexed_rows(indexed, width, height, 0, height - 1);
+        return;
+    }
     size_t size = (size_t)width * (size_t)height;
     if (size > Hd.shown_size) {
         free(Hd.shown);
@@ -967,6 +976,7 @@ void plat_poll(void)
 static void poll_events(void)
 {
     SDL_Event e;
+    int was_outside = P.mouse_outside;
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT:
@@ -1002,6 +1012,7 @@ static void poll_events(void)
             P.stale = 1;
             break;
         case SDL_MOUSEMOTION:
+            was_outside = P.mouse_outside;
             P.mouse_outside = 0;
             /* fall through */
         case SDL_MOUSEBUTTONDOWN:
@@ -1033,6 +1044,13 @@ static void poll_events(void)
                         SDL_ShowCursor(inside ? SDL_DISABLE : SDL_ENABLE);
                         P.pointer_hidden = inside;
                     }
+                    /* beside the picture is outside for the game's pointer too: it is shown
+                     * without it, as when the mouse leaves the window (one pointer at a time) */
+                    if (e.type == SDL_MOUSEMOTION) {
+                        P.mouse_outside = !inside;
+                        if (P.mouse_outside != was_outside)
+                            P.stale = 1;
+                    }
                     x = (x - P.shown_rect.x) * limit_w / P.shown_rect.w;
                     y = (y - P.shown_rect.y) * limit_h / P.shown_rect.h;
                 }
@@ -1048,7 +1066,7 @@ static void poll_events(void)
             if (P.mouse_y < 0) P.mouse_y = 0;
             if (e.type != SDL_MOUSEMOTION) {
                 int bit = e.button.button == SDL_BUTTON_LEFT ? 1 : e.button.button == SDL_BUTTON_RIGHT ? 2 : 0;
-                if (e.type == SDL_MOUSEBUTTONDOWN)
+                if (e.type == SDL_MOUSEBUTTONDOWN && !P.mouse_outside)  /* (a click beside the picture: none) */
                     P.mouse_buttons |= bit;
                 else
                     P.mouse_buttons &= ~bit;
