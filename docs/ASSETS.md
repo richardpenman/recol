@@ -186,6 +186,8 @@ them. Without them (no Colonization, or `RECOL_MUSIC=files`), a fifth driver in 
 playing?") and plays files, mixed into the same audio output as the emulated cards
 (`src/platform/sound_files.c`: Ogg Vorbis through stb_vorbis, or PCM WAV; any rate, mono or
 stereo). It is loaded only when a layer has such files; otherwise the game is silent, as before.
+With Colonization's drivers in the folder it is not loaded in place of a missing one: the sound
+card "none" (`-c:none`, NSOUND.COL) stays silent, as in the original.
 
 For each command, each layer in turn (custom folder, game folder, FreeCol's files, pack) is asked:
 

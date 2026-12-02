@@ -42,6 +42,13 @@ int sound_c_driver_loaded(const char *name, uint16_t segment, const uint8_t *ima
 
 int sound_c_driver_active(void) { return c_driver_segment != 0; }
 
+/* Whether a segment is the files' driver's, which has no x86 code: every call or jump to it goes
+ * to its C, the interpreter's too (src/dos/interp.c). */
+int sound_files_driver_segment(uint16_t segment)
+{
+    return c_driver == &files_driver && c_driver_segment && segment == c_driver_segment;
+}
+
 void c_driver_far_call(uint16_t segment, uint16_t offset)
 {
     PUSH(c_driver_segment);

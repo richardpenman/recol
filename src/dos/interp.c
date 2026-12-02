@@ -214,8 +214,9 @@ static int call_native(uint16_t seg, uint16_t off)
         script_frame_call();
     if (script_sound_calls)
         script_sound_call(seg, off);
-    /* (the original of another program, all interpreted: the sound driver's C still runs) */
-    if (cpu_interpret_only && machine_foreign_call(seg, off))
+    /* (the original of another program, all interpreted: the sound driver's C still runs; the
+     * files' driver, with no x86 code, always runs its C) */
+    if ((cpu_interpret_only || sound_files_driver_segment(seg)) && machine_foreign_call(seg, off))
         return 1;
     RecompFn fn = recomp_find(seg, off);
     if (!fn)
@@ -233,6 +234,23 @@ static int call_native(uint16_t seg, uint16_t off)
         cs = return_cs;                                             \
         ip = return_ip;                                             \
     } while (0)
+
+/* A far jump to an entry of the files' sound driver (src/game/files_driver.c), which has no x86
+ * code (its segment holds only a header): the originals of sound_driver_init, _command, _tick ...
+ * leave by jmp far [entry] from their far frame (src/game/sound_driver.c), so when the
+ * interpreter runs them (RECOL_VERIFY's original runs) the C entry runs as a tail call, returning
+ * where the frame returns. 1 if it ran (cs:ip then the frame's return address). */
+static int files_driver_jump(uint16_t ts, uint16_t to, uint16_t *cs_out, uint16_t *ip_out)
+{
+    if (!sound_files_driver_segment(ts))
+        return 0;
+    uint16_t return_ip = RW(SS, SP), return_cs = RW(SS, (uint16_t)(SP + 2));
+    if (!machine_foreign_call(ts, to))
+        return 0;
+    *cs_out = return_cs;
+    *ip_out = return_ip;
+    return 1;
+}
 
 /* A near call's frame (its return address pushed): 3 when the caller pushed cs first (push cs;
  * call near: a far call within the segment, as to an overlay's own thunks), which may then leave
@@ -535,6 +553,12 @@ void interp_run(uint16_t seg, uint16_t off)
         case 0xE9: { int16_t d = (int16_t)fetch16(); ip = (uint16_t)(ip + d); if (d < 0) IRQ_POLL(); break; }
         case 0xEA: {
             uint16_t to = fetch16(), ts = fetch16();
+            if ((depth == 0 || frames[depth - 1] == 1 || frames[depth - 1] == 3) && files_driver_jump(ts, to, &cs, &ip)) {
+                if (depth == 0)
+                    goto done;
+                depth--;
+                break;
+            }
             RecompFn fn = recomp_find(ts, to);
             if (fn && depth == 0) { fn(); goto done; }
             if (fn && (frames[depth - 1] == 1 || frames[depth - 1] == 3)) { tail_call_native(fn); depth--; break; }
@@ -620,6 +644,12 @@ void interp_run(uint16_t seg, uint16_t off)
             case 5: {
                 uint16_t to = RW(m.seg, m.off), ts = RW(m.seg, (uint16_t)(m.off + 2));
                 if (ts == BIOS_SEG && depth == 0) { machine_builtin_vector(to); goto done; }
+                if ((depth == 0 || frames[depth - 1] == 1 || frames[depth - 1] == 3) && files_driver_jump(ts, to, &cs, &ip)) {
+                    if (depth == 0)
+                        goto done;
+                    depth--;
+                    break;
+                }
                 RecompFn fn = recomp_find(ts, to);
                 if (fn && depth == 0) { fn(); goto done; }
                 if (fn && (frames[depth - 1] == 1 || frames[depth - 1] == 3)) { tail_call_native(fn); depth--; break; }
