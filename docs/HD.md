@@ -98,6 +98,18 @@ not N x), shown exactly as the 8-bit picture is: the 320 x 200 screens fitted at
 sides (blurred from the HD frame, or its edges carried outwards), the map mode at the window's
 size. The screenshots stay 8-bit (`RECOL_HD_SHOTS=1` adds `NAME.hd.bmp`).
 
+The pointer cover: when the mouse is outside a 320 x 200 picture (in a side bar of a wider window,
+or out of the window), the system's pointer shows and the game's own must go from the picture.
+The game records where it drew its pointer and its save-under (`mouse_pointer_draw_vga`:
+`plat_set_pointer_cover` for the 8-bit picture, `hd_pointer_cover` for the HD layer). Each
+`hd_present` composes the save-under's shadows, the HD pixels under the pointer, into a small
+block (`plat_set_hd_pointer_cover`); while the mouse is outside, `plat_present_hd` puts that block
+over the pointer on the HD texture (the frame itself is untouched) and, when the mouse comes back
+or the pointer moves, uploads those rows from the frame again. So the picture stays HD as the
+mouse crosses the edge (before, the 8-bit picture enlarged was shown meanwhile). Without the HD
+block (a mismatch), the save-under's colour numbers enlarged stand in. `make test-pointer` checks
+it (the HD frame in a side bar has the HD colours under the pointer, not the 8-bit ones).
+
 Plain pixels can be smoothed instead of enlarged as squares: `RECOL_HD_SMOOTH=1` (Scale2x and
 Scale3x steps over the colour numbers, so the palette still applies).
 
@@ -128,7 +140,5 @@ rate at RECOL_HD=0, 2 and 4 alike (`tests/web_hd_perf.py`).
 
 - HD fonts (the text is the 8-bit glyphs enlarged; text drawn over HD art stays sharp-edged).
 - A pixel overwritten by unknown code with the very colour number believed keeps its old block.
-- The pointer cover (the game's pointer taken out of a 320 x 200 picture when the mouse leaves the
-  window) is not applied to HD frames.
 - Rich pages are never given back while their memory is in use for other things (bounded by the
   memory shadowed: at 4x at most 80 bytes per byte drawn into).

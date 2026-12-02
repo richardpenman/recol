@@ -561,6 +561,7 @@ LIFTED_NEAR(mouse_pointer_erase_vga) /* void (ES:DI the pointer's top left) */
     near_call_at(vga_copy_rows, 0x0454);
     DS = POP();
     plat_set_pointer_cover(0, 0, 0, 0, NULL, 0);
+    hd_pointer_cover(0, 0, 0, 0, NULL, 0);
 }
 
 /* The pointer placed with its hot spot at MOUSE_POINTER_X, Y, clipped to the screen, then drawn by
@@ -638,6 +639,9 @@ LIFTED_NEAR(mouse_pointer_draw_vga) /* void (ES:DI the pointer's top left) */
     plat_set_pointer_cover(data_word(POINTER_LEFT), data_word(POINTER_TOP), data_byte(POINTER_COLUMNS),
                            data_byte(POINTER_ROWS),
                            &mem[(uint32_t)segment * 16 + POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START)], 16);
+    hd_pointer_cover(data_word(POINTER_LEFT), data_word(POINTER_TOP), data_byte(POINTER_COLUMNS),
+                     data_byte(POINTER_ROWS),
+                     &mem[(uint32_t)segment * 16 + POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START)], 16);
 }
 
 /* Before screen_show copies its rectangle: if the pointer (drawn and shown) overlaps it, the part

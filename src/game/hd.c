@@ -721,6 +721,22 @@ static const uint8_t *smoothed(const uint8_t *in, int w, int h)
     return current;
 }
 
+/* The game's pointer in the 320 x 200 picture (hd_pointer_cover). */
+static struct {
+    int x, y, w, h, stride;
+    const uint8_t *under;
+} Cover;
+
+void hd_pointer_cover(int x, int y, int w, int h, const uint8_t *under, int stride)
+{
+    Cover.x = x;
+    Cover.y = y;
+    Cover.w = under ? w : 0;
+    Cover.h = under ? h : 0;
+    Cover.under = under;
+    Cover.stride = stride;
+}
+
 int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, const uint8_t *pointer, int px, int py,
                const uint8_t dac[768])
 {
@@ -859,6 +875,25 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
             S.check_bad_frames++;
             S.check_bad_pixels += bad;
         }
+    }
+    /* the HD pixels under the game's pointer in the 320 x 200 picture (its save-under's shadows),
+     * for the frame shown without the pointer while the mouse is outside it */
+    if (!pointer && width == 320 && height == 200 && Cover.under && Cover.w > 0 && Cover.h > 0 &&
+        Cover.w <= 16 && Cover.h <= 16) {
+        static uint32_t patch[16 * 8 * 16 * 8];
+        int patch_row = Cover.w * hd_n;
+        for (int j = 0; j < Cover.h; j++)
+            for (int i = 0; i < Cover.w; i++) {
+                const uint8_t *q = Cover.under + j * Cover.stride + i;
+                Region *r = region_of(q);
+                size_t offset = r ? (size_t)(q - r->data) : 0;
+                if (r && r->believed[offset] != *q)
+                    r = NULL;   /* (not what its shadow believes: the plain pixel) */
+                compose_pixel(r, offset, *q, patch + (size_t)j * hd_n * patch_row + (size_t)i * hd_n, patch_row, 0);
+            }
+        plat_set_hd_pointer_cover(patch, hd_n, Cover.x, Cover.y, Cover.w, Cover.h);
+    } else {
+        plat_set_hd_pointer_cover(NULL, hd_n, 0, 0, 0, 0);
     }
     plat_profile_stop("hd: compose", profile);
     if (dirty_top < 0)

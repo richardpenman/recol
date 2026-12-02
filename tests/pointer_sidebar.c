@@ -10,6 +10,9 @@
  * When the mouse leaves the window, the game's own pointer goes too (it used to stay at the window's
  * edge beside the system's: two pointers), and comes back when the mouse comes back.
  *
+ * The same with the HD layer's frames: the HD frame is still shown, with the HD pixels under the
+ * game's pointer put back (not the 8-bit picture enlarged).
+ *
  * Runs without a display (SDL's offscreen driver); exits 0 when all checks pass. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -148,6 +151,75 @@ int main(void)
     ok = beside == reference && again == pointer;
     printf("%s the mouse in a side bar: the game's pointer %s, then %s on coming back\n", ok ? "ok  " : "FAIL",
            beside == reference ? "gone" : "still shown", again == pointer ? "shown again" : "not shown");
+    if (!ok)
+        failures++;
+
+    /* The same with the HD layer's frames (plat_present_hd, 4x): the HD frame has the game's pointer
+     * composed in; in a side bar the HD frame is shown with the HD pixels under the pointer put
+     * back (plat_set_hd_pointer_cover), not the 8-bit picture enlarged, and the pointer comes back
+     * with the mouse. The HD colours differ from the 8-bit ones (as art does), so the two can be
+     * told apart: the background 0x336699 (8-bit colour 30), under the pointer 0x22aa44 (8-bit 7),
+     * the pointer 0xcc2222 (8-bit 200). */
+    enum { N = 4 };
+    static uint32_t frame[320 * N * 200 * N], hd_under[16 * N * 16 * N];
+    for (int y = 0; y < 200 * N; y++)
+        for (int x = 0; x < 320 * N; x++) {
+            int gx = x / N, gy = y / N;
+            frame[(size_t)y * 320 * N + x] = gx >= 100 && gx < 116 && gy >= 100 && gy < 116 ? 0xffcc2222u
+                                           : gx >= 84 && gx < 132 && gy >= 84 && gy < 132 ? 0xff22aa44u : 0xff336699u;
+        }
+    for (int i = 0; i < 16 * N * 16 * N; i++)
+        hd_under[i] = 0xff22aa44u;
+    move_to(WINDOW_W / 2, WINDOW_H / 2);
+    plat_set_hd_pointer_cover(hd_under, N, 100, 100, 16, 16);
+    plat_present_hd(frame, N, screen, 320, 200, 0, 199);
+    uint32_t hd_pointer = window_pixel(511, 325), hd_background = window_pixel(636, 325);
+    uint32_t hd_around = window_pixel(480, 290);     /* (game 96,96: under-colour beside the pointer) */
+    move_to(20, WINDOW_H / 2);
+    plat_set_hd_pointer_cover(hd_under, N, 100, 100, 16, 16);
+    plat_present_hd(frame, N, screen, 320, 200, 0, 199);
+    uint32_t hd_beside = window_pixel(511, 325), hd_beside_background = window_pixel(636, 325);
+    /* a frame with nothing new while the mouse stays there: still without the pointer */
+    plat_set_hd_pointer_cover(hd_under, N, 100, 100, 16, 16);
+    plat_present_hd(frame, N, screen, 320, 200, 0, -1);
+    uint32_t hd_still = window_pixel(511, 325);
+    move_to(WINDOW_W / 2, WINDOW_H / 2);
+    plat_set_hd_pointer_cover(hd_under, N, 100, 100, 16, 16);
+    plat_present_hd(frame, N, screen, 320, 200, 0, -1);
+    uint32_t hd_again = window_pixel(511, 325);
+    ok = hd_pointer == 0xcc2222 && hd_background == 0x336699 && hd_around == 0x22aa44 && hd_beside == 0x22aa44 &&
+         hd_beside_background == 0x336699 && hd_still == 0x22aa44 && hd_again == 0xcc2222;
+    printf("%s HD, the mouse in a side bar: under the pointer %06x (HD 22aa44; the 8-bit enlarged %06x), "
+           "beside it %06x (HD 336699), then %06x with nothing new, %06x on coming back (cc2222)\n",
+           ok ? "ok  " : "FAIL", hd_beside, reference, hd_beside_background, hd_still, hd_again);
+    if (!ok)
+        failures++;
+
+    /* the mouse leaving the window, HD: the same */
+    leave_or_enter(SDL_WINDOWEVENT_LEAVE);
+    plat_set_hd_pointer_cover(hd_under, N, 100, 100, 16, 16);
+    plat_present_hd(frame, N, screen, 320, 200, 0, -1);
+    uint32_t hd_left = window_pixel(511, 325);
+    leave_or_enter(SDL_WINDOWEVENT_ENTER);
+    plat_set_hd_pointer_cover(hd_under, N, 100, 100, 16, 16);
+    plat_present_hd(frame, N, screen, 320, 200, 0, -1);
+    uint32_t hd_back = window_pixel(511, 325);
+    ok = hd_left == 0x22aa44 && hd_back == 0xcc2222;
+    printf("%s HD, the mouse leaving the window: under the pointer %06x, then %06x on coming back\n",
+           ok ? "ok  " : "FAIL", hd_left, hd_back);
+    if (!ok)
+        failures++;
+
+    /* without the HD layer's pixels under the pointer (none given): the save-under's colour numbers
+     * enlarged stand in, still in the HD frame */
+    move_to(20, WINDOW_H / 2);
+    plat_set_hd_pointer_cover(NULL, N, 0, 0, 0, 0);
+    plat_present_hd(frame, N, screen, 320, 200, 0, -1);
+    uint32_t plain_beside = window_pixel(511, 325), plain_background = window_pixel(636, 325);
+    move_to(WINDOW_W / 2, WINDOW_H / 2);
+    ok = plain_beside == reference && plain_background == 0x336699;
+    printf("%s HD without the HD pixels under the pointer: %06x (the 8-bit %06x), beside it %06x\n",
+           ok ? "ok  " : "FAIL", plain_beside, reference, plain_background);
     if (!ok)
         failures++;
 

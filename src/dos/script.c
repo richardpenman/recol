@@ -7,6 +7,8 @@
  *   type TEXT         click X Y [right]   move X Y   shot NAME   quit
  *   press X Y         release X Y   (the left button held down, let go: a drag)
  *   screen WxH        (the resizable screen: the window resized to that game screen)
+ *   window_mouse X Y  (the system's mouse at the window's pixel X, Y: beside a 320x200 picture
+ *                     the game's pointer is taken out of it)
  */
 #include <ctype.h>
 #include <stdio.h>
@@ -186,6 +188,13 @@ void script_tick(uint32_t now)
         } else if (strcmp(cmd, "release") == 0) {
             sscanf(arg, "%d %d", &mouse_x, &mouse_y);
             mouse_b = 0;
+            next_ms = now + 250;
+        } else if (strcmp(cmd, "window_mouse") == 0) {
+            /* the system's mouse at a pixel of the window (beside a 320x200 picture: outside it;
+             * the game's pointer stays where the script's mouse is) */
+            int x, y;
+            if (sscanf(arg, "%d %d", &x, &y) == 2)
+                plat_window_mouse(x, y);
             next_ms = now + 250;
         } else if (strcmp(cmd, "screen") == 0) {
             int width, height;
