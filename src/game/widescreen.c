@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "game.h"
+#include "hd.h"
 #include "lift.h"
 #include "platform/platform.h"
 
@@ -131,6 +132,9 @@ void wide_enter_map_mode(void)
     }
     if (!W.screen || width != W.width || height != W.height) {
         size_t size = (size_t)width * (size_t)height;
+        hd_unregister(W.screen);
+        hd_unregister(W.background);
+        hd_unregister(W.display);
         free(W.screen);
         free(W.background);
         free(W.display);
@@ -141,6 +145,9 @@ void wide_enter_map_mode(void)
             fprintf(stderr, "recol: no memory for a %dx%d screen\n", width, height);
             exit(1);
         }
+        hd_register(W.screen, size);
+        hd_register(W.background, size);
+        hd_register(W.display, size);
         W.width = width;
         W.height = height;
         W.dirty_top = 0;
@@ -207,9 +214,12 @@ void wide_show(const Surface *surface, int x, int y, int to_x, int to_y, int wid
     if (to_y + height > W.height) height = W.height - to_y;
     if (width <= 0 || height <= 0)
         return;
-    for (int row = 0; row < height; row++)
+    for (int row = 0; row < height; row++) {
+        hd_copy(W.display + (size_t)(to_y + row) * W.width + to_x, pixels + (size_t)(y + row) * stride + x,
+                (size_t)width);
         memcpy(W.display + (size_t)(to_y + row) * W.width + to_x, pixels + (size_t)(y + row) * stride + x,
                (size_t)width);
+    }
     if (W.dirty_top > W.dirty_bottom) {
         W.dirty_top = to_y;
         W.dirty_bottom = to_y + height - 1;
@@ -337,6 +347,8 @@ LIFTED_FAR(screen_redraw_all) /* void (void) */
     if (W.map_mode && !whole) {
         memset(W.screen, 0, (size_t)W.width * W.height);
         memset(W.background, 0, (size_t)W.width * W.height);
+        hd_plain(W.screen, (size_t)W.width * W.height);
+        hd_plain(W.background, (size_t)W.width * W.height);
     }
     screen_redraw_all_body();
     wide_whole_screen_end(whole);
@@ -456,8 +468,10 @@ static void extend_panel_background(void)
     int right = left + PANEL_WIDTH;
     fill_with_pattern(left + 1, 200, PANEL_WIDTH - 1, W.height - 200, wide_panel_shift());
     fill_with_pattern(right, VIEW_SCREEN_TOP, W.width - right, W.height - VIEW_SCREEN_TOP, wide_panel_shift());
-    for (int y = 200; y < W.height; y++)
+    for (int y = 200; y < W.height; y++) {
+        hd_copy(&W.screen[(size_t)y * W.width + left], &W.screen[(size_t)199 * W.width + left], 1);
         W.screen[(size_t)y * W.width + left] = W.screen[(size_t)199 * W.width + left];
+    }
     AX = ax, BX = bx, CX = cx, DX = dx;
 }
 
@@ -477,6 +491,8 @@ LIFTED_FAR(form_draw_bar) /* void (Form far *form, MenuItem far *highlighted, in
         uint16_t result = AX;
         for (int y = 0; y < MENU_BAR_HEIGHT; y++) {
             uint8_t *row = W.screen + (size_t)y * W.width;
+            for (int x = 320; hd_n && x < W.width; x++)
+                hd_copy(row + x, row + 319, 1);
             memset(row + 320, row[319], (size_t)(W.width - 320));
         }
         if (arg_far(4))
@@ -613,6 +629,15 @@ void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y, int 
             if (colour != POINTER_TRANSPARENT && px >= 0 && py >= 0 && px < width && py < height)
                 frame[(size_t)py * width + px] = colour;
         }
+}
+
+const uint8_t *wide_pointer_image(int x, int y, int *left, int *top)
+{
+    if (!game_ds || (int8_t)RB(game_ds, MOUSE_POINTER_LEVEL) < 0 || !plat_pointer_in_window())
+        return NULL;
+    *left = x - (int16_t)RW(game_ds, POINTER_HOT_X);
+    *top = y - (int16_t)RW(game_ds, POINTER_HOT_Y);
+    return &mem[LIN(game_ds, POINTER_PIXELS)];
 }
 
 /* ---- full-screen pictures shown over the map ----

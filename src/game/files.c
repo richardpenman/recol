@@ -4,6 +4,7 @@
  * written NUL-terminated, rectangles of a surface kept in temporary files ($MPOP.$0 to 9), lines
  * written to the console. */
 #include "frame.h"
+#include "hd.h"
 
 enum {
     FILE_READ_THROUGH_FREAD = 0x2624,   /* word: file_read_far_block reads through crt_fread */
@@ -282,6 +283,9 @@ static void write_temp_file_body(void)
         AX = lw(X);
         call_far_function(surface_pixel_address, 0);
         uint16_t offset = AX, segment = DX;
+        /* (the HD layer keeps the rows' shadows meanwhile) */
+        hd_stash(data_byte(TEMP_FILE_SLOT), SI, (int16_t)frame_arg(0), &mem[LIN(segment, offset)],
+                 (int16_t)frame_arg(1));
         AX = frame_arg(1);
         DX = (int16_t)AX < 0 ? 0xffff : 0;
         BX = DI;
@@ -333,6 +337,7 @@ static void read_temp_file_body(void)
         call_far_function_popping(file_read_far_block, 4, 1, 0, offset, segment);
         if (!(DX | AX))
             break;
+        hd_unstash(lw(SLOT), SI, &mem[LIN(segment, offset)], (int16_t)frame_arg(1));
     }
     call_far_function(crt_fclose, 1, DI);
     if (!lw(KEEP)) {

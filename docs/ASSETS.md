@@ -73,6 +73,32 @@ Also in the pack: `layout.txt` (the sizes, counts and header fields: facts read 
 `tools/make_placeholders.py` rewrites only these, `tools/import_art.py` removes what it
 replaces), `art_spec.json` and `art_spec.csv` (docs/ART_SPEC.md), `LICENSE.md`.
 
+### HD art (the HD layer, docs/HD.md)
+
+The HD layer draws a full-colour picture at N times the game's resolution (`RECOL_HD`, 4 by
+default) alongside the 8-bit one. Its art is optional, image by image, and never replaces the
+256-colour files above (the classic renderer and the tests keep using those):
+
+| Art | File | Size |
+| --- | --- | --- |
+| a picture `NAME.PIK` | `hd/pictures/NAME.png` | any size of at least N times the picture's (e.g. 1280 x 800 or more for 320 x 200 at 4x; Gemini's ~1K images suit 4x), same shape |
+| sprite `nnn` of `NAME.SS` | `hd/sprites/NAME/nnn.png` | at least N times the sprite's size (layout.txt), same shape, RGBA: alpha is the transparency (soft edges welcome) |
+
+Each image is scaled to exactly N times the original's size when first drawn (area-averaged;
+bilinear when it is smaller). The folders are looked in in this order: the custom folder's
+`hd/`, `$RECOL_HD_ART` (a folder laid out as `hd/` is), the pack's `assets/hd/`. Anything without
+HD art is the 8-bit art enlarged (or smoothed, `RECOL_HD_SMOOTH=1`), so a player's install with no
+HD art at all looks as it always did, at the window's resolution.
+
+`tools/import_art.py` writes both: the 256-colour sprite or picture into the pack as before, and
+the image it was made from, shaped the same way (keyed, trimmed, fitted or cropped), in full
+colour at up to 8 times the size into `assets/hd/` (`--hd-scale K`; never larger than the image
+given), the derived sprites (darkened buildings, partial loads, joined relief) too. So generated
+art is imported once and serves both renderers. `tools/make_hd_demo.py` makes demonstration HD
+art (a terrain set, a ship, figures, two pictures: gradients and vector shapes) into
+`build/hd-demo`; `tools/art_preview.py map --hd 4 --hd-art build/hd-demo` shows art in place
+without playing.
+
 ### Colours
 
 The pack keeps the game's rules: 256 colours; **colour 0** is the map's see-through colour (where
@@ -126,7 +152,8 @@ sprite sets, should the C programs need them in the pack before the videos are p
 | `tools/art_spec.py` | `assets/art_spec.json` and `.csv` (docs/ART_SPEC.md) |
 | `tools/generate_art.py` | optional: the spec's images and videos with the Gemini API |
 | `tools/import_art.py` | generated images and clips into the pack |
-| `tools/art_preview.py` | contact sheets, the map and the colony screen put together from the pack |
+| `tools/art_preview.py` | contact sheets, the map and the colony screen put together from the pack (`--hd N`: with the HD art) |
+| `tools/make_hd_demo.py` | demonstration HD art (docs/HD.md) |
 | `tests/pack_run.py` | the standalone build with no Colonization: menus, a new game, screenshots |
 | `tests/pack_formats_test.py`, `tests/import_art_test.py` | the conversions and the importer |
 

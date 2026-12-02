@@ -6,6 +6,7 @@
  * a unit moving or blinking redraws only its tile from the background. The minimap is drawn
  * straight on the screen surface, a pixel per tile, to the right of the view. */
 #include "game.h"
+#include "hd.h"
 #include "lift.h"
 #include "platform/platform.h"
 
@@ -446,8 +447,10 @@ static void minimap_draw_tiles(int16_t x, int16_t y, int16_t width, int16_t heig
                                            flag_bits, nation);
             if (screen.host)    /* (a host surface: in C) */
                 surface_put_pixel(&screen, (int16_t)(screen_x + column), (int16_t)(screen_y + row), color);
-            else
+            else {
                 set_far_byte(pixel, 0, color);
+                hd_plain(&mem[LIN(pixel.segment, pixel.offset)], 1);
+            }
             pixel.offset++;
         }
         terrain.offset = (uint16_t)(terrain.offset + map_stride);

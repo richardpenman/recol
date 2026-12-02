@@ -44,6 +44,17 @@ void plat_present_indexed(const uint8_t *pixels, int width, int height);
  * looked at (all of them when the picture's size, the palette or the window changed). */
 void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int top, int bottom);
 
+/* The HD layer (src/game/hd.c): its full-colour frame (width x height game pixels at n x: rows of
+ * width * n colours 0xAARRGGBB) shown as plat_present_indexed_rows shows the 8-bit one (`indexed`,
+ * the frame it stands for: kept for the screenshots); only the game rows top to bottom changed
+ * since the last one (none when top > bottom). */
+void plat_present_hd(const uint32_t *rgba, int n, const uint8_t *indexed, int width, int height, int top, int bottom);
+/* HD art (`relative` to hd/, e.g. "sprites/PHYS0/000.png"): from custom/hd, $RECOL_HD_ART, then the
+ * pack's hd/; RGBA pixels (malloc'd), or NULL. plat_hd_exists: whether that file or folder is in
+ * one of them. */
+uint8_t *plat_load_hd_rgba(const char *relative, int *width, int *height);
+int plat_hd_exists(const char *relative);
+
 /* Where the game drew the mouse pointer into the 320x200 picture (x, y, w, h in its pixels; w 0:
  * none) and the pixels it covers (rows of `stride` bytes): the background carried on past the
  * picture's edges (a 320x200 screen in a window of another shape) takes those instead, so the

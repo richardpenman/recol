@@ -53,6 +53,26 @@ static struct {
 enum { SIDES_BLUR, SIDES_EDGES, SIDES_BLACK };
 static int sides_style = SIDES_BLUR;
 
+/* What the window shows the picture from: the 8-bit picture's texture (scale 1) or the HD layer's
+ * (src/game/hd.c: `scale` texture pixels per game pixel), and its pixels (0xAARRGGBB, rows of
+ * width * scale) for the blurred sides. */
+static struct {
+    SDL_Texture *texture;
+    int scale;
+    const uint32_t *pixels;
+} Source;
+
+/* The HD layer's frames (plat_present_hd). */
+static struct {
+    SDL_Texture *texture;
+    int texture_w, texture_h;
+    const uint32_t *rgba;       /* the last frame (the HD layer's own buffer) */
+    int n, width, height;
+    uint8_t *shown;             /* the 8-bit frame it stands for (screenshots) */
+    size_t shown_size;
+    int last;                   /* the last frame shown was an HD one */
+} Hd;
+
 static void read_screen_settings(void)
 {
     const char *sides = getenv("RECOL_SIDES");
@@ -136,6 +156,8 @@ void plat_set_pointer_cover(int x, int y, int w, int h, const uint8_t *under, in
  * strip) the picture with the pointer taken out. */
 static SDL_Texture *edge_source(int width, int height)
 {
+    if (Source.scale != 1)
+        return Source.texture;
     if (cover.w <= 0 || cover.h <= 0 || !P.picture_pixels)
         return P.picture_texture;
     int near_edge = cover.x < EDGE_STRIP || cover.y < EDGE_STRIP || cover.x + cover.w > width - EDGE_STRIP ||
@@ -177,8 +199,9 @@ static void extend_picture_edges(SDL_Rect fitted, int out_w, int out_h, int widt
         for (int k = 0; fitted.x - k * step > 0; k++) {
             SDL_RendererFlip flip = k % 2 == 0 ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
             int near = (int)(k * step + 0.5), far = (int)((k + 1) * step + 0.5);
-            SDL_Rect left_source = {0, 0, EDGE_STRIP, height};
-            SDL_Rect right_source = {width - EDGE_STRIP, 0, EDGE_STRIP, height};
+            int n = Source.scale;
+            SDL_Rect left_source = {0, 0, EDGE_STRIP * n, height * n};
+            SDL_Rect right_source = {(width - EDGE_STRIP) * n, 0, EDGE_STRIP * n, height * n};
             SDL_Rect left = {fitted.x - far, fitted.y, far - near, fitted.h};
             SDL_Rect right = {fitted.x + fitted.w + near, fitted.y, far - near, fitted.h};
             SDL_RenderCopyEx(P.renderer, source, &left_source, &left, 0, NULL, flip);
@@ -191,8 +214,9 @@ static void extend_picture_edges(SDL_Rect fitted, int out_w, int out_h, int widt
         for (int k = 0; fitted.y - k * step > 0; k++) {
             SDL_RendererFlip flip = k % 2 == 0 ? SDL_FLIP_VERTICAL : SDL_FLIP_NONE;
             int near = (int)(k * step + 0.5), far = (int)((k + 1) * step + 0.5);
-            SDL_Rect top_source = {0, 0, width, EDGE_STRIP};
-            SDL_Rect bottom_source = {0, height - EDGE_STRIP, width, EDGE_STRIP};
+            int n = Source.scale;
+            SDL_Rect top_source = {0, 0, width * n, EDGE_STRIP * n};
+            SDL_Rect bottom_source = {0, (height - EDGE_STRIP) * n, width * n, EDGE_STRIP * n};
             SDL_Rect top = {fitted.x, fitted.y - far, fitted.w, far - near};
             SDL_Rect bottom = {fitted.x, fitted.y + fitted.h + near, fitted.w, far - near};
             SDL_RenderCopyEx(P.renderer, source, &top_source, &top, 0, NULL, flip);
@@ -280,12 +304,14 @@ static void draw_blurred_sides(int out_w, int out_h, int width, int height)
     static uint32_t sums[BLUR_W * BLUR_H][3];
     for (int cy = 0; cy < BLUR_H; cy++)
         for (int cx = 0; cx < BLUR_W; cx++) {
+            /* (an HD picture: one of its pixels per game pixel) */
             int x0 = cx * width / BLUR_W, x1 = (cx + 1) * width / BLUR_W;
             int y0 = cy * height / BLUR_H, y1 = (cy + 1) * height / BLUR_H;
             uint32_t r = 0, g = 0, b = 0, n = 0;
+            int k = Source.scale;
             for (int y = y0; y < y1; y++)
                 for (int x = x0; x < x1; x++) {
-                    uint32_t c = P.picture_pixels[(size_t)y * width + x];
+                    uint32_t c = Source.pixels[((size_t)y * k + k / 2) * width * k + (size_t)x * k + k / 2];
                     r += (c >> 16) & 0xff, g += (c >> 8) & 0xff, b += c & 0xff, n++;
                 }
             if (!n)
@@ -359,9 +385,14 @@ static void keep_window_shot(int out_w, int out_h)
         SDL_RenderReadPixels(P.renderer, NULL, SDL_PIXELFORMAT_ARGB8888, WindowShot.pixels, out_w * 4);
 }
 
+static void show_picture(int width, int height, int out_w, int out_h);
+
 void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int top, int bottom)
 {
     size_t size = (size_t)width * (size_t)height;
+    if (Hd.last)
+        P.stale = 1;    /* (after HD frames: the 8-bit picture shown whole) */
+    Hd.last = 0;
     /* The mouse outside the window: the game's own pointer, drawn into the 320x200 picture, is
      * shown without it (what is under it, plat_set_pointer_cover), so there aren't two pointers,
      * the system's outside and the game's left at the window's edge. (In the map mode the game's
@@ -459,7 +490,17 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         SDL_UpdateTexture(P.picture_texture, &changes[i],
                           P.picture_pixels + (size_t)changes[i].y * width + changes[i].x, width * 4);
     plat_profile_stop("present: upload", profile);
-    profile = plat_profile_start();
+    Source.texture = P.picture_texture;
+    Source.scale = 1;
+    Source.pixels = P.picture_pixels;
+    show_picture(width, height, out_w, out_h);
+}
+
+/* The picture (Source) drawn in the window: a 320x200 one fitted at 4:3 with the sides filled,
+ * another centred at the scale. */
+static void show_picture(int width, int height, int out_w, int out_h)
+{
+    uint64_t profile = plat_profile_start();
     /* A picture smaller than the screen (the 320x200 screens: the title, the menus, a colony,
      * Europe, the reports) fills the window's height or width at mode 13h's 4:3, so it is not a
      * small box in a large window. */
@@ -477,7 +518,7 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
         SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
         SDL_RenderClear(P.renderer);
         draw_sides(fitted, out_w, out_h, width, height);
-        SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &fitted);
+        SDL_RenderCopy(P.renderer, Source.texture, NULL, &fitted);
         plat_profile_stop("present: draw (320x200)", profile);
         profile = plat_profile_start();
         keep_window_shot(out_w, out_h);
@@ -509,12 +550,90 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
     for (int i = 0; i < 4; i++)
         if (borders[i].w > 0 && borders[i].h > 0)
             SDL_RenderFillRect(P.renderer, &borders[i]);
-    SDL_RenderCopy(P.renderer, P.picture_texture, NULL, &rect);
+    SDL_RenderCopy(P.renderer, Source.texture, NULL, &rect);
     plat_profile_stop("present: draw", profile);
     profile = plat_profile_start();
     keep_window_shot(out_w, out_h);
     SDL_RenderPresent(P.renderer);
     plat_profile_stop("present: swap", profile);
+}
+
+/* ---- the HD layer's frames ---- */
+
+void plat_present_hd(const uint32_t *rgba, int n, const uint8_t *indexed, int width, int height, int top, int bottom)
+{
+    size_t size = (size_t)width * (size_t)height;
+    if (size > Hd.shown_size) {
+        free(Hd.shown);
+        Hd.shown = malloc(size);
+        Hd.shown_size = Hd.shown ? size : 0;
+        if (!Hd.shown)
+            return;
+    }
+    memcpy(Hd.shown, indexed, size);
+    int out_w, out_h;
+    SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
+    /* nothing new, in the same window: nothing to show again */
+    int same = Hd.last && Hd.texture && Hd.texture_w == width * n && Hd.texture_h == height * n && !P.stale &&
+               out_w == P.shown_out_w && out_h == P.shown_out_h;
+    if (same && top > bottom)
+        return;
+    if (!same) {
+        top = 0;
+        bottom = height - 1;
+    }
+    Hd.rgba = rgba;
+    Hd.n = n;
+    Hd.width = width;
+    Hd.height = height;
+    Hd.last = 1;
+    P.stale = 0;
+    P.shown_out_w = out_w;
+    P.shown_out_h = out_h;
+    if (!Hd.texture || Hd.texture_w != width * n || Hd.texture_h != height * n) {
+        if (Hd.texture)
+            SDL_DestroyTexture(Hd.texture);
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+        Hd.texture = SDL_CreateTexture(P.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width * n,
+                                       height * n);
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+        Hd.texture_w = width * n;
+        Hd.texture_h = height * n;
+        if (!Hd.texture)
+            return;
+    }
+    uint64_t profile = plat_profile_start();
+    SDL_Rect rows = {0, top * n, width * n, (bottom - top + 1) * n};
+    SDL_UpdateTexture(Hd.texture, &rows, rgba + (size_t)top * n * width * n, width * n * 4);
+    plat_profile_stop("present: HD upload", profile);
+    Source.texture = Hd.texture;
+    Source.scale = n;
+    Source.pixels = rgba;
+    if (!P.resizable) {     /* (the 320x200 screen at 4:3, as plat_present) */
+        SDL_SetRenderDrawColor(P.renderer, 0, 0, 0, 255);
+        SDL_RenderClear(P.renderer);
+        SDL_RenderCopy(P.renderer, Hd.texture, NULL, NULL);
+        keep_window_shot(out_w, out_h);
+        SDL_RenderPresent(P.renderer);
+        return;
+    }
+    show_picture(width, height, out_w, out_h);
+}
+
+/* RECOL_HD_SHOTS: the screenshots' HD frames too, as NAME.hd.bmp. */
+static void save_hd_screenshot(const char *path)
+{
+    if (!Hd.last || !Hd.rgba || !getenv("RECOL_HD_SHOTS"))
+        return;
+    char hd_path[2048];
+    size_t length = strlen(path);
+    snprintf(hd_path, sizeof hd_path, "%.*s.hd.bmp", (int)(length > 4 ? length - 4 : length), path);
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom((void *)Hd.rgba, Hd.width * Hd.n, Hd.height * Hd.n, 32,
+                                                        Hd.width * Hd.n * 4, SDL_PIXELFORMAT_ARGB8888);
+    if (s) {
+        SDL_SaveBMP(s, hd_path);
+        SDL_FreeSurface(s);
+    }
 }
 
 static int is_pack(const char *dir)
@@ -1167,6 +1286,7 @@ int plat_list_game_files(const char *ext, char (*names)[16], int max)
 
 int plat_save_screenshot(const char *path)
 {
+    save_hd_screenshot(path);
     if (WindowShot.pixels) {
         SDL_Surface *w = SDL_CreateRGBSurfaceWithFormatFrom(WindowShot.pixels, WindowShot.w, WindowShot.h, 32,
                                                             WindowShot.w * 4, SDL_PIXELFORMAT_ARGB8888);
@@ -1178,7 +1298,11 @@ int plat_save_screenshot(const char *path)
     }
     int width = SCREEN_W, height = SCREEN_H;
     const uint8_t *pixels = P.screen;
-    if (P.resizable && P.shown) {
+    if (Hd.last && Hd.shown && P.resizable) {
+        width = Hd.width;
+        height = Hd.height;
+        pixels = Hd.shown;
+    } else if (P.resizable && P.shown) {
         width = P.shown_width;
         height = P.shown_height;
         pixels = P.shown;

@@ -8,6 +8,7 @@
  * mouse_driver_callback when the mouse moves; the pointer's procedures (tables at DS:07da: erase,
  * draw, merge, show, redraw) are reached by jumps. */
 #include "frame.h"
+#include "hd.h"
 #include "platform/platform.h"
 
 enum {
@@ -187,8 +188,10 @@ LIFTED_NEAR(vga_copy_rows) /* void (rows in AH, bytes in AL, DS:SI, ES:DI, strid
 {
     uint8_t rows = AH, bytes = AL;
     do {
-        for (uint8_t i = 0; i < bytes; i++)
+        for (uint8_t i = 0; i < bytes; i++) {
+            hd_copy(&mem[LIN(ES, DI + i)], &mem[LIN(DS, SI + i)], 1);
             WB(ES, (uint16_t)(DI + i), RB(DS, (uint16_t)(SI + i)));
+        }
         SI = (uint16_t)(SI + BX);
         DI = (uint16_t)(DI + DX);
     } while (--rows != 0);
@@ -206,6 +209,11 @@ LIFTED_NEAR(mouse_pointer_compose) /* void (void) */
         if (value == 0xff)
             value = RB(segment, (uint16_t)(POINTER_IMAGE_SAVED + i));
         WB(segment, (uint16_t)(POINTER_IMAGE_COMPOSED + i), value);
+        if (hd_n) {     /* (the HD layer: the image's HD pixels over what is under it) */
+            uint8_t *composed = &mem[LIN(segment, POINTER_IMAGE_COMPOSED + i)];
+            hd_copy(composed, &mem[LIN(segment, POINTER_IMAGE_SAVED + i)], 1);
+            hd_overlay(composed, &mem[LIN(DS, MOUSE_POINTER_IMAGE + i)], 0xff);
+        }
     }
     SI = (uint16_t)(MOUSE_POINTER_IMAGE + 0x100);
     DI = (uint16_t)(POINTER_IMAGE_COMPOSED + 0x100);

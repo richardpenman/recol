@@ -22,6 +22,7 @@
 #include <stdio.h>
 
 #include "game.h"
+#include "hd.h"
 #include "lift.h"
 #include "platform/platform.h"
 
@@ -157,9 +158,16 @@ static void draw_full_size_twice(FullSizeDrawing draw, void *context)
 {
     uint16_t record[4] = {SPRITE_SURFACE_HEIGHT, SPRITE_SURFACE_WIDTH, HANDLE_FULL_SIZE_SPRITE, HOST_SEGMENT};
     uint16_t ax = AX, bx = BX, cx = CX, dx = DX;
+    static int registered;
+    if (hd_n && !registered) {
+        hd_register(Zoom.sprite[0], sizeof Zoom.sprite[0]);
+        hd_register(Zoom.sprite[1], sizeof Zoom.sprite[1]);
+        registered = 1;
+    }
     for (int pass = 0; pass < 2; pass++) {
         Zoom.sprite_pass = pass;
         memset(Zoom.sprite[pass], pass ? 0xff : 0, sizeof Zoom.sprite[pass]);
+        hd_plain(Zoom.sprite[pass], sizeof Zoom.sprite[pass]);
         AX = ax, BX = bx, CX = cx, DX = dx;
         draw(record, context);
     }
@@ -181,11 +189,36 @@ static void put_clipped(const Surface *to, int x, int y, int right_limit, uint8_
     if (x >= right_limit)
         return;
     if (to->host) {
-        if (x >= 0 && y >= 0 && y < to->height)
+        if (x >= 0 && y >= 0 && y < to->height) {
             to->host[(int32_t)y * to->stride + x] = colour;
+            hd_plain(&to->host[(int32_t)y * to->stride + x], 1);
+        }
     } else {
         surface_put_pixel(to, (int16_t)x, (int16_t)y, colour);
     }
+}
+
+/* The HD layer: the pixel at (x, y) of `to` (just drawn from the full-size sprite, or not) shows the
+ * full-size pixels its tile's pixel (row, column) covers. */
+static void hd_reduced_sprite(const Surface *to, int x, int y, int right_limit, int row, int column, int tile,
+                              int drawn)
+{
+    if (x >= right_limit || x < 0 || y < 0 || y >= to->height || x >= to->width)
+        return;
+    uint8_t *p;
+    if (to->host)
+        p = to->host + (int32_t)y * to->stride + x;
+    else if (to->segment != HOST_SEGMENT)
+        p = &mem[(LIN(to->segment, to->offset) + (uint32_t)(y * to->width + x)) % (MEM_SIZE + 0x10000)];
+    else
+        return;
+    int x0 = SPRITE_TILE_X + full_size_offset(column, tile), x1 = SPRITE_TILE_X + full_size_offset(column + 1, tile);
+    int y0 = SPRITE_TILE_Y + full_size_offset(row, tile), y1 = SPRITE_TILE_Y + full_size_offset(row + 1, tile);
+    if (x1 > SPRITE_SURFACE_WIDTH) x1 = SPRITE_SURFACE_WIDTH;
+    if (y1 > SPRITE_SURFACE_HEIGHT) y1 = SPRITE_SURFACE_HEIGHT;
+    if (x1 <= x0) x1 = x0 + 1;
+    if (y1 <= y0) y1 = y0 + 1;
+    hd_reduce_sprite_pixel(p, Zoom.sprite[0], Zoom.sprite[1], SPRITE_SURFACE_WIDTH, x0, y0, x1, y1, drawn);
 }
 
 static void draw_reduced(const Surface *to, int16_t x, int16_t y, FullSizeDrawing draw, void *context)
@@ -208,8 +241,11 @@ static void draw_reduced(const Surface *to, int16_t x, int16_t y, FullSizeDrawin
             if (from_x >= SPRITE_SURFACE_WIDTH)
                 break;
             int at = from_y * SPRITE_SURFACE_WIDTH + from_x;
-            if (on_black[at] == on_white[at])   /* drawn */
+            int drawn = on_black[at] == on_white[at];
+            if (drawn)
                 put_clipped(to, x + column, y + row, right_limit, on_black[at]);
+            if (hd_n)
+                hd_reduced_sprite(to, x + column, y + row, right_limit, row, column, tile, drawn);
         }
     }
     plat_profile_stop("zoom: reduced sprite", profile);
@@ -242,12 +278,14 @@ void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width,
     int view_width = ((word_at(VIEW_PIXEL_WIDTH) + tile - 1) / tile + 2) * FULL_TILE;
     int view_height = ((word_at(VIEW_PIXEL_HEIGHT) + tile - 1) / tile + 2) * FULL_TILE;
     if (!Zoom.view || view_width != Zoom.view_width || view_height != Zoom.view_height) {
+        hd_unregister(Zoom.view);
         free(Zoom.view);
         Zoom.view = calloc((size_t)view_width * (size_t)view_height, 1);
         if (!Zoom.view) {
             fprintf(stderr, "recol: no memory for the zoomed view\n");
             exit(1);
         }
+        hd_register(Zoom.view, (size_t)view_width * (size_t)view_height);
         Zoom.view_width = view_width;
         Zoom.view_height = view_height;
     }
@@ -305,6 +343,18 @@ void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width,
         uint8_t *out = to.host + (int32_t)pixel_y * to.stride;
         for (int pixel_x = first_x; pixel_x < end_x; pixel_x++)
             out[pixel_x] = row[columns[pixel_x]];
+        if (hd_n) {     /* each pixel's HD block from the full-size pixels it stands for */
+            int from_y_end = full_size_offset(pixel_y + 1, tile);
+            if (from_y_end > view_height) from_y_end = view_height;
+            if (from_y_end <= from_y) from_y_end = from_y + 1;
+            for (int pixel_x = first_x; pixel_x < end_x; pixel_x++) {
+                int from_x = columns[pixel_x], from_x_end = full_size_offset(pixel_x + 1, tile);
+                if (from_x_end > view_width) from_x_end = view_width;
+                if (from_x_end <= from_x) from_x_end = from_x + 1;
+                hd_reduce_pixel(out + pixel_x, Zoom.view, view_width, from_x, from_y, from_x_end, from_y_end,
+                                row + from_x);
+            }
+        }
     }
     plat_profile_stop("zoom: reduce terrain", profile);
 }
