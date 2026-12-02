@@ -1,0 +1,136 @@
+# FreeCol's music, sounds and map of America for reCol's standalone build (docs/ASSETS.md, "FreeCol's music and
+# sounds"). NOTHING OF FREECOL IS IN THIS REPOSITORY: `make freecol-assets` (tools/fetch_freecol.py)
+# downloads these files from FreeCol's repository at the commit below, checks each against its
+# SHA-256 and writes them, with their licences and credits, to build/freecol/ (git-ignored),
+# which the releases ship next to the program. `tools/fetch_freecol.py --update COMMIT` moves to
+# another commit (new checksums; check the licences again).
+#
+# FreeCol: https://github.com/FreeCol/freecol. Its README.md ("License"): "The source code is
+# licensed under the GPL v2. Most of the content, like artwork, music and sound effects, are also
+# licensed under GPL v2. Some of the content is licensed using CC BY 4.0. Please refer to the
+# README file in the same directory as the included content for more details." So a file is
+# GPL v2 unless a README in its folder says otherwise; data/default/resources/music/default/
+# README.md says CC BY 4.0 for every file there and names their authors.
+#
+# Left out: FreeCol's fonts (used with permission, not free), the David Rumsey map images, and
+# data/default/resources/sound/event/alert.ogg (its folder's README says it is derived from a
+# Freesound recording whose licence FreeCol does not state). Only the files reCol plays are
+# listed (the other anthems, the meeting and intro sounds, srcdata/ are not used).
+#
+# Lines (a file whose DEST ends in .MP is FreeCol's map, converted, not copied):
+#   commit SHA                          FreeCol's commit (a commit, never a branch)
+#   evidence PATH SHA256 DEST           a licence text or notice, copied to DEST
+#   file PATH SHA256 LICENCE DEST AUTHOR...
+#                                       a file: FreeCol's path, its checksum, its licence
+#                                       (SPDX), where it goes in build/freecol, its author
+#   music NN FILE [loop]                sound/music.txt: the game's music command NN (hex) plays
+#   effect NN FILE                      sound/music/FILE; sound/effects.txt likewise
+
+commit bdcc24ba4145f3eebdad38dbbc5fc60a03112ff1
+
+evidence LICENSE db296f2f7f35bca3a174efb0eb392b3b17bd94b341851429a3dff411b1c2fc73 COPYING-GPL-2.0.txt
+evidence README.md 3e6b6115a82b79603e5b10f6e64477765ff22358d2cbc5e71f4fa4a426972b98 licences/FreeCol-README.md
+evidence data/default/resources/music/default/README.md ed12ef57a8a416ae1ae6d686e17713092dea999e60086dedab6979548af8a4d0 licences/music-default-README.md
+evidence data/default/resources/sound/event/README 0856229711e9dea7864404ea94d4d49cb8f4d78503777ba8378d77c6c0a90336 licences/sound-event-README.txt
+
+# ---- music: CC BY 4.0 (data/default/resources/music/default/README.md) ----
+file data/default/resources/music/default/el-dorado.ogg e97e150f7ea045e2d6ca9ff58bdd3dd61eb84eb10eeedd9db9e9b141626e2787 CC-BY-4.0 sound/music/el-dorado.ogg Alexander Zhelanov
+file data/default/resources/music/default/fearless-sailors.ogg 74363b6c0b678f077ae68c94648c71f81729b6c8f3651673c8bcfd8fddce9bf7 CC-BY-4.0 sound/music/fearless-sailors.ogg Alexander Zhelanov
+file data/default/resources/music/default/founders.ogg 61ab1697a3929c479376c166b9400cda70890592290cc78f9219194116199857 CC-BY-4.0 sound/music/founders.ogg Alexander Zhelanov
+file data/default/resources/music/default/free-colonist.ogg 45a8e736e6d74a416fa5a21c81bf5aa6bea1605848e275900a5a4f46d1e098db CC-BY-4.0 sound/music/free-colonist.ogg Alexander Zhelanov
+file data/default/resources/music/default/lost-city.ogg d5115821b1ea467437d059c32139a0ab8faf7b4bd62069b0dbdb0fcbdad56c15 CC-BY-4.0 sound/music/lost-city.ogg Alexander Zhelanov
+file data/default/resources/music/default/rainy-day.ogg 27f2c56097158839859934d520d4ecef8d05427184b33e5d9f84d56f973a503c CC-BY-4.0 sound/music/rainy-day.ogg Alexander Zhelanov
+file data/default/resources/music/default/royal-troops.ogg 64e4dbdeead23f35ec4f0eba374d015c7c570a00f95c693eb74779b016f46196 CC-BY-4.0 sound/music/royal-troops.ogg Alexander Zhelanov
+file data/default/resources/music/default/settlers-routine.ogg 5202229040bd2d7508878b1d25ad67cad6c64d52429fdab86a56b8eb37681c0b CC-BY-4.0 sound/music/settlers-routine.ogg Alexander Zhelanov
+file data/default/resources/music/default/sunrise.ogg fc4e254bed7e0b21c3ba5814bb5fc8bbbe3f59de59b2d829065dda409aab27f7 CC-BY-4.0 sound/music/sunrise.ogg Alexander Zhelanov
+file data/default/resources/music/default/tailwind.ogg 6f7845af0f0cbcf1503263288bfdfb064a116562aec8473d7363724acf9e20c1 CC-BY-4.0 sound/music/tailwind.ogg Alexander Zhelanov
+file data/default/resources/music/default/wagon-wheels.ogg 4682026fd32223558201143a4fb7bcbecc89068631cfa69e36984750fb66ec14 CC-BY-4.0 sound/music/wagon-wheels.ogg Alexander Zhelanov
+file data/default/resources/music/default/musicbox.ogg 7c00cc98d7f76274649bd9eba59ef8c94a4c699e4b05bea950b65bb5cb723d76 CC-BY-4.0 sound/music/musicbox.ogg Stian Grenborgen
+
+# ---- music and sounds: GPL v2 (no README in their folders: FreeCol's README) ----
+# FreeCol's menu music (on freecol.org as FreeCol-menu.ogg; its composer is not recorded)
+file data/base/resources/sound/intro.ogg 434433abaa39cdd2744dcb85c63fe1e01f78011118037493a45ad2adc8fb2d2a GPL-2.0-only sound/music/freecol-menu.ogg the FreeCol team
+# the national anthems (by Caleb: FreeCol commit "New national anthems ... from Caleb, BR#2043a", 2016)
+file data/default/resources/sound/anthem/english.ogg bf500b35e3337d9a0737093f92442477ce5b821a8b9d8876ef4a29b1b7bb7649 GPL-2.0-only sound/music/anthem-english.ogg Caleb (the FreeCol team)
+file data/default/resources/sound/anthem/french.ogg bb02e9e981862da75179568bf8397cafdcb3111deccddd5ceb307bb591182860 GPL-2.0-only sound/music/anthem-french.ogg Caleb (the FreeCol team)
+file data/default/resources/sound/anthem/spanish.ogg c7ed9b6bdb925aa1f2ca891d902951854660d8620ed79fc39c7416f272695d52 GPL-2.0-only sound/music/anthem-spanish.ogg Caleb (the FreeCol team)
+file data/default/resources/sound/anthem/dutch.ogg cb46180000143dcd04b8a946ac09013a18ce3281a103e3928b340819b766fd08 GPL-2.0-only sound/music/anthem-dutch.ogg Caleb (the FreeCol team)
+file data/default/resources/sound/event/fountain.ogg 4024890b4203c16f43597d19cc3a47ddf2d6be24437bc6e65a886c77c2684d73 GPL-2.0-only sound/music/event-fountain.ogg the FreeCol team
+file data/default/resources/sound/event/mission.ogg a6a323963953b4a9ffba6abeb93ed16eb60b7d19211c183ac10e39096d437f38 GPL-2.0-only sound/music/event-mission.ogg the FreeCol team
+file data/default/resources/sound/attack/artillery.ogg 0b26ea36f04da881990d7046683847b86056b507b387086ababa320de112c36a GPL-2.0-only sound/effects/attack-artillery.ogg the FreeCol team
+file data/default/resources/sound/attack/bombard.ogg 9f8bcd8b8d1372ff227b0a864c58dfd57d60447056b2fbac7222f9089b7c9f6e GPL-2.0-only sound/effects/attack-bombard.ogg the FreeCol team
+file data/default/resources/sound/attack/dragoon.ogg f092950ef1e46ea729397147dc294dfcf45e556cf2c23c75750be65beb69cafe GPL-2.0-only sound/effects/attack-dragoon.ogg the FreeCol team
+file data/default/resources/sound/attack/naval.ogg e136b6a899b79444fae9a159ca1861f249d2a3c43fbedd05dc267e0de2c53e22 GPL-2.0-only sound/effects/attack-naval.ogg the FreeCol team
+file data/default/resources/sound/event/colony.ogg d8cb5665ecb54c09ea1d646c7f81264c44c2ef987e736a533f737d6f8d2148a0 GPL-2.0-only sound/effects/event-colony.ogg the FreeCol team
+file data/default/resources/sound/event/load.ogg 0bbbdaecb34dc5aacff01d3d7ef0cb88963485f8367c2b4ee567806facf5047e GPL-2.0-only sound/effects/event-load.ogg the FreeCol team
+file data/default/resources/sound/event/sunk.ogg f0ed6ae145d1e38db1aa99986b47bc9e191aeb168b6bfd6d5fc65222f548036b GPL-2.0-only sound/effects/event-sunk.ogg the FreeCol team
+
+# ---- the map of America: GPL v2 (no README in data/maps/: FreeCol's README) ----
+# converted by tools/freecol_map.py into the game's map (map/AMER2.MP, 58 x 72) and its villages'
+# sites (text/TRIBE.TXT); the original goes to originals/
+file data/maps/L_America_Mazim.fsm c38bc71f6c677186508b876ab4a426527c4ea475a1c05dea4d09cfa51c54be5c GPL-2.0-only map/AMER2.MP Mazim (FreeCol's map L_America_Mazim)
+
+# ---- the game's music (its pieces 1-26 by mood: screen_effects.c's music_piece_track and
+# music_update; the events' music: music_play_track and sound_command's callers). FreeCol has
+# fewer pieces than the game: some play for several. ----
+# mood 1, the colonies' everyday music (pieces 1-7)
+music 20 settlers-routine.ogg
+music 21 sunrise.ogg
+music 22 tailwind.ogg
+music 23 wagon-wheels.ogg
+music 3A musicbox.ogg
+music 3B rainy-day.ogg
+music 38 fearless-sailors.ogg
+# mood 2, good news (pieces 8-12: 24 also a treasure, 39 also the new game's voyage)
+music 24 el-dorado.ogg
+music 25 founders.ogg
+music 26 free-colonist.ogg
+music 27 sunrise.ogg
+music 39 fearless-sailors.ogg
+# mood 3, the founding fathers and the revolution (pieces 13-18; after the declaration of
+# independence the everyday music)
+music 28 founders.ogg
+music 29 free-colonist.ogg
+music 2A royal-troops.ogg
+music 2B tailwind.ogg
+music 2C sunrise.ogg
+music 2D wagon-wheels.ogg
+# mood 4, war (pieces 19-22)
+music 2E royal-troops.ogg
+music 2F rainy-day.ogg
+music 30 lost-city.ogg
+music 31 free-colonist.ogg
+# the natives (moods 5-7: 33 most tribes and burial mounds, 35 the Aztecs, 36 the Incas)
+music 33 lost-city.ogg
+music 35 lost-city.ogg
+music 36 el-dorado.ogg
+# events
+music 32 rainy-day.ogg
+music 37 event-fountain.ogg
+music 3C lost-city.ogg
+music 3E royal-troops.ogg
+music 3F founders.ogg
+# the opening's and the ending's music (OPENING.EXE, CLOSING.EXE)
+music 34 freecol-menu.ogg loop
+music 3D free-colonist.ogg
+# short pieces: the European nations' (diplomacy: England, France, Spain, the Netherlands), a mission
+music 8020 anthem-english.ogg
+music 8021 anthem-french.ogg
+music 8022 anthem-spanish.ogg
+music 8023 anthem-dutch.ogg
+music 8024 event-mission.ogg
+
+# ---- the sound effects (sound_command 0x40-0x5d) ----
+# combat: muskets, stronger units, artillery or a ship, a ship's or artillery's victory, a ship's,
+# cavalry; a ship sunk
+effect 40 attack-dragoon.ogg
+effect 41 attack-dragoon.ogg
+effect 42 attack-artillery.ogg
+effect 43 attack-bombard.ogg
+effect 44 attack-naval.ogg
+effect 4C attack-dragoon.ogg
+effect 4D event-sunk.ogg
+effect 57 event-sunk.ogg
+# a wagon train arrives; a colony founded, a building finished, a ship refitted
+effect 52 event-load.ogg
+effect 54 event-colony.ogg

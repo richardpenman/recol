@@ -22,6 +22,8 @@ static struct {
     uint32_t pixels[SCREEN_W * SCREEN_H];
     char game_dir[1024];
     char custom_dir[1100];   /* custom files, used before the game's own: see plat_open_game_file */
+    char freecol_dir[1100];  /* FreeCol's music and sounds (make freecol-assets), between the game's
+                                folder and the pack ("" none): docs/ASSETS.md */
     char pack_dir[1100];     /* the free asset pack, used after them ("" none): src/platform/custom.c */
     int keys[KEYBUF];
     int key_head, key_tail;
@@ -553,6 +555,43 @@ static void find_pack(void)
         snprintf(P.pack_dir, sizeof P.pack_dir, "assets");
 }
 
+/* FreeCol's files (`make freecol-assets`: build/freecol, docs/ASSETS.md), a layer of their own
+ * between the game's folder and the pack: $RECOL_FREECOL, else "freecol" next to the program (in a
+ * macOS app its Resources), one folder up, or in the current folder; RECOL_FREECOL=none: none. A
+ * folder is one if it has CREDITS.txt (the attributions the files' licences ask for). */
+static int is_freecol(const char *dir)
+{
+    char path[1200];
+    snprintf(path, sizeof path, "%s/CREDITS.txt", dir);
+    FILE *f = fopen(path, "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
+static void find_freecol(void)
+{
+    const char *env = getenv("RECOL_FREECOL");
+    P.freecol_dir[0] = 0;
+    if (env) {
+        if (strcmp(env, "none") != 0)
+            snprintf(P.freecol_dir, sizeof P.freecol_dir, "%s", env);
+        return;
+    }
+    const char *base = plat_base_path();
+    const char *candidates[] = {"freecol", "../freecol", "../Resources/freecol", NULL};
+    for (int i = 0; candidates[i]; i++) {
+        char dir[1100];
+        snprintf(dir, sizeof dir, "%s%s", base, candidates[i]);
+        if (is_freecol(dir)) {
+            snprintf(P.freecol_dir, sizeof P.freecol_dir, "%s", dir);
+            return;
+        }
+    }
+    if (is_freecol("freecol"))
+        snprintf(P.freecol_dir, sizeof P.freecol_dir, "freecol");
+}
+
 static void set_dirs(const char *game_dir)
 {
     snprintf(P.game_dir, sizeof P.game_dir, "%s", game_dir);
@@ -562,9 +601,21 @@ static void set_dirs(const char *game_dir)
     else
         snprintf(P.custom_dir, sizeof P.custom_dir, "%s/custom", game_dir);
     find_pack();
+    find_freecol();
 }
 
 const char *plat_pack_dir(void) { return P.pack_dir; }
+const char *plat_freecol_dir(void) { return P.freecol_dir; }
+
+int plat_layer_dirs(const char *dirs[4])
+{
+    int n = 0;
+    const char *all[4] = {P.custom_dir, P.game_dir, P.freecol_dir, P.pack_dir};
+    for (int i = 0; i < 4; i++)
+        if (all[i][0])
+            dirs[n++] = all[i];
+    return n;
+}
 
 int plat_init(const char *game_dir, int scale)
 {
@@ -1069,9 +1120,11 @@ int plat_find_custom_file(const char *name, char *path, size_t size)
     return find_file(P.custom_dir, name, path, size);
 }
 
+/* The layers under the game's folder: FreeCol's files, then the pack. */
 int plat_find_pack_file(const char *name, char *path, size_t size)
 {
-    return P.pack_dir[0] && find_file(P.pack_dir, name, path, size);
+    return (P.freecol_dir[0] && find_file(P.freecol_dir, name, path, size)) ||
+           (P.pack_dir[0] && find_file(P.pack_dir, name, path, size));
 }
 
 /* The file under the custom folder's: the game's folder's, else the pack's. */
@@ -1083,7 +1136,8 @@ FILE *plat_open_original_file(const char *name)
 
 /* Files read come from the custom folder when it has them (as they are, or made from PNG
  * pictures: custom_open), else from the game's folder (the player's Colonization, or only the
- * saved games when there is none), else from the free asset pack (pack_open); files written
+ * saved games when there is none), else from FreeCol's files or the free asset pack (pack_open,
+ * plat_find_pack_file); files written
  * (saved games, the settings) are in the game's folder. */
 FILE *plat_open_game_file(const char *name, const char *mode)
 {

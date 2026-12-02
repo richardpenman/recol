@@ -16,7 +16,9 @@ Linux, macOS and Windows, and in web browsers.
 The repository holds no part of the game, apart from the four small screenshots above. The
 standalone build (below) plays without it, on reCol's own free asset pack (`assets/`, CC0:
 placeholder art and texts for now, real art on its way: [docs/ASSETS.md](docs/ASSETS.md),
-[docs/ART_SPEC.md](docs/ART_SPEC.md)); give it your own copy of Colonization (e.g. GOG's) and it
+[docs/ART_SPEC.md](docs/ART_SPEC.md)), with [FreeCol](https://github.com/FreeCol/freecol)'s music
+and sounds when they are next to it (the downloads have them; `make freecol-assets` fetches them;
+not part of reCol: Licence, below); give it your own copy of Colonization (e.g. GOG's) and it
 uses the classic pictures, sprites, fonts, texts, map, music and sounds instead. The other builds
 need your copy: its folder with `VICEROY.EXE`. Everything derived from it (including the
 recompiled code) goes into `build/`, which is not committed.
@@ -70,16 +72,21 @@ scripted game (to the coast, founding a colony, turns and reports) with `RECOL_V
 
 ## Building and running
 
-There are two builds. The **independent build** needs no game files to build: it runs the
+There are three builds. The **independent build** needs no game files to build: it runs the
 program's code from your `VICEROY.EXE`, loaded at start, in the interpreter (with the
-hand-written C of `src/game` taking over the functions it replaces). The downloads and the
-browser version are this build, made by `.github/workflows/build.yml` after every commit:
+hand-written C of `src/game` taking over the functions it replaces). The downloads have it (as
+`recol-independent`) next to the standalone build (`recol`, below), with the free asset pack and
+FreeCol's music and sounds; the browser version is the standalone build, the independent one in
+its `independent/` folder; `.github/workflows/build.yml` makes them after every commit:
 
 ```sh
 make build/recol-independent                # Linux or macOS; then: build/recol-independent GAME_DIR
 make windows-independent                    # build/windows-independent-x86_64 (see Windows from Linux)
 make macos-independent                      # build/macos-independent-aarch64/reCol.app
 make web-independent                        # build/web-independent
+make standalone freecol-assets              # build/recol-standalone, build/freecol (below)
+make windows-standalone macos-standalone    # build/windows-standalone-x86_64, build/macos-standalone-aarch64
+make web-standalone web-freecol             # build/web-standalone, with FreeCol's files as freecol.data
 ```
 
 The **recompiled build** (`make build/recol GAME=...`, below) turns your `VICEROY.EXE` into C at
@@ -101,8 +108,11 @@ instruments read from the player's files): `ASOUND.COL` (AdLib, the default:
 `src/game/pas_driver.c`), `RSOUND.COL` and `GSOUND.COL` (Roland MT-32 and General MIDI on an
 MPU-401: `src/game/midi_driver.c`), all with the digitized effects on the configured Sound
 Blaster (`src/game/sound_digitized.c`). reCol has no MIDI synthesizer yet: with the MIDI drivers
-the MIDI bytes reach the emulated MPU-401 and go no further, in every build. See
-[docs/STANDALONE.md](docs/STANDALONE.md).
+the MIDI bytes reach the emulated MPU-401 and go no further, in every build. Without
+Colonization's drivers, a fifth driver in C (`src/game/files_driver.c`) plays music and sound
+effect files instead: FreeCol's (`make freecol-assets` downloads them into `build/freecol`, which
+the program finds next to it or one folder up, `$RECOL_FREECOL`), or the player's own in the
+custom folder ([docs/ASSETS.md](docs/ASSETS.md)). See [docs/STANDALONE.md](docs/STANDALONE.md).
 
 What to install first:
 
@@ -126,10 +136,11 @@ also go into the Colonization folder itself. The game writes its saves and setti
 does. Keys and mouse are the original's; F11 or Alt+Enter toggles fullscreen. The first build
 of the recompiled one takes several minutes (the generated code is large); later ones compile only what changed.
 
-Options (environment variables): `RECOL_OPENING=0` (no opening animation), `RECOL_MUSIC=adlib|sb16|roland|gm|midi|none` (default AdLib:
+Options (environment variables): `RECOL_OPENING=0` (no opening animation), `RECOL_MUSIC=adlib|sb16|roland|gm|midi|files|none` (default AdLib:
 the music through the emulated OPL2; `sb16` the Sound Blaster 16's OPL3 driver, `PSOUND.COL`,
 whose second half the emulated OPL2 does not play; `roland`, `gm` the MIDI drivers and `midi`
-CONFIG.COL's own card, silent for now: no MIDI synthesizer),
+CONFIG.COL's own card, silent for now: no MIDI synthesizer; `files` the music and effects files
+even with Colonization's drivers there), `RECOL_FREECOL=DIR|none` (FreeCol's files' folder),
 `RECOL_SEED=N` (a fixed random seed), `RECOL_SIDES=blur|edges|black` (what fills a wider window beside the 320x200 screens: the screen blurred, the default; its edges carried outwards; or black. Art of your own for a screen's sides goes in `custom/sidebar/NAME.png`, NAME the screen's picture as `RECOL_SCREEN_NAMES=1` prints it; `make build/sides_preview` shows every picture with the sides), `RECOL_FIXES=none|all|name,...` (fixes for the original's bugs, on by default: [docs/FIXES.md](docs/FIXES.md)), `RECOL_SCRIPT=file` with `RECOL_SHOTS=dir`
 (scripted input and screenshots, the harness's commands), `RECOL_WAV=file` (record the sound).
 
@@ -232,5 +243,17 @@ Pixel Operator by Jayvee Enaguas (CC0; the messages, menus and name plates), Tom
 Pointer and Brian Swetland (CC0, also offered as MIT and CC-BY 3.0; the small text and the
 King's) and Pinyon Script by Nicole Fally and Eben Sorkin (SIL Open Font License 1.1; the
 Declaration's handwriting). The pack's font sheets and handwriting sprites drawn from them are
-CC0 like the rest of the pack. LodePNG, in `src/third_party`, is under the zlib licence. *Sid Meier's Colonization* itself, its program and its assets are not part of reCol and
+CC0 like the rest of the pack. LodePNG, in `src/third_party`, is under the zlib licence, stb_vorbis (`src/third_party/stb_vorbis.c`) public domain or MIT
+(`src/third_party/LICENSE.stb_vorbis`). *Sid Meier's Colonization* itself, its program and its assets are not part of reCol and
 are not covered by these licences: the player provides their own copy.
+
+**FreeCol's music and sounds** are not part of reCol either, and never in its repository. They
+are FreeCol's ([github.com/FreeCol/freecol](https://github.com/FreeCol/freecol)), under FreeCol's
+licences: the GPL v2 (FreeCol's licence for most of its content: the menu music, the anthems,
+the sound effects) and CC BY 4.0 (Alexander Zhelanov's and Stian Grenborgen's music). The build
+downloads them (`make freecol-assets`, `tools/fetch_freecol.py`) from FreeCol's repository at the
+commit `tools/freecol_assets.txt` pins, each checked against its SHA-256, into `build/freecol/`
+with the GPL v2's text, FreeCol's notices and `CREDITS.txt` (each file's author, licence and
+source); the downloads ship that folder as it is, as `freecol/`, next to the program, and the
+browser version as a data file of its own (`freecol.data`). The program only reads them, as it
+reads the player's Colonization: they are separate works, kept separate, under their own terms.

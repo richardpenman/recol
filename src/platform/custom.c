@@ -863,8 +863,9 @@ static int split_name(const char *name, char *base, size_t size)
 
 /* A game file made from the pack: GAME.TXT built in (game_text.c); as it is in text/, data/,
  * map/ or sound/; a picture from pictures/NAME.png; a sprite set from sprites/NAME/; a font from
- * fonts/NAME.png; the palette from palette/NAME.gpl; any file from its .hex in data/ (maps:
- * map/, CYCLE.DAT: palette/). */
+ * fonts/NAME.png; the palette from palette/NAME.gpl; any file from its .hex in data/ (maps: map/,
+ * CYCLE.DAT: palette/). Each is looked for in FreeCol's files' folder, then in the pack's
+ * (plat_find_pack_file). */
 FILE *pack_open(const char *name)
 {
     char path[2048], base[64], other[160];
@@ -875,7 +876,7 @@ FILE *pack_open(const char *name)
         free(text);
         return f;
     }
-    if (!plat_pack_dir()[0] || split_name(name, base, sizeof base) != 0)
+    if ((!plat_pack_dir()[0] && !plat_freecol_dir()[0]) || split_name(name, base, sizeof base) != 0)
         return NULL;
     static const char *const raw[] = {"text/", "data/", "map/", "sound/", NULL};
     for (int i = 0; raw[i]; i++) {

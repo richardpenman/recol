@@ -8,6 +8,10 @@
  * checked against the originals. */
 #include "start.h"
 
+#include <stdio.h>
+
+#include "platform/platform.h"
+
 /* ---- the screen and the message boxes' styles ---- */
 
 static void set_game_message_style(void)
@@ -577,6 +581,31 @@ static void opening_picture_missing(uint16_t palette)
     CF(crt_far_memcpy, palette, SS, 0xfc00, 0xa000, 0x300);
 }
 
+#ifdef RECOL_STANDALONE
+/* The standalone build without Colonization may have no map of America (the pack has none;
+ * FreeCol's, converted, comes with `make freecol-assets`: docs/ASSETS.md). Where the original,
+ * which always has its map, would end the program after the voyage (map_load failing: its exit
+ * value printed), the player is told and the opening menu comes back. 1 if the map is missing. */
+static int america_map_missing(void)
+{
+    char name[16];
+    for (int i = 0; i < 15; i++)
+        name[i] = (char)data_byte((uint16_t)(AMERICA_MAP_NAME + i));
+    name[15] = 0;
+    FILE *f = plat_open_game_file(name, "rb");
+    if (f) {
+        fclose(f);
+        return 0;
+    }
+    char text[200];
+    snprintf(text, sizeof text,
+             "There is no map of America (%s): give reCol your Colonization folder, or put FreeCol's files "
+             "(make freecol-assets) next to it.", name);
+    plat_message("reCol", text);
+    return 1;
+}
+#endif
+
 /* The opening menu: a new game in the New World (or customised), in America (or a map file), a
  * game loaded, the Hall of Fame. With OPTION_W, COLONY10.SAV is loaded at once; when
  * the game runs by itself (QUIT_REQUESTED), COLONY05.SAV if it is a game before 1700, otherwise a new
@@ -671,6 +700,10 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
                     }
                 }
             }
+#ifdef RECOL_STANDALONE
+            if (choice == BEGIN_AMERICA && !lw(AGAIN) && america_map_missing())
+                slw(AGAIN, 1);
+#endif
             if (!lw(AGAIN)) {
                 slw(ANSWER, CF(new_game_create, choice == BEGIN_AMERICA ? 1 : 0));
                 if (lw(ANSWER) == 1)

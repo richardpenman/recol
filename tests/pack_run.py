@@ -11,8 +11,16 @@ file from anywhere but the pack and the empty folder, and save its games into th
 files first, the pack only for what the folder lacks) and lists the files the pack supplied.
 Then (unless --no-save-load) a game saved into the fourth slot and loaded back, and in a new run
 on the same folder the opening menu's LOAD Game: the saves work with the pack too.
---keep DIR keeps the folder and the screenshots (as PNG)."""
+--keep DIR keeps the folder and the screenshots (as PNG). --america starts the game in America
+(the map AMER2.MP: FreeCol's, converted, from build/freecol; without it the game says it cannot
+start the game).
+
+The sound is recorded (RECOL_WAV) and the music and effects files the files' driver plays listed
+(src/game/files_driver.c, RECOL_TRACE_MUSIC): with FreeCol's files (build/freecol, found next to
+the program; RECOL_FREECOL=none runs without them) the new game must play music, and the
+recording must not be silent."""
 import argparse
+import array
 import os
 import shutil
 import subprocess
@@ -22,10 +30,23 @@ import tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 from scripted_game import REPO, script_lines  # noqa: E402
 
-def script(cycles):
+def script(cycles, america=False):
     lines = script_lines(cycles)
+    if america:
+        # the opening menu's second choice, "Start a Game in AMERICA", then its first, the map of
+        # America (AMER2.MP)
+        at = next(i for i, l in enumerate(lines) if l.startswith('key space'))
+        lines[at:at + 1] = ['key Down\n', 'wait 1\n', 'key space\n', 'wait 4\n', 'key Return\n']
+        # then, from the landing, turns ended as tests/verify_mapgen.py ends them (the New World's
+        # moves to found a colony are for its own map)
+        lines = lines[:lines.index('shot start\n') + 1] + keys('Return', wait=1)
+        for turn in range(cycles):
+            lines += keys('Return', 'space', 'space', 'space', 'Return', wait=1) + ['shot turn%02d\n' % turn]
+        lines.append('quit\n')
     out, waits = [], 0
     names = ['title', 'difficulty', 'nation', 'name', 'nation2', 'advantage']
+    if america:
+        names[1:1] = ['america', 'map']
     for line in lines:
         out.append(line)
         # a screenshot after each of the first waits: the menus before the King's audience
@@ -64,7 +85,8 @@ def run(binary, game, work, name, lines, limit):
     open(script_path, 'w').writelines(lines)
     env = dict(os.environ, RECOL_FIXES='none', RECOL_SEED='1', RECOL_VCLOCK='1', RECOL_TRACE_DOS='1',
                RECOL_ASSETS=os.path.join(REPO, 'assets'), RECOL_SCRIPT=script_path,
-               RECOL_SHOTS=shots, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen', TMPDIR=work)
+               RECOL_SHOTS=shots, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen', TMPDIR=work,
+               RECOL_WAV=os.path.join(work, name + '.wav'), RECOL_TRACE_MUSIC='1')
     for k in ('RECOL_VERIFY', 'RECOL_CUSTOM'):
         env.pop(k, None)
     try:
@@ -75,11 +97,29 @@ def run(binary, game, work, name, lines, limit):
     return code, err, shots
 
 
+def sound_report(err, wav):
+    """What the files' driver played (its pieces of music and effects, in order) and how much of the
+    recording (by tenths of a second) is not silent."""
+    played = [l.split('files_driver: ', 1)[1] for l in err.splitlines() if l.startswith('files_driver: ')]
+    pieces = [p for p in played if p.startswith(('music', 'effect')) and 'no file' not in p]
+    loud = total = 0
+    if os.path.exists(wav) and os.path.getsize(wav) > 44:
+        samples = array.array('h', open(wav, 'rb').read()[44:])
+        step = 2205
+        for at in range(0, len(samples) - step, step):
+            window = samples[at:at + step]
+            total += 1
+            loud += sum(v * v for v in window) / step > 100 ** 2
+    return played, pieces, loud, total
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('cycles', nargs='?', type=int, default=3)
     ap.add_argument('--install')
     ap.add_argument('--keep')
+    ap.add_argument('--america', action='store_true',
+                    help='start a game in America (its map AMER2.MP from FreeCol\'s files: make freecol-assets)')
     ap.add_argument('--no-save-load', action='store_true')
     ap.add_argument('--binary', default=os.path.join(REPO, 'build', 'recol-standalone'))
     a = ap.parse_args()
@@ -91,7 +131,7 @@ def main():
             shutil.copytree(a.install, game, ignore=shutil.ignore_patterns('VICEROY.EXE', 'viceroy.exe', '*.SAV'))
         else:
             os.makedirs(game)
-        lines = script(a.cycles)
+        lines = script(a.cycles, a.america)
         code, err, shots = run(a.binary, game, work, 'newgame', lines, 300 + 60 * a.cycles)
         opened = {}
         for line in err.splitlines():
@@ -102,10 +142,16 @@ def main():
         taken = sorted(os.listdir(shots))
         # (without the verification's pace the game may leave before the turns: as in
         # tests/standalone_compare.py, the later screenshots are reported, not required)
-        required = [s for s in wanted if not s.startswith('turn') and s not in ('europe', 'end')]
+        required = [s for s in wanted if (a.america or not s.startswith('turn')) and s not in ('europe', 'end')]
         missing = [s for s in required if s + '.bmp' not in taken]
         saves = sorted(f for f in os.listdir(game) if f.upper().endswith('.SAV'))
+        played, pieces, loud, total = sound_report(err, os.path.join(work, 'newgame.wav'))
+        driver = any(p.startswith('loaded') for p in played)
         print('new game: exit code %d' % code)
+        print('sound: %s; %d of %d tenths of a second not silent' %
+              ('the files\' driver, which played: ' + '; '.join(
+                  p.split(': ', 1)[0] + ' ' + os.path.basename(p.split(': ', 1)[-1]) for p in pieces[:12])
+               if driver else 'no files\' driver (no music or effects files)', loud, total))
         print('files opened: %d (%s)' % (len(opened), ', '.join(sorted(n for n, s in opened.items() if s == 'ok'))))
         print('not found (optional): %s' % ', '.join(sorted(n for n, s in opened.items() if s != 'ok')))
         if a.install:
@@ -117,6 +163,8 @@ def main():
         for line in [l for l in err.splitlines() if not l.startswith(('dos:', 'int21'))][-6:]:
             print('  ' + line)
         ok = code in (0, 108) and not missing and bool(saves)
+        if driver:
+            ok = ok and any(p.startswith('music') for p in pieces) and loud > 0
         all_shots = [shots]
         if not a.no_save_load:
             first, second = save_load_scripts()

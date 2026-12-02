@@ -162,6 +162,16 @@ installs) goes to the C (`machine_foreign_call`, then `sound_c_driver_call`). Th
 driver by a checksum of its code: another version is refused (the standalone build then goes on
 silent, as with `RECOL_NO_SOUND_DRIVER`).
 
+Without Colonization there is no driver to load: DOS then loads a fifth driver in its place,
+`src/game/files_driver.c`, if the layers have music or effects files (or with `RECOL_MUSIC=files`
+in place of any): the same five entries, a header in the driver's memory as the drivers' files
+have, the game's commands (the AdLib driver's numbers) played from Ogg Vorbis or WAV files
+(`src/platform/sound_files.c`, stb_vorbis) mixed into the same output as the emulated cards.
+FreeCol's music and sounds (`make freecol-assets`, `freecol/` next to the program) give it a
+piece for every piece of the game's music and some of the effects; the player's own files in the
+custom folder come first (docs/ASSETS.md, "Music and sound effects"). With Colonization's drivers
+in the folder it is never loaded: the game sounds as before, in every build.
+
 All the builds use the C (`RECOL_ORIGINAL=adlib_driver`, `pas_driver`, `roland_driver` or
 `gm_driver` interprets the original in the other two); `tests/verify_sound_driver.py` checks each
 against its original:
@@ -181,9 +191,14 @@ against its original:
 
 ## What it does not do
 
-- **Without Colonization: no sound, no opening or ending.** The pack has no music or effects yet
-  and no sound driver to play them (docs/ASSETS.md); its texts, fonts and palette are
-  placeholders, and "Start a Game in AMERICA" needs `AMER2.MP`, which it does not have.
+- **Without Colonization: FreeCol's music, few effects, no opening or ending.** The pack has no
+  music or effects of its own yet: the files' driver plays FreeCol's when they are next to the
+  program (the downloads have them), which have pieces for all the game's music but sounds for
+  only some of its effects (combat, ships sunk, wagon trains, colonies; the others are silent),
+  and the game is silent without them (docs/ASSETS.md). The pack's texts, fonts and palette are
+  placeholders. "Start a Game in AMERICA" plays on FreeCol's map of America, converted
+  (`make freecol-assets`: `map/AMER2.MP` in FreeCol's files); the pack has no map of its own, so
+  without FreeCol's files it cannot start such a game (docs/ASSETS.md).
 
 - **No MIDI synthesizer.** With `RSOUND.COL` and `GSOUND.COL` the music leaves the emulated
   MPU-401 as MIDI bytes, which go nowhere (`src/dos/midi.c`), in every build; and the emulated
@@ -216,7 +231,8 @@ against its original:
 
 ```sh
 make standalone build/recol-independent
-python3 tests/pack_run.py [CYCLES]          # no Colonization: the free asset pack alone
+make freecol-assets                         # FreeCol's music and sounds in build/freecol
+python3 tests/pack_run.py [CYCLES]          # no Colonization: the pack (and FreeCol's files; RECOL_FREECOL=none: without)
 python3 tests/standalone_compare.py GAME_DIR [CYCLES]
 python3 tests/verify_sound_driver.py GAME_DIR [CYCLES] [adlib|pas|roland|gm ...]
 ```

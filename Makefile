@@ -7,7 +7,7 @@ GHIDRA_VERSION ?= 11.4.3
 GHIDRA ?= toolchain/ghidra_$(GHIDRA_VERSION)_PUBLIC
 export GHIDRA_MAXMEM ?= 1500M
 
-.PHONY: FORCE test-pointer all build recomp run build/recol windows macos web-independent standalone web-standalone windows-independent macos-independent custom-template insn-test test test-web ref-game web serve flat decomp assets venv clean
+.PHONY: FORCE test-pointer all build recomp run build/recol windows macos web-independent standalone web-standalone web-freecol freecol-assets windows-independent macos-independent windows-standalone macos-standalone custom-template insn-test test test-web ref-game web serve flat decomp assets venv clean
 
 all: build
 
@@ -148,14 +148,33 @@ build/web-independent/index.html: $(INDEP_DIR)/lift_table.c src/game_main.c $(DO
 # player's folder as an option).
 PACK_FILES := $(shell find assets -type f 2>/dev/null)
 WEB_PACK := --preload-file assets@/assets --exclude-file 'assets/art_spec.*' --exclude-file assets/placeholders.txt
+# (what a data file packed apart, FreeCol's below, needs of the program)
+WEB_PACKAGES := -sFORCE_FILESYSTEM \
+	-sEXPORTED_RUNTIME_METHODS=FS,callMain,FS_createPath,FS_createDataFile,FS_createPreloadedFile,addRunDependency,removeRunDependency
 web-standalone: build/web-standalone/index.html
 build/web-standalone/index.html: $(PACK_FILES) $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
 	@mkdir -p build/web-standalone
-	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_ASYNCIFY) $(WEB_PACK) -I src -I $(SA_DIR) \
+	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_PACKAGES) $(WEB_ASYNCIFY) $(WEB_PACK) -I src -I $(SA_DIR) \
 	  -o build/web-standalone/recol.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c
-	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_JSPI) $(WEB_PACK) -I src -I $(SA_DIR) \
+	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_PACKAGES) $(WEB_JSPI) $(WEB_PACK) -I src -I $(SA_DIR) \
 	  -o build/web-standalone/recol-jspi.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c
 	sed 's/data-standalone="0"/data-standalone="1"/' web/index.html > build/web-standalone/index.html
+
+# FreeCol's music and sounds in the browser: a data file of their own next to the page
+# (freecol.data, with freecol.js, which the page loads before the program when it is there), never
+# compiled into the program: `make freecol-assets web-standalone web-freecol`.
+FILE_PACKAGER ?= $(if $(findstring /,$(EMCC)),$(dir $(EMCC))tools/file_packager,file_packager)
+web-freecol: build/web-standalone/freecol.data
+build/web-standalone/freecol.data: build/freecol/CREDITS.txt
+	@mkdir -p build/web-standalone
+	$(FILE_PACKAGER) $@ --preload build/freecol@/freecol --js-output=build/web-standalone/freecol.js --no-node
+
+# FreeCol's music and sounds (docs/ASSETS.md): downloaded from FreeCol's repository at the commit
+# tools/freecol_assets.txt pins, checked against its checksums, into build/freecol with their
+# licences and credits (never into the repository). Downloads are kept in build/freecol-cache.
+freecol-assets: build/freecol/CREDITS.txt
+build/freecol/CREDITS.txt: tools/freecol_assets.txt tools/fetch_freecol.py tools/freecol_map.py
+	$(PYTHON) tools/fetch_freecol.py
 
 # The browser build in headless Chromium (Playwright): choose the game folder, start, screenshot.
 test-web: web
@@ -279,3 +298,24 @@ $(MAC_INDEP_APP)/Contents/MacOS/recol: $(INDEP_DIR)/lift_table.c src/game_main.c
 	$(MACCC) $(MAC_CFLAGS) -DRECOL_INDEPENDENT -I src -I $(INDEP_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) \
 	  $(PLATFORM_SRC) $(INDEP_DIR)/lift_table.c -F $(SDL_MACOS) -framework SDL2 -Wl,-rpath,@executable_path/../Frameworks
 	$(call MAC_PLIST,$(MAC_INDEP_APP))
+
+# The standalone builds for Windows and macOS (no game files needed to build or to play them:
+# docs/STANDALONE.md): build/windows-standalone-$(WINARCH)/recol.exe and
+# build/macos-standalone-$(MACARCH)/reCol.app. The pack (assets/) and FreeCol's files
+# (build/freecol) go next to the program: the releases (.github/workflows/build.yml) put them there.
+WIN_SA = build/windows-standalone-$(WINARCH)
+windows-standalone: $(WIN_SA)/recol.exe
+$(WIN_SA)/recol.exe: $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	@mkdir -p $(WIN_SA)
+	$(WINCC) $(WIN_CFLAGS) -DRECOL_STANDALONE -I src -I $(SA_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) \
+	  $(PLATFORM_SRC) $(SA_DIR)/lift_table.c $(SDL_MINGW)/lib/libSDL2main.a $(SDL_MINGW)/lib/libSDL2.dll.a
+	cp $(SDL_MINGW)/bin/SDL2.dll $(WIN_SA)/
+
+MAC_SA_APP = build/macos-standalone-$(MACARCH)/reCol.app
+macos-standalone: $(MAC_SA_APP)/Contents/MacOS/recol
+$(MAC_SA_APP)/Contents/MacOS/recol: $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	@mkdir -p $(MAC_SA_APP)/Contents/MacOS $(MAC_SA_APP)/Contents/Frameworks
+	cp -R $(SDL_MACOS)/SDL2.framework $(MAC_SA_APP)/Contents/Frameworks/
+	$(MACCC) $(MAC_CFLAGS) -DRECOL_STANDALONE -I src -I $(SA_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) \
+	  $(PLATFORM_SRC) $(SA_DIR)/lift_table.c -F $(SDL_MACOS) -framework SDL2 -Wl,-rpath,@executable_path/../Frameworks
+	$(call MAC_PLIST,$(MAC_SA_APP))
