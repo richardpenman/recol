@@ -23,7 +23,13 @@
  * and the same with sound/effects/ and sound/effects.txt. A layer's file comes before a lower
  * layer's list, so a single NN.ogg in the custom folder replaces one piece. No file: silence
  * (the game then goes on to its next piece). The music is one stream, played once unless its
- * line says "loop"; up to five effects play at once. RECOL_TRACE_MUSIC=1 prints the commands. */
+ * line says "loop"; up to five effects play at once. RECOL_TRACE_MUSIC=1 prints the commands.
+ *
+ * In the browser the music's files are fetched when first played (plat_file_fetch: a list's file
+ * its folder's remote.txt names, tools/freecol_web.py): the piece is then "pending", playing for
+ * command 8 so that the game waits for it rather than asking for another, and starts once its
+ * file has arrived (checked at each command and tick: the game never waits for it); a failed fetch
+ * is silence, as no file. */
 #include <ctype.h>
 #include <dirent.h>
 #include <stdio.h>
@@ -56,6 +62,12 @@ enum {
 
 static int trace = -1;
 static uint16_t stream_piece;   /* the MUSIC_PIECE count of the piece the music stream plays */
+static struct {                 /* a piece whose file is being fetched (the browser) */
+    uint16_t piece;             /* its MUSIC_PIECE count (0: none) */
+    unsigned code;
+    int loop, paused;
+    char path[1400];
+} pending;
 static int next_effect;
 
 static void tracef(const char *format, unsigned code, const char *path)
@@ -124,7 +136,7 @@ static int find_sound(const char *kind, unsigned code, char *path, size_t size, 
         snprintf(list, sizeof list, "%s/sound/%s.txt", dirs[i], kind);
         if (list_entry(list, code, file, sizeof file, loop)) {
             snprintf(path, size, "%s/sound/%s/%s", dirs[i], kind, file);
-            if (file_exists(path))
+            if (plat_file_fetch(path) >= 0)     /* (there, or being fetched: the browser) */
                 return 1;
         }
     }
@@ -141,14 +153,49 @@ static void music_play(unsigned code)
         piece = 1;
     set_cw(MUSIC_PIECE, piece);
     stream_piece = 0;
+    pending.piece = 0;
     if (!find_sound("music", code, path, sizeof path, &loop)) {
         tracef("music %04x: no file", code, "");
+        return;
+    }
+    if (plat_file_fetch(path) == 0) {
+        pending.piece = piece;
+        pending.code = code;
+        pending.loop = loop;
+        pending.paused = 0;
+        snprintf(pending.path, sizeof pending.path, "%s", path);
+        tracef("music %04x: %s being fetched", code, path);
         return;
     }
     int ok = plat_stream_play(MUSIC_STREAM, path, loop, MUSIC_VOLUME);
     if (ok)
         stream_piece = piece;
     tracef(ok ? "music %04x: %s" : "music %04x: %s cannot be read", code, path);
+}
+
+/* The pending piece, once its file has arrived: played (if it is still the game's piece). */
+static void pending_poll(void)
+{
+    if (!pending.piece)
+        return;
+    if (pending.piece != cw(MUSIC_PIECE)) {
+        pending.piece = 0;
+        return;
+    }
+    int state = plat_file_fetch(pending.path);
+    if (state == 0)
+        return;
+    uint16_t piece = pending.piece;
+    pending.piece = 0;
+    int ok = state > 0 && plat_stream_play(MUSIC_STREAM, pending.path, pending.loop, MUSIC_VOLUME);
+    if (ok) {
+        stream_piece = piece;
+        if (pending.paused)
+            plat_stream_pause(MUSIC_STREAM, 1);
+    }
+    tracef(ok ? "music %04x: %s (fetched)" : "music %04x: %s cannot be fetched", pending.code, pending.path);
+    /* (only in the browser, where pieces are fetched: tests/web_pack_smoke.py looks for it) */
+    fprintf(stderr, ok ? "recol: playing %s (fetched)\n" : "recol: cannot play %s (fetched)\n", pending.path);
 }
 
 static void effect_play(unsigned code)
@@ -182,6 +229,7 @@ static void effects_stop(int fade_ms)
 static void command(unsigned code)
 {
     AX = 0;
+    pending_poll();
     if (code >= 0x8020) {
         if (code <= 0x8026)
             music_play(code);
@@ -201,17 +249,31 @@ static void command(unsigned code)
     switch (code) {
     case 0:
     case 1:
+        pending.piece = 0;
         plat_stream_stop(MUSIC_STREAM, STOP_FADE_MS);
         effects_stop(STOP_FADE_MS);
         break;
-    case 2: plat_stream_stop(MUSIC_STREAM, FADE_MS); break;
-    case 3: plat_stream_stop(MUSIC_STREAM, STOP_FADE_MS); break;
+    case 2:
+        pending.piece = 0;
+        plat_stream_stop(MUSIC_STREAM, FADE_MS);
+        break;
+    case 3:
+        pending.piece = 0;
+        plat_stream_stop(MUSIC_STREAM, STOP_FADE_MS);
+        break;
     case 4: effects_stop(FADE_MS); break;
     case 5: effects_stop(STOP_FADE_MS); break;
-    case 6: plat_stream_pause(MUSIC_STREAM, 1); break;
-    case 7: plat_stream_pause(MUSIC_STREAM, 0); break;
+    case 6:
+        pending.paused = 1;
+        plat_stream_pause(MUSIC_STREAM, 1);
+        break;
+    case 7:
+        pending.paused = 0;
+        plat_stream_pause(MUSIC_STREAM, 0);
+        break;
     case 8:
-        AX = (uint16_t)(cw(MUSIC_PIECE) && cw(MUSIC_PIECE) == stream_piece && plat_stream_playing(MUSIC_STREAM));
+        AX = (uint16_t)(cw(MUSIC_PIECE) && ((cw(MUSIC_PIECE) == stream_piece && plat_stream_playing(MUSIC_STREAM)) ||
+                                            cw(MUSIC_PIECE) == pending.piece));
         break;
     }
 }
@@ -232,15 +294,18 @@ static void entry_command(void)
 
 static void entry_shutdown(void)
 {
+    pending.piece = 0;
     for (int i = 0; i < PLAT_STREAMS; i++)
         plat_stream_stop(i, 0);
     AX = 0;
     RET_FAR(0);
 }
 
-/* (nothing to step: the files play as the output takes their samples; no service wanted) */
+/* (the files play as the output takes their samples: only a piece being fetched to look at; no
+ * service wanted) */
 static void entry_tick(void)
 {
+    pending_poll();
     AX = 0;
     RET_FAR(0);
 }
@@ -326,6 +391,7 @@ int sound_files_driver_load(const char *name, uint16_t segment)
     c_driver = &files_driver;
     c_driver_segment = segment;
     stream_piece = 0;
+    pending.piece = 0;
     tracef("loaded at %04x in place of %s", segment, name);
     static int told;
     if (!told++)

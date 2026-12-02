@@ -150,6 +150,12 @@ int plat_find_pack_file(const char *name, char *path, size_t size);
 /* The folders files are looked for in, first to last: the custom folder, the game's folder,
  * FreeCol's files, the pack (those there are). How many. */
 int plat_layer_dirs(const char *dirs[4]);
+/* A file that may arrive later: 1 if it is there, 0 while it is being fetched, -1 if it cannot be
+ * had. In the browser, a file missing from the files but listed in its folder's remote.txt
+ * ("FILE BYTES" lines: the music, tools/freecol_web.py) is fetched over HTTP from next to the page
+ * (its path without the leading '/') by the first call, without waiting, and is there once a later
+ * call answers 1; elsewhere a missing file is -1. */
+int plat_file_fetch(const char *path);
 FILE *pack_open(const char *name);
 /* Read a whole game file into memory (malloc'd); NULL if missing. */
 uint8_t *plat_load_game_file(const char *name, size_t *size);

@@ -840,6 +840,74 @@ int plat_layer_dirs(const char *dirs[4])
     return n;
 }
 
+#ifdef __EMSCRIPTEN__
+/* The fetch's state (1 there, 0 under way, -1 failed): the first call starts it (fetch(): the
+ * browser's HTTP cache keeps the file for the next visit) and writes the file into the files when
+ * it has arrived; the game goes on meanwhile. */
+EM_JS(int, web_fetch, (const char *path), {
+    const file = UTF8ToString(path);
+    const all = Module.recolFetches || (Module.recolFetches = {});
+    if (file in all)
+        return all[file];
+    all[file] = 0;
+    /* (no regular expressions or single quotes in EM_JS: the C preprocessor reads it) */
+    let url = file;
+    while (url.startsWith("/") || url.startsWith("./"))
+        url = url.substring(url.startsWith("/") ? 1 : 2);
+    fetch(url)
+        .then((r) => {
+            if (!r.ok)
+                throw new Error("HTTP " + r.status);
+            return r.arrayBuffer();
+        })
+        .then((data) => {
+            FS.writeFile(file, new Uint8Array(data));
+            all[file] = 1;
+            console.log("recol: fetched " + url + " (" + data.byteLength + " bytes)");
+        })
+        .catch((e) => {
+            all[file] = -1;
+            console.warn("recol: cannot fetch " + url + ": " + e);
+        });
+    return 0;
+});
+#endif
+
+/* Whether the file's folder's remote.txt lists it. */
+static int listed_remote(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    if (!slash)
+        return 0;
+    char list[1200];
+    snprintf(list, sizeof list, "%.*s/remote.txt", (int)(slash - path), path);
+    FILE *f = fopen(list, "r");
+    if (!f)
+        return 0;
+    char line[512], name[300];
+    int found = 0;
+    while (!found && fgets(line, sizeof line, f))
+        found = line[0] != '#' && sscanf(line, "%299s", name) == 1 && strcmp(name, slash + 1) == 0;
+    fclose(f);
+    return found;
+}
+
+int plat_file_fetch(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        fclose(f);
+        return 1;
+    }
+    if (!listed_remote(path))
+        return -1;
+#ifdef __EMSCRIPTEN__
+    return web_fetch(path) == 0 ? 0 : -1;   /* (1 with the file not there: removed since) */
+#else
+    return -1;
+#endif
+}
+
 int plat_init(const char *game_dir, int scale)
 {
     set_dirs(game_dir);

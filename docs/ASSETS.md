@@ -237,7 +237,24 @@ below), `CREDITS.txt` (each file's author, licence, source URL at the commit and
 in `build/freecol-cache` (`$RECOL_FREECOL_CACHE`); `--update COMMIT` moves the list to another
 commit (new checksums; check the licences again). The releases ship the folder as `freecol/`
 next to the program, the browser version as a data file of its own (`make web-freecol`:
-`freecol.data`, loaded by the page before the program).
+`freecol.data`, loaded by the page before the program) and the music apart (below).
+
+In the browser the music is not in `freecol.data` (it would be about 90 MB to load before the game
+starts) and is **converted copies**, not FreeCol's files: `make web-freecol` runs
+`tools/freecol_web.py`, which mixes each piece to mono, resamples it to 22,050 Hz and encodes it
+again as Ogg Vorbis (quality 0.3, about 40 kbit/s: what reCol plays anyway, since it mixes every
+file to mono at 22,050 Hz, and Ogg Vorbis is what its decoder, stb_vorbis, reads) into
+`build/web-standalone/freecol/sound/music/`, next to the page, with `CREDITS.txt`,
+`COPYING-GPL-2.0.txt` and `licences/` alongside and the GPL v2 pieces' originals in
+`freecol/originals/sound/music/` (their source). `freecol.data` (`build/freecol-web`) holds the
+rest (effects, map, tables, credits, licences) and `sound/music/remote.txt`, the index of the
+pieces; the game fetches a piece over HTTP the first time it plays it (`plat_file_fetch`; the
+browser's cache keeps it), and goes on meanwhile: the piece starts when it has arrived.
+`CREDITS.txt` there adds "In the browser": what was done and each copy's checksum against its
+original's. The conversion needs the Python modules `soundfile` and `numpy` (`make venv`;
+`MUSIC_PYTHON=...` names another Python); without them the pieces are served as they are (still
+fetched one by one). Converted pieces are kept in `build/freecol-web-cache`. The native builds play
+FreeCol's files as they are.
 
 Licences (FreeCol's README.md: most content GPL v2; CC BY 4.0 where a README in the folder says
 so): the music of `data/default/resources/music/default/` is CC BY 4.0, by Alexander Zhelanov
@@ -391,6 +408,7 @@ table back from them.
 | `tools/generate_art.py` | optional: the spec's images and videos with the Gemini API |
 | `tools/import_art.py` | generated images and clips into the pack |
 | `tools/fetch_freecol.py` | FreeCol's music and sounds into `build/freecol` (`make freecol-assets`) |
+| `tools/freecol_web.py` | FreeCol's files for the browser: the music converted and served apart (`make web-freecol`) |
 | `tools/art_preview.py` | contact sheets, the map and the colony screen put together from the pack (`--hd N`: with the HD art) |
 | `tools/make_hd_demo.py` | demonstration HD art (docs/HD.md) |
 | `tests/pack_run.py` | the standalone build with no Colonization: menus, a new game, screenshots |
