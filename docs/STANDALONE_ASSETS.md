@@ -63,7 +63,7 @@ with `custom/NAME/nnn.png` (its index in the set, from 000); the others in the s
 | `CC-00`–`CC-24` | 25 | the founding fathers' portraits (Continental Congress) |
 | `MSS0`–`MSS5`, `MYR0`–`MYR3` | 6, 4 | portraits (still to identify) |
 | `WDCUT01`–`WDCUT13` | 13 | the woodcuts of the game's "firsts" (meeting the natives, the first colony, ...) |
-| `DEC-UPPA`–`DEC-UPPZ`, `DEC-LOWA`–`DEC-LOWZ`, `DEC-SQIG` | 286, 208, 11 | the Declaration's handwriting: upper and lower case letters, flourishes |
+| `DEC-UPPA`–`DEC-UPPZ`, `DEC-LOWA`–`DEC-LOWZ`, `DEC-SQIG` | 286, 208, 11 | the Declaration's handwriting: each letter in the steps of its writing, the flourish. Replaced: written from Pinyon Script (OFL) by `tools/make_font.py declaration` (docs/ASSETS.md, Fonts) |
 | `SCORE01`–`SCORE24` | 24 | the score's pictures at the end of the game |
 | `WIN`, `WIN-FWRK` | 1, 46 | winning: the picture and the fireworks |
 | `OPEN*` (`OPENBONK`, `OPENCRD1-3`, `OPENFISH`, `OPENGUY`, `OPENLOGO`, `OPENMON1-3`, `OPENSHIP`, `OPENSUN`, `OPENTILE`, `OPENWND1-2`) | about 200 | the opening animation (`OPENING.EXE`) |
@@ -75,15 +75,18 @@ exist; the release has neither, so they need no replacement.
 
 ## Fonts (`.FF`)
 
-| Font | Used for |
-| --- | --- |
-| `FONTTINY` | the map's labels, the status panel, most small text |
-| `FONTINTR` | the messages and menus |
-| `FONTSMAL`, `FONT-NP` | smaller and name-plate text |
-| `FONTKING` | the King's and the Declaration's large text |
+| Font | Height | Used for | Replaced by (licence) |
+| --- | --- | --- | --- |
+| `FONTTINY` | 6 | the map's labels, the status panel, most small text | Tom Thumb (CC0) |
+| `FONTINTR` | 9 | the messages and menus | Pixel Operator 8 (CC0) |
+| `FONTSMAL` | 6 | capitals-only small text (no code of the game loads it) | Tom Thumb (CC0) |
+| `FONT-NP` | 8 | the woodcuts' name plates | Pixel Operator 8 Bold (CC0) |
+| `FONTKING` | 7 | the King's words | Tom Thumb (CC0), a row taller |
 
-2-bit glyphs, up to 128 characters (docs/FORMATS.md). A free pixel font redrawn in the format,
-or a PNG sheet read by a new custom-folder rule, would replace them.
+2-bit glyphs, up to 128 characters (docs/FORMATS.md), no accented letters. All five are replaced
+in the pack: font sheets (`assets/fonts/NAME.png`) made by `tools/make_font.py` from free fonts
+and hand corrections, at the originals' heights and close to their widths (docs/ASSETS.md, Fonts;
+the sources and their licences in `assets/fonts/source/CREDITS.txt`).
 
 ## Palette and colour cycling
 

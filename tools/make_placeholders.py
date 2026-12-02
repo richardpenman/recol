@@ -9,7 +9,7 @@ sizes and counts of assets/layout.txt and the descriptions of tools/art_catalog.
   assets/palette/VICEROY.gpl      the placeholder palette (designed here)
   assets/pictures/NAME.png        each picture (indexed, the pack palette)
   assets/sprites/NAME/nnn.png     each sprite (indexed, colour 253 transparent)
-  assets/fonts/NAME.png           each font (a sheet: tools/make_placeholders.py font_sheet)
+  assets/fonts/NAME.png           each font without a recipe (fonts/NAME.txt: tools/make_font.py)
 
 Files already in the pack are kept unless --force (real art replaces placeholders one by one:
 tools/import_art.py), except that placeholders are recognised by assets/placeholders.txt, the list
@@ -733,7 +733,8 @@ def main():
         _, _, fonts = art_catalog.read_layout()
         for name, f in sorted(fonts.items()):
             rel = 'fonts/%s.png' % name
-            if may_write(rel):
+            # a font with a recipe (fonts/NAME.txt) is made by tools/make_font.py, never here
+            if may_write(rel) and not os.path.exists(packlib.pack_path('fonts', name + '.txt')):
                 font_sheet(f['height'], font_glyphs(f['height']), packlib.pack_path(rel))
                 made.add(rel)
                 counts['fonts'] = counts.get('fonts', 0) + 1

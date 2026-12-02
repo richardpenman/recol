@@ -181,18 +181,8 @@ def plan_jobs(entries):
         job('woodcut-%02d' % n, 'woodcuts', ['sprite/WDCUT%02d/000' % n], 1, 1, '16:9', 'cover')
     sheets('scores', 'woodcuts', ['sprite/SCORE%02d/000' % n for n in range(1, 25)], 'cover', 4)
     job('win', 'screens', ['sprite/WIN/000'], 1, 1, '3:2', 'cover')
-    # the Declaration's handwriting: 3 generations of each alphabet, the variants filled in turn
-    for case, sets, variants in (('upper', 'DEC-UPP', 11), ('lower', 'DEC-LOW', 8)):
-        ids = ['sprite/%s%s/000' % (sets, chr(65 + k)) for k in range(26)]
-        job('letters-%s' % case, 'letters', ids + [None] * 4, 6, 5, '5:4', 'fit-bottom',
-            'the %s-case letters A to Z in order, one per cell' % case, variants=3)
-        for k in range(26):
-            for v in range(variants):
-                e = by_id.get('sprite/%s%s/%03d' % (sets, chr(65 + k), v))
-                if e and v:
-                    e['derived_from'] = 'sprite/%s%s/000' % (sets, chr(65 + k))
-                    e['derive'] = 'variant %d of 3' % (v % 3 + 1)
-    job('flourishes', 'letters', sprites('DEC-SQIG', range(11)) + [None], 4, 3, '1:1', 'fit-center')
+    # the Declaration's handwriting (DEC-UPP*, DEC-LOW*, DEC-SQIG) is not drawn by the model:
+    # tools/make_font.py writes it from a script font (FONT_MADE below)
     job('ui-textures', 'ui', ['sprite/WOODTILE/000', 'sprite/PARCH/000', 'sprite/OPENTILE/000',
                               'sprite/NAMEPLAT/001'], 2, 2, '1:1', 'tile')
     job('ui-frame', 'ui', ['sprite/WOODFRAM/000'], 1, 1, '3:2', 'frame', 'a wooden picture frame, the inside magenta')
@@ -303,6 +293,9 @@ def video_shots():
 
 # ---- the tables of docs/ART_SPEC.md ----
 
+FONT_MADE = ('done: written by tools/make_font.py declaration from the script font Pinyon Script (OFL, '
+             'assets/fonts/source/CREDITS.txt)')
+
 GROUP_WHAT = {
     'ICONS': 'units, ships, settlements, goods, map cursors, flags, small icons',
     'PHYS0': 'drawn on the terrain: rivers, relief, forest, roads, resources, coast and edge masks',
@@ -310,8 +303,9 @@ GROUP_WHAT = {
     'BDARK': 'the same, darkened (not yet built)', 'IND*': 'native leaders, 8 tribes x 4 moods',
     'CC-*': "the founding fathers' portraits", 'leaders': "the European players' leaders", 'KING*': 'the King',
     'MSS*, MYR*': 'messengers and officials beside messages', 'WDCUT*': 'woodcuts of the historic firsts',
-    'SCORE*': 'score illustrations', 'DEC-UPP*': "the Declaration's handwriting, capitals (11 variants each)",
-    'DEC-LOW*': 'small letters (8 variants each)', 'DEC-SQIG': 'flourishes', 'WIN': 'the winning picture',
+    'SCORE*': 'score illustrations',
+    'DEC-UPP*': "the Declaration's handwriting, capitals (each written in 10 steps)",
+    'DEC-LOW*': 'small letters (7 steps each)', 'DEC-SQIG': 'the flourish (10 steps)', 'WIN': 'the winning picture',
     'WIN-FWRK': 'fireworks frames', 'opening/ending frames': "the original opening's and ending's animations",
     'CURSOR': 'the mouse pointer', 'OPENTILE': 'tile behind the start-up menus', 'OPENLOGO': 'the title logo',
     'WOODTILE': 'wood texture', 'WOODFRAM': 'wooden frame', 'PARCH': 'parchment texture',
@@ -343,7 +337,8 @@ def tables(spec):
         hows = collections.Counter()
         for e in es:
             r = e.get('status_reason')
-            hows['model' if not r else 'video' if 'video' in r else 'derived' if 'derived' in r else 'tools'] += 1
+            hows['model' if not r else 'video' if 'video' in r else 'font' if r == FONT_MADE else
+                 'derived' if 'derived' in r else 'tools'] += 1
         out.append('| %s | %d | %s | %s | %s |' % (g, len(es), sz, ', '.join('%s %d' % kv for kv in hows.most_common()),
                                                    GROUP_WHAT.get(g, es[0]['what'][:70])))
     out += ['', '| Picture | Size | What |', '| --- | --- | --- |']
@@ -381,6 +376,8 @@ def main():
             e['status_reason'] = 'replaced by video (opening and ending): see "video"'
         elif e['procedural'] or e['category'] == 'unused':
             e['status_reason'] = 'made by tools/make_placeholders.py (masks, empty slots, simple shapes)'
+        elif e['name'].startswith('DEC-'):
+            e['status_reason'] = FONT_MADE
         elif e.get('derived_from'):
             e['status_reason'] = 'derived from %s (%s) by tools/import_art.py' % (e['derived_from'], e['derive'])
     # the simple ui shapes stay procedural
@@ -413,7 +410,7 @@ def main():
     cost['usd_images_batch'] = round(n * PRICE_IMAGE_BATCH, 2)
     cost['usd_video_fast'] = round(seconds * VIDEO_TRIES * PRICE_VIDEO_FAST, 2)
     cost['usd_video_standard'] = round(seconds * VIDEO_TRIES * PRICE_VIDEO, 2)
-    cost['note'] = ('images: %d jobs (%d calls with the handwriting\'s 3 generations), x%.1f for retries, '
+    cost['note'] = ('images: %d jobs (%d calls), x%.1f for retries, '
                     '+%d style-reference tries (%d families x %d), +%d first-frame stills for the video; '
                     'USD %.3f each standard, %.3f with the Batch API at 1K-2K. Video: %d shots, %d s, x%d tries, '
                     'USD %.2f/s Veo 3.1 Fast 720p or %.2f/s Veo 3.1.' % (

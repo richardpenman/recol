@@ -1,0 +1,123 @@
+# FONTKING: the King's words (his audiences, his speech at the start). Made by
+# tools/make_font.py. Tom Thumb (CC0 / MIT: source/CREDITS.txt) one row taller (capitals 6
+# pixels, small letters 5: the original's height and widths), in colour 3, the colour the game
+# sets to the King's dark ink.
+source tom-thumb/tom-thumb.bdf
+height 7
+baseline 6
+gap 1
+space 2
+style king
+stretch
+# the original's characters, and character 1 (below)
+chars  !"$%()+,-./0123456789:;?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+
+# character 1: a one-pixel space, as in the original
+glyph U+0001 advance 1
+.
+.
+.
+.
+.
+.
+.
+
+# M, N, W, m, w: wider, as in FONTTINY, one row taller
+glyph M
+#...#
+##.##
+#.#.#
+#.#.#
+#...#
+#...#
+.....
+glyph N
+#..#
+##.#
+##.#
+#.##
+#.##
+#..#
+....
+glyph W
+#...#
+#...#
+#.#.#
+#.#.#
+##.##
+#...#
+.....
+glyph m
+.....
+####.
+#.#.#
+#.#.#
+#.#.#
+#.#.#
+.....
+glyph w
+.....
+#...#
+#...#
+#.#.#
+#.#.#
+.#.#.
+.....
+glyph 1
+.#.
+##.
+.#.
+.#.
+.#.
+###
+...
+glyph l
+#
+#
+#
+#
+#
+#
+.
+
+# a, e, s, z, %: stretching repeats a curve; drawn 5 rows tall instead
+glyph a
+...
+##.
+..#
+.##
+#.#
+###
+...
+glyph e
+...
+.#.
+#.#
+###
+#..
+.##
+...
+glyph s
+...
+.##
+#..
+.#.
+..#
+##.
+...
+glyph z
+...
+###
+..#
+.#.
+#..
+###
+...
+glyph %
+#.#
+..#
+.#.
+.#.
+#..
+#.#
+...

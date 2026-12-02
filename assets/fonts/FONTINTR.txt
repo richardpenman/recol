@@ -1,0 +1,96 @@
+# FONTINTR: the messages and the menus. Made by tools/make_font.py.
+# Pixel Operator 8 (CC0: source/CREDITS.txt), its capitals 7 pixels, with the corrections below;
+# a shadow under the ink in colour 2 (the message styles' shadow colour).
+source pixel-operator/PixelOperator8.ttf
+size 8
+height 9
+baseline 7
+gap 1
+space 3
+style emboss
+# the small letters as wide as the original's: 4 pixels where a column only repeats another
+narrow abcdeghknopqrsuyz
+# the original's characters (its other codes are empty: the game's mark-up, ~ ^ { } |,
+# is never drawn)
+chars  !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_abcdefghijklmnopqrstuvwxyz
+
+# < and >: the original draws an arrow up and an arrow down with these codes (the lists'
+# scroll marks), not less and greater
+glyph <
+..#..
+.###.
+#####
+..#..
+..#..
+..#..
+..#..
+.....
+.....
+glyph >
+..#..
+..#..
+..#..
+..#..
+#####
+.###.
+..#..
+.....
+.....
+
+# [ and ]: the check boxes (message_add_checkbox puts "[ ]" before a choice, ']' when ticked)
+glyph [
+#######
+#.....#
+#.....#
+#.....#
+#.....#
+#.....#
+#######
+.......
+.......
+glyph ]
+#######
+#.....#
+#.###.#
+#.###.#
+#.###.#
+#.....#
+#######
+.......
+.......
+
+# I: a bar alone reads as l; serifs (I and l are both one column in the source)
+glyph I
+###
+.#.
+.#.
+.#.
+.#.
+.#.
+###
+...
+...
+
+# 1: as wide as the other digits (numbers in columns line up)
+glyph 1
+..#..
+.##..
+#.#..
+..#..
+..#..
+..#..
+#####
+.....
+.....
+
+# @: the source's is 7 wide and fills the cell; a rounder 6
+glyph @
+.####.
+#....#
+#.##.#
+#.#.##
+#.####
+#.....
+.####.
+......
+......

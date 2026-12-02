@@ -1,0 +1,14 @@
+# The fonts for the HD renderer (docs/ASSETS.md, "HD fonts"). Made by tools/make_font.py hd.
+# The five game fonts are pixel art: at N times the resolution each pixel of the sheet
+# assets/fonts/NAME.png is drawn N x N (nearest neighbour); there is no finer form.
+# The Declaration's handwriting (sprites DEC-UPPA..Z, DEC-LOWA..Z) comes from a vector font:
+# rasterise each letter afresh at N x with the numbers below times N (the 1x sprites are made
+# the same way at 8x and reduced), anti-aliased in full colour, in a dark brown ink.
+# font NAME SOURCE (under assets/fonts/source/) pixel HEIGHT
+# handwriting SOURCE vector SETTING VALUE ... (pixels at 1x)
+font FONTTINY tom-thumb/tom-thumb.bdf pixel 6
+font FONTSMAL tom-thumb/tom-thumb.bdf pixel 6
+font FONTKING tom-thumb/tom-thumb.bdf pixel 7
+font FONT-NP pixel-operator/PixelOperator8-Bold.ttf pixel 8
+font FONTINTR pixel-operator/PixelOperator8.ttf pixel 9
+handwriting pinyon-script/PinyonScript-Regular.ttf vector cap_height 11 x_height 6 weight 0.30 baseline 14 sprite_height 22 ink #38200c

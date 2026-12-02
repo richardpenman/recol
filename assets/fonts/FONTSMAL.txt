@@ -1,0 +1,70 @@
+# FONTSMAL: a small capitals-only font (none of the game's code loads it). Made by
+# tools/make_font.py. Tom Thumb (3x5, CC0 / MIT: source/CREDITS.txt), the small letters drawn
+# as capitals, as the original's are.
+source tom-thumb/tom-thumb.bdf
+height 6
+baseline 5
+gap 1
+space 3
+style plain
+capitals
+# the original's characters
+chars  #.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+
+# M, N, W as in FONTTINY
+glyph M
+#...#
+##.##
+#.#.#
+#...#
+#...#
+.....
+glyph N
+#..#
+##.#
+#.##
+#..#
+#..#
+....
+glyph W
+#...#
+#...#
+#.#.#
+##.##
+#...#
+.....
+glyph m
+#...#
+##.##
+#.#.#
+#...#
+#...#
+.....
+glyph n
+#..#
+##.#
+#.##
+#..#
+#..#
+....
+glyph w
+#...#
+#...#
+#.#.#
+##.##
+#...#
+.....
+glyph 1
+.#.
+##.
+.#.
+.#.
+###
+...
+glyph # advance 4
+...
+...
+...
+...
+...
+...

@@ -1,0 +1,32 @@
+Tom Thumb (tom-thumb.bdf), a 4x6 (3x5 usable) bitmap font by Robey Pointer, modified from
+Brian Swetland's 4x6 font for his Palm Pilot VT100 emulator.
+
+From https://robey.lag.net/2010/01/23/tiny-monospace-font.html (read 2026-12-02):
+
+  "Brian's page implies that his font was licensed under the MIT license, so since I did these
+  modifications in my free time, the same license applies here. [...]
+  (Update from 2015: As per comments below, Brian has authorized his font to be released under
+  the CC0 or CC-BY 3.0 license. Therefore, this font may also be used under either CC0 or CC-BY
+  3.0 license.)"
+
+The BDF file itself says: COPYRIGHT "MIT".
+
+reCol uses it under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), the first of
+the licences offered, which asks for nothing. For anyone who prefers the MIT licence, its text:
+
+  Copyright (c) Brian Swetland, Robey Pointer
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+  and associated documentation files (the "Software"), to deal in the Software without
+  restriction, including without limitation the rights to use, copy, modify, merge, publish,
+  distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+  Software is furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all copies or
+  substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+  BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+  DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

@@ -7,11 +7,12 @@ asset pack** in `assets/`, which is part of the repository and dedicated to the 
 sprite folders, font sheets, a GIMP palette, plain texts); reCol turns them into the game's own
 formats when the game opens them (`pack_open` in `src/platform/custom.c`).
 
-Today the pack's pictures, sprites and fonts are **placeholders** (flat shapes, labels, colours by
+Today the pack's pictures and most sprites are **placeholders** (flat shapes, labels, colours by
 category: `tools/make_placeholders.py`), its texts are placeholders that keep only what the
-program needs (`tools/placeholder_text.py`), and its palette is a placeholder. The art is to be
-replaced by new art following docs/ART_SPEC.md; texts, fonts, palette, map, music and sounds by
-new versions in the forms below.
+program needs (`tools/placeholder_text.py`), and its palette is a placeholder. Its **fonts** and
+the Declaration's **handwriting** are real: made from free fonts by `tools/make_font.py` (Fonts,
+below). The art is to be replaced by new art following docs/ART_SPEC.md; texts, palette, map,
+music and sounds by new versions in the forms below.
 
 ## Two ways to play
 
@@ -55,7 +56,7 @@ custom sprites fit over the pack.
 | --- | --- | --- |
 | `NAME.PIK` (pictures) | `pictures/NAME.png` | PNG at the picture's size (`layout.txt`). An indexed PNG gives the colour numbers as they are and, for the pictures with a palette of their own (all but `COLONY`), its palette becomes the picture's; any other PNG is matched to the game's palette. |
 | `NAME.SS` (sprite sets) | `sprites/NAME/000.png` ... | one PNG per sprite, numbered from 000; a missing one is an empty sprite. Count, header fields and each sprite's position from `layout.txt`. Transparent: colour 253 in an indexed PNG (`tRNS`), or alpha below 50%. |
-| `NAME.FF` (fonts) | `fonts/NAME.png` | a **font sheet**: 16 x 8 cells, cell *n* = character *n* (cell 0 = character 128), each cell `width / 16` wide and the font's height + 1 tall: the glyph's rows, then a **width row** of marker pixels as long as the character's advance. Values: indexed colour 0 background, 1-3 the text's three colours (1 the main ink; 2 and 3 shading the game may colour), 4+ the width marker; or full colour: black, white, red, blue, green (marker). |
+| `NAME.FF` (fonts) | `fonts/NAME.png` (made from `fonts/NAME.txt`: Fonts below) | a **font sheet**: 16 x 8 cells, cell *n* = character *n* (cell 0 = character 128), each cell `width / 16` wide and the font's height + 1 tall: the glyph's rows, then a **width row** of marker pixels as long as the character's advance. Values: indexed colour 0 background, 1-3 the text's three colours (1 the main ink; 2 and 3 shading the game may colour), 4+ the width marker; or full colour: black, white, red, blue, green (marker). |
 | `VICEROY.PAL` (palette) | `palette/VICEROY.gpl` | a GIMP palette: 256 lines `R G B FLAGS` (8-bit components, stored as 6-bit VGA values; FLAGS, the game's per-colour byte, in the name column: 5 for the colours every screen shares, 0 for those a picture may set). |
 | `*.TXT` (texts, rules) | `text/NAME.TXT` | the game's own text format, as it is (sections `@NAME`, directives, `%STRING0` substitutions, `{ }` highlights, `~X` keys). Lines must not be longer than the program's room for them: keep within the original's lengths where a text sits in a fixed buffer. |
 | any file | `data/NAME.EXT` or `data/NAME.EXT.hex` | as it is, or as hexadecimal text (pairs of hex digits, white space, `#` comments). |
@@ -81,6 +82,64 @@ the map draws a neighbour's terrain or the water behind a tile: only the edge an
 252-255 are shared by every screen; 152-251 are the ones a picture with its own palette may set.
 `tools/import_art.py` therefore draws sprites with the shared colours only, and lets a picture
 take up to 100 colours of its own (`--own-colours`).
+
+### Fonts
+
+The five fonts are pixel fonts redrawn from free fonts by `tools/make_font.py`, at the originals'
+heights and close to their widths (the game wraps and places text by them). Each
+`fonts/NAME.txt` is a recipe with its hand corrections: the source font and pixel size, the
+height and baseline, the style (how the 2-bit colours are used), the character set, and each
+glyph redrawn by hand as readable rows of `#` and `.`. The tool rasterises the source without
+anti-aliasing, trims each glyph to its ink (a proportional font), applies the recipe and writes
+`fonts/NAME.png`. Change a recipe and run it again; `make_font.py check` tells whether the sheets
+are what the recipes make, `--show` prints the glyphs.
+
+| Font | Height | Source (`fonts/source/`) | Used for |
+| --- | --- | --- | --- |
+| `FONTTINY` | 6 | Tom Thumb (CC0) | the map's labels, the status panel, most small text |
+| `FONTSMAL` | 6 | Tom Thumb (CC0), capitals only | (no code of the game loads it) |
+| `FONTKING` | 7 | Tom Thumb (CC0), a row taller | the King's words |
+| `FONT-NP` | 8 | Pixel Operator 8 Bold (CC0), capitals only | the woodcuts' name plates |
+| `FONTINTR` | 9 | Pixel Operator 8 (CC0) | the messages and menus |
+
+- **Characters**: the game draws the codes 1-127 (a code of 128 or more ends the text) and has
+  no accented letters. Each font has the original's set (FONTINTR printable ASCII without
+  `` \ ^ ` { | } ~ ``, FONTTINY fewer), so the texts' mark-up (`~ ^ { } |`) stays invisible
+  where the game draws it unprocessed. Some codes are symbols: `[` and `]` the check boxes, empty
+  and ticked (`message_add_checkbox`); in FONTINTR `<` and `>` an arrow up and one down; `#` a
+  blank as wide as a digit in FONTTINY and FONTSMAL; character 1 a one-pixel space in FONTKING.
+- **Colours** (from the game's calls of `font_set_colors`): the small fonts get the same colour
+  in all three (style `plain`: colour 1). Messages and menus set 1 to the text, 2 to the style's
+  shadow and 3 to a dark edge: FONTINTR's ink is 1 with a shadow under it in 2 (`emboss`). The
+  King's text sets 3 to his dark ink (`king`). The name plates set 1-3 to the plate's shades,
+  dark to light: the letters in 2, a dark shadow in 1 down and to the right (`plate`).
+- **Hand corrections** (all in the recipes): M, N, W, m, w widened in the 6- and 7-pixel fonts
+  (3 pixels make them blobs); the digits kept at one width; a one-column l; the check boxes and
+  arrows; FONTINTR's small letters narrowed to 4 pixels where a column only repeats another
+  (`narrow`), so lines keep the original's length, an I with serifs, a 1 as wide as the other
+  digits, a rounder @; FONTKING's glyphs a row taller (`stretch`), its a, e, s, z and % redrawn.
+- **Widths**, against the originals over the original game's texts: FONTTINY +0.9%, FONTINTR
+  -1.4%, FONTKING -6.8%, FONT-NP -1.4% (FONTSMAL, unused, -32%).
+- **The Declaration's handwriting** (`sprites/DEC-*`) is written by `make_font.py declaration`
+  from Pinyon Script (OFL), an English round hand of the kind the 18th century wrote: each
+  letter's sprite set is the letter in the steps of its writing (sprite 0 blank, its width the
+  step to the next letter; then 10 steps for a capital, 7 for a small letter, the last the whole
+  letter), in two browns of the shared colours (252, 137); the flourish `DEC-SQIG` is drawn by
+  the tool. `--preview FILE` shows the alphabets and two signatures as the game writes them.
+- **Licences**: the sources are in `fonts/source/`, unmodified, each with its licence text, and
+  `fonts/source/CREDITS.txt` says where each came from and its version. Pixel Operator is CC0,
+  Tom Thumb CC0 (or MIT or CC-BY 3.0, its authors' choice), Pinyon Script OFL 1.1 (no Reserved
+  Font Name). The sheets and sprites made from them are CC0 like the rest of the pack: the OFL
+  covers the font software, not pictures made with it; the font file itself stays under the OFL.
+
+### HD fonts
+
+For the HD renderer (full colour, N times the resolution, art in `assets/hd/`),
+`assets/hd/fonts/fonts.txt` (written by `make_font.py hd`) says how to draw each font at N x: the
+five game fonts are pixel art, drawn by repeating each pixel of `fonts/NAME.png` (nearest
+neighbour); the Declaration's handwriting comes from a vector font and can be rasterised afresh
+at N x from `fonts/source/pinyon-script/PinyonScript-Regular.ttf` with the numbers given there
+(the 1x sprites' times N).
 
 ### Music and sound effects (design; not loaded yet)
 
@@ -120,7 +179,8 @@ sprite sets, should the C programs need them in the pack before the videos are p
 | Tool | What |
 | --- | --- |
 | `tools/pack_layout.py GAME_DIR` | `assets/layout.txt` from an install (sizes, counts, header fields) |
-| `tools/make_placeholders.py` | the placeholders (palette, pictures, sprites, fonts); keeps imported art |
+| `tools/make_placeholders.py` | the placeholders (palette, pictures, sprites); keeps imported art and the fonts |
+| `tools/make_font.py` | the fonts (`fonts/NAME.txt` to `fonts/NAME.png`), the Declaration's handwriting, the HD font notes |
 | `tools/placeholder_text.py GAME_DIR` | the placeholder texts (`assets/text/`) |
 | `tools/art_catalog.py` | what each picture and sprite is for (used by the others) |
 | `tools/art_spec.py` | `assets/art_spec.json` and `.csv` (docs/ART_SPEC.md) |
@@ -132,8 +192,7 @@ sprite sets, should the C programs need them in the pack before the videos are p
 
 ## What is still missing
 
-- Real art (docs/ART_SPEC.md), texts (the placeholders show `GAME KEY n`), fonts (the
-  placeholders are plain 3x5 and 5x7 pixel fonts), a designed palette (the placeholder's colours
+- Real art (docs/ART_SPEC.md), texts (the placeholders show `GAME KEY n`), a designed palette (the placeholder's colours
   are arbitrary, so some screens' text colours are odd), colour cycling.
 - `AMER2.MP` ("Start a Game in AMERICA" fails without it), `PATH.DAT`, `ERRORS.DB` and
   `MODULES.DB` (only read on errors), `COLONY.TXT`'s real colony names.
