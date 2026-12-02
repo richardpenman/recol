@@ -162,12 +162,18 @@ build/web-standalone/index.html: $(PACK_FILES) $(SA_DIR)/lift_table.c src/game_m
 
 # FreeCol's music and sounds in the browser: a data file of their own next to the page
 # (freecol.data, with freecol.js, which the page loads before the program when it is there), never
-# compiled into the program: `make freecol-assets web-standalone web-freecol`.
+# compiled into the program: `make freecol-assets web-standalone web-freecol`. The music is not in
+# it: tools/freecol_web.py converts the pieces smaller (mono 22,050 Hz Ogg Vorbis: soundfile and
+# numpy in $(MUSIC_PYTHON); without them they are served as they are) into
+# build/web-standalone/freecol/sound/music/, fetched by the game when it first plays each one;
+# freecol.data (build/freecol-web) has the rest and their index.
 FILE_PACKAGER ?= $(if $(findstring /,$(EMCC)),$(dir $(EMCC))tools/file_packager,file_packager)
+MUSIC_PYTHON ?= $(PYTHON)
 web-freecol: build/web-standalone/freecol.data
-build/web-standalone/freecol.data: build/freecol/CREDITS.txt
+build/web-standalone/freecol.data: build/freecol/CREDITS.txt tools/freecol_web.py
 	@mkdir -p build/web-standalone
-	$(FILE_PACKAGER) $@ --preload build/freecol@/freecol --js-output=build/web-standalone/freecol.js --no-node
+	$(MUSIC_PYTHON) tools/freecol_web.py --src build/freecol --pack build/freecol-web --served build/web-standalone/freecol
+	$(FILE_PACKAGER) $@ --preload build/freecol-web@/freecol --js-output=build/web-standalone/freecol.js --no-node
 
 # FreeCol's music and sounds (docs/ASSETS.md): downloaded from FreeCol's repository at the commit
 # tools/freecol_assets.txt pins, checked against its checksums, into build/freecol with their
@@ -202,7 +208,7 @@ build/custom_files: tests/custom_files.c $(PLATFORM_SRC) $(HDR)
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -I src -o $@ tests/custom_files.c $(PLATFORM_SRC) $(SDL_LIBS) -lm
 
 venv:
-	python3 -m venv .venv && .venv/bin/pip install -q capstone unicorn pillow numpy playwright python-xlib
+	python3 -m venv .venv && .venv/bin/pip install -q capstone unicorn pillow numpy playwright python-xlib soundfile
 
 # One flat MZ executable with the RTLink overlays in place, and the overlay/thunk map
 flat: build/viceroy_flat.exe
