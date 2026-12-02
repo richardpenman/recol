@@ -877,14 +877,14 @@ static const char *const game_text_lines[] = {
 
     "@VILLAGEHAPPY",
     "@width=190",
-    "Your scouts enter a %STRING0 of the {%STRING1}. All",
+    "Your party reaches a %STRING0 of the {%STRING1}. All",
     "is calm: crops grow tall and children play,",
     "and you are met {kindly}.",
     "",
 
     "@VILLAGESAVAGE",
     "@width=190",
-    "Your scouts enter a %STRING0 of the {%STRING1}. You",
+    "Your party reaches a %STRING0 of the {%STRING1}. You",
     "find a busy town",
     "where all seem {friendly}, but the warriors",
     "wear war paint and keep their weapons close",
@@ -893,7 +893,7 @@ static const char *const game_text_lines[] = {
 
     "@VILLAGEMEDIUM",
     "@width=190",
-    "Your scouts enter a %STRING0 of the {%STRING1}. The",
+    "Your party reaches a %STRING0 of the {%STRING1}. The",
     "fields are tended, but few return",
     "your greeting; the men keep their",
     "{bows} at hand and eye you {warily}.",
@@ -901,14 +901,14 @@ static const char *const game_text_lines[] = {
 
     "@VILLAGEBAD",
     "@width=190",
-    "Your scouts enter a %STRING0 of the {%STRING1}. Only",
+    "Your party reaches a %STRING0 of the {%STRING1}. Only",
     "{warriors} come out to meet you; the",
     "rest have hidden.",
     "",
 
     "@VILLAGEWAR",
     "@width=190",
-    "Your scouts enter a %STRING0 of the {%STRING1}. Men",
+    "Your party reaches a %STRING0 of the {%STRING1}. Men",
     "paint their faces and sharpen their blades,",
     "and all through the village beat the",
     "{war drums}.",
