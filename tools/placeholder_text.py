@@ -1,8 +1,9 @@
 """Placeholder texts for the free asset pack: placeholder_text.py GAME_DIR [OUT_DIR] (default assets/text).
 
-The game's .TXT files are its words and, in NAMES.TXT, its rules. Until new texts are written for
-the pack (docs/ASSETS.md), this makes stand-ins that keep only what the program needs to find its
-way through them, never the original wording:
+The game's .TXT files are its words and, in NAMES.TXT, its rules. GAME.TXT, the messages, is
+written afresh and built into the program (src/platform/game_text.c, tools/game_text.py). For
+the others, until new texts are written for the pack (docs/ASSETS.md), this makes stand-ins that
+keep only what the program needs to find its way through them, never the original wording:
 
 - the section keys (@NAME) and layout directives (@width=..., @options, @default=...), which the
   program looks up;
@@ -23,7 +24,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import art_catalog  # noqa: E402
 
-FILES = ['GAME.TXT', 'NAMES.TXT', 'LABELS.TXT', 'MENU.TXT', 'PEDIA.TXT', 'COLONY.TXT', 'TRIBE.TXT',
+FILES = ['NAMES.TXT', 'LABELS.TXT', 'MENU.TXT', 'PEDIA.TXT', 'COLONY.TXT', 'TRIBE.TXT',
          'WOODCUT.TXT', 'OPENING.TXT', 'CLOSING.TXT']
 TOKEN = re.compile(r'%[A-Z]+[0-9]*|\$[A-Z]*[0-9]*|[{}^]|_+|~.')
 NUMBER = re.compile(r'^\s*[-+]?[0-9]+\s*$|^\s*-\s*$|^\s*[A-Z]\s*$')
