@@ -27,7 +27,8 @@ new versions in the forms below.
   folder lacks. Saved games and settings are written into that folder, as the original does.
 
 In the browser (`make web-standalone`), the page starts at once with the pack (built into the
-page's files); "Use my Colonization folder (optional)" copies the player's files into the
+page's files) and FreeCol's music and sounds (`make web-freecol`: `freecol.data` next to the page,
+below); "Use my Colonization folder (optional)" copies the player's files into the
 browser (IndexedDB) to play with the classic assets, and "Use the free art instead" forgets them
 again (the saved games stay). The other browser builds still ask for the folder first.
 
@@ -41,7 +42,11 @@ For each file the game opens to read:
 1. the **custom folder** (`custom` in the game's folder, or `$RECOL_CUSTOM`): the player's own
    replacements, in the game's format or in a source form (below);
 2. the **game's folder**: the player's Colonization if given (and the saved games);
-3. the **pack** (`assets/` next to the program, one folder up from it, in a macOS app's
+3. **FreeCol's files** (`freecol/` next to the program, one folder up from it, in a macOS app's
+   `Resources`, or in the current folder, recognised by its `CREDITS.txt`; `$RECOL_FREECOL` names
+   another, `RECOL_FREECOL=none` turns it off): FreeCol's music and sounds, which
+   `make freecol-assets` downloads into `build/freecol` (below); not part of reCol;
+4. the **pack** (`assets/` next to the program, one folder up from it, in a macOS app's
    `Resources`, or in the current folder; `$RECOL_ASSETS` names another, `RECOL_ASSETS=none`
    turns it off).
 
@@ -59,14 +64,15 @@ custom sprites fit over the pack.
 | `VICEROY.PAL` (palette) | `palette/VICEROY.gpl` | a GIMP palette: 256 lines `R G B FLAGS` (8-bit components, stored as 6-bit VGA values; FLAGS, the game's per-colour byte, in the name column: 5 for the colours every screen shares, 0 for those a picture may set). |
 | `*.TXT` (texts, rules) | `text/NAME.TXT` | the game's own text format, as it is (sections `@NAME`, directives, `%STRING0` substitutions, `{ }` highlights, `~X` keys). Lines must not be longer than the program's room for them: keep within the original's lengths where a text sits in a fixed buffer. |
 | any file | `data/NAME.EXT` or `data/NAME.EXT.hex` | as it is, or as hexadecimal text (pairs of hex digits, white space, `#` comments). |
-| `AMER2.MP` (the map of America) | `map/AMER2.MP` or `map/AMER2.MP.hex` | the game's map: width, height and a layer count (16-bit words), then the terrain layer and its other layers, a byte per tile, row by row (docs/FORMATS.md). Not in the pack yet: "Start a Game in AMERICA" needs it, new worlds do not. |
+| `AMER2.MP` (the map of America) | `map/AMER2.MP` or `map/AMER2.MP.hex` | the game's map: width, height and a layer count (16-bit words), then the terrain layer and its other layers, a byte per tile, row by row (docs/FORMATS.md). Not in the pack: FreeCol's map, converted, is in FreeCol's files (below); "Start a Game in AMERICA" needs it, new worlds do not. |
 | `CYCLE.DAT` (colour cycling) | `palette/CYCLE.DAT.hex` | the colour ranges rotated for water (34 bytes). Optional: without it nothing cycles. |
 | `CONFIG.COL` (sound card) | `data/CONFIG.COL` or `.hex` | optional; without it, and without a sound driver, the game is silent. |
-| music, sound effects | `sound/` | see below: not loaded yet |
+| music, sound effects | `sound/music/`, `sound/effects/` | Ogg Vorbis or WAV files, played by the files' sound driver: see below |
 | the opening and the ending | `video/OPENING.MPG`, `video/CLOSING.MPG` | see below: not played yet |
 
 The custom folder takes the same source forms, flat: `NAME.png` for a picture or a font,
-`NAME/nnn.png` for sprites, `NAME.gpl` for the palette, `NAME.EXT.hex` for any file.
+`NAME/nnn.png` for sprites, `NAME.gpl` for the palette, `NAME.EXT.hex` for any file; music and
+effects in `sound/` as in the pack (below).
 
 Also in the pack: `layout.txt` (the sizes, counts and header fields: facts read from an install by
 `tools/pack_layout.py`, no content), `placeholders.txt` (the files that are still placeholders:
@@ -82,22 +88,129 @@ the map draws a neighbour's terrain or the water behind a tile: only the edge an
 `tools/import_art.py` therefore draws sprites with the shared colours only, and lets a picture
 take up to 100 colours of its own (`--own-colours`).
 
-### Music and sound effects (design; not loaded yet)
+### Music and sound effects
 
 The original's music and effects live in its four sound drivers' data and `COLDIG.BIN`, which
 reCol plays with the drivers written in C (src/game/*_driver.c) when the player's folder has
-them. Without them the game is silent. The pack's forms, for the work still to do:
+them. Without them (no Colonization, or `RECOL_MUSIC=files`), a fifth driver in C,
+`src/game/files_driver.c`, takes the game's sound commands (the AdLib driver's: 0x20-0x3f and
+0x8020-0x8026 a piece of music, 0x40-0x5d a sound effect, 0-8 stop, fade, pause, "is a piece
+playing?") and plays files, mixed into the same audio output as the emulated cards
+(`src/platform/sound_files.c`: Ogg Vorbis through stb_vorbis, or PCM WAV; any rate, mono or
+stereo). It is loaded only when a layer has such files; otherwise the game is silent, as before.
 
-- **Music**: `sound/music/NN.ogg` (Ogg Vorbis, 44.1 kHz stereo, looping where the game loops), one
-  per piece of the game's score, `NN` the music number the game asks its driver for;
-  `sound/music.txt` lists `NN FILE LOOP` with what each piece is for. Ogg because a decoder is a
-  single public-domain file (stb_vorbis) and every tool writes it; MIDI was set aside since reCol
-  has no synthesizer.
-- **Effects**: `sound/effects/NN.wav` (PCM, 16-bit mono, 22,050 Hz), `NN` the effect number;
-  `sound/effects.txt` the same kind of list.
-- **Playing them**: a fifth sound driver in C, chosen when the folder has no `*SOUND.COL`, taking
-  the game's driver commands (src/game/sound_c_driver.h's five entries) and mixing the files into
-  the platform's audio.
+For each command, each layer in turn (custom folder, game folder, FreeCol's files, pack) is asked:
+
+- **`sound/music/NN.ogg`** (or `.wav`), `NN` the command in upper-case hexadecimal (`24`, `3A`,
+  `8020`); effects: `sound/effects/NN.ogg` (or `.wav`);
+- else **`sound/music.txt`** (effects: `sound/effects.txt`), lines `NN FILE [loop]` (`#` starts a
+  comment): FILE in that layer's `sound/music/` (`sound/effects/`).
+
+So one `custom/sound/music/24.ogg` replaces the treasure's music and nothing else, and a
+`custom/sound/music.txt` replaces FreeCol's whole table. A piece plays once (the game starts the
+next one of the mood when it ends, as with the original's drivers) unless its line says `loop`;
+up to five effects play together. No file for a command: silence (the game moves on to another
+piece). `RECOL_TRACE_MUSIC=1` prints each command and the file it plays.
+
+The game's pieces (src/game/screen_effects.c's `music_piece_track` and `music_update`: the game
+picks a piece of the mood at random when one ends; the events' pieces from `music_play_track`
+and `sound_command`'s callers):
+
+| commands | what for |
+| --- | --- |
+| 20, 21, 22, 23, 3A, 3B, 38 | mood 1: the colonies' everyday music (pieces 1-7) |
+| 24, 25, 26, 27, 39 | mood 2: good news (24 also a treasure, 39 the new game's voyage) |
+| 28-2D | mood 3: the founding fathers, the revolution (the everyday music after the declaration) |
+| 2E-31 | mood 4: war |
+| 33, 35, 36 | moods 5-7: the natives (most tribes and the burial mounds; the Aztecs; the Incas) |
+| 32, 37, 3C, 3E, 3F | events: a burial ground desecrated, the fountain of youth, a lost city, the King's ships, a foreign intervention |
+| 34, 3D | the opening's and the ending's (OPENING.EXE, CLOSING.EXE, not run yet) |
+| 8020-8023 | the European nations' (diplomacy: England, France, Spain, the Netherlands) |
+| 8024-8026 | short pieces: a mission founded, a colonist trained, ... |
+| 40-5D | the sound effects (combat 40-4D, a wagon train 52, a colony founded or a building finished 54, a ship lost 57, ...) |
+
+The pack has none of its own yet; its forms are the same (the design: music in Ogg Vorbis, 44.1
+kHz stereo; effects 16-bit mono WAV at 22,050 Hz or Ogg).
+
+### FreeCol's music and sounds
+
+[FreeCol](https://github.com/FreeCol/freecol), the free game after Colonization, has music and
+sounds under free licences. reCol does not include them: `make freecol-assets`
+(`tools/fetch_freecol.py`) downloads the files `tools/freecol_assets.txt` lists from FreeCol's
+repository at the commit it pins, checks each against the SHA-256 there (a mismatch fails and
+writes nothing), and writes `build/freecol/` (git-ignored): the files, unchanged (Ogg Vorbis,
+renamed only: each is its own original), `sound/music.txt` and `sound/effects.txt` (the table
+below), `CREDITS.txt` (each file's author, licence, source URL at the commit and checksum),
+`COPYING-GPL-2.0.txt` (FreeCol's LICENSE) and FreeCol's notices (`licences/`). Downloads are kept
+in `build/freecol-cache` (`$RECOL_FREECOL_CACHE`); `--update COMMIT` moves the list to another
+commit (new checksums; check the licences again). The releases ship the folder as `freecol/`
+next to the program, the browser version as a data file of its own (`make web-freecol`:
+`freecol.data`, loaded by the page before the program).
+
+Licences (FreeCol's README.md: most content GPL v2; CC BY 4.0 where a README in the folder says
+so): the music of `data/default/resources/music/default/` is CC BY 4.0, by Alexander Zhelanov
+(el-dorado, fearless-sailors, founders, free-colonist, lost-city, rainy-day, royal-troops,
+settlers-routine, sunrise, tailwind, wagon-wheels) and Stian Grenborgen (musicbox); the menu music
+(`data/base/resources/sound/intro.ogg`), the anthems and the effects are GPL v2. Left out: the
+fonts (used by FreeCol with permission, not free), the David Rumsey maps, `event/alert.ogg`
+(derived from a Freesound recording whose licence is not stated) and what reCol does not play.
+
+FreeCol has 13 pieces and a few short sounds for the game's 39 pieces, so some play for several:
+
+| commands | FreeCol's file |
+| --- | --- |
+| 20, 21, 22, 23, 3A, 3B, 38 | settlers-routine, sunrise, tailwind, wagon-wheels, musicbox, rainy-day, fearless-sailors |
+| 24, 25, 26, 27, 39 | el-dorado, founders, free-colonist, sunrise, fearless-sailors |
+| 28, 29, 2A, 2B, 2C, 2D | founders, free-colonist, royal-troops, tailwind, sunrise, wagon-wheels |
+| 2E, 2F, 30, 31 | royal-troops, rainy-day, lost-city, free-colonist |
+| 33, 35, 36 | lost-city, lost-city, el-dorado |
+| 32, 37, 3C, 3E, 3F | rainy-day, the fountain of youth's sound, lost-city, royal-troops, founders |
+| 34 (looping), 3D | FreeCol's menu music, free-colonist |
+| 8020-8023, 8024 | FreeCol's English, French, Spanish and Dutch anthems; the mission's sound |
+| effects 40, 41, 4C; 42; 43; 44 | FreeCol's attack sounds: dragoon; artillery; bombard; naval |
+| effects 4D, 57; 52; 54 | a ship sunk; loading; a colony |
+
+The other effects and 8025, 8026 have no file (silent).
+
+### FreeCol's map of America
+
+"Start a Game in AMERICA" plays on `AMER2.MP`, the player's map; reCol's has none of its own.
+`make freecol-assets` converts FreeCol's `data/maps/L_America_Mazim.fsm` (by Mazim; GPL v2, as
+`data/maps/` has no README of its own: FreeCol's README; downloaded at build time, checked by its
+SHA-256, never in the repository) with `tools/freecol_map.py` into `map/AMER2.MP` in
+`build/freecol`, and keeps the original in `originals/` (the converted file's source). FreeCol's
+map is a saved game (a zip with `savegame.xml`): 58 x 261 tiles of FreeCol's staggered rows, each
+with its type and its rivers. The conversion (the format: three words, width 58, height 72,
+version 4, then three layers of a byte per tile; src/game/map_layers.c's `map_load`):
+
+- **Size**: the same 58 columns; FreeCol's 261 rows shared out among the 72 (each tile covers 3 or
+  4 of them).
+- **Terrain layer**: water or land by vote of the tiles covered (a lake counts twice, so that the
+  lakes stay; the game has no lake type, its lakes are ocean); water is sea lane where most of it
+  is FreeCol's high seas (where ships sail to Europe), else ocean. Land: mountains (0xa0) or
+  hills (0x20) when a third of the land covered or more is, over a base type (the commonest open
+  or forest type covered, else the neighbours', else plains); else the commonest type: FreeCol's
+  types are the game's (tundra, desert, plains, prairie, grassland, savannah, marsh, swamp 0-7;
+  their forests 8-15; arctic 0x18). Rivers: the middle row's, or the largest when half the land
+  covered has one (0x40 minor, 0xc0 major; hills take a minor one, mountains none, as the game's
+  bits allow).
+- **Flags layer** (roads, plowing, settlements, units: a game's state): zero, as a map starts.
+- **Occupation layer** (the regions): zero; the game labels the land and sea regions itself when
+  it starts a game on the map (`map_label_regions`), marks the Pacific (the water west of the land)
+  and puts its arctic rows at the top and bottom and sea lanes at the edges (`make_edges`).
+- Not in a map: the special resources and the Lost City Rumours (the game places them from its
+  seed).
+- **The native villages** of an America game come from `TRIBE.TXT`: the tool writes one for this
+  map (`text/TRIBE.TXT` in `build/freecol`), each tribe's villages in its part of the continent
+  (the Sioux on the plains, the Aztecs in Mexico, the Incas in the Andes ...), on land a village
+  may be on, 4 tiles apart at least.
+
+`python3 tools/freecol_map.py MAP.fsm [OUT.MP] --preview PNG` draws the converted map.
+
+Without the map (no Colonization and no FreeCol's files), the original's code would go through
+the King's audience and the voyage, then end the program (`map_load` failing: its exit value
+printed). The standalone build checks for the map first instead: it says there is none (a message
+box, and on stderr) and the opening menu comes back (src/game/start.c, `america_map_missing`).
 
 ### The opening and the ending: video
 
@@ -126,6 +239,7 @@ sprite sets, should the C programs need them in the pack before the videos are p
 | `tools/art_spec.py` | `assets/art_spec.json` and `.csv` (docs/ART_SPEC.md) |
 | `tools/generate_art.py` | optional: the spec's images and videos with the Gemini API |
 | `tools/import_art.py` | generated images and clips into the pack |
+| `tools/fetch_freecol.py` | FreeCol's music and sounds into `build/freecol` (`make freecol-assets`) |
 | `tools/art_preview.py` | contact sheets, the map and the colony screen put together from the pack |
 | `tests/pack_run.py` | the standalone build with no Colonization: menus, a new game, screenshots |
 | `tests/pack_formats_test.py`, `tests/import_art_test.py` | the conversions and the importer |
@@ -135,6 +249,8 @@ sprite sets, should the C programs need them in the pack before the videos are p
 - Real art (docs/ART_SPEC.md), texts (the placeholders show `GAME KEY n`), fonts (the
   placeholders are plain 3x5 and 5x7 pixel fonts), a designed palette (the placeholder's colours
   are arbitrary, so some screens' text colours are odd), colour cycling.
-- `AMER2.MP` ("Start a Game in AMERICA" fails without it), `PATH.DAT`, `ERRORS.DB` and
+- The pack's own `AMER2.MP` (FreeCol's, converted, plays when FreeCol's files are there; without
+  them "Start a Game in AMERICA" cannot start: below), `PATH.DAT`, `ERRORS.DB` and
   `MODULES.DB` (only read on errors), `COLONY.TXT`'s real colony names.
-- Music and effects (silent), the opening and ending videos and their playback.
+- The pack's own music and effects (FreeCol's play when they are there; without them the game is
+  silent), the opening and ending videos and their playback.

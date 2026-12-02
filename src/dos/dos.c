@@ -508,7 +508,11 @@ static void dos_int21_run(void)
          * EXEC of other programs is not supported. */
         dos_name(DS, DX, name, sizeof name);
         if (AL == 3 && !getenv("RECOL_NO_SOUND_DRIVER")) {
-            int err = load_overlay(name, RW(ES, BX), RW(ES, (uint16_t)(BX + 2)));
+            int err = sound_files_driver_wanted() ? 2 : load_overlay(name, RW(ES, BX), RW(ES, (uint16_t)(BX + 2)));
+            /* No driver of the original's to load (or RECOL_MUSIC=files): the music and effects
+             * files' driver in its place, if there are such files (src/game/files_driver.c) */
+            if (err == 2 && sound_files_driver_load(name, RW(ES, BX)))
+                err = 0;
 #ifdef RECOL_STANDALONE
             /* The drivers are x86 code, which the standalone build does not run: only the versions
              * whose code is in C (src/game/sound_drivers.c) are loaded; another is refused, the

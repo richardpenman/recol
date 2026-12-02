@@ -142,7 +142,16 @@
   const program = document.createElement('script');
   program.src = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function'
     ? 'recol-jspi.js' : 'recol.js';
-  document.body.appendChild(program);
+  // The standalone build: FreeCol's music and sounds first, when the page has them (freecol.js and
+  // freecol.data, a data file of their own: make web-freecol, docs/ASSETS.md); then the program.
+  if (STANDALONE) {
+    const freecol = document.createElement('script');
+    freecol.src = 'freecol.js';
+    freecol.onload = freecol.onerror = () => document.body.appendChild(program);
+    document.body.appendChild(freecol);
+  } else {
+    document.body.appendChild(program);
+  }
 </script>
 </body>
 </html>

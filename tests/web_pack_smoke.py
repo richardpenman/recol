@@ -2,6 +2,8 @@
 (make web-standalone), start the page with no folder (the free asset pack built into it), click
 Play, screenshot the title's menu and the difficulty screen; with GAME_DIR, then choose the
 player's folder (as the folder picker would), check the page offers to forget it, and play again.
+With freecol.data next to the page (make web-freecol), FreeCol's music and sounds must be in the
+browser's files and the files' sound driver loaded.
 Usage: web_pack_smoke.py OUT_PREFIX [GAME_DIR] (Playwright's Chromium)."""
 import functools
 import http.server
@@ -45,9 +47,21 @@ with sync_playwright() as p:
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
+    console = []
+    page.on('console', lambda m: console.append(m.text))
     page.on('console', lambda m: print('console:', m.text[:200]) if 'error' in m.text.lower() else None)
     page.goto(url)
     play(page, 'pack')
+    # FreeCol's music and sounds (make web-freecol: freecol.data next to the page): in the browser's
+    # files, and played by the files' driver
+    if os.path.exists(os.path.join(root, 'freecol.data')):
+        music = page.evaluate("(() => { try { return FS.readdir('/freecol/sound/music').length - 2; } "
+                              "catch (e) { return -1; } })()")
+        driver = [t for t in console if 'the music and sound effects from files' in t]
+        print('freecol.data: %d music files in /freecol/sound/music; %s' %
+              (music, driver[0] if driver else "the files' driver not loaded"))
+        if music <= 0 or not driver:
+            failures.append("FreeCol's files are not in the page or not played")
     if game:
         page = ctx.new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))

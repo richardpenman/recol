@@ -47,6 +47,11 @@ int machine_foreign_call(uint16_t seg, uint16_t off); /* code loaded at run time
 int sound_c_driver_loaded(const char *name, uint16_t segment, const uint8_t *image, size_t size);
 int sound_c_driver_active(void);
 int sound_c_driver_call(uint16_t segment, uint16_t offset);
+/* The music and effects files' driver (src/game/files_driver.c): wanted in place of any
+ * (RECOL_MUSIC=files); loaded at the segment in place of the driver's file `name` (1), if there
+ * are such files or it is wanted. */
+int sound_files_driver_wanted(void);
+int sound_files_driver_load(const char *name, uint16_t segment);
 void machine_fatal(void);
 void machine_exit(int code);
 

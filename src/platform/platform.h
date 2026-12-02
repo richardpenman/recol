@@ -88,6 +88,22 @@ void plat_audio_queue(const int16_t *samples, int n);
 /* Samples queued and not yet played. */
 int plat_audio_queued(void);
 
+/* Sound files played into the audio output (src/platform/sound_files.c: Ogg Vorbis through
+ * stb_vorbis, or WAV PCM; any rate, mono or stereo, mixed to mono at the output's rate): a few
+ * streams, each playing one file. src/game/files_driver.c plays the music and effects files with
+ * them, src/dos/sound.c mixes them with the emulated cards. */
+enum { PLAT_STREAMS = 6 };
+/* Play the file on the stream (what played there stops), looping or once, at a volume (256: as
+ * recorded). 0 if it could not be read. */
+int plat_stream_play(int stream, const char *path, int loop, int volume);
+/* Stop the stream: at once (fade_ms 0) or fading out. */
+void plat_stream_stop(int stream, int fade_ms);
+void plat_stream_pause(int stream, int paused);
+/* Whether it plays (a paused stream does; a fading one until it is silent). */
+int plat_stream_playing(int stream);
+/* The streams' next n samples at rate Hz, added to buf (nothing when none plays). */
+void plat_streams_render(int32_t *buf, int n, int rate);
+
 /* Milliseconds since start. */
 uint32_t plat_ticks(void);
 /* Wait (yielding to the host) for ms milliseconds. */
@@ -109,7 +125,13 @@ FILE *custom_open(const char *name);
 /* The free asset pack's folder ("" none), a file's path in it, and a game file made from its
  * sources (docs/ASSETS.md), or NULL. */
 const char *plat_pack_dir(void);
+/* FreeCol's files' folder (make freecol-assets; "" none), a layer between the game's folder and
+ * the pack: plat_find_pack_file looks in it, then in the pack. */
+const char *plat_freecol_dir(void);
 int plat_find_pack_file(const char *name, char *path, size_t size);
+/* The folders files are looked for in, first to last: the custom folder, the game's folder,
+ * FreeCol's files, the pack (those there are). How many. */
+int plat_layer_dirs(const char *dirs[4]);
 FILE *pack_open(const char *name);
 /* Read a whole game file into memory (malloc'd); NULL if missing. */
 uint8_t *plat_load_game_file(const char *name, size_t *size);

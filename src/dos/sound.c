@@ -61,6 +61,7 @@ static void mix_flush(uint32_t now)
         if (n > 1024) n = 1024;
         if (n > MIX_SIZE - idx) n = MIX_SIZE - idx;
         opl_render(mix + idx, n);
+        plat_streams_render(mix + idx, n, OUT_RATE);   /* the music and effects files (files_driver.c) */
         for (int k = 0; k < n; k++) {
             int32_t v = mix[idx + k];
             out[k] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);

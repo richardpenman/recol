@@ -56,6 +56,8 @@ typedef struct {
 } SoundCDriver;
 
 extern const SoundCDriver adlib_driver, pas_driver, roland_driver, gm_driver;
+/* The fifth: the music and effects files (files_driver.c), loaded in place of a missing one. */
+extern const SoundCDriver files_driver;
 
 /* The loaded driver (in C), and its segment (0 if none). */
 extern const SoundCDriver *c_driver;

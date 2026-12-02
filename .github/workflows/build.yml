@@ -1,6 +1,13 @@
-# The independent builds (no game files needed: each loads VICEROY.EXE and the game's pictures and
-# sounds from the player's own copy at run time) for Linux, Windows, macOS and the browser. On main:
-# the browser version on GitHub Pages and a rolling "latest" release with the desktop builds.
+# The builds that need no game files to build them, for Linux, Windows, macOS and the browser:
+#   - the standalone build (docs/STANDALONE.md): plays without Colonization, on the free asset pack
+#     (assets/, CC0) and FreeCol's music and sounds (make freecol-assets: downloaded here from
+#     FreeCol's repository at the commit tools/freecol_assets.txt pins, never in reCol's), or with
+#     the player's Colonization when it is given;
+#   - the independent build: needs the player's Colonization (it loads VICEROY.EXE and runs the
+#     program's code that has no C yet), the build to check the C against the original with.
+# Each download has both programs, the pack and FreeCol's files next to them. On main: the browser
+# versions on GitHub Pages (the standalone one at the top, the independent one in independent/)
+# and a rolling "latest" release with the desktop downloads.
 name: build
 
 on:
@@ -26,12 +33,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
-      - run: make build/recol-independent
+      - name: FreeCol's music and sounds (cached download)
+        uses: actions/cache@v4
+        with: { path: build/freecol-cache, key: "freecol-${{ hashFiles('tools/freecol_assets.txt') }}" }
+      - run: make freecol-assets
+      - run: make build/recol-standalone build/recol-independent
       - name: Package
         run: |
-          mkdir -p dist/recol-linux-x86_64
-          cp build/recol-independent dist/recol-linux-x86_64/recol
-          cp README.md dist/recol-linux-x86_64/
+          d=dist/recol-linux-x86_64
+          mkdir -p $d
+          cp build/recol-standalone $d/recol
+          cp build/recol-independent $d/recol-independent
+          cp -R assets build/freecol $d/
+          rm -f $d/assets/art_spec.* $d/assets/placeholders.txt
+          cp README.md LICENSE $d/
           tar -C dist -czf recol-linux-x86_64.tar.gz recol-linux-x86_64
       - uses: actions/upload-artifact@v7
         with: { name: release-linux, path: recol-linux-x86_64.tar.gz }
@@ -48,12 +63,22 @@ jobs:
         run: |
           curl -sSLf https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-devel-$SDL_VERSION-mingw.tar.gz | tar -xz
           mv SDL2-$SDL_VERSION sdl2-mingw
+      - name: FreeCol's music and sounds (cached download)
+        uses: actions/cache@v4
+        with: { path: build/freecol-cache, key: "freecol-${{ hashFiles('tools/freecol_assets.txt') }}" }
+      - run: make freecol-assets
       - name: Build
         run: |
           for arch in x86_64 x86; do
-            make windows-independent ZIG=zig WINARCH=$arch SDL_MINGW=sdl2-mingw/$([ $arch = x86 ] && echo i686 || echo x86_64)-w64-mingw32
-            mkdir -p dist/recol-windows-$arch
-            cp build/windows-independent-$arch/recol.exe build/windows-independent-$arch/SDL2.dll README.md dist/recol-windows-$arch/
+            mingw=sdl2-mingw/$([ $arch = x86 ] && echo i686 || echo x86_64)-w64-mingw32
+            make windows-standalone windows-independent ZIG=zig WINARCH=$arch SDL_MINGW=$mingw
+            d=dist/recol-windows-$arch
+            mkdir -p $d
+            cp build/windows-standalone-$arch/recol.exe build/windows-standalone-$arch/SDL2.dll $d/
+            cp build/windows-independent-$arch/recol.exe $d/recol-independent.exe
+            cp -R assets build/freecol $d/
+            rm -f $d/assets/art_spec.* $d/assets/placeholders.txt
+            cp README.md LICENSE $d/
             (cd dist && zip -qr ../recol-windows-$arch.zip recol-windows-$arch)
           done
       - uses: actions/upload-artifact@v7
@@ -72,12 +97,23 @@ jobs:
           curl -sSLfo sdl2.dmg https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-$SDL_VERSION.dmg
           7z x -y -osdl2-macos sdl2.dmg >/dev/null
           ln -sfn A sdl2-macos/SDL2/SDL2.framework/Versions/Current
+      - name: FreeCol's music and sounds (cached download)
+        uses: actions/cache@v4
+        with: { path: build/freecol-cache, key: "freecol-${{ hashFiles('tools/freecol_assets.txt') }}" }
+      - run: make freecol-assets
       - name: Build
         run: |
           for arch in aarch64 x86_64; do
-            make macos-independent ZIG=zig MACARCH=$arch SDL_MACOS=sdl2-macos/SDL2
-            mkdir -p dist/recol-macos-$arch
-            cp -R build/macos-independent-$arch/reCol.app README.md dist/recol-macos-$arch/
+            make macos-standalone macos-independent ZIG=zig MACARCH=$arch SDL_MACOS=sdl2-macos/SDL2
+            d=dist/recol-macos-$arch
+            mkdir -p $d
+            # the standalone app: the pack and FreeCol's files in its Resources
+            cp -R build/macos-standalone-$arch/reCol.app $d/
+            mkdir -p $d/reCol.app/Contents/Resources
+            cp -R assets build/freecol $d/reCol.app/Contents/Resources/
+            rm -f $d/reCol.app/Contents/Resources/assets/art_spec.* $d/reCol.app/Contents/Resources/assets/placeholders.txt
+            cp -R build/macos-independent-$arch/reCol.app "$d/reCol (independent).app"
+            cp README.md LICENSE $d/
             (cd dist && zip -qry ../recol-macos-$arch.zip recol-macos-$arch)
           done
       - uses: actions/upload-artifact@v7
@@ -92,9 +128,19 @@ jobs:
           git clone --depth 1 https://github.com/emscripten-core/emsdk toolchain/emsdk
           toolchain/emsdk/emsdk install latest
           toolchain/emsdk/emsdk activate latest
-      - run: make web-independent
+      - name: FreeCol's music and sounds (cached download)
+        uses: actions/cache@v4
+        with: { path: build/freecol-cache, key: "freecol-${{ hashFiles('tools/freecol_assets.txt') }}" }
+      - run: make freecol-assets
+      - run: make web-standalone web-freecol web-independent
+      - name: The site (the standalone page, with FreeCol's data file; the independent one in independent/)
+        run: |
+          mkdir -p site
+          cp -R build/web-standalone/. site/
+          cp -R build/web-independent site/independent
+          cp build/freecol/CREDITS.txt site/freecol-CREDITS.txt
       - uses: actions/upload-pages-artifact@v5
-        with: { path: build/web-independent }
+        with: { path: site }
 
   pages:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -125,15 +171,24 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<EOF
-          The latest build, from ${GITHUB_SHA::7}. reCol needs your own copy of Sid Meier's
-          Colonization (DOS): start it with the game's folder (the one with VICEROY.EXE) as its
-          argument, or put the game in a folder named \`game\` next to it.
+          The latest build, from ${GITHUB_SHA::7}. Each download has two programs:
+
+          - \`recol\` (\`recol.exe\`, \`reCol.app\`), the standalone build: plays at once, without
+            Colonization, with reCol's free placeholder art (\`assets/\`, CC0) and FreeCol's music
+            and sounds (\`freecol/\`: CC BY 4.0 and GPL v2, credited in \`freecol/CREDITS.txt\`; not
+            part of reCol). Give it the folder of your own copy of Sid Meier's Colonization (DOS),
+            the one with VICEROY.PAL, as its argument (or put it in a folder named \`game\` next
+            to it) to play with the classic art, texts, music and sounds.
+          - \`recol-independent\` (\`recol-independent.exe\`, \`reCol (independent).app\`) needs your
+            Colonization: it runs the original program's code that is not in C yet, and checks the
+            C against it. Start it with the game's folder (the one with VICEROY.EXE).
 
           - Linux: needs SDL2 (\`sudo apt install libsdl2-2.0-0\`).
-          - macOS: \`aarch64\` for Apple silicon, \`x86_64\` for Intel. The app is not notarized:
+          - macOS: \`aarch64\` for Apple silicon, \`x86_64\` for Intel. The apps are not notarized:
             after unzipping, run \`xattr -dr com.apple.quarantine reCol.app\` once.
           - Windows: \`x86_64\` for 64-bit Windows, \`x86\` for 32-bit.
-          - Browser: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/
+          - Browser: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/ (the
+            standalone build; \`independent/\` the other)
           EOF
           gh release delete latest --cleanup-tag --yes || true
           gh release create latest dist/* --target "$GITHUB_SHA" --title "Latest build" --notes-file notes.md --latest
