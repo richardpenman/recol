@@ -26,8 +26,8 @@ to 14 reference images. It does not make 16-pixel sprites: it makes clean, flat 
 that `tools/import_art.py` scales down, so the prompts ask for bold shapes and strong silhouettes
 that survive the reduction.
 
-1. **Style references, one per family** (13 families: map, units, settlements, goods, icons,
-   buildings, portraits, woodcuts, letters, screens, reports, opening, ui):
+1. **Style references, one per family** (12 families: map, units, settlements, goods, icons,
+   buildings, portraits, woodcuts, screens, reports, opening, ui):
    `GEMINI_API_KEY=... tools/generate_art.py styles` makes three candidates each in `build/art/style/`.
    Pick the best of each family and copy it to `build/art/style/FAMILY.png` (regenerate with
    `--family F --force` until one is right). Every later image of the family is made with it as a
@@ -65,9 +65,13 @@ Without the API, any image tool works the same way: make the sheet as the job's 
   plowed overlay, the map cursors, the red cross and prohibition sign, the small nation flags, the
   mouse pointer, the fireworks frames, empty slots.
 - **Derived** (by `tools/import_art.py` after the source is imported): the darkened buildings
-  (`BDARK` from `BUILDING`), the goods' partial-load icons (`ICONS` 38-53 from 22-37), the
-  handwriting's variants (each alphabet is generated three times: `import_art.py job letters-upper
-  IMG --variant 1|2|3` fills the variants in turn), the name plate's end pieces.
+  (`BDARK` from `BUILDING`), the goods' partial-load icons (`ICONS` 38-53 from 22-37), the name
+  plate's end pieces.
+- **Written from a font (done)**: the Declaration's handwriting (`DEC-UPPA`-`Z`, `DEC-LOWA`-`Z`,
+  `DEC-SQIG`: 505 sprites) is in the pack, made by `tools/make_font.py declaration` from the
+  script font Pinyon Script (OFL; `assets/fonts/source/CREDITS.txt`, docs/ASSETS.md): each
+  letter in the steps of its writing, the flourish drawn along its stroke. To change the hand,
+  change `DECLARATION` in the tool (the font, the sizes, the ink) and run it again.
 - **Composed**: the 48 joined variants of mountains, hills and forest (`PHYS0` 32-79: the centre
   clump plus smaller ones towards each side with the same terrain) from one sheet of nine clumps
   (job `relief`).
@@ -113,9 +117,8 @@ Each family has its own style note (in `assets/art_spec.json`, prepended to its 
 common one): `map` (top-down tiles), `units` (chunky full figures facing right, no ground),
 `settlements`, `goods` (single objects), `icons`, `buildings` (three-quarter view from the
 front-left, on a strip of grass, one scale), `portraits` (painted, period costume, no likeness of
-any existing artwork), `woodcuts` (ink and hatching on aged paper), `letters` (quill copperplate),
-`screens`, `reports`, `opening` (an old illuminated sea chart), `ui` (seamless wood and
-parchment). The common note: original art for a historical strategy game about colonising the
+any existing artwork), `woodcuts` (ink and hatching on aged paper), `screens`, `reports`,
+`opening` (an old illuminated sea chart), `ui` (seamless wood and parchment). The common note: original art for a historical strategy game about colonising the
 Americas, clean, flat and readable, bold shapes, a dark outline, muted natural colours with a
 few accents, light from the upper left, no text, no logos.
 
@@ -134,7 +137,8 @@ the job `units-1`:
 ## The sets
 
 Regenerate these tables with `tools/art_spec.py --tables`. "Made by": model (the image model),
-tools (masks, simple shapes, empty slots), derived (from another sprite), video.
+tools (masks, simple shapes, empty slots), derived (from another sprite), font (written from a
+font by `tools/make_font.py`: done), video.
 
 | Set | Sprites | Sizes | Made by | What |
 | --- | ---: | --- | --- | --- |
@@ -143,9 +147,9 @@ tools (masks, simple shapes, empty slots), derived (from another sprite), video.
 | CC-* | 25 | 54x125, 72x97, 52x126 ... | model 25 | the founding fathers' portraits |
 | opening/ending frames | 439 | 0x0, 155x119, 12x10 ... | video 439 | the original opening's and ending's animations |
 | CURSOR | 2 | 17x17 | tools 2 | the mouse pointer |
-| DEC-LOW* | 208 | 8x22, 6x22, 7x22 ... | derived 182, model 26 | small letters (8 variants each) |
-| DEC-SQIG | 11 | 28x22 | model 11 | flourishes |
-| DEC-UPP* | 286 | 13x22, 14x22, 11x22 ... | derived 260, model 26 | the Declaration's handwriting, capitals (11 variants each) |
+| DEC-LOW* | 208 | 8x22, 6x22, 7x22 ... | font 208 | small letters (7 steps each) |
+| DEC-SQIG | 11 | 28x22 | font 11 | the flourish (10 steps) |
+| DEC-UPP* | 286 | 13x22, 14x22, 11x22 ... | font 286 | the Declaration's handwriting, capitals (each written in 10 steps) |
 | leaders | 8 | 175x120, 170x131, 172x122 ... | model 8 | the European players' leaders |
 | ICONS | 131 | 8x16, 6x16, 14x16 ... | model 96, tools 19, derived 16 | units, ships, settlements, goods, map cursors, flags, small icons |
 | IND* | 33 | 114x142, 68x177, 65x181 ... | model 32, derived 1 | native leaders, 8 tribes x 4 moods |
@@ -263,11 +267,11 @@ From `assets/art_spec.json` (`cost`; `tools/generate_art.py plan` prints it):
 
 | | Calls / seconds | Standard | Batch API |
 | --- | ---: | ---: | ---: |
-| Images: 98 jobs (102 calls: the handwriting's alphabets three times each) | 102 | | |
-| x1.5 for retries | 153 | | |
-| + style references: 13 families x 3 tries | 39 | | |
+| Images: 95 jobs, one call each | 95 | | |
+| x1.5 for retries | 143 | | |
+| + style references: 12 families x 3 tries | 36 | | |
 | + the videos' first frames | 19 | | |
-| **Images in all** | **211** | **USD 28** (0.134 each, 1K-2K) | **USD 14** (0.067) |
+| **Images in all** | **198** | **USD 27** (0.134 each, 1K-2K) | **USD 13** (0.067) |
 | Video: 19 shots, 124 s, x3 tries | 372 s | USD 149 (Veo 3.1, 0.40/s) | USD 37 (Veo 3.1 Fast 720p, 0.10/s) |
 
 4K images cost more and gain nothing here: everything is reduced to at most 320x200 (2K is the
@@ -276,6 +280,6 @@ spec's default; 1K is enough for most sprite sheets).
 Images per family (calls once, before retries): portraits 21 (natives 8, fathers 7, leaders 2,
 the King 2, messengers 2), woodcuts 19 (woodcuts 13, scores 6), screens 16 (the full-screen
 pictures, the winning picture, the title logo), opening 12 (the landscape, its border, the
-voyage's 10 frames), reports 9, letters 7 (two alphabets x 3, the
-flourishes), buildings 6, units 4, map 3 (terrain, relief, resources), ui 2, settlements 1,
-goods 1, icons 1.
+voyage's 10 frames), reports 9, buildings 6, units 4, map 3 (terrain, relief, resources), ui 2,
+settlements 1, goods 1, icons 1. (The Declaration's handwriting, once 7 calls and a style family
+of its own, is written from a font: 505 sprites fewer to make, 13 images and about USD 2 less.)

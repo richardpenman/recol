@@ -1,0 +1,41 @@
+The free fonts the asset pack's fonts and handwriting are made from (tools/make_font.py,
+docs/ASSETS.md). Each is here unmodified, with its licence beside it. Nothing here or made from
+it comes from Colonization.
+
+Pixel Operator 8 and Pixel Operator 8 Bold
+  pixel-operator/PixelOperator8.ttf, pixel-operator/PixelOperator8-Bold.ttf
+  By Jayvee Enaguas (HarvettFox96). Version 2018.10.04-1 (the TTFs' name table).
+  Licence: Creative Commons Zero (CC0) 1.0: pixel-operator/LICENSE.txt (from the release's zip;
+  the TTFs' name table says the same).
+  Source: the author's release on DaFont, https://www.dafont.com/pixel-operator.font
+  (https://dl.dafont.com/dl/?f=pixel_operator, the zip of 2018-10-04, sha256
+  95b33667e4884f5714db33d8324472df28f9d5ffed49108824c5819c1a217dad); the author's repository
+  named there, https://notabug.org/HarvettFox96/ttf-pixeloperator, is gone (2026-12-02).
+  Used for: FONTINTR (messages and menus) and FONT-NP (name plates).
+
+Tom Thumb
+  tom-thumb/tom-thumb.bdf
+  By Robey Pointer, from Brian Swetland's 4x6 font. The BDF of 2010 (sha256
+  d2c8c15de5ca83fcaef7cadc06d8db578c082507fa3da8a8f698d026fdda2b14).
+  Licence: CC0 1.0 (or CC-BY 3.0, or MIT, the authors' choices): tom-thumb/LICENSE.txt.
+  Source: https://robey.lag.net/2010/01/23/tiny-monospace-font.html
+  (https://robey.lag.net/downloads/tom-thumb.bdf).
+  Used for: FONTTINY (map labels, the status panel, small text), FONTSMAL, FONTKING (the King).
+
+Pinyon Script
+  pinyon-script/PinyonScript-Regular.ttf
+  By Nicole Fally and Eben Sorkin (The Pinyon Project Authors). Version 1.008.
+  Licence: SIL Open Font License 1.1: pinyon-script/OFL.txt (no Reserved Font Name).
+  Source: Google Fonts, https://fonts.google.com/specimen/Pinyon+Script (the files from
+  https://github.com/google/fonts/tree/main/ofl/pinyonscript, built from
+  https://github.com/SorkinType/Pinyon).
+  Used for: the Declaration's handwriting (the sprite sets DEC-UPPA..Z, DEC-LOWA..Z), in the
+  English round hand of the 18th century the font follows (the engrossed Declaration of
+  Independence is written in such a hand). The sprites are pictures made with the font, not the
+  font: the OFL covers the font software only, not what is made with it (OFL FAQ 1.1), so they
+  are CC0 like the rest of the pack. The font itself is not modified; were it modified, the
+  OFL's rules (and a new name) would apply to the modified font.
+
+The pack's fonts (assets/fonts/NAME.png) and the handwriting sprites are rasterised from these
+and corrected by hand (assets/fonts/NAME.txt); they are CC0 1.0 like the rest of the pack
+(assets/LICENSE.md). The flourish (DEC-SQIG) is drawn by the tool, not taken from a font.

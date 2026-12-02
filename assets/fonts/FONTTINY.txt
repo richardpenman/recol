@@ -1,0 +1,101 @@
+# FONTTINY: the map's labels, the status panel, most small text. Made by tools/make_font.py.
+# Tom Thumb (3x5, CC0 / MIT: source/CREDITS.txt) made proportional, with the corrections below.
+source tom-thumb/tom-thumb.bdf
+height 6
+baseline 5
+gap 1
+space 2
+style plain
+# the original's characters (its other codes are empty)
+chars  !"#$%&'()+,-./0123456789:;?ABCDEFGHIJKLMNOPQRSTUVWXYZ[]abcdefghijklmnopqrstuvwxyz
+
+# M, N, W, m, w: 3 pixels make them blobs; 4 and 5 wide as in most 6-pixel fonts
+glyph M
+#...#
+##.##
+#.#.#
+#...#
+#...#
+.....
+glyph N
+#..#
+##.#
+#.##
+#..#
+#..#
+....
+glyph W
+#...#
+#...#
+#.#.#
+##.##
+#...#
+.....
+glyph m
+.....
+####.
+#.#.#
+#.#.#
+#.#.#
+.....
+glyph w
+.....
+#...#
+#.#.#
+#.#.#
+.#.#.
+.....
+
+# the digits all 3 wide (numbers in columns line up), the 1 too
+glyph 1
+.#.
+##.
+.#.
+.#.
+###
+...
+
+# l: one column, as narrow as i (Tom Thumb's serifed l is as wide as a capital)
+glyph l
+#
+#
+#
+#
+#
+.
+
+# [ and ]: the check boxes of the menus written small (message_add_checkbox), not brackets:
+# an empty box and a ticked one
+glyph [
+#####
+#...#
+#...#
+#...#
+#####
+.....
+glyph ]
+#####
+#...#
+#.#.#
+#...#
+#####
+.....
+
+# #: a blank as wide as a digit (the original's, kept for what lines numbers up with it)
+glyph # advance 4
+...
+...
+...
+...
+...
+...
+
+# $: a clearer dollar (the price suffix: 100$)
+glyph $
+.#.
+###
+##.
+.##
+###
+.#.
+

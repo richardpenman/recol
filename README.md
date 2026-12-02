@@ -226,6 +226,11 @@ takes about 15 minutes. The recompiler also uses its function list when present.
 ## Licence
 
 reCol's code is under the [MIT licence](LICENSE). The free asset pack in `assets/` is CC0
-([assets/LICENSE.md](assets/LICENSE.md)); LodePNG, in `src/third_party`, is under the zlib
-licence. *Sid Meier's Colonization* itself, its program and its assets are not part of reCol and
+([assets/LICENSE.md](assets/LICENSE.md)), but for the free fonts it is made from, kept unmodified
+with their licences in `assets/fonts/source/` ([CREDITS.txt](assets/fonts/source/CREDITS.txt)):
+Pixel Operator by Jayvee Enaguas (CC0; the messages, menus and name plates), Tom Thumb by Robey
+Pointer and Brian Swetland (CC0, also offered as MIT and CC-BY 3.0; the small text and the
+King's) and Pinyon Script by Nicole Fally and Eben Sorkin (SIL Open Font License 1.1; the
+Declaration's handwriting). The pack's font sheets and handwriting sprites drawn from them are
+CC0 like the rest of the pack. LodePNG, in `src/third_party`, is under the zlib licence. *Sid Meier's Colonization* itself, its program and its assets are not part of reCol and
 are not covered by these licences: the player provides their own copy.
