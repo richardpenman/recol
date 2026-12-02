@@ -60,6 +60,10 @@ int plat_hd_exists(const char *relative);
  * picture's edges (a 320x200 screen in a window of another shape) takes those instead, so the
  * pointer is not repeated there. */
 void plat_set_pointer_cover(int x, int y, int w, int h, const uint8_t *under, int stride);
+/* The same for the HD frame (plat_present_hd): the HD pixels under the pointer, (w * n) x (h * n)
+ * colours 0xAARRGGBB in rows of w * n, at x, y (game pixels); rgba NULL: none (the save-under's
+ * colour numbers enlarged stand in). Given before each plat_present_hd. */
+void plat_set_hd_pointer_cover(const uint32_t *rgba, int n, int x, int y, int w, int h);
 
 /* Development timing (RECOL_PROFILE set): the time between plat_profile_start and
  * plat_profile_stop is added up under the name (a string literal), and the sums are listed on
@@ -80,6 +84,9 @@ enum {
 };
 /* Process pending events and yield to the host (the browser, on the web). */
 void plat_poll(void);
+/* The scripts' `window_mouse X Y` (tests): the system's mouse moved to (X, Y) of the window's
+ * pixels, as a real move there (beside a 320x200 picture: outside it). */
+void plat_window_mouse(int x, int y);
 /* Next key from the keyboard buffer, or KEY_NONE. */
 int plat_key(void);
 /* Next PC keyboard scan code (set 1, without the release bit) and whether it was pressed or

@@ -105,6 +105,10 @@ void hd_reduce_sprite_pixel(uint8_t *p, const uint8_t *on_black, const uint8_t *
  * 6-bit palette. Returns 0 when off. */
 int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, const uint8_t *pointer, int px,
                int py, const uint8_t dac[768]);
+/* Where the game drew its pointer into the 320 x 200 picture and the save-under it keeps (as
+ * plat_set_pointer_cover; under NULL: none): hd_present composes the save-under's HD pixels too,
+ * for the platform to show the frame without the pointer (plat_set_hd_pointer_cover). */
+void hd_pointer_cover(int x, int y, int w, int h, const uint8_t *under, int stride);
 void hd_report(void);       /* at exit: the counts (RECOL_HD_DEBUG, RECOL_HD_CHECK) */
 
 #endif
