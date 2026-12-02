@@ -23,7 +23,13 @@ Options: --key auto|#RRGGBB (the background to remove; auto: the image's border 
 default 0.5 for pictures, 0 for sprites), --fill F (the part of the sprite's box the drawing may
 fill, default 1.0), --outline (a dark outline around sprites), --own-colours (a picture with its
 own palette gets up to 100 colours of its own: palette 152-251), --variant N (which handwriting
-variant an import of a letters job is, 1-3), --dry-run, --pack DIR.
+variant an import of a letters job is, 1-3), --dry-run, --pack DIR, --hd-scale K (the full-colour
+copies' size, below).
+
+Each image is also kept in full colour for the HD layer (docs/HD.md): assets/hd/pictures/NAME.png and
+assets/hd/sprites/NAME/nnn.png, made the same way at K times the game's size (default 8, the HD
+layer's largest; less when the image given is smaller than that), so nothing needs generating again
+when the HD layer is used. The 256-colour versions stay what the classic renderer and the tests use.
 
 Pixels never come from the original game: only from the image given."""
 import argparse
@@ -48,6 +54,25 @@ WEIGHTS = np.array([30.0, 59.0, 11.0])
 def load_spec(pack):
     with open(os.path.join(pack, 'art_spec.json')) as f:
         return json.load(f)
+
+
+def hd_entry_path(pack, eid):
+    """The full-colour copy of an entry (the HD layer's art, docs/ASSETS.md)."""
+    return entry_path(os.path.join(pack, 'hd'), eid)
+
+
+def save_hd(path, rgba, dry_run=False):
+    if dry_run:
+        print('  (dry run) %s %dx%d' % (path, rgba.width, rgba.height))
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    rgba.save(path)
+
+
+def hd_factor(source_w, source_h, w, h, most):
+    """How many times the game's w x h the full-colour copy is: `most`, or less when the source
+    image is smaller (never enlarged: the copy keeps the source's full size), at least 1."""
+    return max(1.0, min(float(most), source_w / w, source_h / h))
 
 
 def entry_path(pack, eid):
@@ -295,21 +320,32 @@ class Importer:
         self.written.append(eid)
         print('  %s %dx%d' % (eid, w, h))
 
+    def shape(self, im, w, h, mode, kind, k=1):
+        """The image made into the entry's picture at k times its size w x h."""
+        w, h = round(w * k), round(h * k)
+        if mode in ('cover',) or kind == 'picture':
+            return cover(im, w, h)
+        if mode == 'tile':
+            return cover(seamless(im.convert('RGB')), w, h)
+        if mode == 'frame':
+            return cover(key_out(im, self.key(im), self.args.tolerance), w, h)
+        keyed = key_out(im, self.key(im), self.args.tolerance)
+        out = fit(keyed, w, h, mode if mode in ('fit-bottom', 'fit-center') else 'fit-center', self.args.fill)
+        if self.args.outline and k == 1:
+            out = add_outline(out)
+        return out
+
     def piece(self, eid, im, mode):
         e = self.by_id[eid]
         w, h = e['width'], e['height']
-        if mode in ('cover',) or e['kind'] == 'picture':
-            out = cover(im, w, h)
-        elif mode == 'tile':
-            out = cover(seamless(im.convert('RGB')), w, h)
-        elif mode == 'frame':
-            out = cover(key_out(im, self.key(im), self.args.tolerance), w, h)
-        else:
-            keyed = key_out(im, self.key(im), self.args.tolerance)
-            out = fit(keyed, w, h, mode if mode in ('fit-bottom', 'fit-center') else 'fit-center', self.args.fill)
-            if self.args.outline:
-                out = add_outline(out)
-        self.write(eid, out, own=self.args.own_colours)
+        self.write(eid, self.shape(im, w, h, mode, e['kind']), own=self.args.own_colours)
+        k = hd_factor(im.width, im.height, w, h, self.args.hd_scale)
+        if self.args.hd_scale > 0:
+            self.write_hd(eid, self.shape(im, w, h, mode, e['kind'], k))
+
+    def write_hd(self, eid, rgba):
+        save_hd(hd_entry_path(self.pack, eid), rgba.convert('RGBA'), self.args.dry_run)
+        print('  %s %dx%d (full colour)' % (hd_entry_path(self.pack, eid), rgba.width, rgba.height))
 
     def key(self, im):
         return key_colour(im, self.args.key)
@@ -340,23 +376,29 @@ class Importer:
         """Mountains, hills and forests: three clumps each, composed into the 16 joined variants of
         each (PHYS0 32-79: the centre clump, and smaller ones towards the sides with the same)."""
         keyed = [trim(key_out(p, self.key(im), self.args.tolerance)) for p in cells(im, 3, 3)]
+        biggest = max((max(c.width, c.height) for c in keyed if c is not None), default=13)
+        hd = int(hd_factor(biggest, biggest, 13, 13, self.args.hd_scale)) if self.args.hd_scale > 0 else 0
         for f, first in enumerate((32, 48, 64)):
             clumps = [c for c in keyed[3 * f:3 * f + 3] if c is not None]
             if not clumps:
                 continue
             for m in range(16):
-                canvas = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
-                placed = []
-                for bit, (x, y) in ((8, (8, 6)), (2, (3, 11)), (1, (13, 11)), (4, (8, 16))):
-                    if m & bit:
-                        placed.append((y, x, 9, clumps[(m + bit) % len(clumps)]))
-                placed.append((13, 8, 13, clumps[m % len(clumps)]))
-                for y, x, size, c in sorted(placed, key=lambda p: p[0]):
-                    s = size / max(c.width, c.height)
-                    small = resize_rgba(c, (max(1, round(c.width * s)), max(1, round(c.height * s))))
-                    canvas.alpha_composite(small, (max(0, min(16 - small.width, x - small.width // 2)),
-                                                   max(0, min(16 - small.height, y - small.height + 2))))
-                self.write('sprite/PHYS0/%03d' % (first + m), canvas)
+                for k in (1, hd) if hd else (1,):
+                    canvas = Image.new('RGBA', (16 * k, 16 * k), (0, 0, 0, 0))
+                    placed = []
+                    for bit, (x, y) in ((8, (8, 6)), (2, (3, 11)), (1, (13, 11)), (4, (8, 16))):
+                        if m & bit:
+                            placed.append((y, x, 9, clumps[(m + bit) % len(clumps)]))
+                    placed.append((13, 8, 13, clumps[m % len(clumps)]))
+                    for y, x, size, c in sorted(placed, key=lambda p: p[0]):
+                        s = size * k / max(c.width, c.height)
+                        small = resize_rgba(c, (max(1, round(c.width * s)), max(1, round(c.height * s))))
+                        canvas.alpha_composite(small, (max(0, min(16 * k - small.width, x * k - small.width // 2)),
+                                                       max(0, min(16 * k - small.height, (y + 2) * k - small.height))))
+                    if k == 1:
+                        self.write('sprite/PHYS0/%03d' % (first + m), canvas)
+                    else:
+                        self.write_hd('sprite/PHYS0/%03d' % (first + m), canvas)
 
     # ---- derived sprites ----
 
@@ -366,29 +408,37 @@ class Importer:
             src = e.get('derived_from')
             if not src or (sources is not None and src not in sources):
                 continue
-            path = entry_path(self.pack, src)
-            if not os.path.exists(path):
-                continue
             how = e.get('derive', '')
             if how.startswith('variant'):
                 continue    # (handwriting variants: imported with --variant)
-            im = Image.open(path).convert('RGBA')
-            if how == 'dark':
-                a = np.asarray(im, dtype=float)
-                a[..., :3] *= 0.55
-                im = Image.fromarray(a.astype(np.uint8), 'RGBA')
-            elif how == 'partial':
-                a = np.asarray(im, dtype=float)
-                a[..., :3] = a[..., :3] * 0.6 + 255 * 0.4
-                im = Image.fromarray(a.astype(np.uint8), 'RGBA')
-            elif how == 'end cap':
-                im = im.resize((e['width'], e['height']), Image.NEAREST)
-                a = np.asarray(im).copy()
-                col = 0 if e['index'] == 0 else -1
-                a[:, col, :3] = (a[:, col, :3] * 0.5).astype(np.uint8)
-                im = Image.fromarray(a, 'RGBA')
-            if im.size != (e['width'], e['height']):
-                im = fit(im, e['width'], e['height'], 'fit-bottom')
+            for hd in (False, True):
+                path = (hd_entry_path if hd else entry_path)(self.pack, src)
+                if os.path.exists(path):
+                    self.derive_one(e, how, Image.open(path).convert('RGBA'), hd)
+
+    def derive_one(self, e, how, im, hd):
+        """One derived sprite from its source (the 256-colour one, or the full-colour copy)."""
+        k = im.width / self.by_id[e['derived_from']]['width'] if hd else 1
+        size = (round(e['width'] * k), round(e['height'] * k))
+        if how == 'dark':
+            a = np.asarray(im, dtype=float)
+            a[..., :3] *= 0.55
+            im = Image.fromarray(a.astype(np.uint8), 'RGBA')
+        elif how == 'partial':
+            a = np.asarray(im, dtype=float)
+            a[..., :3] = a[..., :3] * 0.6 + 255 * 0.4
+            im = Image.fromarray(a.astype(np.uint8), 'RGBA')
+        elif how == 'end cap':
+            im = im.resize(size, Image.LANCZOS if hd else Image.NEAREST)
+            a = np.asarray(im).copy()
+            cols = slice(0, round(k)) if e['index'] == 0 else slice(-round(k), None)
+            a[:, cols, :3] = (a[:, cols, :3] * 0.5).astype(np.uint8)
+            im = Image.fromarray(a, 'RGBA')
+        if im.size != size:
+            im = fit(im, size[0], size[1], 'fit-bottom')
+        if hd:
+            self.write_hd(e['id'], im)
+        else:
             self.write(e['id'], im)
 
 
@@ -471,6 +521,7 @@ def main(argv=None):
     ap.add_argument('--fit', default='fit-bottom')
     ap.add_argument('--large', action='store_true')
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--hd-scale', type=int, default=8)
     a = ap.parse_args(argv)
     if a.command == 'status':
         return status(a)
