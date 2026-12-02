@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "../engine/mads.h"
+#include "game_text.h"
 #include "platform.h"
 
 enum { TRANSPARENT = MADS_TRANSPARENT };
@@ -841,6 +842,14 @@ static FILE *from_sources(const char *name, const char *base, int (*find)(const 
     return NULL;
 }
 
+static int same_name(const char *a, const char *b)
+{
+    for (; tolower((unsigned char)*a) == tolower((unsigned char)*b); a++, b++)
+        if (!*a)
+            return 1;
+    return 0;
+}
+
 static int split_name(const char *name, char *base, size_t size)
 {
     const char *dot = strrchr(name, '.');
@@ -852,12 +861,20 @@ static int split_name(const char *name, char *base, size_t size)
     return 0;
 }
 
-/* A game file made from the pack: as it is in text/, data/, map/ or sound/; a picture from
- * pictures/NAME.png; a sprite set from sprites/NAME/; a font from fonts/NAME.png; the palette
- * from palette/NAME.gpl; any file from its .hex in data/ (maps: map/, CYCLE.DAT: palette/). */
+/* A game file made from the pack: GAME.TXT built in (game_text.c); as it is in text/, data/,
+ * map/ or sound/; a picture from pictures/NAME.png; a sprite set from sprites/NAME/; a font from
+ * fonts/NAME.png; the palette from palette/NAME.gpl; any file from its .hex in data/ (maps:
+ * map/, CYCLE.DAT: palette/). */
 FILE *pack_open(const char *name)
 {
     char path[2048], base[64], other[160];
+    if (same_name(name, "GAME.TXT")) {
+        size_t size = 0;
+        char *text = game_text_file(&size);
+        FILE *f = text ? as_file(name, (const uint8_t *)text, size) : NULL;
+        free(text);
+        return f;
+    }
     if (!plat_pack_dir()[0] || split_name(name, base, sizeof base) != 0)
         return NULL;
     static const char *const raw[] = {"text/", "data/", "map/", "sound/", NULL};

@@ -8,10 +8,11 @@ sprite folders, font sheets, a GIMP palette, plain texts); reCol turns them into
 formats when the game opens them (`pack_open` in `src/platform/custom.c`).
 
 Today the pack's pictures, sprites and fonts are **placeholders** (flat shapes, labels, colours by
-category: `tools/make_placeholders.py`), its texts are placeholders that keep only what the
-program needs (`tools/placeholder_text.py`), and its palette is a placeholder. The art is to be
-replaced by new art following docs/ART_SPEC.md; texts, fonts, palette, map, music and sounds by
-new versions in the forms below.
+category: `tools/make_placeholders.py`), its texts other than the messages are placeholders that
+keep only what the program needs (`tools/placeholder_text.py`), and its palette is a placeholder.
+The messages (`GAME.TXT`) are written afresh and built into the program (below: The messages).
+The art is to be replaced by new art following docs/ART_SPEC.md; texts, fonts, palette, map,
+music and sounds by new versions in the forms below.
 
 ## Two ways to play
 
@@ -43,7 +44,7 @@ For each file the game opens to read:
 2. the **game's folder**: the player's Colonization if given (and the saved games);
 3. the **pack** (`assets/` next to the program, one folder up from it, in a macOS app's
    `Resources`, or in the current folder; `$RECOL_ASSETS` names another, `RECOL_ASSETS=none`
-   turns it off).
+   turns it off); `GAME.TXT`, the messages, is built in instead (it needs no pack folder).
 
 A file is converted against the palette in effect (the custom folder's, else the game folder's,
 else the pack's `VICEROY.PAL`), so the pack's PNGs also fit under the original palette and
@@ -58,6 +59,7 @@ custom sprites fit over the pack.
 | `NAME.FF` (fonts) | `fonts/NAME.png` | a **font sheet**: 16 x 8 cells, cell *n* = character *n* (cell 0 = character 128), each cell `width / 16` wide and the font's height + 1 tall: the glyph's rows, then a **width row** of marker pixels as long as the character's advance. Values: indexed colour 0 background, 1-3 the text's three colours (1 the main ink; 2 and 3 shading the game may colour), 4+ the width marker; or full colour: black, white, red, blue, green (marker). |
 | `VICEROY.PAL` (palette) | `palette/VICEROY.gpl` | a GIMP palette: 256 lines `R G B FLAGS` (8-bit components, stored as 6-bit VGA values; FLAGS, the game's per-colour byte, in the name column: 5 for the colours every screen shares, 0 for those a picture may set). |
 | `*.TXT` (texts, rules) | `text/NAME.TXT` | the game's own text format, as it is (sections `@NAME`, directives, `%STRING0` substitutions, `{ }` highlights, `~X` keys). Lines must not be longer than the program's room for them: keep within the original's lengths where a text sits in a fixed buffer. |
+| `GAME.TXT` (messages) | built in: `src/platform/game_text.c` | see The messages below. |
 | any file | `data/NAME.EXT` or `data/NAME.EXT.hex` | as it is, or as hexadecimal text (pairs of hex digits, white space, `#` comments). |
 | `AMER2.MP` (the map of America) | `map/AMER2.MP` or `map/AMER2.MP.hex` | the game's map: width, height and a layer count (16-bit words), then the terrain layer and its other layers, a byte per tile, row by row (docs/FORMATS.md). Not in the pack yet: "Start a Game in AMERICA" needs it, new worlds do not. |
 | `CYCLE.DAT` (colour cycling) | `palette/CYCLE.DAT.hex` | the colour ranges rotated for water (34 bytes). Optional: without it nothing cycles. |
@@ -115,13 +117,42 @@ sprite animations (the classic animations stay, in C, for the player who gives t
 `make_placeholders.py --video-frames` also writes placeholder frames for the original animations'
 sprite sets, should the C programs need them in the pack before the videos are played.
 
+## The messages (`GAME.TXT`)
+
+Every message of the game (menus, advisers, the King, native leaders, foreign envoys, events,
+reports, the tutorial: 499 sections) is written for reCol in new words, in the period's voice,
+and kept as C in `src/platform/game_text.c`: one string per line of the file, in the original's
+order. With no `GAME.TXT` in the custom folder or the game's folder, `pack_open` serves it
+(`game_text_file()` makes the file), in every build, the browser's too. With the player's
+Colonization its own `GAME.TXT` is read, unchanged; a `custom/GAME.TXT` overrides both.
+
+Serving the file, rather than having the text loader read the table, keeps the game's code as it
+is: the messages are read through the C library's `fgets` in the emulated DOS (section by
+section, some by line number), the same path as the original file, so the checked functions
+(`tests/verify_lifted.py`) and the original's behaviour are untouched; only the file layer knows.
+
+The text keeps the original's structure exactly, since the program relies on it: the section
+keys, directives (`@width=`, `@options`, `@default=`, ...), blank lines (text, then choices),
+the number of lines (some sections are lists read line by line), and in each line the leading
+`^`/`^^`, the substitutions (`%STRINGn`, `%NUMBERn`, `%HEXn`, `%COUNTRY`, `%YEAR`) in order,
+the `{ }` highlights and the `~X` keys. Lines of text are wrapped to the box, so a paragraph may
+break anywhere. The limits: the game reads a line into 80 bytes (78 characters and the newline),
+lines read as strings go into 64-byte buffers, and a message's lines and choices share a
+3,072-byte arena; each line is kept no longer than the original's line, so every section is also
+no longer than the original's. `tests/game_text_test.py` checks all this against the player's
+`GAME.TXT` (when there is one), and that no line is the same and no run of 6 words is shared
+with it (the original's text is copyrighted and must not enter the repository: it is read only
+to compare). `tools/game_text.py dump custom/GAME.TXT` writes the built-in text out to start a
+custom one from; `tools/game_text.py check` runs the same checks.
+
 ## Tools
 
 | Tool | What |
 | --- | --- |
 | `tools/pack_layout.py GAME_DIR` | `assets/layout.txt` from an install (sizes, counts, header fields) |
 | `tools/make_placeholders.py` | the placeholders (palette, pictures, sprites, fonts); keeps imported art |
-| `tools/placeholder_text.py GAME_DIR` | the placeholder texts (`assets/text/`) |
+| `tools/placeholder_text.py GAME_DIR` | the placeholder texts (`assets/text/`, all but `GAME.TXT`) |
+| `tools/game_text.py` | the built-in `GAME.TXT`: `dump` it as a file, `check` it against a player's |
 | `tools/art_catalog.py` | what each picture and sprite is for (used by the others) |
 | `tools/art_spec.py` | `assets/art_spec.json` and `.csv` (docs/ART_SPEC.md) |
 | `tools/generate_art.py` | optional: the spec's images and videos with the Gemini API |
@@ -129,10 +160,12 @@ sprite sets, should the C programs need them in the pack before the videos are p
 | `tools/art_preview.py` | contact sheets, the map and the colony screen put together from the pack |
 | `tests/pack_run.py` | the standalone build with no Colonization: menus, a new game, screenshots |
 | `tests/pack_formats_test.py`, `tests/import_art_test.py` | the conversions and the importer |
+| `tests/game_text_test.py` | the built-in `GAME.TXT`: its limits, how it is served, against the original |
 
 ## What is still missing
 
-- Real art (docs/ART_SPEC.md), texts (the placeholders show `GAME KEY n`), fonts (the
+- Real art (docs/ART_SPEC.md), texts other than the messages (the placeholders show `PEDIA KEY
+  n` and the like), fonts (the
   placeholders are plain 3x5 and 5x7 pixel fonts), a designed palette (the placeholder's colours
   are arbitrary, so some screens' text colours are odd), colour cycling.
 - `AMER2.MP` ("Start a Game in AMERICA" fails without it), `PATH.DAT`, `ERRORS.DB` and

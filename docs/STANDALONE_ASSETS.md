@@ -16,7 +16,7 @@ Counts are from the DOS version (GOG's), 3.0 of 7 February 1995.
 | [Sprites](#sprites-ss) (`.SS`) | 206 | about 1,500 | placeholders: `sprites/NAME/nnn.png` (the opening's and ending's: video) |
 | [Fonts](#fonts-ff) (`.FF`) | 5 | 5 fonts | placeholders: `fonts/NAME.png` (font sheets) |
 | [Palette](#palette-and-colour-cycling) (`VICEROY.PAL`, `CYCLE.DAT`) | 2 | 1 palette, its cycles | a placeholder palette (`palette/VICEROY.gpl`); no cycles |
-| [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (12 used) | about 200 KB of text | placeholders (`text/`): keys, rules' numbers, no sentences |
+| [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (12 used) | about 200 KB of text | `GAME.TXT` written afresh and built in (`src/platform/game_text.c`); the others placeholders (`text/`): keys, rules' numbers, no sentences |
 | [Map](#the-map-of-america-mp) (`AMER2.MP`) | 1 | 1 map | not yet (`map/AMER2.MP.hex`) |
 | [Music and sound](#music-and-sound) | 5 (+ GOG's CD music) | the music, about 30 effects | not yet (forms defined in docs/ASSETS.md) |
 | [Programs](#programs) | `VICEROY.EXE`, `OPENING.EXE`, `CLOSING.EXE` | the code | C (the opening and the ending too) |
@@ -98,7 +98,7 @@ afresh (numbers, names of real places and people), while the prose needs rewriti
 
 | File | Size | What it holds |
 | --- | ---: | --- |
-| `GAME.TXT` | 87 KB | every message (advisers, events, the King, natives, ...) |
+| `GAME.TXT` | 87 KB | every message (advisers, events, the King, natives, ...): **done**, written afresh and built into the program (`src/platform/game_text.c`, docs/ASSETS.md) |
 | `PEDIA.TXT` | 56 KB | the Colonizopedia's articles |
 | `NAMES.TXT` | 14 KB | the rules' tables: units, terrain, buildings, goods, nations, tribes, founding fathers, with their numbers |
 | `LABELS.TXT` | 3 KB | short labels (screens' titles, buttons) |
