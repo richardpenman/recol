@@ -521,13 +521,6 @@ done:
 
 /* ---- the procedures feeding the decoders ---- */
 
-static uint32_t data_long(uint16_t offset) { return data_word(offset) | (uint32_t)data_word((uint16_t)(offset + 2)) << 16; }
-static void set_data_long(uint16_t offset, uint32_t value)
-{
-    set_data_word(offset, (uint16_t)value);
-    set_data_word((uint16_t)(offset + 2), (uint16_t)(value >> 16));
-}
-
 /* The count asked limited to what the limit (a long, -1: none) leaves, taken off it. */
 static uint16_t take_from_limit(uint16_t limit, uint16_t count, int *none_left)
 {
@@ -542,7 +535,7 @@ static uint16_t take_from_limit(uint16_t limit, uint16_t count, int *none_left)
     }
     if (DX == 0 && count > AX)
         count = AX;
-    uint32_t left = data_long(limit) - count;
+    uint32_t left = data_unsigned_long(limit) - count;
     AX = (uint16_t)left;
     DX = (uint16_t)(left >> 16);
     set_data_long(limit, left);
@@ -562,7 +555,7 @@ LIFTED_FAR_POPPING(madspack_read_memory, 8) /* int (int far *count, void far *to
     if (none_left)
         AX = 0;
     else {
-        set_data_long(MADSPACK_INPUT_COUNT, data_long(MADSPACK_INPUT_COUNT) + CX);
+        set_data_long(MADSPACK_INPUT_COUNT, data_unsigned_long(MADSPACK_INPUT_COUNT) + CX);
         AX = CX;
         if (CX) {
             FarPointer from = data_far_pointer(MADSPACK_INPUT_POINTER);
@@ -578,12 +571,12 @@ LIFTED_FAR_POPPING(madspack_read_memory, 8) /* int (int far *count, void far *to
             set_data_word(MADSPACK_INPUT_POINTER, DX);
         }
     }
-    slw(2, AX);
+    set_local_word(2, AX);
     call_far_function_popping(far_pointer_normalize, 2, data_word(MADSPACK_INPUT_POINTER),
                               data_word(MADSPACK_INPUT_POINTER + 2));
     set_data_word(MADSPACK_INPUT_POINTER, AX);
     set_data_word(MADSPACK_INPUT_POINTER + 2, DX);
-    AX = lw(2);
+    AX = local_word(2);
     lift_result_long = 0;
     SI = POP();
     DI = POP();
@@ -603,7 +596,7 @@ LIFTED_FAR_POPPING(madspack_write_memory, 8) /* int (int far *count, void far *f
     int none_left;
     CX = take_from_limit(MADSPACK_OUTPUT_LIMIT, RW(ES, DI), &none_left);
     if (!none_left) {
-        set_data_long(MADSPACK_OUTPUT_COUNT, data_long(MADSPACK_OUTPUT_COUNT) + CX);
+        set_data_long(MADSPACK_OUTPUT_COUNT, data_unsigned_long(MADSPACK_OUTPUT_COUNT) + CX);
         AX = CX;
         if (CX) {
             FarPointer to = data_far_pointer(MADSPACK_OUTPUT_POINTER);
@@ -636,7 +629,7 @@ static uint16_t limited_count(uint16_t limit, uint16_t count)
 {
     if ((int16_t)data_word((uint16_t)(limit + 2)) < 0)
         return count;
-    int32_t left = (int32_t)data_long(limit);
+    int32_t left = (int32_t)data_unsigned_long(limit);
     DX = 0;
     if ((int32_t)count > left) {
         DX = (uint16_t)((uint32_t)left >> 16);
@@ -661,10 +654,10 @@ LIFTED_FAR_POPPING(madspack_read_file, 8) /* int (int far *count, void far *to) 
         BX = data_word(MADSPACK_INPUT_FILE);
         call_far_function_popping(file_read_far_block, 4, SI, 0, frame_arg(2), frame_arg(3));
         SI = AX;
-        if ((int32_t)data_long(MADSPACK_INPUT_LIMIT) > 0)
-            set_data_long(MADSPACK_INPUT_LIMIT, data_long(MADSPACK_INPUT_LIMIT) - SI);
+        if ((int32_t)data_unsigned_long(MADSPACK_INPUT_LIMIT) > 0)
+            set_data_long(MADSPACK_INPUT_LIMIT, data_unsigned_long(MADSPACK_INPUT_LIMIT) - SI);
         AX = 0;
-        set_data_long(MADSPACK_INPUT_COUNT, data_long(MADSPACK_INPUT_COUNT) + SI);
+        set_data_long(MADSPACK_INPUT_COUNT, data_unsigned_long(MADSPACK_INPUT_COUNT) + SI);
     }
     AX = SI;
     lift_result_long = 0;
@@ -684,18 +677,18 @@ LIFTED_FAR_POPPING(madspack_write_file, 8) /* int (int far *count, void far *fro
     if (SI) {
         AX = SI;
         DX = 0;
-        slw(4, AX);
-        slw(2, DX);
+        set_local_word(4, AX);
+        set_local_word(2, DX);
         BX = data_word(MADSPACK_OUTPUT_FILE);
         call_far_function_popping(file_write_far_block, 4, 1, 0, frame_arg(2), frame_arg(3));
         if (!(DX | AX))
             SI = 0;
         else {
-            if ((int32_t)data_long(MADSPACK_OUTPUT_LIMIT) > 0)
-                set_data_long(MADSPACK_OUTPUT_LIMIT, data_long(MADSPACK_OUTPUT_LIMIT) - lw(4));
-            AX = lw(4);
-            DX = lw(2);
-            set_data_long(MADSPACK_OUTPUT_COUNT, data_long(MADSPACK_OUTPUT_COUNT) + lw(4));
+            if ((int32_t)data_unsigned_long(MADSPACK_OUTPUT_LIMIT) > 0)
+                set_data_long(MADSPACK_OUTPUT_LIMIT, data_unsigned_long(MADSPACK_OUTPUT_LIMIT) - local_word(4));
+            AX = local_word(4);
+            DX = local_word(2);
+            set_data_long(MADSPACK_OUTPUT_COUNT, data_unsigned_long(MADSPACK_OUTPUT_COUNT) + local_word(4));
         }
     }
     AX = SI;

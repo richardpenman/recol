@@ -5,6 +5,7 @@
 #include "game.h"
 #include "lift.h"
 #include "dos/machine.h"
+#include "helpers.h"
 
 #include <stdint.h>
 
@@ -96,9 +97,6 @@ static void leave(uint16_t entry)
         DI = saved_registers[saved_count].di;
     }
 }
-/* Argument n of a far function entered with the stack pointer `entry`. */
-static uint16_t arg_at(uint16_t entry, int n) { return RW(SS, (uint16_t)(entry + 4 + 2 * n)); }
-static void set_arg_at(uint16_t entry, int n, uint16_t v) { WW(SS, (uint16_t)(entry + 4 + 2 * n), v); }
 
 /* memcpy in the data segment as the original does it (crt_memcpy): a byte first if the
  * destination is odd, then words (both bytes read before they are written), then a byte. */
@@ -317,7 +315,7 @@ static uint16_t io_read(uint16_t handle, uint16_t buffer, uint16_t count, uint16
 LIFTED_FAR(crt_read) /* int read(int handle, void *buffer, unsigned count) */
 {
     uint16_t entry = enter();
-    AX = io_read(arg_at(entry, 0), arg_at(entry, 1), arg_at(entry, 2), entry);
+    AX = io_read(arg_far_at(entry, 0), arg_far_at(entry, 1), arg_far_at(entry, 2), entry);
     leave(entry);
 }
 
@@ -1053,7 +1051,7 @@ static uint16_t stream_fill(uint16_t stream, uint16_t entry)
 LIFTED_FAR(crt_filbuf) /* int _filbuf(FILE *stream) */
 {
     uint16_t entry = enter();
-    AX = stream_fill(arg_at(entry, 0), entry);
+    AX = stream_fill(arg_far_at(entry, 0), entry);
     leave(entry);
 }
 
@@ -1125,7 +1123,7 @@ static uint16_t stream_flush_put_value(uint16_t c, uint16_t stream, uint16_t ent
 LIFTED_FAR(crt_flsbuf) /* int _flsbuf(int c, FILE *stream) */
 {
     uint16_t entry = enter();
-    AX = stream_flush_put(arg_at(entry, 1), entry);
+    AX = stream_flush_put(arg_far_at(entry, 1), entry);
     leave(entry);
 }
 
@@ -1179,7 +1177,7 @@ static uint16_t stream_flush(uint16_t stream, uint16_t entry)
 LIFTED_FAR(crt_fflush) /* int fflush(FILE *stream) */
 {
     uint16_t entry = enter();
-    AX = stream_flush(arg_at(entry, 0), entry);
+    AX = stream_flush(arg_far_at(entry, 0), entry);
     leave(entry);
 }
 
@@ -1293,11 +1291,11 @@ LIFTED_NEAR(crt_sopen_attribute) /* registers: CX the permission mode */
 static uint16_t file_open_shared(uint16_t entry)
 {
     uint16_t frame = (uint16_t)(entry - 2);   /* the original's BP */
-    uint16_t name = arg_at(entry, 0), oflag = arg_at(entry, 1);
+    uint16_t name = arg_far_at(entry, 0), oflag = arg_far_at(entry, 1);
     uint8_t share = 0, text = 0, existed;
     if (data_byte(DOS_MAJOR_VERSION) >= 3)
-        share = (uint8_t)arg_at(entry, 2);
-    set_arg_at(entry, 2, arg_at(entry, 3));   /* pmode, where the original keeps it */
+        share = (uint8_t)arg_far_at(entry, 2);
+    set_arg_far_at(entry, 2, arg_far_at(entry, 3));   /* pmode, where the original keeps it */
     BH = share;
     AX = CX = oflag;
     if (!(oflag & O_BINARY) && ((oflag & O_TEXT) || !(data_byte(FILE_MODE_HIGH) & 0x80)))
@@ -1310,9 +1308,9 @@ static uint16_t file_open_shared(uint16_t entry)
             return io_fail(AX);
         /* not there: created */
         existed = 0;
-        CX = arg_at(entry, 2);
+        CX = arg_far_at(entry, 2);
         call_near_function(crt_sopen_attribute, 0);
-        set_arg_at(entry, 2, CX);
+        set_arg_far_at(entry, 2, CX);
         if (share || !(oflag & O_RDWR))
             CL &= 0xFE;
         goto create;
@@ -1396,7 +1394,7 @@ create:
             AX = BX;
             BX = handle;
         }
-        if (!existed && (arg_at(entry, 2) & 1)) {
+        if (!existed && (arg_far_at(entry, 2) & 1)) {
             CL |= 1;
             DX = name;
             AX = 0x4301;
@@ -1478,9 +1476,9 @@ static uint16_t stream_open(uint16_t name, uint16_t *mode, uint16_t share, uint1
 LIFTED_FAR(crt_openfile) /* FILE *_openfile(const char *name, const char *mode, int share, FILE *stream) */
 {
     uint16_t entry = enter();
-    uint16_t mode = arg_at(entry, 1);
-    uint16_t result = stream_open(arg_at(entry, 0), &mode, arg_at(entry, 2), arg_at(entry, 3));
-    set_arg_at(entry, 1, mode);
+    uint16_t mode = arg_far_at(entry, 1);
+    uint16_t result = stream_open(arg_far_at(entry, 0), &mode, arg_far_at(entry, 2), arg_far_at(entry, 3));
+    set_arg_far_at(entry, 1, mode);
     leave(entry);
     AX = result;
 }
@@ -1496,20 +1494,20 @@ static uint16_t stream_share_open(uint16_t name, uint16_t mode, uint16_t share)
 LIFTED_FAR(crt_fsopen) /* FILE *_fsopen(const char *name, const char *mode, int share) */
 {
     uint16_t entry = enter();
-    AX = stream_share_open(arg_at(entry, 0), arg_at(entry, 1), arg_at(entry, 2));
+    AX = stream_share_open(arg_far_at(entry, 0), arg_far_at(entry, 1), arg_far_at(entry, 2));
     leave(entry);
 }
 
 LIFTED_FAR(crt_fopen) /* FILE *fopen(const char *name, const char *mode) */
 {
     uint16_t entry = enter();
-    AX = stream_share_open(arg_at(entry, 0), arg_at(entry, 1), 0);
+    AX = stream_share_open(arg_far_at(entry, 0), arg_far_at(entry, 1), 0);
     leave(entry);
 }
 
 LIFTED_FAR(crt_fclose) /* int fclose(FILE *stream) */
 {
-    uint16_t entry = enter(), stream = arg_at(entry, 0);
+    uint16_t entry = enter(), stream = arg_far_at(entry, 0);
     uint16_t result = 0xFFFF;
     uint8_t flags = stream_flags(stream);
     /* the original's frame: the name of a temporary file is built in it */
@@ -1553,7 +1551,7 @@ LIFTED_FAR(crt_fclose) /* int fclose(FILE *stream) */
 LIFTED_FAR(crt_fread) /* size_t fread(void *buffer, size_t size, size_t count, FILE *stream) */
 {
     uint16_t entry = enter();
-    uint16_t buffer = arg_at(entry, 0), size = arg_at(entry, 1), count = arg_at(entry, 2), stream = arg_at(entry, 3);
+    uint16_t buffer = arg_far_at(entry, 0), size = arg_far_at(entry, 1), count = arg_far_at(entry, 2), stream = arg_far_at(entry, 3);
     uint16_t total = (uint16_t)(size * count), left = total;
     if (!total) {
         leave(entry);
@@ -1600,7 +1598,7 @@ LIFTED_FAR(crt_fread) /* size_t fread(void *buffer, size_t size, size_t count, F
 LIFTED_FAR(crt_fwrite) /* size_t fwrite(const void *buffer, size_t size, size_t count, FILE *stream) */
 {
     uint16_t entry = enter();
-    uint16_t buffer = arg_at(entry, 0), size = arg_at(entry, 1), count = arg_at(entry, 2), stream = arg_at(entry, 3);
+    uint16_t buffer = arg_far_at(entry, 0), size = arg_far_at(entry, 1), count = arg_far_at(entry, 2), stream = arg_far_at(entry, 3);
     uint16_t total = (uint16_t)(size * count), left = total;
     if (!total) {
         leave(entry);
@@ -1662,7 +1660,7 @@ static uint16_t stream_get(uint16_t stream, uint16_t entry)
 LIFTED_FAR(crt_getc) /* int getc(FILE *stream) */
 {
     uint16_t entry = enter();
-    AX = stream_get(arg_at(entry, 0), entry);
+    AX = stream_get(arg_far_at(entry, 0), entry);
     leave(entry);
 }
 
@@ -1681,22 +1679,22 @@ static uint16_t stream_put(uint16_t c, uint16_t stream, uint16_t entry)
 LIFTED_FAR(crt_putc) /* int putc(int c, FILE *stream) */
 {
     uint16_t entry = enter();
-    AX = stream_put(arg_at(entry, 0), arg_at(entry, 1), entry);
+    AX = stream_put(arg_far_at(entry, 0), arg_far_at(entry, 1), entry);
     leave(entry);
 }
 
 LIFTED_FAR(crt_putchar) /* int putchar(int c) */
 {
     uint16_t entry = enter();
-    AX = stream_put(arg_at(entry, 0), STDOUT, entry);
+    AX = stream_put(arg_far_at(entry, 0), STDOUT, entry);
     leave(entry);
 }
 
 LIFTED_FAR(crt_fgets) /* char *fgets(char *buffer, int n, FILE *stream) */
 {
     uint16_t entry = enter();
-    uint16_t buffer = arg_at(entry, 0), stream = arg_at(entry, 2);
-    int16_t n = (int16_t)arg_at(entry, 1);
+    uint16_t buffer = arg_far_at(entry, 0), stream = arg_far_at(entry, 2);
+    int16_t n = (int16_t)arg_far_at(entry, 1);
     uint16_t result = 0;
     if (n > 0) {
         uint16_t left = (uint16_t)(n - 1), out = buffer;
@@ -1794,7 +1792,7 @@ static uint32_t stream_tell(uint16_t stream)
 LIFTED_FAR(crt_ftell) /* long ftell(FILE *stream) */
 {
     uint16_t entry = enter();
-    return_long(stream_tell(arg_at(entry, 0)));
+    return_long(stream_tell(arg_far_at(entry, 0)));
     leave(entry);
 }
 
@@ -1812,9 +1810,9 @@ static uint16_t stream_seek(uint16_t stream, uint32_t offset, uint16_t origin, u
         offset += stream_tell(stream);
         origin = 0;
         if (update_arguments) {
-            set_arg_at(entry, 1, (uint16_t)offset);
-            set_arg_at(entry, 2, (uint16_t)(offset >> 16));
-            set_arg_at(entry, 3, 0);
+            set_arg_far_at(entry, 1, (uint16_t)offset);
+            set_arg_far_at(entry, 2, (uint16_t)(offset >> 16));
+            set_arg_far_at(entry, 3, 0);
         }
     }
     stream_flush(stream, (uint16_t)(entry - 10));
@@ -1826,22 +1824,22 @@ static uint16_t stream_seek(uint16_t stream, uint32_t offset, uint16_t origin, u
 LIFTED_FAR(crt_fseek) /* int fseek(FILE *stream, long offset, int origin) */
 {
     uint16_t entry = enter();
-    AX = stream_seek(arg_at(entry, 0), (uint32_t)arg_at(entry, 2) << 16 | arg_at(entry, 1), arg_at(entry, 3), entry, 1);
+    AX = stream_seek(arg_far_at(entry, 0), (uint32_t)arg_far_at(entry, 2) << 16 | arg_far_at(entry, 1), arg_far_at(entry, 3), entry, 1);
     leave(entry);
 }
 
 LIFTED_FAR(crt_fsetpos) /* int fsetpos(FILE *stream, const fpos_t *position) */
 {
-    uint16_t entry = enter(), position = arg_at(entry, 1);
-    AX = stream_seek(arg_at(entry, 0), (uint32_t)data_word((uint16_t)(position + 2)) << 16 | data_word(position), 0,
+    uint16_t entry = enter(), position = arg_far_at(entry, 1);
+    AX = stream_seek(arg_far_at(entry, 0), (uint32_t)data_word((uint16_t)(position + 2)) << 16 | data_word(position), 0,
                      (uint16_t)(entry - 2 - 8 - 4), 0);
     leave(entry);
 }
 
 LIFTED_FAR(crt_fgetpos) /* int fgetpos(FILE *stream, fpos_t *position) */
 {
-    uint16_t entry = enter(), position = arg_at(entry, 1);
-    uint32_t value = stream_tell(arg_at(entry, 0));
+    uint16_t entry = enter(), position = arg_far_at(entry, 1);
+    uint32_t value = stream_tell(arg_far_at(entry, 0));
     leave(entry);
     set_data_word(position, (uint16_t)value);
     set_data_word((uint16_t)(position + 2), (uint16_t)(value >> 16));
@@ -1850,7 +1848,7 @@ LIFTED_FAR(crt_fgetpos) /* int fgetpos(FILE *stream, fpos_t *position) */
 
 LIFTED_FAR(crt_rewind) /* void rewind(FILE *stream) */
 {
-    uint16_t entry = enter(), stream = arg_at(entry, 0);
+    uint16_t entry = enter(), stream = arg_far_at(entry, 0);
     uint16_t handle = stream_handle(stream);
     stream_flush(stream, (uint16_t)(entry - 12));
     set_handle_flags(handle, handle_flags(handle) & (uint8_t)~HANDLE_EOF);
@@ -1879,7 +1877,7 @@ static uint16_t stream_set_buffer(uint16_t stream, uint16_t buffer, uint16_t mod
     } else if (!buffer) {
         buffer = heap_allocate(size);
         if (update_arguments)
-            set_arg_at(entry, 1, buffer);
+            set_arg_far_at(entry, 1, buffer);
         if (!buffer)
             return 0xFFFF;
         set_stream_flags(stream, (stream_flags(stream) & (uint8_t)~STREAM_UNBUFFERED) | STREAM_MY_BUFFER);
@@ -1890,8 +1888,8 @@ static uint16_t stream_set_buffer(uint16_t stream, uint16_t buffer, uint16_t mod
         set_data_byte(extra, EXTRA_USER_BUFFER);
     }
     if (update_arguments) {
-        set_arg_at(entry, 1, buffer);
-        set_arg_at(entry, 3, size);
+        set_arg_far_at(entry, 1, buffer);
+        set_arg_far_at(entry, 3, size);
     }
     set_data_word((uint16_t)(extra + EXTRA_BUFFER_SIZE), size);
     set_stream_word(stream, FILE_BASE, buffer);
@@ -1904,7 +1902,7 @@ LIFTED_FAR(crt_setvbuf) /* int setvbuf(FILE *stream, char *buffer, int mode, siz
 {
     uint16_t entry = enter();
     uint16_t si = SI, di = DI;
-    AX = stream_set_buffer(arg_at(entry, 0), arg_at(entry, 1), arg_at(entry, 2), arg_at(entry, 3), entry, 1);
+    AX = stream_set_buffer(arg_far_at(entry, 0), arg_far_at(entry, 1), arg_far_at(entry, 2), arg_far_at(entry, 3), entry, 1);
     SI = si;
     DI = di;
     leave(entry);
@@ -1913,7 +1911,7 @@ LIFTED_FAR(crt_setvbuf) /* int setvbuf(FILE *stream, char *buffer, int mode, siz
 LIFTED_FAR(crt_setbuf) /* void setbuf(FILE *stream, char *buffer) */
 {
     uint16_t entry = enter();
-    uint16_t stream = arg_at(entry, 0), buffer = arg_at(entry, 1);
+    uint16_t stream = arg_far_at(entry, 0), buffer = arg_far_at(entry, 1);
     uint16_t si = SI, di = DI;
     AX = buffer ? stream_set_buffer(stream, buffer, 0, 0x200, (uint16_t)(entry - 14), 0)
                 : stream_set_buffer(stream, 0, 4, 0, (uint16_t)(entry - 14), 0);
@@ -2425,13 +2423,13 @@ static uint16_t call_output(uint16_t stream, uint16_t format, uint16_t arguments
 LIFTED_FAR(crt_sprintf) /* int sprintf(char *buffer, const char *format, ...) */
 {
     uint16_t entry = enter();
-    uint16_t buffer = arg_at(entry, 0);
+    uint16_t buffer = arg_far_at(entry, 0);
     set_stream_flags(STRING_STREAM, STREAM_STRING | STREAM_WRITE);
     set_stream_word(STRING_STREAM, FILE_BASE, buffer);
     set_stream_word(STRING_STREAM, FILE_PTR, buffer);
     set_stream_word(STRING_STREAM, FILE_COUNT, 0x7FFF);
     uint16_t si = SI, di = DI;
-    uint16_t result = call_output(STRING_STREAM, arg_at(entry, 1), (uint16_t)(entry + 8), (uint16_t)(entry - 8));
+    uint16_t result = call_output(STRING_STREAM, arg_far_at(entry, 1), (uint16_t)(entry + 8), (uint16_t)(entry - 8));
     SI = si;
     DI = di;
     stream_put(0, STRING_STREAM, (uint16_t)(entry - 6));
@@ -2454,14 +2452,14 @@ static uint16_t print_to(uint16_t stream, uint16_t format, uint16_t arguments, u
 LIFTED_FAR(crt_printf) /* int printf(const char *format, ...) */
 {
     uint16_t entry = enter();
-    AX = print_to(STDOUT, arg_at(entry, 0), (uint16_t)(entry + 6), entry);
+    AX = print_to(STDOUT, arg_far_at(entry, 0), (uint16_t)(entry + 6), entry);
     leave(entry);
 }
 
 LIFTED_FAR(crt_fprintf) /* int fprintf(FILE *stream, const char *format, ...) */
 {
     uint16_t entry = enter();
-    AX = print_to(arg_at(entry, 0), arg_at(entry, 1), (uint16_t)(entry + 8), entry);
+    AX = print_to(arg_far_at(entry, 0), arg_far_at(entry, 1), (uint16_t)(entry + 8), entry);
     leave(entry);
 }
 
@@ -2545,7 +2543,7 @@ LIFTED_FAR(crt_stackavail) /* size_t stackavail(void) */
 
 LIFTED_FAR(crt_filelength) /* long filelength(int handle) */
 {
-    uint16_t entry = enter(), handle = arg_at(entry, 0);
+    uint16_t entry = enter(), handle = arg_far_at(entry, 0);
     uint32_t result;
     if ((int16_t)handle < 0 || (int16_t)handle >= (int16_t)data_word(HANDLE_COUNT)) {
         set_data_word(CRT_ERRNO, EBADF);

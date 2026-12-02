@@ -8,6 +8,7 @@
  * keys (the arrows, the keypad's digits, Tab) move the selection, Return or a click opens the
  * entry's page; Escape or (Exit) leaves. pedia_browse waits for the player: not checked. */
 #include "pedia.h"
+#include "helpers.h"
 
 enum {
     PEDIA_MAXIMUM_ENTRIES = 0xd8,
@@ -60,7 +61,7 @@ LIFTED_FAR(pedia_allocate_entries) /* int (void) */
     if (failed)
         call_far_function(pedia_free_entries, 0);
     AX = failed;
-    pedia_frame_leave();
+    frame_leave();
 }
 
 LIFTED_FAR(pedia_add_entry) /* void (int name, char kind, char subtype) */
@@ -116,7 +117,7 @@ LIFTED_FAR(pedia_sort_entries) /* void (void) */
         }
     } while (swapped);
     return_nothing();
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* Where entry n is in the index: its x and y (near pointers), -1 when its column is not shown.
@@ -152,7 +153,7 @@ LIFTED_FAR(pedia_entry_at_mouse) /* int (void) */
             found = i;
     }
     AX = (uint16_t)found;
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* The entry's name into the text (a forested terrain: with "Forest"). */
@@ -168,7 +169,7 @@ LIFTED_FAR(pedia_entry_name) /* void (int n, char *text) */
         text_call(text_append_space, text);
         text_table_string(text, data_word(OTHER_NAMES));
     }
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* The entries of a kind (left out: the terrain types 16 to 23, the expert teacher, the second and third
@@ -205,12 +206,12 @@ LIFTED_FAR(pedia_fill_category) /* void (int kind) */
             call_far_function(pedia_add_entry, 3, data_word((uint16_t)(FATHERS + i * FATHER_SIZE)), 5, (uint16_t)i);
         break;
     case 6:
-        for (int16_t i = 0; i < (int16_t)data_word(PEDIA_MISC_COUNT); i++)
-            call_far_function(pedia_add_entry, 3, data_word((uint16_t)(PEDIA_MISC_NAMES + 2 * i)), 6, (uint16_t)i);
+        for (int16_t i = 0; i < (int16_t)data_word(PEDIA_CONCEPT_COUNT); i++)
+            call_far_function(pedia_add_entry, 3, data_word((uint16_t)(PEDIA_CONCEPT_NAMES + 2 * i)), 6, (uint16_t)i);
         break;
     }
     return_nothing();
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* ---- the index ---- */
@@ -273,7 +274,7 @@ LIFTED_FAR(pedia_draw_index) /* void (int selected, int show) */
     call_far_function(tiny_text_draw_right_aligned, 5, AX, DX, 0x13b, 5, colour);
     if (RW(SS, (uint16_t)(BP + 8)))
         show_rectangle(0, 0, 0x140, 0xc8);
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* ---- browsing ---- */
@@ -281,7 +282,7 @@ LIFTED_FAR(pedia_draw_index) /* void (int selected, int show) */
 static void show_entry(int16_t kind, uint16_t subtype)
 {
     static const RecompFn pages[7] = {pedia_show_cargo, pedia_show_unit, pedia_show_terrain, pedia_show_job,
-                                      pedia_show_building, pedia_show_father, pedia_show_misc};
+                                      pedia_show_building, pedia_show_father, pedia_show_concept};
     if (kind >= 0 && kind <= 6)
         call_far_function(pages[kind], 1, subtype);
 }
@@ -399,5 +400,5 @@ LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
         }
     }
     call_far_function(pedia_free_entries, 0);
-    pedia_frame_leave();
+    frame_leave();
 }

@@ -761,7 +761,7 @@ static const DataItem items[] = {
     ZERO(0x083a, 4), /* MOUSE_ARROW_SPRITES: far pointer: the sheet whose sprite 1 is the pointer */
     ZERO(0x083e, 4), /* ICON_SPRITES: ICONS.SS */
     ZERO(0x0842, 4), /* BUILDING_SPRITES: BUILDING.SS */
-    ZERO(0x0846, 2), /* PEDIA_MISC_COUNT: word: their number */
+    ZERO(0x0846, 2), /* PEDIA_CONCEPT_COUNT: word: their number */
     BYTES(0x0848, nation_colors_0848), /* NATION_COLORS: a byte per nation: its colour (the minimap's dots) */
     BYTES(0x0864, ai_factory_chains_0864), /* AI_FACTORY_CHAINS */
     STRING(0x087c, "GAME"), /* GAME_TEXT_FILE */

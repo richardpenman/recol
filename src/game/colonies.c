@@ -2,8 +2,7 @@
  * the selected colony (colony_select). */
 #include "game.h"
 #include "lift.h"
-
-static uint16_t colony_record(int16_t colony) { return (uint16_t)(COLONIES + colony * COLONY_SIZE); }
+#include "helpers.h"
 
 LIFTED_FAR(colony_select) /* void (int colony) */
 {
@@ -100,13 +99,6 @@ LIFTED_FAR(job_name) /* int (int specialty): a string table index */
 LIFTED_FAR(expert_name) /* int (int specialty): a string table index */
 {
     AX = job_field(JOB_EXPERT_NAME);
-}
-
-static uint16_t selected_colony(void) { return data_word(SELECTED_COLONY_RECORD); }
-
-static int32_t data_long(uint16_t offset)
-{
-    return (int32_t)(data_word(offset) | (uint32_t)data_word((uint16_t)(offset + 2)) << 16);
 }
 
 /* The selected colony's sons of liberty, in percent: 20 more with Simon Bolivar (for a human
@@ -218,12 +210,6 @@ LIFTED_FAR(unit_job) /* int (int unit): the job of a unit standing in a colony, 
 LIFTED_FAR(job_unit_type) /* int (int job) */
 {
     AX = (uint16_t)(int16_t)(int8_t)data_byte((uint16_t)(JOB_UNIT_TYPES + (int16_t)arg_far(0)));
-}
-
-static int16_t next_unit_on_tile(int16_t unit)
-{
-    AX = (uint16_t)unit;
-    return (int16_t)call_far_function(unit_next_on_tile, 0);
 }
 
 /* The n-th unit (from 0) standing on the selected colony's tile that could join it, or -1. */
@@ -622,23 +608,6 @@ LIFTED_FAR(resource_production_bonus) /* int (int resource, int job) */
 
 /* ---- the tiles and units around the selected colony ---- */
 
-static uint8_t colony_byte(int16_t colony, uint16_t field) { return data_byte((uint16_t)(colony_record(colony) + field)); }
-static uint8_t selected_byte(uint16_t field) { return data_byte((uint16_t)(selected_colony() + field)); }
-static uint8_t unit_type_of(int16_t unit) { return data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE)); }
-static uint8_t unit_type_byte(int16_t unit, uint16_t field)
-{
-    return data_byte((uint16_t)(UNIT_TYPES + unit_type_of(unit) * UNIT_TYPE_SIZE + field));
-}
-
-static int16_t stack_at(int16_t x, int16_t y)
-{
-    AX = (uint16_t)x;
-    DX = (uint16_t)y;
-    return (int16_t)call_far_function(unit_stack_at, 0);
-}
-
-static int16_t abs16(int16_t value) { return value > 0 ? value : (int16_t)-value; }
-
 /* Whether a water tile is next to the tile (an inner one); the one of the smallest region number
  * (0 counted as 16; the first of them) is left at WATER_NEIGHBOUR_X/Y. */
 LIFTED_FAR(tile_next_to_water) /* int (int x, int y) */
@@ -703,7 +672,7 @@ LIFTED_FAR(selected_colony_covers_tile) /* int (int x, int y) */
     if (call_far_function(map_is_inner_tile, 2, arg_far(0), arg_far(1))) {
         uint16_t level = call_far_function(selected_colony_town_hall_level, 0);
         int16_t count = data_byte((uint16_t)(TOWN_HALL_TILE_COUNTS + level));
-        uint8_t x = selected_byte(COLONY_X), y = selected_byte(COLONY_Y);
+        uint8_t x = selected_colony_byte(COLONY_X), y = selected_colony_byte(COLONY_Y);
         if (x == (uint8_t)arg_far(0) && y == (uint8_t)arg_far(1))
             covered = 1;
         for (int16_t tile = 0; !covered && tile < count; tile++)
@@ -719,12 +688,12 @@ LIFTED_FAR(selected_colony_covers_tile) /* int (int x, int y) */
 LIFTED_FAR(selected_colony_count_tile_units) /* void (void) */
 {
     int16_t colonists = 0, units = 0, non_carriers = 0;
-    int16_t first = stack_at(selected_byte(COLONY_X), selected_byte(COLONY_Y));
+    int16_t first = stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
     set_data_word(SELECTED_COLONY_TILE_UNITS, (uint16_t)first);
     for (int16_t unit = first; unit >= 0; unit = next_unit_on_tile(unit)) {
         if (call_far_function(unit_can_join_colony, 1, (uint16_t)unit))
             colonists++;
-        if (!unit_type_byte(unit, UNIT_TYPE_CARGO))
+        if (!unit_type_byte_of_unit(unit, UNIT_TYPE_CARGO))
             non_carriers++;
         units++;
     }
@@ -746,9 +715,9 @@ LIFTED_FAR(selected_colony_count_tile_units) /* void (void) */
 LIFTED_FAR(selected_colony_count_carriers) /* int (void) */
 {
     int16_t count = 0;
-    for (int16_t unit = stack_at(selected_byte(COLONY_X), selected_byte(COLONY_Y)); unit >= 0;
+    for (int16_t unit = stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)); unit >= 0;
          unit = next_unit_on_tile(unit))
-        if (unit_type_byte(unit, UNIT_TYPE_CARGO))
+        if (unit_type_byte_of_unit(unit, UNIT_TYPE_CARGO))
             count++;
     AX = (uint16_t)count;
 }
@@ -781,7 +750,7 @@ LIFTED_FAR(selected_colony_tile_in_reach) /* int (int dx_plus_2, int dy_plus_2) 
         occupant < EUROPEAN_NATION_COUNT) {
         for (int16_t unit = stack_at(x, y); unit >= 0; unit = next_unit_on_tile(unit)) {
             uint16_t unit_record = (uint16_t)(UNITS + unit * UNIT_SIZE);
-            int counts = unit_type_byte(unit, UNIT_TYPE_ATTACK) > 1;
+            int counts = unit_type_byte_of_unit(unit, UNIT_TYPE_ATTACK) > 1;
             if (!counts && unit_type_of(unit) == PIONEER) {
                 uint8_t owner = data_byte((uint16_t)(unit_record + UNIT_NATION)) & 0x0f;
                 counts = owner < EUROPEAN_NATION_COUNT &&
@@ -855,7 +824,7 @@ LIFTED_FAR(selected_colony_place_field_workers) /* void (void) */
     uint8_t placed[128] = {0};
     return_nothing();
     for (int8_t tile = 0; tile < COLONY_TILES; tile++) {
-        int8_t worker = (int8_t)selected_byte((uint16_t)(COLONY_TILE_WORKERS + tile));
+        int8_t worker = (int8_t)selected_colony_byte((uint16_t)(COLONY_TILE_WORKERS + tile));
         if (worker >= 0)
             placed[worker] = 1;
     }
@@ -1003,7 +972,7 @@ LIFTED_FAR(selected_colony_colonist_icon) /* int (int colonist) */
                                                   (uint16_t)((int16_t)arg_far(0) - population()));
         set_arg_far(0, (uint16_t)unit);
         if (unit_type_of(unit) == CONTINENTAL_ARMY || unit_type_of(unit) == CONTINENTAL_CAVALRY)
-            icon = unit_type_byte(unit, UNIT_TYPE_ICON);
+            icon = unit_type_byte_of_unit(unit, UNIT_TYPE_ICON);
     }
     AX = icon;
 }
@@ -1067,8 +1036,6 @@ LIFTED_FAR(colony_food_for_new_colonist) /* int (int *icons, int *row) */
 }
 
 /* ---- the selected colony's goods ---- */
-
-static int16_t production_of(int16_t cargo) { return (int16_t)data_word((uint16_t)(PRODUCTION + cargo * 2)); }
 
 /* What the colony makes of the goods less what it uses, less the raw goods missing for it (their
  * DEMAND_BEYOND_STOCK, in *missing_raw when not NULL). */
@@ -1196,12 +1163,7 @@ LIFTED_FAR(selected_colony_nth_buildable) /* int (int n) */
 
 /* ---- colonists at work ---- */
 
-static int is_human_nation(uint16_t nation)
-{
-    return nation < EUROPEAN_NATION_COUNT && data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0;
-}
-
-static uint8_t selected_nation(void) { return selected_byte(COLONY_NATION); }
+static uint8_t selected_nation(void) { return selected_colony_byte(COLONY_NATION); }
 
 static uint16_t has_selected_building(uint16_t building)
 {
@@ -1210,13 +1172,6 @@ static uint16_t has_selected_building(uint16_t building)
 
 static uint16_t goods_address(int16_t cargo) { return (uint16_t)(selected_colony() + COLONY_GOODS + cargo * 2); }
 
-/* Room on the emulated stack below the replacement's, for the arrays the originals keep in their
- * frames and pass to other functions. */
-static uint16_t stack_scratch(uint16_t bytes)
-{
-    SP = (uint16_t)(SP - bytes);
-    return SP;
-}
 static void stack_scratch_free(uint16_t bytes) { SP = (uint16_t)(SP + bytes); }
 
 /* Puts a colonist (-1: none) on a tile around the selected colony (offset plus 2). On a tile
@@ -1228,7 +1183,7 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
 {
     int16_t dx = (int16_t)arg_far(0), dy = (int16_t)arg_far(1);
     int16_t tile = (int16_t)call_far_function(colony_tile_number, 2, (uint16_t)dx, (uint16_t)dy);
-    uint16_t region = call_far_function(map_land_region, 2, selected_byte(COLONY_X), selected_byte(COLONY_Y));
+    uint16_t region = call_far_function(map_land_region, 2, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
     return_nothing();
     if (tile < 0)
         return;
@@ -1237,7 +1192,7 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
     AX = (uint16_t)((AX & 0xff00) | colonist);
     if ((int8_t)colonist < 0 || data_byte(COLONY_TRIAL_PLACEMENT))
         return;
-    int16_t y = (int16_t)(selected_byte(COLONY_Y) + dy - 2), x = (int16_t)(selected_byte(COLONY_X) + dx - 2);
+    int16_t y = (int16_t)(selected_colony_byte(COLONY_Y) + dy - 2), x = (int16_t)(selected_colony_byte(COLONY_X) + dx - 2);
     if ((int16_t)call_far_function(map_unit_nation, 2, (uint16_t)x, (uint16_t)y) < 0 &&
         (int16_t)call_far_function(map_settlement_nation, 2, (uint16_t)x, (uint16_t)y) < 0)
         call_far_function(map_set_occupant_nation, 3, (uint16_t)x, (uint16_t)y, selected_nation());
@@ -1246,7 +1201,7 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
     if (claim >= 0) {
         call_far_function(village_find_nearest, 4, (uint16_t)x, (uint16_t)y, 0xffff, region);
         int16_t price = 0;
-        if (!is_human_nation(selected_nation())) {
+        if (!is_human_european(selected_nation())) {
             price = (int16_t)call_far_function(village_land_price, 4, data_word(SELECTED_VILLAGE), selected_nation(),
                                                (uint16_t)x, (uint16_t)y);
             call_far_function(nation_gold, 1, selected_nation());
@@ -1287,12 +1242,12 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
  * a claimed tile in reach where no one is. */
 LIFTED_FAR(selected_colony_compute_native_claims) /* void (void) */
 {
-    uint16_t region = call_far_function(map_land_region, 2, selected_byte(COLONY_X), selected_byte(COLONY_Y));
+    uint16_t region = call_far_function(map_land_region, 2, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
     call_far_function(selected_colony_cache_tiles_in_reach, 0);
     for (int16_t dy = 0; dy < 5; dy++)
         for (int16_t dx = 0; dx < 5; dx++) {
             int16_t claim = -1;
-            int16_t x = (int16_t)(selected_byte(COLONY_X) + dx - 2), y = (int16_t)(selected_byte(COLONY_Y) + dy - 2);
+            int16_t x = (int16_t)(selected_colony_byte(COLONY_X) + dx - 2), y = (int16_t)(selected_colony_byte(COLONY_Y) + dy - 2);
             if (call_far_function(map_is_inner_tile, 2, (uint16_t)x, (uint16_t)y) &&
                 (int16_t)call_far_function(village_find_nearest, 4, (uint16_t)x, (uint16_t)y, 0xffff, region) >= 0 &&
                 (int16_t)data_word(NEAREST_DISTANCE) <=
@@ -1327,14 +1282,14 @@ static int16_t production_bonus(void)
 {
     int16_t liberty = (int16_t)call_far_function(selected_colony_liberty_percent, 0);
     int16_t tories = (int16_t)((int16_t)((int16_t)(100 - liberty) * population() + 50) / 100);
-    int human = is_human_nation(selected_nation());
+    int human = is_human_european(selected_nation());
     int16_t divisor = human ? (int16_t)(10 - data_byte(DIFFICULTY)) : 10;
     if (!human)
         tories = 0;
     int16_t bonus = (int16_t)-(tories / divisor);
-    if (selected_byte(COLONY_FLAGS) & 4)
+    if (selected_colony_byte(COLONY_FLAGS) & 4)
         bonus++;
-    if (selected_byte(COLONY_FLAGS) & 2)
+    if (selected_colony_byte(COLONY_FLAGS) & 2)
         bonus++;
     return bonus;
 }
@@ -1350,7 +1305,7 @@ LIFTED_FAR(selected_colony_tile_production) /* int (int dx_plus_2, int dy_plus_2
 {
     int16_t dx = (int16_t)arg_far(0), dy = (int16_t)arg_far(1);
     uint16_t job_pointer = arg_far(2);
-    uint16_t specialty_address = stack_scratch(2);
+    uint16_t specialty_address = stack_reserve(2);
     int16_t job = (int16_t)call_far_function(selected_colony_tile_worker_job, 3, (uint16_t)dx, (uint16_t)dy,
                                              specialty_address);
     stack_scratch_free(2);
@@ -1359,7 +1314,7 @@ LIFTED_FAR(selected_colony_tile_production) /* int (int dx_plus_2, int dy_plus_2
         AX = 0;
         return;
     }
-    int16_t y = (int16_t)(selected_byte(COLONY_Y) + dy - 2), x = (int16_t)(selected_byte(COLONY_X) + dx - 2);
+    int16_t y = (int16_t)(selected_colony_byte(COLONY_Y) + dy - 2), x = (int16_t)(selected_colony_byte(COLONY_X) + dx - 2);
     uint8_t terrain = (uint8_t)call_far_function(map_terrain, 2, (uint16_t)x, (uint16_t)y);
     int16_t type = (int16_t)call_far_function(terrain_type_of, 1, terrain);
     int16_t resource = (int16_t)call_far_function(map_special_resource, 2, (uint16_t)x, (uint16_t)y);
@@ -1480,7 +1435,7 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
 {
     set_data_byte(FISHERMEN_FOOD, 0);
     set_data_byte(RESOURCE_MINING, 0);
-    int16_t x = selected_byte(COLONY_X), y = selected_byte(COLONY_Y);
+    int16_t x = selected_colony_byte(COLONY_X), y = selected_colony_byte(COLONY_Y);
     int16_t type = (int16_t)call_far_function(map_terrain_type, 2, (uint16_t)x, (uint16_t)y);
     uint8_t food;
     if (type == TERRAIN_ARCTIC)
@@ -1502,9 +1457,9 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
     uint8_t river = terrain & TERRAIN_RIVER ? (terrain & TERRAIN_MAJOR_RIVER ? 2 : 1) : 0;
     if (resource == OASIS || resource == GAME || resource == WHEAT)
         food = (uint8_t)(food + 2);
-    if (selected_byte(COLONY_FLAGS) & 4)
+    if (selected_colony_byte(COLONY_FLAGS) & 4)
         food++;
-    if (selected_byte(COLONY_FLAGS) & 2)
+    if (selected_colony_byte(COLONY_FLAGS) & 2)
         food++;
     set_data_byte(COLONY_TILE_FOOD, food);
     int8_t other = -1, other_amount = 0;
@@ -1523,9 +1478,9 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
         if (data_byte(DIFFICULTY) == 0)
             other_amount++;
         other_amount = (int8_t)(other_amount + river);
-        if (selected_byte(COLONY_FLAGS) & 4)
+        if (selected_colony_byte(COLONY_FLAGS) & 4)
             other_amount++;
-        if (selected_byte(COLONY_FLAGS) & 2)
+        if (selected_colony_byte(COLONY_FLAGS) & 2)
             other_amount++;
     }
     set_data_byte(COLONY_TILE_OTHER_CARGO, (uint8_t)other);
@@ -1535,7 +1490,7 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
     add_production(FOOD, food);
     if (other >= 0)
         add_production(other, other_amount);
-    uint16_t out = stack_scratch(2);
+    uint16_t out = stack_reserve(2);
     for (int16_t dy = 0; dy < 5; dy++)
         for (int16_t dx = 0; dx < 5; dx++) {
             int16_t amount =
@@ -1544,7 +1499,7 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
             if (job < 0)
                 continue;
             int16_t worker = (int8_t)call_far_function(selected_colony_tile_worker, 2, (uint16_t)dx, (uint16_t)dy);
-            if (selected_byte((uint16_t)(COLONY_JOBS + worker)) == EXPERT_FISHERMAN)
+            if (selected_colony_byte((uint16_t)(COLONY_JOBS + worker)) == EXPERT_FISHERMAN)
                 set_data_byte(FISHERMEN_FOOD, (uint8_t)(data_byte(FISHERMEN_FOOD) + amount));
             add_production(job, amount);
         }
@@ -1572,7 +1527,7 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
         add_production(bells, (int16_t)((uint16_t)(tax * data_word(bells_address)) / 100));
     }
     if (call_far_function(nation_has_founding_father, 2, selected_nation(), SIMON_BOLIVAR) &&
-        !is_human_nation(selected_nation()))
+        !is_human_european(selected_nation()))
         add_production(bells, (int16_t)((population() + 3) / 5));
     add_production(bells, data_byte(EXTRA_BELLS));
     if (has_selected_building(NEWSPAPER))
@@ -1696,7 +1651,7 @@ LIFTED_FAR(selected_colony_job_availability) /* int (int job) */
         AX = (uint16_t)result;
         return;
     }
-    uint16_t cargoes = stack_scratch(16);
+    uint16_t cargoes = stack_reserve(16);
     int16_t count = (int16_t)call_far_function(job_equipment_cargoes, 2, cargoes, (uint16_t)job);
     int16_t specialty =
         (int16_t)call_far_function(selected_colony_colonist_specialty, 1, data_word(COLONY_SCREEN_SELECTED_COLONIST));
@@ -1733,7 +1688,7 @@ LIFTED_FAR(selected_colony_can_build) /* int (int item) */
 {
     int16_t item = (int16_t)arg_far(0);
     uint16_t ok = 1;
-    uint16_t index_address = stack_scratch(2);
+    uint16_t index_address = stack_reserve(2);
     int16_t kind = (int16_t)call_far_function(production_decode, 2, (uint16_t)item, index_address);
     int16_t index = (int16_t)data_word(index_address);
     stack_scratch_free(2);
@@ -1743,7 +1698,7 @@ LIFTED_FAR(selected_colony_can_build) /* int (int item) */
     }
     if (kind == PRODUCING_BUILDING) {
         uint16_t record = (uint16_t)(BUILDINGS + index * BUILDING_SIZE);
-        if ((int8_t)data_byte((uint16_t)(record + BUILDING_MINIMUM_POPULATION)) > (int8_t)selected_byte(COLONY_POPULATION))
+        if ((int8_t)data_byte((uint16_t)(record + BUILDING_MINIMUM_POPULATION)) > (int8_t)selected_colony_byte(COLONY_POPULATION))
             ok = 0;
         int16_t previous = (int8_t)data_byte((uint16_t)(record + BUILDING_PREVIOUS_LEVEL));
         if (previous >= 0 && !has_selected_building((uint16_t)previous))
@@ -1755,8 +1710,8 @@ LIFTED_FAR(selected_colony_can_build) /* int (int item) */
             int16_t count = data_byte((uint16_t)(TOWN_HALL_TILE_COUNTS + level));
             int found = 0;
             for (int16_t tile = 0; !found && tile < count; tile++) {
-                int16_t y = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DY + tile)) + selected_byte(COLONY_Y));
-                int16_t x = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DX + tile)) + selected_byte(COLONY_X));
+                int16_t y = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DY + tile)) + selected_colony_byte(COLONY_Y));
+                int16_t x = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DX + tile)) + selected_colony_byte(COLONY_X));
                 if (call_far_function(map_is_inner_tile, 2, (uint16_t)x, (uint16_t)y) &&
                     call_far_function(map_is_water, 2, (uint16_t)x, (uint16_t)y))
                     found = 1;
@@ -1764,7 +1719,7 @@ LIFTED_FAR(selected_colony_can_build) /* int (int item) */
             if (!found)
                 ok = 0;
         }
-        if (index == DRYDOCK && !(selected_byte(COLONY_FLAGS) & COLONY_FLAG_COASTAL))
+        if (index == DRYDOCK && !(selected_colony_byte(COLONY_FLAGS) & COLONY_FLAG_COASTAL))
             ok = 0;
         if (index == CUSTOM_HOUSE && !call_far_function(nation_has_founding_father, 2, selected_nation(), PETER_STUYVESANT))
             ok = 0;
@@ -1795,7 +1750,7 @@ LIFTED_FAR(selected_colony_can_build) /* int (int item) */
                 ok = 0;
         }
     }
-    if (selected_byte(COLONY_PRODUCING) == (uint8_t)item &&
+    if (selected_colony_byte(COLONY_PRODUCING) == (uint8_t)item &&
         (data_byte((uint16_t)(UNITS + item * UNIT_SIZE + UNIT_TYPE)) != SOLDIER || !has_selected_building((uint16_t)index)))
         ok = 1;
     AX = ok;
@@ -1811,7 +1766,7 @@ LIFTED_FAR(selected_colony_set_colonist_job) /* int (int colonist, int job) */
 {
     uint16_t result = RW(SS, (uint16_t)(SP - 0x2c));
     int16_t colonist = (int16_t)arg_far(0), job = (int16_t)arg_far(1);
-    uint16_t cargoes = stack_scratch(16);
+    uint16_t cargoes = stack_reserve(16);
     int16_t old_job = (int16_t)call_far_function(selected_colony_colonist_job, 1, (uint16_t)colonist);
     int16_t count = (int16_t)call_far_function(job_equipment_cargoes, 2, cargoes, (uint16_t)old_job);
     for (int16_t i = 0; i < count; i++) {
@@ -1846,7 +1801,7 @@ LIFTED_FAR(selected_colony_set_colonist_job) /* int (int colonist, int job) */
         break;
     case 2:     /* a colonist of the colony goes outside */
         unit = (int16_t)call_far_function(unit_create, 4, call_far_function(job_unit_type, 1, (uint16_t)job),
-                                          selected_nation(), selected_byte(COLONY_X), selected_byte(COLONY_Y));
+                                          selected_nation(), selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
         if (unit < 0)
             break;
         call_far_function(unit_use_up_moves, 1, (uint16_t)unit);
@@ -1859,7 +1814,7 @@ LIFTED_FAR(selected_colony_set_colonist_job) /* int (int colonist, int job) */
         call_far_function(selected_colony_count_tile_units, 0);
         break;
     default:    /* a unit outside joins the colony */
-        if ((int8_t)selected_byte(COLONY_POPULATION) >= 32)
+        if ((int8_t)selected_colony_byte(COLONY_POPULATION) >= 32)
             break;
         unit = (int16_t)call_far_function(selected_colony_tile_colonist, 1, (uint16_t)(colonist - population()));
         {
@@ -1875,7 +1830,7 @@ LIFTED_FAR(selected_colony_set_colonist_job) /* int (int colonist, int job) */
                           (uint16_t)(int16_t)(int8_t)data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_SPECIALTY)));
         call_far_function(unit_delete, 1, (uint16_t)unit);
         result = (uint16_t)joined;
-        if ((int8_t)selected_byte(COLONY_POPULATION) >= 3 && !data_word(COLONY_SCREEN_JOB_MENU_OPEN) &&
+        if ((int8_t)selected_colony_byte(COLONY_POPULATION) >= 3 && !data_word(COLONY_SCREEN_JOB_MENU_OPEN) &&
             call_far_function(nation_has_founding_father, 2, selected_nation(), SIEUR_DE_LA_SALLE))
             call_far_function(selected_colony_set_building, 2, STOCKADE, 1);
         call_far_function(selected_colony_count_tile_units, 0);
@@ -1888,7 +1843,7 @@ LIFTED_FAR(selected_colony_set_colonist_job) /* int (int colonist, int job) */
         set_data_word(goods_address(cargo), left & 0x8000 ? 0 : left);
     }
     stack_scratch_free(16);
-    if (selected_byte(COLONY_POPULATION) == 0)
+    if (selected_colony_byte(COLONY_POPULATION) == 0)
         set_data_word(COLONY_SCREEN_DELETE_COLONY, 1);
     AX = result;
 }

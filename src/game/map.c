@@ -2,9 +2,7 @@
  * each layer in its own block of memory, reached by a far pointer in the data segment. */
 #include "game.h"
 #include "lift.h"
-
-static int16_t map_width(void) { return (int16_t)data_word(MAP_WIDTH); }
-static int16_t map_height(void) { return (int16_t)data_word(MAP_HEIGHT); }
+#include "helpers.h"
 
 static FarPointer tile_pointer(uint16_t layer, int16_t x, int16_t y)
 {
@@ -255,14 +253,12 @@ LIFTED_FAR(map_terrain_between) /* int (int x, int y, int low, int high): the te
     AX = (uint16_t)terrain_between((int16_t)arg_far(0), (int16_t)arg_far(1), (uint8_t)arg_far(2), (uint8_t)arg_far(3));
 }
 
-static int8_t direction(uint16_t table, int i) { return (int8_t)data_byte((uint16_t)(table + i)); }
-
 LIFTED_FAR(map_count_neighbours_with_terrain_between) /* int (int x, int y, int low, int high) */
 {
     int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), count = 0;
     for (int i = 0; i < DIRECTION_COUNT; i++)
-        count = (int16_t)(count + terrain_between((int16_t)(x + direction(DIRECTION_DX, i)),
-                                                  (int16_t)(y + direction(DIRECTION_DY, i)),
+        count = (int16_t)(count + terrain_between((int16_t)(x + table_byte(DIRECTION_DX, i)),
+                                                  (int16_t)(y + table_byte(DIRECTION_DY, i)),
                                                   (uint8_t)arg_far(2), (uint8_t)arg_far(3)));
     AX = (uint16_t)count;
 }
@@ -271,7 +267,7 @@ LIFTED_FAR(map_count_neighbours_with_flags) /* int (int x, int y, int flags) */
 {
     int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), count = 0;
     for (int i = 0; i < DIRECTION_COUNT; i++) {
-        int16_t nx = (int16_t)(x + direction(DIRECTION_DX, i)), ny = (int16_t)(y + direction(DIRECTION_DY, i));
+        int16_t nx = (int16_t)(x + table_byte(DIRECTION_DX, i)), ny = (int16_t)(y + table_byte(DIRECTION_DY, i));
         count = (int16_t)(count + (is_inner_tile(nx, ny) && (tile_byte(MAP_FLAGS_LAYER, nx, ny) & (uint8_t)arg_far(2))));
     }
     AX = (uint16_t)count;
@@ -283,7 +279,7 @@ static int nation_adjacent(int16_t x, int16_t y, int16_t nation)
     if (!is_inner_tile(x, y))
         return 0;
     for (int i = 0; i < DIRECTION_COUNT; i++) {
-        int16_t nx = (int16_t)(x + direction(DIRECTION_DX, i)), ny = (int16_t)(y + direction(DIRECTION_DY, i));
+        int16_t nx = (int16_t)(x + table_byte(DIRECTION_DX, i)), ny = (int16_t)(y + table_byte(DIRECTION_DY, i));
         if (unit_nation_at(nx, ny) == nation ||
             (int16_t)call_far_function(map_colony_nation, 2, (uint16_t)nx, (uint16_t)ny) == nation)
             return 1;
@@ -334,9 +330,6 @@ LIFTED_FAR(map_offset_within_radius) /* int (int dx, int dy, int radius) */
     AX = (uint16_t)within;
 }
 
-static int16_t word_at(uint16_t offset) { return (int16_t)data_word(offset); }
-static void set_word(uint16_t offset, int16_t value) { set_data_word(offset, (uint16_t)value); }
-
 /* Works out the map view: its size in tiles (15 x 12 at zoom 0, the size doubling per zoom level,
  * or 5 x 5 for VIEW_SMALL), the tile size in pixels, its position (centred on VIEW_CENTRE_X/Y,
  * one tile inside the map's edges), margins when the map is smaller than the view, the area
@@ -347,7 +340,7 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     int16_t width = (int16_t)(15 << zoom), height = (int16_t)(12 << zoom);
     /* the resizable screen's map mode: as many tiles as fill the view's area (the last row
      * partly shown) */
-    int wide = wide_map_mode() && !word_at(VIEW_SMALL);
+    int wide = wide_map_mode() && !data_int(VIEW_SMALL);
     int tile = 16 >> zoom;
     if (wide) {
         /* (zoomed between the original levels, zoom.c: tiles of other sizes, the last column
@@ -360,7 +353,7 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     }
     int fine = wide && zoom_is_fine();
     int16_t full_width = width, full_height = height;
-    if (word_at(VIEW_SMALL)) {
+    if (data_int(VIEW_SMALL)) {
         width = height = 5;
         set_word(VIEW_ZOOM, 0);
     }
@@ -371,10 +364,10 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     int16_t tile_pixels = (int16_t)(!fine ? 16 >> zoom : zoom_full_size() ? 16 : tile);
     set_word(VIEW_TILE_PIXELS, tile_pixels);
     set_word(VIEW_TILE_PIXELS_COPY, tile_pixels);
-    int16_t map_width = word_at(MAP_WIDTH), map_height = word_at(MAP_HEIGHT);
-    int16_t left = (int16_t)(word_at(VIEW_CENTRE_X) - (width >> 1));
-    int16_t top = (int16_t)(word_at(VIEW_CENTRE_Y) - (height >> 1));
-    if (!word_at(VIEW_SMALL)) {
+    int16_t map_width = data_int(MAP_WIDTH), map_height = data_int(MAP_HEIGHT);
+    int16_t left = (int16_t)(data_int(VIEW_CENTRE_X) - (width >> 1));
+    int16_t top = (int16_t)(data_int(VIEW_CENTRE_Y) - (height >> 1));
+    if (!data_int(VIEW_SMALL)) {
         if (left < 1)
             left = 1;
         if (left > map_width - width - 1)
@@ -402,14 +395,14 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     set_word(VIEW_HEIGHT, height);
     set_word(VIEW_DRAW_LEFT, (int16_t)(left - 1));
     set_word(VIEW_DRAW_TOP, (int16_t)(top - 1));
-    if (!word_at(MAP_LARGE)) {
+    if (!data_int(MAP_LARGE)) {
         set_word(VIEW_DRAW_WIDTH, map_width);
         set_word(VIEW_DRAW_HEIGHT, map_height);
-    } else if (!word_at(VIEW_SMALL)) {
+    } else if (!data_int(VIEW_SMALL)) {
         set_word(VIEW_DRAW_WIDTH, (int16_t)(wide ? full_width + 2 : (15 << zoom) + 2));
         set_word(VIEW_DRAW_HEIGHT, (int16_t)(wide ? full_height + 2 : (12 << zoom) + 2));
     } else {
-        int16_t draw_left = word_at(VIEW_DRAW_LEFT), draw_top = word_at(VIEW_DRAW_TOP);
+        int16_t draw_left = data_int(VIEW_DRAW_LEFT), draw_top = data_int(VIEW_DRAW_TOP);
         int16_t right = (int16_t)(map_width - 1 > draw_left + 6 ? draw_left + 6 : map_width - 1);
         int16_t bottom = (int16_t)(map_height - 1 > draw_top + 6 ? draw_top + 6 : map_height - 1);
         if (draw_left < 0)
@@ -454,17 +447,17 @@ LIFTED_FAR(map_view_clip) /* void (int *left, int *top, int *right, int *bottom)
 LIFTED_FAR(map_view_clip_area) /* void (int *x, int *y, int *width, int *height) */
 {
     uint16_t px = arg_far(0), py = arg_far(1), pwidth = arg_far(2), pheight = arg_far(3);
-    int16_t right = (int16_t)(word_at(px) + word_at(pwidth) - 1), bottom = (int16_t)(word_at(py) + word_at(pheight) - 1);
-    if (right > word_at(VIEW_RIGHT))
-        right = word_at(VIEW_RIGHT);
-    if (word_at(px) < word_at(VIEW_LEFT))
-        set_word(px, word_at(VIEW_LEFT));
-    int16_t width = (int16_t)(right - word_at(px) + 1);
-    if (bottom > word_at(VIEW_BOTTOM))
-        bottom = word_at(VIEW_BOTTOM);
-    if (word_at(py) < word_at(VIEW_TOP))
-        set_word(py, word_at(VIEW_TOP));
-    int16_t height = (int16_t)(bottom - word_at(py) + 1);
+    int16_t right = (int16_t)(data_int(px) + data_int(pwidth) - 1), bottom = (int16_t)(data_int(py) + data_int(pheight) - 1);
+    if (right > data_int(VIEW_RIGHT))
+        right = data_int(VIEW_RIGHT);
+    if (data_int(px) < data_int(VIEW_LEFT))
+        set_word(px, data_int(VIEW_LEFT));
+    int16_t width = (int16_t)(right - data_int(px) + 1);
+    if (bottom > data_int(VIEW_BOTTOM))
+        bottom = data_int(VIEW_BOTTOM);
+    if (data_int(py) < data_int(VIEW_TOP))
+        set_word(py, data_int(VIEW_TOP));
+    int16_t height = (int16_t)(bottom - data_int(py) + 1);
     set_word(pwidth, width < 0 ? 0 : width);
     set_word(pheight, height < 0 ? 0 : height);
     AX = (uint16_t)(width < 0 ? 0 : width);
@@ -484,9 +477,9 @@ LIFTED_FAR(map_view_show) /* void (void) */
 /* Copies a rectangle of the map view (in tiles) to the display. */
 LIFTED_FAR(map_view_show_area) /* void (int x, int y, int width, int height) */
 {
-    int16_t tile_width = word_at(VIEW_TILE_PIXELS_COPY), tile_height = word_at(VIEW_TILE_PIXELS);
-    int16_t x = (int16_t)((word_at(VIEW_MARGIN_X) - word_at(VIEW_LEFT) + (int16_t)arg_far(0)) * tile_width);
-    int16_t y = (int16_t)((word_at(VIEW_MARGIN_Y) - word_at(VIEW_TOP) + (int16_t)arg_far(1)) * tile_height +
+    int16_t tile_width = data_int(VIEW_TILE_PIXELS_COPY), tile_height = data_int(VIEW_TILE_PIXELS);
+    int16_t x = (int16_t)((data_int(VIEW_MARGIN_X) - data_int(VIEW_LEFT) + (int16_t)arg_far(0)) * tile_width);
+    int16_t y = (int16_t)((data_int(VIEW_MARGIN_Y) - data_int(VIEW_TOP) + (int16_t)arg_far(1)) * tile_height +
                           VIEW_SCREEN_TOP);
     int16_t width = (int16_t)((int16_t)arg_far(2) * tile_width), height = (int16_t)((int16_t)arg_far(3) * tile_height);
     AX = BX = (uint16_t)x;

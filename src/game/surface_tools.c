@@ -18,27 +18,27 @@ LIFTED_FAR_POPPING(surface_replace_color, 14) /* int (int x in AX, int y in DX, 
     PUSH(SI);
     uint16_t x = AX, y = DX;
     BX = (uint16_t)(frame_arg(4) - BX);
-    slw(SKIP, BX);
-    slw(0xa, x);
-    slw(0xc, y);
+    set_local_word(SKIP, BX);
+    set_local_word(0xa, x);
+    set_local_word(0xc, y);
     CX = frame_arg(6) | frame_arg(5);
     AX = CX ? 1 : 0;
-    slw(HAS_PIXELS, AX);
+    set_local_word(HAS_PIXELS, AX);
     if (AX) {
         BX = (uint16_t)(BP + 0xc);
         AX = x;
         DX = y;
         call_far_function(surface_pixel_address, 0);
         call_far_function_popping(far_pointer_normalize, 2, AX, DX);
-        slw(POINTER, AX);
-        slw(POINTER - 2, DX);
+        set_local_word(POINTER, AX);
+        set_local_word(POINTER - 2, DX);
         DI = AX;
         ES = DX;
         AH = (uint8_t)frame_arg(1);
         AL = (uint8_t)frame_arg(0);
         SI = frame_arg(2);
         while (SI) {
-            DX = lw(WIDTH);
+            DX = local_word(WIDTH);
             CX = DX;
             uint32_t count = CX ? CX : 0x10000;
             for (uint32_t i = 0; i < count; i++) {
@@ -50,7 +50,7 @@ LIFTED_FAR_POPPING(surface_replace_color, 14) /* int (int x in AX, int y in DX, 
                 DI++;
             }
             CX = 0;
-            DI = (uint16_t)(DI + lw(SKIP));
+            DI = (uint16_t)(DI + local_word(SKIP));
             if (DI & 0x8000) {
                 DI = (uint16_t)(DI - 0x8000);
                 CX = (uint16_t)(ES + 0x800);
@@ -59,7 +59,7 @@ LIFTED_FAR_POPPING(surface_replace_color, 14) /* int (int x in AX, int y in DX, 
             SI--;
         }
     }
-    AX = lw(HAS_PIXELS);
+    AX = local_word(HAS_PIXELS);
     SI = POP();
     DI = POP();
     frame_leave();
@@ -76,7 +76,7 @@ LIFTED_FAR_POPPING(font_text_width, 8) /* int (int spacing in AX, char far *text
     PUSH(SI);
     FarPointer text = far_pointer(frame_arg(1), frame_arg(0));
     SI = text.offset;
-    slw(WIDTH, 0);
+    set_local_word(WIDTH, 0);
     if (RB(text.segment, SI)) {
         ES = frame_arg(3);
         do {
@@ -85,13 +85,13 @@ LIFTED_FAR_POPPING(font_text_width, 8) /* int (int spacing in AX, char far *text
             SI++;
             CX = RB(ES, (uint16_t)(DI + 2));
             if ((int16_t)CX > 0 && RB(text.segment, SI) != 0)
-                CX = (uint16_t)(CX + lw(SPACING));
-            slw(WIDTH, lw(WIDTH) + CX);
+                CX = (uint16_t)(CX + local_word(SPACING));
+            set_local_word(WIDTH, local_word(WIDTH) + CX);
         } while (RB(text.segment, SI));
     }
     AX = DATA_SEGMENT;
     DS = AX;
-    AX = lw(WIDTH);
+    AX = local_word(WIDTH);
     SI = POP();
     DI = POP();
     frame_leave();

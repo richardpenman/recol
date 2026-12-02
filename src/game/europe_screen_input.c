@@ -8,11 +8,7 @@
  *   docks' units 224, 120, 96, 59           ships bound for the New World from 73, expected from 2
  *   buttons 281, 89, 37, 32 (11 apart)      exit: europe_screen_area_at_mouse's area 11 */
 #include "europe_screen.h"
-
-static int mouse_in(int16_t x, int16_t y, int16_t width, int16_t height)
-{
-    return call_far_function(mouse_in_rectangle, 4, (uint16_t)x, (uint16_t)y, (uint16_t)width, (uint16_t)height) != 0;
-}
+#include "helpers.h"
 
 static int16_t nth_ship(int16_t n) { return (int16_t)call_far_function(europe_nth_ship, 1, (uint16_t)n); }
 static int16_t selected_ship(void) { return nth_ship((int16_t)data_word(EUROPE_SCREEN_SELECTED_SHIP)); }
@@ -24,7 +20,6 @@ static int tradable(int16_t cargo)
     return !boycotted(cargo) || call_far_function(europe_offer_lift_boycott, 1, (uint16_t)cargo) != 0;
 }
 static uint16_t shift_state(void) { return call_far_function(keyboard_shift_state, 0); }
-static int is_ship_type(uint8_t type) { return type >= CARAVEL && type <= MAN_O_WAR; }
 /* A ship that cannot leave: under repair (damaged artillery can, if one were here). */
 static int under_repair(int16_t unit)
 {
@@ -38,14 +33,6 @@ static void show_unit_in_pedia(int16_t unit)
 static void redraw(void) { call_far_function(europe_screen_redraw, 0); }
 static uint8_t market_cargo(void) { return data_byte(EUROPE_SCREEN_SELECTED_GOODS); }
 
-static FarPointer load_message(uint16_t section)
-{
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    call_far_function(message_load, 0);
-    return far_pointer(DX, AX);
-}
 static void free_message(FarPointer message)
 {
     if (message.segment | message.offset)
@@ -82,12 +69,12 @@ LIFTED_FAR_UNCHECKED(europe_ship_set_sail) /* void (int n) */
     set_unit_byte(ship, UNIT_ORDERS, ORDERS_NONE);
     call_far_function(ship_lift_with_passengers, 1, (uint16_t)ship);
     set_data_word(MESSAGE_ADVISOR, 0);
-    FarPointer message = load_message(SAIL_AWAY_SECTION);
+    FarPointer message = load_game_message(SAIL_AWAY_SECTION);
     if (message.segment | message.offset) {
         call_far_function(unit_stack_sort, 2, (uint16_t)ship, 0);
         AX = (uint16_t)ship;
         for (int16_t unit = (int16_t)call_far_function(unit_first_on_tile, 0); unit >= 0;
-             unit = europe_next_unit(unit)) {
+             unit = next_unit_on_tile(unit)) {
             AX = (uint16_t)unit;
             add_icon(message, call_far_function(unit_icon, 0));
         }
@@ -130,7 +117,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
                       data_word((uint16_t)(UNIT_TYPES + unit_byte(ship, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
     set_data_byte(text, 0);
     call_far_function(message_set_string, 3, 1, text, SS);
-    FarPointer message = load_message(EUROPE_SHIP_CLICK_SECTION);
+    FarPointer message = load_game_message(EUROPE_SHIP_CLICK_SECTION);
     if (message.segment | message.offset) {
         set_far_byte(message, 0xa, (uint8_t)(far_byte(message, 0xa) | 3));
         uint16_t failed = call_far_function(text_file_open_section, 2, GAME_TEXT_FILE, EUROPE_SHIP_OPTIONS_SECTION);
@@ -338,7 +325,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void (int area) */
     int16_t count = 0;
     for (int k = 0; k < 2; k++) {
         AX = DX = (uint16_t)(places[k] + europe_nation());
-        for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0; unit = europe_next_unit(unit))
+        for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0; unit = next_unit_on_tile(unit))
             count++;
     }
     if (count > 0x19)
@@ -354,7 +341,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void (int area) */
     for (int k = 0; k < 2; k++) {
         AX = DX = (uint16_t)(places[k] + europe_nation());
         for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0 && found < 0;
-             unit = europe_next_unit(unit)) {
+             unit = next_unit_on_tile(unit)) {
             ship_slot(n, x, 0xd, 1, rect);
             if (mouse_in_slot(rect))
                 found = unit;
@@ -456,20 +443,15 @@ enum {
 
 static int32_t nation_gold_value(void)
 {
-    uint16_t record = europe_nation_record();
+    uint16_t record = selected_nation_record();
     return (int32_t)((uint32_t)data_word((uint16_t)(record + EUROPEAN_NATION_GOLD + 2)) << 16 |
                      data_word((uint16_t)(record + EUROPEAN_NATION_GOLD)));
 }
 static void set_nation_gold_value(int32_t gold)
 {
-    uint16_t record = europe_nation_record();
+    uint16_t record = selected_nation_record();
     set_data_word((uint16_t)(record + EUROPEAN_NATION_GOLD), (uint16_t)gold);
     set_data_word((uint16_t)(record + EUROPEAN_NATION_GOLD + 2), (uint16_t)((uint32_t)gold >> 16));
-}
-
-static void set_number(uint16_t slot, int16_t value)
-{
-    call_far_function(message_set_number, 3, slot, (uint16_t)value, (uint16_t)(value < 0 ? 0xffff : 0));
 }
 
 LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
@@ -488,14 +470,14 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
     int16_t sell_horses = (int16_t)(call_far_function(european_market_sell_price, 1, HORSES) * 50);
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x50);
-    message = load_message(EUROPE_ARM_SECTION);
+    message = load_game_message(EUROPE_ARM_SECTION);
     if (message.segment | message.offset) {
         uint8_t type = unit_byte(unit, UNIT_TYPE);
-        set_number(0, type == SOLDIER || type == DRAGOON ? sell_muskets : buy_muskets);
+        set_message_int16(0, type == SOLDIER || type == DRAGOON ? sell_muskets : buy_muskets);
         type = unit_byte(unit, UNIT_TYPE);
-        set_number(1, type == PIONEER ? sell_tools : buy_tools);
+        set_message_int16(1, type == PIONEER ? sell_tools : buy_tools);
         type = unit_byte(unit, UNIT_TYPE);
-        set_number(2, type == SCOUT || type == DRAGOON ? sell_horses : buy_horses);
+        set_message_int16(2, type == SCOUT || type == DRAGOON ? sell_horses : buy_horses);
         set_far_byte(message, 0xa, (uint8_t)(far_byte(message, 0xa) | 3));
         if (call_far_function(text_file_open_section, 2, GAME_TEXT_FILE, ARM_OPTIONS_SECTION) == 0) {
             add_icon(message, (uint16_t)unit);
@@ -732,11 +714,6 @@ static int trade_key(int buying, uint16_t key)
     return 1;
 }
 
-static uint16_t wrap(int16_t value, uint16_t count)
-{
-    return call_far_function(wrap_index, 2, (uint16_t)value, count);
-}
-
 enum { KEY_F1 = 0x13b, KEY_F2 = 0x13c, KEY_F10 = 0x144, KEY_UP = 0x148, KEY_LEFT = 0x14b, KEY_RIGHT = 0x14d,
        KEY_DOWN = 0x150 };
 
@@ -828,7 +805,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
     if (redraw_after)
         redraw();
     if (data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE) {
-        uint16_t record = europe_nation_record();
+        uint16_t record = selected_nation_record();
         int cheat = 1;
         if (key == ']') {
             set_data_byte((uint16_t)(record + EUROPEAN_NATION_TAX_RATE),
@@ -950,21 +927,6 @@ LIFTED_NEAR_UNCHECKED(europe_screen_update) /* void (void) */
     return_nothing();
 }
 
-static int32_t clock_now(void)
-{
-    call_far_function(clock_ticks, 0);
-    return (int32_t)((uint32_t)DX << 16 | AX);
-}
-static void set_data_long(uint16_t where, int32_t value)
-{
-    set_data_word(where, (uint16_t)value);
-    set_data_word((uint16_t)(where + 2), (uint16_t)((uint32_t)value >> 16));
-}
-static int32_t data_long_value(uint16_t where)
-{
-    return (int32_t)((uint32_t)data_word((uint16_t)(where + 2)) << 16 | data_word(where));
-}
-
 /* The Europe screen of a nation, until it is left (Escape, E, the exit, the last ship that can
  * sail leaving). `unit` (not -1): the unit that just arrived, on the status line ("English Caravel
  * in London"). The first time (with the tutorial's hints), TUTORIAL17. In the demonstration mode
@@ -1028,7 +990,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
             int32_t now = clock_now();
             if (data_word(MOUSE_PRESSED))
                 set_data_long(EUROPE_SCREEN_DRAG_TIME, now + 8);
-            if (now >= data_long_value(EUROPE_SCREEN_BLINK_TIME)) {
+            if (now >= data_long(EUROPE_SCREEN_BLINK_TIME)) {
                 call_far_function(europe_screen_blink, 0);
                 set_data_long(EUROPE_SCREEN_BLINK_TIME, now + 20);
             }

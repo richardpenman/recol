@@ -766,8 +766,9 @@ enum {
     PEDIA_ENTRY_SUBTYPES = 0x1eae,  /* a byte per entry: which of its kind */
     PEDIA_ENTRY_COUNT = 0xa5aa,     /* word */
     PEDIA_FIRST_COLUMN = 0xa5ac,    /* word: the first of the 3 columns of 24 shown */
-    PEDIA_MISC_NAMES = 0x935c,      /* a word per "other" entry (the concepts): string table indices */
-    PEDIA_MISC_COUNT = 0x846,       /* word: their number */
+    PEDIA_CONCEPT_NAMES = 0x935c,   /* a word per game concept (the "other" entries, PEDIA.TXT's MISCELLANEOUS):
+                                       string table indices */
+    PEDIA_CONCEPT_COUNT = 0x846,    /* word: their number */
     /* the overlay's strings */
     PEDIA_TEXT_SECTION = 0x1eb2,    /* "PEDIA": the categories' names in PEDIA.TXT */
     PEDIA_TEXT_FILE = 0x1eb8,       /* "PEDIA" */

@@ -2,7 +2,7 @@
  * the computer players), units meeting other nations' units (contacts, ships evading or slowed),
  * scouts and wagon trains entering foreign colonies, and the GAME.TXT texts of the diplomats.
  * unit_meet_tribe and nations_negotiate are in diplomacy_meetings.c. */
-#include "ai.h"
+#include "helpers.h"
 #include "diplomacy.h"
 
 /* ---- the nations ---- */
@@ -17,12 +17,12 @@ LIFTED_FAR(selected_colony_adjacent_forces) /* int (int *strongest, int *own, in
     uint16_t strongest_p = arg_far(0), own_p = arg_far(1), total_p = arg_far(2);
     uint16_t saved = frame_open(0x18);
     int16_t own = 0, strongest = -1, total = 0, attack = 0, largest = 0;
-    int16_t stack = ai_stack_at(data_byte(colony + COLONY_X), data_byte((uint16_t)(colony + COLONY_Y)));
+    int16_t stack = stack_at(data_byte(colony + COLONY_X), data_byte((uint16_t)(colony + COLONY_Y)));
     if (stack >= 0)
         own = S16(CALLF(unit_stack_total, U16(stack), STACK_ARMED_LAND_UNITS));
     for (int d = 0; d < DIRECTION_COUNT; d++) {
         colony = data_word(SELECTED_COLONY_RECORD);
-        stack = ai_stack_at(S16(direction_dx(d) + data_byte(colony + COLONY_X)),
+        stack = stack_at(S16(direction_dx(d) + data_byte(colony + COLONY_X)),
                             S16(direction_dy(d) + data_byte((uint16_t)(colony + COLONY_Y))));
         if (stack < 0)
             continue;
@@ -98,12 +98,12 @@ LIFTED_FAR(message_set_great_text) /* void (int slot, char *suffix, int line) */
     uint16_t saved = SP;
     SP = (uint16_t)(bp - 0x54);
     CALLF(crt_strcpy, name, GREAT_SECTION);
-    CALLF(crt_strcat, name, entry_arg(saved, 1));
+    CALLF(crt_strcat, name, arg_far_at(saved, 1));
     uint16_t text = name;
     if (!CALLF(text_file_open_section, GAME_TEXT_FILE, name))
-        for (int16_t i = 0; i <= S16(entry_arg(saved, 2)); i++)
+        for (int16_t i = 0; i <= S16(arg_far_at(saved, 2)); i++)
             text = CALLF0(text_file_read_line);
-    CALLF(message_set_string, entry_arg(saved, 0), text, DS);
+    CALLF(message_set_string, arg_far_at(saved, 0), text, DS);
     CALLF0(text_file_close);
     SP = saved;
     return_nothing();
@@ -117,11 +117,11 @@ LIFTED_FAR(message_set_meekness_text) /* void (int slot, int meek) */
     uint16_t saved = SP;
     SP = (uint16_t)(bp - 0x56);
     if (!CALLF(text_file_open_section, GAME_TEXT_FILE, MEEKNESS_SECTION)) {
-        int16_t lines = entry_arg(saved, 1) == 0 ? 2 : 1;
+        int16_t lines = arg_far_at(saved, 1) == 0 ? 2 : 1;
         for (int16_t i = 0; lines > i; i++)
             text = CALLF0(text_file_read_line);
     }
-    CALLF(message_set_string, entry_arg(saved, 0), text, DS);
+    CALLF(message_set_string, arg_far_at(saved, 0), text, DS);
     CALLF0(text_file_close);
     SP = saved;
     return_nothing();
@@ -318,16 +318,11 @@ LIFTED_FAR(unit_ship_evasion) /* int (int unit) */
     AX = U16(evasion < 1 ? 1 : evasion);
 }
 
-static uint16_t unit_type_name_of(int16_t unit)
-{
-    return data_word((uint16_t)(UNIT_TYPES + unit_type_of(unit) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME));
-}
-
 /* The nation of a tile's units, or else of its settlement (-1: none). */
 static int16_t tile_nation(int16_t x, int16_t y, int16_t *settlement, int16_t *stack)
 {
     *settlement = S16(CALLF(map_settlement_nation, U16(x), U16(y)));
-    *stack = ai_stack_at(x, y);
+    *stack = stack_at(x, y);
     return *stack >= 0 ? S16(unit_nation_of(*stack)) : *settlement;
 }
 
@@ -374,7 +369,7 @@ static void check_contacts(int16_t unit, int16_t x, int16_t y)
         if (other >= 0 && nation != other) {
             if (is_ship && on_water && CALLF(map_is_water, U16(nx), U16(ny)) && stack >= 0 &&
                 (!(CALLF(nation_relation, U16(mine), U16(theirs)) & RELATION_PEACE) || unit_type_of(unit) == PRIVATEER)) {
-                for (int16_t s = stack; s >= 0 && unit_byte(unit, UNIT_MOVES_USED) < moves; s = ai_next_on_tile(s)) {
+                for (int16_t s = stack; s >= 0 && unit_byte(unit, UNIT_MOVES_USED) < moves; s = next_unit_on_tile(s)) {
                     if (!is_ship_type(unit_type_of(s)))
                         continue;
                     uint8_t slowed = 0;
@@ -434,7 +429,7 @@ static void check_contacts(int16_t unit, int16_t x, int16_t y)
                 }
             }
             if ((colony_here || has_settlement || CALLF(map_is_water, U16(nx), U16(ny)) == on_water) && stack >= 0)
-                for (int16_t s = stack; s >= 0; s = ai_next_on_tile(s))
+                for (int16_t s = stack; s >= 0; s = next_unit_on_tile(s))
                     if (unit_byte(s, UNIT_ORDERS) == ORDERS_SENTRY &&
                         (is_ship_type(unit_type_of(s)) || !CALLF(map_is_water, unit_byte(s, UNIT_X), unit_byte(s, UNIT_Y))))
                         set_unit_byte(s, UNIT_ORDERS, ORDERS_NONE);
@@ -555,13 +550,6 @@ LIFTED_FAR_CHECKED_WHEN(unit_scout_colony, !is_human_european(S16(unit_nation_of
     AX = U16(chose);
 }
 
-static uint16_t cargo_name(int16_t cargo) { return data_word((uint16_t)(CARGO_NAMES + cargo * 2)); }
-
-static void set_message_number(uint16_t slot, int16_t number)
-{
-    CALLF(message_set_number, slot, U16(number), number < 0 ? 0xffff : 0);
-}
-
 /* A human player's wagon train or ship trades at a foreign colony: at peace, with Jan de Witt
  * (else LEADER2's text and TRADEMERCANTILISM); one hold (chosen with TRADEWHICH when there are
  * several) for the most of another kind of goods the colony has (up to 100; no muskets, tools,
@@ -675,17 +663,17 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
     }
     if (best < 0) {
         CALLF(message_set_table_string, 0, cargo_name(cargo));
-        set_message_number(0, amount);
+        set_message_int16(0, amount);
         CALLF(message_show_with_european, TRADE_NO_WANT_SECTION, U16(colony_nation));
         SP = saved;
         AX = 1;
         return;
     }
     CALLF(message_set_table_string, 1, cargo_name(cargo));
-    set_message_number(1, amount);
+    set_message_int16(1, amount);
     CALLF(message_set_table_string, 0, cargo_name(best_cargo));
-    set_message_number(0, best_amount);
-    set_message_number(2, price);
+    set_message_int16(0, best_amount);
+    set_message_int16(2, price);
     int16_t choice = S16(CALLF(message_show_with_european, TRADE_WITH_SECTION, U16(colony_nation)));
     if (choice <= 2) {
         if (choice == 1) {
@@ -694,7 +682,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         } else {
             CALLF(unit_unload_hold, U16(unit), U16(hold));
             uint16_t gold = (uint16_t)(nation_record(nation) + EUROPEAN_NATION_GOLD);
-            ai_set_data_long(gold, ai_data_long(gold) + price);
+            set_data_long(gold, data_long(gold) + price);
         }
         uint16_t goods = (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_GOODS + cargo * 2);
         set_data_word(goods, (uint16_t)(data_word(goods) + amount));

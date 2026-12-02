@@ -197,8 +197,8 @@ against its original:
   without them the game has no music (docs/ASSETS.md). The effects are the pack's own,
   synthesized by `tools/make_sounds.py` (shots, cannon, hooves, cries, hammers, bells, ...);
   FreeCol's replace the few it has (combat, ships sunk, wagon trains, colonies). The pack's
-  texts (but the messages) and art are placeholders; its fonts are made from free fonts, its
-  palette and its water's colour cycle are its own (`tools/pack_palette.py`). "Start a Game in
+  art is placeholders; its texts are written afresh, its fonts made from free fonts, its
+  palette and its water's colour cycle its own (`tools/pack_palette.py`). "Start a Game in
   AMERICA" plays on FreeCol's map of America, converted (`make freecol-assets`: `map/AMER2.MP` in
   FreeCol's files); the pack has no map of its own, so without FreeCol's files it cannot start
   such a game (docs/ASSETS.md).

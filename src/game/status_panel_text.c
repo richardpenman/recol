@@ -1,6 +1,6 @@
 /* Texts of the status panel (overlay 09): where a unit is, what it is good at. Both leave in AX
  * (and DX) what their last call or step left there, as the originals do. */
-#include "ai.h"
+#include "helpers.h"
 
 /* Appends to the text (a near pointer) where x, y is: off the map, the nation's home port (x is
  * then nation - 20) or the high seas; on the sea lane with `sailing`, the nation's home port (the

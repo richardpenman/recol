@@ -7,6 +7,7 @@
  * first). The others are checked where reached. */
 #include "game.h"
 #include "lift.h"
+#include "helpers.h"
 
 enum {
     ERROR_REPORT_THRESHOLD = 0x2476,    /* word: the least severity that ends the program */
@@ -38,19 +39,6 @@ enum {
     FILE_FLAG_EOF = 0x10,               /* a FILE's flags (+6) */
 };
 
-static void frame_enter(uint16_t size)
-{
-    PUSH(BP);
-    BP = SP;
-    SP = (uint16_t)(SP - size);
-}
-static void frame_leave(void)
-{
-    SP = BP;
-    BP = POP();
-}
-static uint16_t local(uint16_t offset) { return (uint16_t)(BP - offset); }
-
 /* The control characters of a line cut off (a NUL put at each). */
 static void cut_control_characters(uint16_t line)
 {
@@ -77,13 +65,13 @@ LIFTED_NEAR(error_database_line) /* int (char *file in AX, int number in DX, cha
         int read = 1;
         for (int16_t i = 1; i <= number; i++)
             if ((data_byte((uint16_t)(stream + 6)) & FILE_FLAG_EOF) ||
-                !call_far_function(crt_fgets, 3, local(LINE), 0x24, stream)) {
+                !call_far_function(crt_fgets, 3, local_address(LINE), 0x24, stream)) {
                 read = 0;
                 break;
             }
         if (read) {
-            cut_control_characters(local(LINE));
-            call_far_function(crt_strcpy, 2, buffer, local(LINE));
+            cut_control_characters(local_address(LINE));
+            call_far_function(crt_strcpy, 2, buffer, local_address(LINE));
             failed = 0;
         }
         call_far_function(crt_fclose, 1, stream);
@@ -106,13 +94,13 @@ LIFTED_FAR(error_print_file) /* void (char *file in BX) */
     if (stream) {
         for (;;) {
             if ((data_byte((uint16_t)(stream + 6)) & FILE_FLAG_EOF) ||
-                !call_far_function(crt_fgets, 3, local(LINE), 0x4f, stream))
+                !call_far_function(crt_fgets, 3, local_address(LINE), 0x4f, stream))
                 break;
-            cut_control_characters(local(LINE));
-            if (call_far_function(crt_strncmp, 3, local(LINE), ERROR_WARNING_END, 3) == 0)
+            cut_control_characters(local_address(LINE));
+            if (call_far_function(crt_strncmp, 3, local_address(LINE), ERROR_WARNING_END, 3) == 0)
                 break;
             AX = 1;
-            call_far_function_popping(console_write_line, 2, local(LINE), SS);
+            call_far_function_popping(console_write_line, 2, local_address(LINE), SS);
         }
         call_far_function(crt_fclose, 1, stream);
     }
@@ -165,9 +153,9 @@ LIFTED_NEAR_UNCHECKED(error_print_message) /* void (char *description in AX, cha
     PUSH(BX);
     PUSH(DI);
     PUSH(SI);
-    WW(SS, local(0x52), module);
+    WW(SS, local_address(0x52), module);
     uint16_t number = RW(SS, (uint16_t)(BP + 0xa));
-    uint16_t text = local(TEXT);
+    uint16_t text = local_address(TEXT);
     call_far_function(program_shutdown, 0);
     uint16_t warning = ERROR_WARNING_MEMORY_FILE;
     if (RW(SS, (uint16_t)(BP + 4)) != ERROR_CODE_OUT_OF_MEMORY) {
@@ -236,28 +224,28 @@ LIFTED_FAR_UNCHECKED_POPPING(error_report, 8) /* void (int code in AX, int sever
     PUSH(DI);
     PUSH(SI);
     if (severity >= (int16_t)data_word(ERROR_REPORT_THRESHOLD)) {
-        call_far_function(crt_itoa, 3, (uint16_t)code, local(CODE_TEXT), 10);
-        call_far_function(crt_itoa, 3, (uint16_t)module, local(MODULE_TEXT), 10);
-        call_far_function(crt_ltoa, 4, RW(SS, (uint16_t)(BP + 0xa)), RW(SS, (uint16_t)(BP + 0xc)), local(B_TEXT), 10);
-        call_far_function(crt_ltoa, 4, RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 8)), local(A_TEXT), 10);
+        call_far_function(crt_itoa, 3, (uint16_t)code, local_address(CODE_TEXT), 10);
+        call_far_function(crt_itoa, 3, (uint16_t)module, local_address(MODULE_TEXT), 10);
+        call_far_function(crt_ltoa, 4, RW(SS, (uint16_t)(BP + 0xa)), RW(SS, (uint16_t)(BP + 0xc)), local_address(B_TEXT), 10);
+        call_far_function(crt_ltoa, 4, RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 8)), local_address(A_TEXT), 10);
         AX = ERROR_DATABASE_ERRORS;
         DX = (uint16_t)-code;
-        BX = local(CODE_TEXT);
+        BX = local_address(CODE_TEXT);
         call_near_function(error_database_line, 0);
         AX = ERROR_DATABASE_MODULES;
         DX = (uint16_t)module;
-        BX = local(MODULE_TEXT);
+        BX = local_address(MODULE_TEXT);
         call_near_function(error_database_line, 0);
-        PUSH(local(A_TEXT));
+        PUSH(local_address(A_TEXT));
         PUSH(0);
         PUSH(0);
         memory_largest_free();
         PUSH(DX);
         PUSH(AX);
         PUSH((uint16_t)code);
-        AX = local(MODULE_TEXT);
-        DX = local(B_TEXT);
-        BX = local(CODE_TEXT);
+        AX = local_address(MODULE_TEXT);
+        DX = local_address(B_TEXT);
+        BX = local_address(CODE_TEXT);
         PUSH(0);
         error_print_message();
     }

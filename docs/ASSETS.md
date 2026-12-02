@@ -8,15 +8,15 @@ sprite folders, font sheets, a GIMP palette, plain texts); reCol turns them into
 formats when the game opens them (`pack_open` in `src/platform/custom.c`).
 
 Today the pack's pictures and most sprites are **placeholders** (flat shapes, labels, colours by
-category: `tools/make_placeholders.py`), its texts other than the messages are placeholders that
-keep only what the program needs (`tools/placeholder_text.py`). Its palette and colour cycles are
-the pack's own, designed for the roles the game's code gives each range of colours
-(`tools/pack_palette.py`, Colours below).
-The messages (`GAME.TXT`) are written afresh and built into the program (below: The messages). Its
+category: `tools/make_placeholders.py`). Its palette and colour cycles are the pack's own,
+designed for the roles the game's code gives each range of colours (`tools/pack_palette.py`,
+Colours below). Its **texts** are
+written afresh and built into the program: the messages (`GAME.TXT`) and the others, the
+Colonizopedia, the rules' tables, the labels, the menus, the colonies' names ... (below: The
+texts). Its
 **fonts** and the Declaration's **handwriting** are real: made from free fonts by
 `tools/make_font.py` (Fonts, below). The art is to be replaced by new art following
-docs/ART_SPEC.md; texts, palette, map,
-music and sounds by new versions in the forms below.
+docs/ART_SPEC.md; palette, map, music and sounds by new versions in the forms below.
 
 ## Two ways to play
 
@@ -37,8 +37,9 @@ below); "Use my Colonization folder (optional)" copies the player's files into t
 browser (IndexedDB) to play with the classic assets, and "Use the free art instead" forgets them
 again (the saved games stay). The other browser builds still ask for the folder first.
 
-Saved games are the game's own format in both modes (the same rules and data; the names in a
-save made with the pack's placeholder texts are the placeholders').
+Saved games are the game's own format in both modes (the same rules and data: the built-in
+NAMES.TXT has the original's numbers; the names in a save made with the built-in texts are
+theirs, such as the leaders' and colonies' names).
 
 ## Which file wins
 
@@ -53,7 +54,8 @@ For each file the game opens to read:
    `make freecol-assets` downloads into `build/freecol` (below); not part of reCol;
 4. the **pack** (`assets/` next to the program, one folder up from it, in a macOS app's
    `Resources`, or in the current folder; `$RECOL_ASSETS` names another, `RECOL_ASSETS=none`
-   turns it off); `GAME.TXT`, the messages, is built in instead (it needs no pack folder).
+   turns it off); the texts are built in instead (they need no pack folder), though a text in
+   `text/` of FreeCol's folder or the pack is read first (FreeCol's `TRIBE.TXT`, for its map).
 
 A file is converted against the palette in effect (the custom folder's, else the game folder's,
 else the pack's `VICEROY.PAL`), so the pack's PNGs also fit under the original palette and
@@ -67,7 +69,7 @@ custom sprites fit over the pack.
 | `NAME.SS` (sprite sets) | `sprites/NAME/000.png` ... | one PNG per sprite, numbered from 000; a missing one is an empty sprite. Count, header fields and each sprite's position from `layout.txt`. Transparent: colour 253 in an indexed PNG (`tRNS`), or alpha below 50%. |
 | `NAME.FF` (fonts) | `fonts/NAME.png` (made from `fonts/NAME.txt`: Fonts below) | a **font sheet**: 16 x 8 cells, cell *n* = character *n* (cell 0 = character 128), each cell `width / 16` wide and the font's height + 1 tall: the glyph's rows, then a **width row** of marker pixels as long as the character's advance. Values: indexed colour 0 background, 1-3 the text's three colours (1 the main ink; 2 and 3 shading the game may colour), 4+ the width marker; or full colour: black, white, red, blue, green (marker). |
 | `VICEROY.PAL` (palette) | `palette/VICEROY.gpl` | a GIMP palette: 256 lines `R G B FLAGS` (8-bit components, stored as 6-bit VGA values; FLAGS, the game's per-colour byte, in the name column: 5 for the colours every screen shares, 0 for those a picture may set). |
-| `*.TXT` (texts, rules) | `text/NAME.TXT` | the game's own text format, as it is (sections `@NAME`, directives, `%STRING0` substitutions, `{ }` highlights, `~X` keys). Lines must not be longer than the program's room for them: keep within the original's lengths where a text sits in a fixed buffer. |
+| `*.TXT` (texts, rules) | built in: `src/platform/pack_texts.c`; or `text/NAME.TXT` | see The texts below. A `text/NAME.TXT` in the pack (or FreeCol's folder) is read instead of the built-in one: the game's own text format, as it is (sections `@NAME`, directives, `%STRING0` substitutions, `{ }` highlights, `~X` keys), lines within the program's room for them. |
 | `GAME.TXT` (messages) | built in: `src/platform/game_text.c` | see The messages below. |
 | any file | `data/NAME.EXT` or `data/NAME.EXT.hex` | as it is, or as hexadecimal text (pairs of hex digits, white space, `#` comments). |
 | `AMER2.MP` (the map of America) | `map/AMER2.MP` or `map/AMER2.MP.hex` | the game's map: width, height and a layer count (16-bit words), then the terrain layer and its other layers, a byte per tile, row by row (docs/FORMATS.md). Not in the pack: FreeCol's map, converted, is in FreeCol's files (below); "Start a Game in AMERICA" needs it, new worlds do not. |
@@ -302,7 +304,24 @@ below), `CREDITS.txt` (each file's author, licence, source URL at the commit and
 in `build/freecol-cache` (`$RECOL_FREECOL_CACHE`); `--update COMMIT` moves the list to another
 commit (new checksums; check the licences again). The releases ship the folder as `freecol/`
 next to the program, the browser version as a data file of its own (`make web-freecol`:
-`freecol.data`, loaded by the page before the program).
+`freecol.data`, loaded by the page before the program) and the music apart (below).
+
+In the browser the music is not in `freecol.data` (it would be about 90 MB to load before the game
+starts) and is **converted copies**, not FreeCol's files: `make web-freecol` runs
+`tools/freecol_web.py`, which mixes each piece to mono, resamples it to 22,050 Hz and encodes it
+again as Ogg Vorbis (quality 0.3, about 40 kbit/s: what reCol plays anyway, since it mixes every
+file to mono at 22,050 Hz, and Ogg Vorbis is what its decoder, stb_vorbis, reads) into
+`build/web-standalone/freecol/sound/music/`, next to the page, with `CREDITS.txt`,
+`COPYING-GPL-2.0.txt` and `licences/` alongside and the GPL v2 pieces' originals in
+`freecol/originals/sound/music/` (their source). `freecol.data` (`build/freecol-web`) holds the
+rest (effects, map, tables, credits, licences) and `sound/music/remote.txt`, the index of the
+pieces; the game fetches a piece over HTTP the first time it plays it (`plat_file_fetch`; the
+browser's cache keeps it), and goes on meanwhile: the piece starts when it has arrived.
+`CREDITS.txt` there adds "In the browser": what was done and each copy's checksum against its
+original's. The conversion needs the Python modules `soundfile` and `numpy` (`make venv`;
+`MUSIC_PYTHON=...` names another Python); without them the pieces are served as they are (still
+fetched one by one). Converted pieces are kept in `build/freecol-web-cache`. The native builds play
+FreeCol's files as they are.
 
 Licences (FreeCol's README.md: most content GPL v2; CC BY 4.0 where a README in the folder says
 so): the music of `data/default/resources/music/default/` is CC BY 4.0, by Alexander Zhelanov
@@ -415,6 +434,36 @@ with it (the original's text is copyrighted and must not enter the repository: i
 to compare). `tools/game_text.py dump custom/GAME.TXT` writes the built-in text out to start a
 custom one from; `tools/game_text.py check` runs the same checks.
 
+## The texts
+
+The game's other texts are written for reCol too and built in the same way, in
+`src/platform/pack_texts.c` (a table per file, one string per line; `pack_text_file()` makes the
+file and `pack_open` serves it when neither the custom folder nor the game's folder has one, the
+game's code reading it as it reads the original). The rules' numbers are the original's, so the
+game plays and saves the same; the words are new:
+
+| File | What it holds now |
+| --- | --- |
+| `PEDIA.TXT` | the Colonizopedia: the categories and concepts, and 164 pages in new words (each founding father's life and what he does for you; each kind of goods, unit, terrain, trade and building, with its history and its rules), about four fifths of the original's length; each page within the original's room |
+| `NAMES.TXT` | the rules' tables with the original's every number (terrain yields, buildings' costs and sizes, the market, the units, the trades' prices, the founding fathers' weights, the colours ...); the names written for reCol where they are the game's inventions (resources, classes of emigrant, independent republics, the leaders: John Cabot, Jean Ribault, Pedro Menendez, Piet Heyn, mission names, the villages' actions, attitudes, tribal levels, treasures), the generic and historical ones kept (goods, units, buildings, tribes, the founding fathers) |
+| `LABELS.TXT` | the screens' and reports' labels, rewritten where they are phrases (report titles, ship states, the scoring), each no longer than the original's |
+| `MENU.TXT` | the menu bar, each command with its key as before (the game takes the character after an entry's last `~`, or an F key: "No Orders" keeps Space, the cheat menu its Shift-F keys; `tools/pack_texts.py` checks each key) |
+| `COLONY.TXT` | each nation's list of colony names: settlements of the period, chosen and ordered afresh |
+| `TRIBE.TXT` | where the tribes' villages are on the original map of America (numbers only; FreeCol's file goes with its map) |
+| `WOODCUT.TXT` | the woodcuts' captions |
+| `OPENING.TXT`, `CLOSING.TXT` | the animations' frames and places (numbers), and the line shown while the game starts |
+| `DEBUG.TXT` | the cheat menu's dialogs (Create Unit, Reveal Map, Set Human Player, the debug options ...) and the program's notices: without it those dialogs answer nothing |
+
+The game finds its way through these files by section and by line number, and keeps much of
+what it reads in fixed room, so each keeps the original's sections and the lines the program
+reads, and no name or label is longer than the original's. `tests/pack_texts_test.py` checks
+that each file parses as the game reads it and has every section and line the program looks up,
+that `pack_open` serves the tables, and, with the player's Colonization, the same keys and
+structure, the same numbers, nothing longer, and no line or run of 6 words copied from the
+original (`tools/pack_texts.py check`). `tools/pack_texts.py dump DIR` writes the texts out as
+files (to edit, or to start a custom one from) and `tools/pack_texts.py to-c DIR` writes the C
+table back from them.
+
 ## Tools
 
 | Tool | What |
@@ -423,28 +472,29 @@ custom one from; `tools/game_text.py check` runs the same checks.
 | `tools/pack_palette.py` | the palette and its colour cycles (`palette/`); `check`, `show` |
 | `tools/make_placeholders.py` | the placeholders (pictures, sprites; the palette through `pack_palette.py`); keeps imported art and the fonts |
 | `tools/make_font.py` | the fonts (`fonts/NAME.txt` to `fonts/NAME.png`), the Declaration's handwriting, the HD font notes |
-| `tools/placeholder_text.py GAME_DIR` | the placeholder texts (`assets/text/`, all but `GAME.TXT`); a menu entry's key spelt out (`~s~p~a~c~e~ `: space; `~F~0~7`: Shift-F7) is kept whole, as the game reads the key from the character after the last `~` |
 | `tools/game_text.py` | the built-in `GAME.TXT`: `dump` it as a file, `check` it against a player's |
+| `tools/pack_texts.py` | the other built-in texts: `dump` them as files, `to-c` back, `check` them against a player's |
 | `tools/art_catalog.py` | what each picture and sprite is for (used by the others) |
 | `tools/art_spec.py` | `assets/art_spec.json` and `.csv` (docs/ART_SPEC.md) |
 | `tools/generate_art.py` | optional: the spec's images and videos with the Gemini API |
 | `tools/import_art.py` | generated images and clips into the pack |
 | `tools/fetch_freecol.py` | FreeCol's music and sounds into `build/freecol` (`make freecol-assets`) |
 | `tools/make_sounds.py` | the pack's sound effects and two short pieces, synthesized (`assets/sound/`); `check`, `list` |
+| `tools/freecol_web.py` | FreeCol's files for the browser: the music converted and served apart (`make web-freecol`) |
 | `tools/art_preview.py` | contact sheets, the map and the colony screen put together from the pack (`--hd N`: with the HD art) |
 | `tools/make_hd_demo.py` | demonstration HD art (docs/HD.md) |
 | `tests/pack_run.py` | the standalone build with no Colonization: menus, a new game, screenshots |
 | `tests/pack_paths.py` | the same on the paths `pack_run.py` does not take: independence and the war, loading a saved game (its own, the player's with `--saves`), diplomacy |
 | `tests/pack_formats_test.py`, `tests/import_art_test.py` | the conversions and the importer |
 | `tests/game_text_test.py` | the built-in `GAME.TXT`: its limits, how it is served, against the original |
+| `tests/pack_texts_test.py` | the other built-in texts: what the game reads of them, how they are served, against the original |
 
 ## What is still missing
 
-- Real art (docs/ART_SPEC.md), texts other than the messages (the placeholders show `PEDIA KEY
-  n` and the like).
+- Real art (docs/ART_SPEC.md).
 - The pack's own `AMER2.MP` (FreeCol's, converted, plays when FreeCol's files are there; without
   them "Start a Game in AMERICA" cannot start: below), `PATH.DAT`, `ERRORS.DB` and
-  `MODULES.DB` (only read on errors), `COLONY.TXT`'s real colony names.
+  `MODULES.DB` (only read on errors); `TRIBE.TXT` for a map of the pack's own.
 - The pack's own music (FreeCol's plays when it is there; without it the game has only the
   pack's two short pieces and its synthesized effects), recorded effects in place of the
   synthesized ones, the opening and ending videos and their playback.

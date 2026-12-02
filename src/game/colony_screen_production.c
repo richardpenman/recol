@@ -3,8 +3,7 @@
 #include "game.h"
 #include "lift.h"
 #include "colony_screen.h"
-
-static uint16_t cargo_name(int16_t cargo) { return data_word((uint16_t)(CARGO_NAMES + 2 * cargo)); }
+#include "helpers.h"
 
 /* A line of the production menu: "NAME |   (hammers left Hammers) (tools Tools)", or "already
  * built" for a building the colony has; item -1 is "Nothing". The line's number is item + 2. */
@@ -28,7 +27,7 @@ LIFTED_FAR(production_menu_add_line) /* void (Message far *menu, int item) */
         call_far_function(text_append_space, 1, text);
         call_far_function(crt_strcat, 2, text, PRODUCTION_MENU_SEPARATOR);
         call_far_function(text_append_open_parenthesis, 1, text);
-        int16_t left = (int16_t)(cost - data_word((uint16_t)(colony_record() + COLONY_HAMMERS)));
+        int16_t left = (int16_t)(cost - data_word((uint16_t)(selected_colony() + COLONY_HAMMERS)));
         if (left < 0)
             left = 0;
         if (kind == PRODUCING_BUILDING && call_far_function(current_colony_has_building, 1, (uint16_t)item)) {
@@ -96,7 +95,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
             if (item < -1)
                 continue;
             call_far_function(production_menu_add_line, 3, menu.offset, menu.segment, (uint16_t)item);
-            if ((int8_t)colony_byte(COLONY_PRODUCING) == item) {
+            if ((int8_t)selected_colony_byte(COLONY_PRODUCING) == item) {
                 select_line(menu, (uint16_t)(item + 2));
                 selected = 1;
             }
@@ -132,7 +131,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
                     call_far_function(colony_screen_reload, 0);
                     continue;   /* (the menu again, whatever `again` says) */
                 }
-                uint16_t record = colony_record();
+                uint16_t record = selected_colony();
                 set_data_byte((uint16_t)(record + COLONY_PRODUCING), (uint8_t)(choice - 2));
                 set_data_byte((uint16_t)(record + COLONY_FLAGS),
                               data_byte((uint16_t)(record + COLONY_FLAGS)) & (uint8_t)~COLONY_FLAG_CHOOSE_PRODUCTION);
@@ -154,11 +153,11 @@ LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
 {
     uint16_t saved = SP;
     uint16_t index_pointer = stack_reserve(2), tools_pointer = stack_reserve(2);
-    int16_t producing = (int8_t)colony_byte(COLONY_PRODUCING);
+    int16_t producing = (int8_t)selected_colony_byte(COLONY_PRODUCING);
     int16_t kind = (int16_t)call_far_function(production_decode, 2, (uint16_t)producing, index_pointer);
-    producing = (int8_t)colony_byte(COLONY_PRODUCING);
+    producing = (int8_t)selected_colony_byte(COLONY_PRODUCING);
     int16_t cost = (int16_t)call_far_function(production_cost, 2, (uint16_t)producing, tools_pointer);
-    uint16_t record = colony_record();
+    uint16_t record = selected_colony();
     int16_t tools_missing = (int16_t)(data_word(tools_pointer) - data_word((uint16_t)(record + COLONY_GOODS + 2 * TOOLS)));
     if (tools_missing < 0)
         tools_missing = 0;
@@ -174,7 +173,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
                                                                   EUROPEAN_NATION_PRICES + TOOLS));
                 price = (int16_t)((tools_price + 4) * tools_missing + price);
             }
-            record = colony_record();
+            record = selected_colony();
             if (data_word((uint16_t)(record + COLONY_HAMMERS)) == 0)
                 price = (int16_t)(price << 1);
             call_far_function(production_name, 1, (uint16_t)(int8_t)data_byte((uint16_t)(record + COLONY_PRODUCING)));
@@ -182,11 +181,11 @@ LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
             int32_t long_price = price;
             set_data_word(MESSAGE_NUMBERS, (uint16_t)long_price);
             set_data_word(MESSAGE_NUMBERS + 2, (uint16_t)((uint32_t)long_price >> 16));
-            uint8_t nation = colony_byte(COLONY_NATION);
+            uint8_t nation = selected_colony_byte(COLONY_NATION);
             call_far_function(nation_gold, 1, nation);
             set_data_word(MESSAGE_NUMBERS + 4, AX);
             set_data_word(MESSAGE_NUMBERS + 6, DX);
-            call_far_function(nation_gold, 1, colony_byte(COLONY_NATION));
+            call_far_function(nation_gold, 1, selected_colony_byte(COLONY_NATION));
             int32_t gold = (int32_t)((uint32_t)DX << 16 | AX);
             int16_t answer;
             if (gold >= long_price) {
@@ -196,17 +195,17 @@ LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
                 answer = 0;
             }
             if (answer == 2) {
-                record = colony_record();
+                record = selected_colony();
                 int16_t added = (int16_t)(cost - data_word((uint16_t)(record + COLONY_HAMMERS)));
                 if (added > 0)
                     set_data_word((uint16_t)(record + COLONY_HAMMERS_BOUGHT),
                                   (uint16_t)(data_word((uint16_t)(record + COLONY_HAMMERS_BOUGHT)) + added));
-                record = colony_record();
+                record = selected_colony();
                 set_data_word((uint16_t)(record + COLONY_HAMMERS), (uint16_t)cost);
                 call_far_function(nation_spend_gold, 3, data_byte((uint16_t)(record + COLONY_NATION)),
                                   (uint16_t)long_price, (uint16_t)((uint32_t)long_price >> 16));
                 if (data_word(tools_pointer)) {
-                    uint16_t tools = (uint16_t)(colony_record() + COLONY_GOODS + 2 * TOOLS);
+                    uint16_t tools = (uint16_t)(selected_colony() + COLONY_GOODS + 2 * TOOLS);
                     set_data_word(tools, (uint16_t)(data_word(tools) + tools_missing));
                 }
                 call_far_function(colony_screen_redraw, 0);

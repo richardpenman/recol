@@ -23,7 +23,7 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
     set_data_word(COMBAT_CARGO_REPORTED, 1);
     if ((int16_t)CALLF(unit_stack_find_ship_room, U16(winner), 1, 1) >= count)
         return choice;
-    if (is_human(nation)) {
+    if (is_human_european(nation)) {
         uint16_t text = frame_local(entry, 0x50);
         AX = COMBAT_PICKACARGO_SECTION;
         BX = GAME_TEXT_FILE;
@@ -69,14 +69,14 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
     return choice;
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_choose_cargo_to_capture, !is_human((int16_t)unit_nation_of((int16_t)arg_far(1))))
+LIFTED_FAR_CHECKED_WHEN(unit_choose_cargo_to_capture, !is_human_european((int16_t)unit_nation_of((int16_t)arg_far(1))))
 /* int (int loser, int winner) */
 {
     int16_t loser = (int16_t)arg_far(0), winner = (int16_t)arg_far(1);
     uint16_t entry = frame_open(0x78);
     int16_t choice = choose_cargo(loser, winner, entry);
     SP = entry;
-    return_word(U16(choice));
+    result_word(U16(choice));
 }
 
 /* ---- losing a battle ---- */
@@ -212,7 +212,7 @@ static int16_t lose_battle(int16_t loser, int16_t winner, int16_t show, int16_t 
     }
     if (unit_is_ship(loser) && unit_is_ship(winner)) {
         if (show)
-            sound(0x4d);
+            sound_effect(0x4d);
         for (;;) {
             if (!CALLF(unit_stack_find_ship_room, U16(winner), 1, 1))
                 break;
@@ -294,7 +294,7 @@ ships:
     if (damaged) {
         int16_t best = 999, best_distance = 9999, repair_x = 0, repair_y = 0;
         for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
-            uint16_t record = colony_record_of(colony);
+            uint16_t record = colony_record(colony);
             if (data_byte((uint16_t)(record + COLONY_NATION)) != (uint8_t)loser_nation)
                 continue;
             if (!CALLF(colony_has_building, U16(colony), DRYDOCK))
@@ -319,7 +319,7 @@ ships:
                 port = data_word((uint16_t)(HOME_PORT_NAMES + data_word(PLAYER_NATION) * 2));
             set_table_string(2, port);
         } else
-            set_message_string(2, (uint16_t)(colony_record_of(best) + COLONY_NAME));
+            set_message_string(2, (uint16_t)(colony_record(best) + COLONY_NAME));
         set_unit_byte(loser, UNIT_STATUS, (uint8_t)(unit_byte(loser, UNIT_STATUS) | UNIT_STATUS_DAMAGED));
         set_unit_byte(loser, UNIT_WORK_TURNS, 0);
         set_unit_byte(loser, UNIT_CARGO_COUNT, 0);
@@ -349,10 +349,10 @@ lost:
         set_table_string(2, adjective(winner_nation));
         set_table_string(3, unit_type_name((uint8_t)winner_type));
         if (show) {
-            sound(0x57);
-            if (is_human(loser_nation))
+            sound_effect(0x57);
+            if (is_human_european(loser_nation))
                 CALLF(music_event_mood, 1);
-            if (is_human(winner_nation))
+            if (is_human_european(winner_nation))
                 CALLF(music_event_mood, 4);
             show_advisor(COMBAT_SHIPSUNK_SECTION, ADVISOR_NONE);
         }
@@ -372,7 +372,7 @@ lost:
             int16_t lowered = tax;
             if (lowered > 0) {
                 set_data_byte(tax_field, (uint8_t)(data_byte(tax_field) - (uint8_t)lowered));
-                if (is_human(loser_nation)) {
+                if (is_human_european(loser_nation)) {
                     set_table_string(0, data_word((uint16_t)(DIFFICULTY_NAMES + data_byte(DIFFICULTY) * 2)));
                     set_message_string(1, (uint16_t)(PLAYERS + loser_nation * PLAYER_SIZE));
                     set_table_string(2, unit_type_name(unit_type_of(loser)));
@@ -391,7 +391,7 @@ lost:
 static int loss_waits_for_nothing(void)
 {
     int16_t winner = (int16_t)arg_far(1);
-    return arg_far(2) == 0 && (winner < 0 || !is_human((int16_t)unit_nation_of(winner)));
+    return arg_far(2) == 0 && (winner < 0 || !is_human_european((int16_t)unit_nation_of(winner)));
 }
 
 LIFTED_FAR_CHECKED_WHEN(unit_lose_battle, loss_waits_for_nothing())
@@ -404,7 +404,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_lose_battle, loss_waits_for_nothing())
     uint16_t entry = frame_open(0x40);
     int16_t deleted = lose_battle(loser, winner, show, x, y, stale_nation);
     SP = entry;
-    return_word(U16(deleted));
+    result_word(U16(deleted));
 }
 
 /* Every unit of the loser's stack loses (the winner's index, in place, follows the deletions). */
@@ -420,7 +420,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_lose_battle, loss_waits_for_nothing())
         WW(SS, args, U16(unit));
         if (unit < 0)
             break;
-        int16_t next = ai_next_on_tile(unit);
+        int16_t next = next_unit_on_tile(unit);
         if (CALLF(unit_lose_battle, U16(unit), ARG(1), ARG(2), ARG(3), ARG(4))) {
             if (next > unit)
                 next--;
@@ -431,7 +431,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_lose_battle, loss_waits_for_nothing())
     }
 #undef ARG
     SP = entry;
-    return_word(U16(unit));
+    result_word(U16(unit));
 }
 
 /* ---- the natives' raids ---- */
@@ -468,7 +468,7 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
     int16_t defence = (int16_t)(CALLF(selected_colony_building_level, STOCKADE) * 3 + 1);
     CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
     int16_t roll = (int16_t)(random_number(0, 12) - 1);
-    if (is_human(owner))
+    if (is_human_european(owner))
         roll = (int16_t)(roll + data_byte(DIFFICULTY) - 2);
     if (roll < defence && !forced)
         goto nothing;
@@ -477,7 +477,7 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
         (outcome == 2 || outcome == 3))
         outcome = 0;
     if (outcome == 2) {
-        int16_t limit = is_human(owner) ? data_byte(DIFFICULTY) : 1;
+        int16_t limit = is_human_european(owner) ? data_byte(DIFFICULTY) : 1;
         if (random_number(0, 8) > limit + 2)
             outcome = 1;
         if (CALLF(current_colony_has_building, FORT))
@@ -496,7 +496,7 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
         do {
             tries++;
             goods = random_number(0, 15);
-            if (data_byte((uint16_t)(selected_tribe() + COMBAT_TRIBE_HORSES)) == 0 && tries == 1 &&
+            if (data_byte((uint16_t)(selected_tribe_record() + COMBAT_TRIBE_HORSES)) == 0 && tries == 1 &&
                 (int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + goods * 2)) > 0x34 &&
                 random_number(0, 1) == 0)
                 goods = HORSES;
@@ -553,7 +553,7 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
         if (!CALLF(unit_stack_has_ship, U16(ship)))
             goto nothing;
         while (!unit_is_ship(ship))
-            ship = ai_next_on_tile(ship);
+            ship = next_unit_on_tile(ship);
         break;
     case 4: {
         /* gold: up to the nation's gold times the colony's size over its tax factor, 50 at least */
@@ -574,9 +574,9 @@ nothing:
     outcome = 0;
 told:
     set_table_string(3, adjective(owner));
-    if (!is_human(owner) && outcome)
+    if (!is_human_european(owner) && outcome)
         show_advisor(COMBAT_RAIDWREAK_SECTION, ADVISOR_INDIAN);
-    if (is_human(owner)) {
+    if (is_human_european(owner)) {
         if (outcome)
             CALLF(music_play_track, 0x32);
         else
@@ -595,18 +595,18 @@ told:
         if (taken < 1)
             taken = 1;
         set_data_word(stored, (uint16_t)(data_word(stored) - taken));
-        if (is_human(owner)) {
-            sound(0x4f);
+        if (is_human_european(owner)) {
+            sound_effect(0x4f);
             show_advisor(COMBAT_RAIDSTORES_SECTION, ADVISOR_COLONY);
         }
         if (goods == HORSES) {
-            uint16_t horses = (uint16_t)(selected_tribe() + COMBAT_TRIBE_HORSES);
+            uint16_t horses = (uint16_t)(selected_tribe_record() + COMBAT_TRIBE_HORSES);
             set_data_byte(horses, (uint8_t)(data_byte(horses) + 1));
-            uint16_t count = (uint16_t)(selected_tribe() + COMBAT_TRIBE_HORSE_COUNT);
+            uint16_t count = (uint16_t)(selected_tribe_record() + COMBAT_TRIBE_HORSE_COUNT);
             set_data_word(count, (uint16_t)(data_word(count) + 25));
         }
         if (goods == MUSKETS) {
-            uint16_t muskets = (uint16_t)(selected_tribe() + COMBAT_TRIBE_MUSKETS);
+            uint16_t muskets = (uint16_t)(selected_tribe_record() + COMBAT_TRIBE_MUSKETS);
             set_data_byte(muskets, (uint8_t)(data_byte(muskets) + 1));
             if (taken >= 50)
                 set_data_byte(muskets, (uint8_t)(data_byte(muskets) + 1));
@@ -641,8 +641,8 @@ told:
             }
             CALLF(selected_colony_set_building, U16(building), 0);
         }
-        if (is_human(owner)) {
-            sound(0x53);
+        if (is_human_european(owner)) {
+            sound_effect(0x53);
             show_advisor(COMBAT_RAIDBURN_SECTION, ADVISOR_COLONY);
         }
         change_alarm(tribe, owner, -12);
@@ -650,9 +650,9 @@ told:
     }
     case 3:
         set_table_string(2, unit_type_name(unit_type_of(ship)));
-        if (is_human(owner)) {
-            sound(0x4b);
-            sound(0x4d);
+        if (is_human_european(owner)) {
+            sound_effect(0x4b);
+            sound_effect(0x4d);
             show_advisor(COMBAT_RAIDSHIP_SECTION, ADVISOR_COLONY);
         }
         CALLF(unit_lose_battle, U16(ship), 0xffff, 1, unit_byte(ship, UNIT_X), unit_byte(ship, UNIT_Y));
@@ -662,16 +662,16 @@ told:
         set_data_long(MESSAGE_NUMBERS, gold);
         uint16_t treasury = nation_field(owner, EUROPEAN_NATION_GOLD);
         set_data_long(treasury, data_long(treasury) - gold);
-        if (is_human(owner)) {
-            sound(0x4e);
+        if (is_human_european(owner)) {
+            sound_effect(0x4e);
             show_advisor(COMBAT_RAIDGOLD_SECTION, ADVISOR_COLONY);
         }
         change_alarm(tribe, owner, -8);
         break;
     }
     default:
-        if (is_human(owner)) {
-            sound(0x5b);
+        if (is_human_european(owner)) {
+            sound_effect(0x5b);
             show_advisor(COMBAT_RAIDNOTHING_SECTION, ADVISOR_COLONY);
         }
         break;

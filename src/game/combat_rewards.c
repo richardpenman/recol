@@ -44,7 +44,7 @@ static void try_promote(int16_t unit, int16_t own, int16_t enemy)
         return;
     int16_t odds = (int16_t)(enemy + own);
     int16_t nation = (int16_t)unit_nation_of(unit);
-    if (is_human(nation))
+    if (is_human_european(nation))
         odds = (int16_t)(odds + data_byte(DIFFICULTY));
     else
         odds = (int16_t)(odds - data_byte(DIFFICULTY));
@@ -59,12 +59,12 @@ static void try_promote(int16_t unit, int16_t own, int16_t enemy)
     if (promoted == specialty)
         return;
     if (promoted < 0) {
-        if (!is_human((int16_t)unit_nation_of(unit)))
+        if (!is_human_european((int16_t)unit_nation_of(unit)))
             return;
         set_unit_byte(unit, UNIT_TYPE, unit_type_of(unit) == SOLDIER ? CONTINENTAL_ARMY : CONTINENTAL_CAVALRY);
     } else
         set_unit_byte(unit, UNIT_SPECIALTY, (uint8_t)promoted);
-    if (!is_human((int16_t)unit_nation_of(unit)))
+    if (!is_human_european((int16_t)unit_nation_of(unit)))
         return;
     set_table_string(0, unit_type_name(unit_type_of(unit)));
     if (promoted < 0)
@@ -78,7 +78,7 @@ static void try_promote(int16_t unit, int16_t own, int16_t enemy)
     }
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_try_promote, !is_human((int16_t)(unit_byte((int16_t)arg_far(0), UNIT_NATION) & 0x0f)))
+LIFTED_FAR_CHECKED_WHEN(unit_try_promote, !is_human_european((int16_t)(unit_byte((int16_t)arg_far(0), UNIT_NATION) & 0x0f)))
 /* void (int unit, int own_strength, int enemy_strength) */
 {
     int16_t unit = (int16_t)arg_far(0), own = (int16_t)arg_far(1), enemy = (int16_t)arg_far(2);

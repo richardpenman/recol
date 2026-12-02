@@ -75,6 +75,12 @@ static struct {
     uint8_t *shown;             /* the 8-bit frame it stands for (screenshots) */
     size_t shown_size;
     int last;                   /* the last frame shown was an HD one */
+    /* the HD pixels under the game's pointer (plat_set_hd_pointer_cover), and what the texture has
+     * over the frame: the pointer taken out while the mouse is outside the 320x200 picture */
+    const uint32_t *cover_rgba;
+    int cover_n, cover_x, cover_y, cover_w, cover_h;
+    uint32_t patch[16 * 8 * 16 * 8], patch_shown[16 * 8 * 16 * 8];
+    SDL_Rect patched;           /* (game pixels; w 0: none) */
 } Hd;
 
 static void read_screen_settings(void)
@@ -597,15 +603,46 @@ static void show_picture(int width, int height, int out_w, int out_h)
 
 /* ---- the HD layer's frames ---- */
 
+void plat_set_hd_pointer_cover(const uint32_t *rgba, int n, int x, int y, int w, int h)
+{
+    Hd.cover_rgba = rgba && w > 0 && h > 0 ? rgba : NULL;
+    Hd.cover_n = n;
+    Hd.cover_x = x;
+    Hd.cover_y = y;
+    Hd.cover_w = w;
+    Hd.cover_h = h;
+}
+
+/* The HD pixels to put over the frame where the game's pointer is, while the mouse is outside the
+ * 320x200 picture (as plat_present_indexed_rows does with the 8-bit one): the HD layer's (the
+ * save-under's shadows), else the save-under's colour numbers enlarged; into Hd.patch, its place
+ * in `rect` (game pixels). 0: none. */
+static int pointer_patch(int n, int width, int height, SDL_Rect *rect)
+{
+    if (!P.mouse_outside || !cover.under || cover.w <= 0 || cover.h <= 0 || cover.w > 16 || cover.h > 16 ||
+        width != SCREEN_W || height != SCREEN_H || n > 8)
+        return 0;
+    int hd = Hd.cover_rgba && Hd.cover_n == n && Hd.cover_x == cover.x && Hd.cover_y == cover.y &&
+             Hd.cover_w == cover.w && Hd.cover_h == cover.h;
+    int row = cover.w * n;
+    for (int j = 0; j < cover.h * n; j++)
+        for (int i = 0; i < row; i++)
+            Hd.patch[j * row + i] = hd ? Hd.cover_rgba[j * row + i]
+                                       : P.palette[cover.under[(j / n) * cover.stride + i / n]];
+    *rect = (SDL_Rect){cover.x, cover.y, cover.w, cover.h};
+    return 1;
+}
+
 void plat_present_hd(const uint32_t *rgba, int n, const uint8_t *indexed, int width, int height, int top, int bottom)
 {
     /* The mouse outside the 320x200 picture: the HD frame has the game's pointer drawn in, so the
-     * 8-bit picture without it is shown instead until the mouse is back (to do: the HD frame
-     * without the pointer) */
-    if (P.mouse_outside && cover.under && cover.w > 0 && cover.h > 0 && width == SCREEN_W && height == SCREEN_H) {
-        plat_present_indexed_rows(indexed, width, height, 0, height - 1);
-        return;
-    }
+     * HD pixels under it are put over it on the texture (the frame itself is the HD layer's), and
+     * taken off again (those rows uploaded from the frame) when the mouse is back or the pointer
+     * moves */
+    SDL_Rect patch = {0, 0, 0, 0};
+    int patching = pointer_patch(n, width, height, &patch);
+    int patch_moved = patch.x != Hd.patched.x || patch.y != Hd.patched.y || patch.w != Hd.patched.w ||
+                      patch.h != Hd.patched.h;
     size_t size = (size_t)width * (size_t)height;
     if (size > Hd.shown_size) {
         free(Hd.shown);
@@ -615,16 +652,31 @@ void plat_present_hd(const uint32_t *rgba, int n, const uint8_t *indexed, int wi
             return;
     }
     memcpy(Hd.shown, indexed, size);
+    if (patching)   /* (the screenshots: the 8-bit frame without the pointer too) */
+        for (int row = 0; row < cover.h; row++)
+            for (int column = 0; column < cover.w; column++) {
+                int x = cover.x + column, y = cover.y + row;
+                if (x >= 0 && y >= 0 && x < width && y < height)
+                    Hd.shown[(size_t)y * width + x] = cover.under[row * cover.stride + column];
+            }
     int out_w, out_h;
     SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
     /* nothing new, in the same window: nothing to show again */
     int same = Hd.last && Hd.texture && Hd.texture_w == width * n && Hd.texture_h == height * n && !P.stale &&
                out_w == P.shown_out_w && out_h == P.shown_out_h;
-    if (same && top > bottom)
+    size_t patch_bytes = (size_t)patch.w * patch.h * n * n * 4;
+    int patch_changed = patch_moved || (patching && memcmp(Hd.patch, Hd.patch_shown, patch_bytes));
+    if (same && top > bottom && !patch_changed)
         return;
     if (!same) {
         top = 0;
         bottom = height - 1;
+    } else if (Hd.patched.w > 0 && patch_moved) {
+        /* the frame's own pixels back where the pointer was taken out */
+        if (Hd.patched.y < top)
+            top = Hd.patched.y;
+        if (Hd.patched.y + Hd.patched.h - 1 > bottom)
+            bottom = Hd.patched.y + Hd.patched.h - 1;
     }
     Hd.rgba = rgba;
     Hd.n = n;
@@ -647,8 +699,16 @@ void plat_present_hd(const uint32_t *rgba, int n, const uint8_t *indexed, int wi
             return;
     }
     uint64_t profile = plat_profile_start();
-    SDL_Rect rows = {0, top * n, width * n, (bottom - top + 1) * n};
-    SDL_UpdateTexture(Hd.texture, &rows, rgba + (size_t)top * n * width * n, width * n * 4);
+    if (top <= bottom) {
+        SDL_Rect rows = {0, top * n, width * n, (bottom - top + 1) * n};
+        SDL_UpdateTexture(Hd.texture, &rows, rgba + (size_t)top * n * width * n, width * n * 4);
+    }
+    if (patching) {
+        SDL_Rect at = {patch.x * n, patch.y * n, patch.w * n, patch.h * n};
+        SDL_UpdateTexture(Hd.texture, &at, Hd.patch, patch.w * n * 4);
+        memcpy(Hd.patch_shown, Hd.patch, patch_bytes);
+    }
+    Hd.patched = patch;
     plat_profile_stop("present: HD upload", profile);
     Source.texture = Hd.texture;
     Source.scale = n;
@@ -778,6 +838,74 @@ int plat_layer_dirs(const char *dirs[4])
         if (all[i][0])
             dirs[n++] = all[i];
     return n;
+}
+
+#ifdef __EMSCRIPTEN__
+/* The fetch's state (1 there, 0 under way, -1 failed): the first call starts it (fetch(): the
+ * browser's HTTP cache keeps the file for the next visit) and writes the file into the files when
+ * it has arrived; the game goes on meanwhile. */
+EM_JS(int, web_fetch, (const char *path), {
+    const file = UTF8ToString(path);
+    const all = Module.recolFetches || (Module.recolFetches = {});
+    if (file in all)
+        return all[file];
+    all[file] = 0;
+    /* (no regular expressions or single quotes in EM_JS: the C preprocessor reads it) */
+    let url = file;
+    while (url.startsWith("/") || url.startsWith("./"))
+        url = url.substring(url.startsWith("/") ? 1 : 2);
+    fetch(url)
+        .then((r) => {
+            if (!r.ok)
+                throw new Error("HTTP " + r.status);
+            return r.arrayBuffer();
+        })
+        .then((data) => {
+            FS.writeFile(file, new Uint8Array(data));
+            all[file] = 1;
+            console.log("recol: fetched " + url + " (" + data.byteLength + " bytes)");
+        })
+        .catch((e) => {
+            all[file] = -1;
+            console.warn("recol: cannot fetch " + url + ": " + e);
+        });
+    return 0;
+});
+#endif
+
+/* Whether the file's folder's remote.txt lists it. */
+static int listed_remote(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    if (!slash)
+        return 0;
+    char list[1200];
+    snprintf(list, sizeof list, "%.*s/remote.txt", (int)(slash - path), path);
+    FILE *f = fopen(list, "r");
+    if (!f)
+        return 0;
+    char line[512], name[300];
+    int found = 0;
+    while (!found && fgets(line, sizeof line, f))
+        found = line[0] != '#' && sscanf(line, "%299s", name) == 1 && strcmp(name, slash + 1) == 0;
+    fclose(f);
+    return found;
+}
+
+int plat_file_fetch(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        fclose(f);
+        return 1;
+    }
+    if (!listed_remote(path))
+        return -1;
+#ifdef __EMSCRIPTEN__
+    return web_fetch(path) == 0 ? 0 : -1;   /* (1 with the file not there: removed since) */
+#else
+    return -1;
+#endif
 }
 
 int plat_init(const char *game_dir, int scale)
@@ -999,6 +1127,23 @@ EM_ASYNC_JS(void, yield_to_browser, (void), {
 #endif
 
 static void poll_events(void);
+
+void plat_window_mouse(int x, int y)
+{
+    if (!P.window)
+        return;
+    int window_w, window_h, out_w, out_h;
+    SDL_GetWindowSize(P.window, &window_w, &window_h);
+    SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
+    SDL_Event e;
+    memset(&e, 0, sizeof e);
+    e.type = SDL_MOUSEMOTION;
+    e.motion.windowID = SDL_GetWindowID(P.window);
+    e.motion.x = out_w > 0 ? x * window_w / out_w : x;
+    e.motion.y = out_h > 0 ? y * window_h / out_h : y;
+    SDL_PushEvent(&e);
+    poll_events();      /* (now: the script's next shot sees it) */
+}
 
 void plat_poll(void)
 {

@@ -2,6 +2,7 @@
  * a byte per other nation for their relations (RELATION_ flags in game.h). */
 #include "game.h"
 #include "lift.h"
+#include "helpers.h"
 
 /* Where the relation of nation `from` with nation `to` is kept. */
 static uint16_t relation_offset(int16_t from, int16_t to)
@@ -36,8 +37,6 @@ LIFTED_FAR(nation_has_founding_father) /* int (int nation, int father) */
                                   (father >> 3))) &
              (1 << (father & 7));
 }
-
-static int independence_declared(void) { return data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE; }
 
 static uint16_t tribe_name(int16_t nation, uint16_t field)
 {

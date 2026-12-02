@@ -6,6 +6,7 @@
  * palette and left on the screen, not waited for, used at the game's start); it is lifted in
  * widescreen.c (the map mode left first), which calls woodcut_show_body here. */
 #include "pedia.h"
+#include "helpers.h"
 
 /* Sprite 1 of the sheet, placed by sprite 0's +8 and +10 words (its centre's x, its bottom). */
 LIFTED_NEAR(woodcut_draw_centred) /* void (SpriteSheet far *sheet) */
@@ -18,7 +19,7 @@ LIFTED_NEAR(woodcut_draw_centred) /* void (SpriteSheet far *sheet) */
     DX = (uint16_t)x;
     BX = SCREEN_SURFACE;
     call_far_function_popping(sprite_draw, 3, y, sheet.offset, sheet.segment);
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* Frame offsets of woodcut_show's locals. */
@@ -35,14 +36,6 @@ static void draw_plate(int16_t sprite, int16_t x, FarPointer plate)
     DX = (uint16_t)x;
     BX = SCREEN_SURFACE;
     call_far_function_popping(sprite_draw, 3, 0xa2, plate.offset, plate.segment);
-}
-
-static FarPointer load_sheet(uint16_t name)
-{
-    AX = 0;
-    BX = name;
-    call_far_function(sprite_arena_load_sheet, 0);
-    return far_pointer_result();
 }
 
 void woodcut_show_body(void)
@@ -72,10 +65,10 @@ void woodcut_show_body(void)
     if (far_pointer_is_null(font))
         goto end;
     call_far_function(sprite_arena_reset, 0);
-    FarPointer frame = load_sheet(WOODCUT_FRAME_NAME);
+    FarPointer frame = load_sheet_into_arena(WOODCUT_FRAME_NAME);
     if (far_pointer_is_null(frame))
         goto cleanup;
-    FarPointer plate = load_sheet(WOODCUT_PLATE_NAME);
+    FarPointer plate = load_sheet_into_arena(WOODCUT_PLATE_NAME);
     if (far_pointer_is_null(plate))
         goto cleanup;
     if (no_wait) {
@@ -85,7 +78,7 @@ void woodcut_show_body(void)
     }
     set_data_word(SPRITE_PALETTE_DESTINATION, palette);
     set_data_word(SPRITE_PALETTE_DESTINATION + 2, SS);
-    FarPointer picture = load_sheet(name);
+    FarPointer picture = load_sheet_into_arena(name);
     if (far_pointer_is_null(picture))
         goto cleanup;
     call_far_function(screen_clear, 0);
@@ -163,5 +156,5 @@ cleanup:
         call_far_function(screen_redraw_all, 0);
 end:
     AX = RW(SS, (uint16_t)(BP - W_RESULT));
-    pedia_frame_leave();
+    frame_leave();
 }

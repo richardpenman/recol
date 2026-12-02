@@ -132,13 +132,17 @@ jobs:
         uses: actions/cache@v4
         with: { path: build/freecol-cache, key: "freecol-${{ hashFiles('tools/freecol_assets.txt') }}" }
       - run: make freecol-assets
-      - run: make web-standalone web-freecol web-independent
-      - name: The site (the standalone page, with FreeCol's data file; the independent one in independent/)
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: The music's converter (tools/freecol_web.py)
+        run: python -m pip install soundfile numpy
+      - run: make web-standalone web-freecol web-independent MUSIC_PYTHON=python
+      - name: The site (the standalone page, with FreeCol's data file and its music in freecol/; the independent one in independent/)
         run: |
           mkdir -p site
           cp -R build/web-standalone/. site/
           cp -R build/web-independent site/independent
-          cp build/freecol/CREDITS.txt site/freecol-CREDITS.txt
+          cp build/freecol-web/CREDITS.txt site/freecol-CREDITS.txt
       - uses: actions/upload-pages-artifact@v5
         with: { path: site }
 

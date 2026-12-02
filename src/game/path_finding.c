@@ -25,7 +25,6 @@ static int computer_player(int16_t nation)
     return data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) != 0;
 }
 static uint16_t terrain_move_cost(int16_t type) { return data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + TERRAIN_TYPE_MOVE_COST)); }
-static int16_t abs16(int16_t value) { return (int16_t)(value > 0 ? value : -value); }
 
 /* The tile's place in PATH_COSTS, by the corner (target - 8). */
 static uint16_t cost_cell(int16_t x, int16_t y, int16_t left, int16_t top)
@@ -143,7 +142,7 @@ static void local_spread(int16_t start_x, int16_t start_y, int16_t left, int16_t
     set_data_byte(PATH_QUEUE_Y, (uint8_t)target_y());
     set_data_word(PATH_QUEUE_TAIL, 1);
     set_data_byte(cost_cell(target_x(), target_y(), left, top), 1);
-    set_data_word(PATH_DISTANCE, lw(0x86));
+    set_data_word(PATH_DISTANCE, local_word(0x86));
     do {
         uint16_t head = data_word(PATH_QUEUE_HEAD);
         int16_t cx = data_byte((uint16_t)(PATH_QUEUE_X + head)), cy = data_byte((uint16_t)(PATH_QUEUE_Y + head));
@@ -220,7 +219,7 @@ static int debug_key(int16_t *zoom_again)
 static void local_search_body(void)
 {
     enum { TEXT = 0x84, LIMIT = 0x86, START_Y = 0x88, START_X = 0x8a };
-    int16_t start_x = li(START_X), start_y = li(START_Y);
+    int16_t start_x = local_int(START_X), start_y = local_int(START_Y);
     int debug = data_word(PATH_DEBUG_LOCAL) != 0 || debug_shown_for(0x10, path_nation());
     int16_t left = (int16_t)(target_x() - 8), top = (int16_t)(target_y() - 8);
     uint16_t type = data_word(PATH_UNIT_TYPE);
@@ -231,7 +230,7 @@ static void local_search_body(void)
           data_byte(cost_cell(start_x, start_y, left, top)) != 0))
         local_spread(start_x, start_y, left, top, ship, slow);
     int16_t best = -1;
-    if (li(LIMIT) > (int16_t)data_word(PATH_DISTANCE)) {
+    if (local_int(LIMIT) > (int16_t)data_word(PATH_DISTANCE)) {
         int16_t best_cost = 0x63, best_distance = 0x63;
         uint16_t road = flags_at(start_x, start_y) & 0xa;
         uint16_t river = (uint8_t)CALLF(map_terrain, U16(start_x), U16(start_y)) & TERRAIN_RIVER;
@@ -285,9 +284,9 @@ static void local_search_body(void)
                     if (cost)
                         CALLF(map_tile_draw_number, U16(left + i), U16(top + j), cost, 0xf);
                 }
-            CALLF(crt_sprintf, lea(TEXT), PATH_DEBUG_LOCAL_FORMAT, U16(target_x()), U16(target_y()), U16(start_x),
-                  U16(start_y), lw(LIMIT), U16(best));
-            debug_wait_key(lea(TEXT));
+            CALLF(crt_sprintf, local_address(TEXT), PATH_DEBUG_LOCAL_FORMAT, U16(target_x()), U16(target_y()), U16(start_x),
+                  U16(start_y), local_word(LIMIT), U16(best));
+            debug_wait_key(local_address(TEXT));
             if (debug_key(&again)) {
                 set_data_word(PATH_DEBUG_LOCAL, 0);
                 set_data_word(PATH_DEBUG_COARSE, 0);
@@ -372,12 +371,12 @@ LIFTED_NEAR(path_coarse_cell_near_tile) /* int (int x in AX, int y in DX, int wa
     if (direction == 8) {
         AX = U16(cx * 4 + 1);
         DX = U16(cy * 4 + 1);
-        BX = lea(TILE_X);
-        if (!call_near_function_popping(path_coarse_cell_find_tile, 2, U16(water), lea(TILE_Y)))
+        BX = local_address(TILE_X);
+        if (!call_near_function_popping(path_coarse_cell_find_tile, 2, U16(water), local_address(TILE_Y)))
             direction = -1;
         else {
-            AX = lw(TILE_X);
-            DX = lw(TILE_Y);
+            AX = local_word(TILE_X);
+            DX = local_word(TILE_Y);
             BX = U16(x);
             if ((int16_t)call_far_function_popping(path_local_distance, 3, 0x12, U16(water), U16(y)) < 0)
                 direction = -1;
@@ -389,18 +388,18 @@ LIFTED_NEAR(path_coarse_cell_near_tile) /* int (int x in AX, int y in DX, int wa
             int16_t ny = (int16_t)(direction_dy(d) + cy), nx = (int16_t)(direction_dx(d) + cx);
             if (nx < 0 || nx >= 0xf || ny < 0 || ny >= 0x12 || !coarse_grid_bits(water != 0, nx, ny))
                 continue;
-            slw(TILE_Y, ny * 4 + 1);
-            slw(TILE_X, nx * 4 + 1);
-            int16_t distance = (int16_t)CALLF(map_distance, U16(x - li(TILE_X)), U16(y - li(TILE_Y)));
+            set_local_word(TILE_Y, ny * 4 + 1);
+            set_local_word(TILE_X, nx * 4 + 1);
+            int16_t distance = (int16_t)CALLF(map_distance, U16(x - local_int(TILE_X)), U16(y - local_int(TILE_Y)));
             if (distance >= best)
                 continue;
-            AX = lw(TILE_X);
-            DX = lw(TILE_Y);
-            BX = lea(TILE_X);
-            if (!call_near_function_popping(path_coarse_cell_find_tile, 2, U16(water), lea(TILE_Y)))
+            AX = local_word(TILE_X);
+            DX = local_word(TILE_Y);
+            BX = local_address(TILE_X);
+            if (!call_near_function_popping(path_coarse_cell_find_tile, 2, U16(water), local_address(TILE_Y)))
                 continue;
-            AX = lw(TILE_X);
-            DX = lw(TILE_Y);
+            AX = local_word(TILE_X);
+            DX = local_word(TILE_Y);
             BX = U16(x);
             if ((int16_t)call_far_function_popping(path_local_distance, 3, 0x12, U16(water), U16(y)) < 0)
                 continue;
@@ -423,12 +422,12 @@ static void coarse_search_body(void)
            TO_X = 0x7c, START_Y = 0x7e, START_X = 0x80 };
     int found = 0;
     int debug = data_word(PATH_DEBUG_COARSE) != 0 || debug_shown_for(0x20, path_nation());
-    int16_t to_x = li(TO_X), to_y = frame_int(0);
+    int16_t to_x = local_int(TO_X), to_y = frame_int(0);
     set_data_word(PATH_TARGET_X, U16(to_x));
     set_data_word(PATH_TARGET_Y, U16(to_y));
     int ship = is_ship_unit_type(data_word(PATH_UNIT_TYPE));
-    AX = lw(START_X);
-    DX = lw(START_Y);
+    AX = local_word(START_X);
+    DX = local_word(START_Y);
     BX = U16(ship);
     int moved = 0;
     if (!call_near_function(path_coarse_cell_near_tile, 0)) {
@@ -437,9 +436,9 @@ static void coarse_search_body(void)
     } else {
         /* the start cell; the target's (its cell, or the start's when none) */
         set_data_word(PATH_START_CELL_X, data_word(PATH_TARGET_X));
-        slw(START_X, data_word(PATH_TARGET_X));
+        set_local_word(START_X, data_word(PATH_TARGET_X));
         set_data_word(PATH_START_CELL_Y, data_word(PATH_TARGET_Y));
-        slw(START_Y, data_word(PATH_TARGET_Y));
+        set_local_word(START_Y, data_word(PATH_TARGET_Y));
         AX = U16(to_x);
         DX = U16(to_y);
         BX = U16(ship);
@@ -455,7 +454,7 @@ static void coarse_search_body(void)
             uint16_t head = data_word(PATH_QUEUE_HEAD);
             int16_t cx = data_byte((uint16_t)(PATH_QUEUE_X + head)), cy = data_byte((uint16_t)(PATH_QUEUE_Y + head));
             set_data_word(PATH_QUEUE_HEAD, (uint8_t)(head + 1));
-            if (li(START_X) == cx && li(START_Y) == cy) {
+            if (local_int(START_X) == cx && local_int(START_Y) == cy) {
                 found = 1;
                 break;
             }
@@ -475,44 +474,44 @@ static void coarse_search_body(void)
         if (found) {
             /* the neighbouring cell fewest steps from the target (then the nearest to it) */
             int16_t best = 0x63;
-            slw(BEST_DIRECTION, -1);
-            uint8_t bits = coarse_grid_bits(ship, li(START_X), li(START_Y));
+            set_local_word(BEST_DIRECTION, -1);
+            uint8_t bits = coarse_grid_bits(ship, local_int(START_X), local_int(START_Y));
             for (int d = 0; d < 8; d++) {
                 if (!(bits & 1 << d))
                     continue;
-                int16_t ny = (int16_t)(direction_dy(d) + li(START_Y)), nx = (int16_t)(direction_dx(d) + li(START_X));
+                int16_t ny = (int16_t)(direction_dy(d) + local_int(START_Y)), nx = (int16_t)(direction_dx(d) + local_int(START_X));
                 int16_t value = data_byte((uint16_t)(PATH_CELL_STEPS + nx * 0x12 + ny));
                 if (value == 0)
                     continue;
                 if (value < best) {
                     best = value;
-                    slw(BEST_DIRECTION, d);
+                    set_local_word(BEST_DIRECTION, d);
                     steps = (int16_t)CALLF(map_distance_between, U16(to_x), U16(to_y), U16(nx * 4 + 1), U16(ny * 4 + 1));
                 } else if (value == best) {
                     int16_t distance = (int16_t)CALLF(map_distance_between, U16(to_x), U16(to_y), U16(nx * 4 + 1),
                                                       U16(ny * 4 + 1));
                     if (distance < steps) {
-                        slw(BEST_DIRECTION, d);
+                        set_local_word(BEST_DIRECTION, d);
                         steps = distance;
                     }
                 }
             }
-            if (li(BEST_DIRECTION) >= 0) {
-                int d = li(BEST_DIRECTION);
-                slw(TILE_Y, (direction_dy(d) + li(START_Y)) * 4 + 1);
-                slw(TILE_X, (direction_dx(d) + li(START_X)) * 4 + 1);
-                slw(SHOWN_X, lw(TILE_X));
-                slw(SHOWN_Y, lw(TILE_Y));
+            if (local_int(BEST_DIRECTION) >= 0) {
+                int d = local_int(BEST_DIRECTION);
+                set_local_word(TILE_Y, (direction_dy(d) + local_int(START_Y)) * 4 + 1);
+                set_local_word(TILE_X, (direction_dx(d) + local_int(START_X)) * 4 + 1);
+                set_local_word(SHOWN_X, local_word(TILE_X));
+                set_local_word(SHOWN_Y, local_word(TILE_Y));
                 moved = 1;
-                AX = lw(TILE_X);
-                DX = lw(TILE_Y);
-                BX = lea(TILE_X);
-                call_near_function_popping(path_coarse_cell_find_tile, 2, U16(ship), lea(TILE_Y));
+                AX = local_word(TILE_X);
+                DX = local_word(TILE_Y);
+                BX = local_address(TILE_X);
+                call_near_function_popping(path_coarse_cell_find_tile, 2, U16(ship), local_address(TILE_Y));
             }
         }
         if (moved) {
-            set_data_word(PATH_TARGET_X, lw(TILE_X));
-            set_data_word(PATH_TARGET_Y, lw(TILE_Y));
+            set_data_word(PATH_TARGET_X, local_word(TILE_X));
+            set_data_word(PATH_TARGET_Y, local_word(TILE_Y));
         } else {
             set_data_word(PATH_TARGET_X, U16(to_x));
             set_data_word(PATH_TARGET_Y, U16(to_y));
@@ -520,8 +519,8 @@ static void coarse_search_body(void)
         if (debug) {
             int16_t again;
             do {
-                set_data_word(VIEW_CENTRE_X, lw(START_X));
-                set_data_word(VIEW_CENTRE_Y, lw(START_Y));
+                set_data_word(VIEW_CENTRE_X, local_word(START_X));
+                set_data_word(VIEW_CENTRE_Y, local_word(START_Y));
                 CALLF(map_view_redraw, 1);
                 for (int16_t j = 0; j < 0x12; j++)
                     for (int16_t i = 0; i < 0xf; i++) {
@@ -529,10 +528,10 @@ static void coarse_search_body(void)
                         if (value)
                             CALLF(map_tile_draw_number, U16(i * 4 + 1), U16(j * 4 + 1), value, 0xf);
                     }
-                int d = li(BEST_DIRECTION);
-                CALLF(crt_sprintf, lea(TEXT), PATH_DEBUG_COARSE_FORMAT, U16(d), U16(direction_dx(d)), U16(direction_dy(d)),
-                      lw(TILE_X), lw(TILE_Y), lw(SHOWN_X), lw(SHOWN_Y), U16(li(START_X) << 2), U16(li(START_Y) << 2));
-                debug_wait_key(lea(TEXT));
+                int d = local_int(BEST_DIRECTION);
+                CALLF(crt_sprintf, local_address(TEXT), PATH_DEBUG_COARSE_FORMAT, U16(d), U16(direction_dx(d)), U16(direction_dy(d)),
+                      local_word(TILE_X), local_word(TILE_Y), local_word(SHOWN_X), local_word(SHOWN_Y), U16(local_int(START_X) << 2), U16(local_int(START_Y) << 2));
+                debug_wait_key(local_address(TEXT));
                 if (debug_key(&again)) {
                     debug = 0;
                     set_data_word(PATH_DEBUG_LOCAL, 0);
@@ -569,18 +568,13 @@ LIFTED_FAR_CHECKED_WHEN_POPPING(path_coarse_search, 2, coarse_search_quiet()) /*
 
 /* ---- a unit's step ---- */
 
-static uint16_t goto_unit_field(int16_t unit, uint16_t field) { return (uint16_t)(UNITS + unit * UNIT_SIZE + field); }
-static void goto_debug(uint16_t format, int16_t a, int16_t b, int16_t c)
-{
-    CALLF(debug_warning, format, U16(a), U16(b), U16(c));
-}
 static void use_up_moves(int16_t unit) { CALLF(unit_use_up_moves, U16(unit)); }
 
 /* Whether a computer player's unit going somewhere (AI_GO_TO, not plan '9') would step back the
  * way it came. */
 static int steps_back(int16_t unit, int16_t direction)
 {
-    int8_t last = (int8_t)data_byte(goto_unit_field(unit, UNIT_AI_DIRECTION));
+    int8_t last = (int8_t)data_byte(unit_field(unit, UNIT_AI_DIRECTION));
     return last >= 0 && (int16_t)(int8_t)(last ^ 4) == direction;
 }
 
@@ -637,14 +631,14 @@ static int16_t nearest_step(int16_t unit, int16_t x, int16_t y, int16_t nation, 
 
 static int16_t goto_direction(int16_t unit, int debug)
 {
-    int16_t goto_x = data_byte(goto_unit_field(unit, UNIT_GOTO_X)), goto_y = data_byte(goto_unit_field(unit, UNIT_GOTO_Y));
-    int16_t x = data_byte(goto_unit_field(unit, UNIT_X)), y = data_byte(goto_unit_field(unit, UNIT_Y));
-    uint8_t type = data_byte(goto_unit_field(unit, UNIT_TYPE));
+    int16_t goto_x = data_byte(unit_field(unit, UNIT_GOTO_X)), goto_y = data_byte(unit_field(unit, UNIT_GOTO_Y));
+    int16_t x = data_byte(unit_field(unit, UNIT_X)), y = data_byte(unit_field(unit, UNIT_Y));
+    uint8_t type = data_byte(unit_field(unit, UNIT_TYPE));
     set_data_word(PATH_UNIT_TYPE, type);
     int ship = type >= CARAVEL && type <= MAN_O_WAR;
     if (!inner_tile(goto_x, goto_y) || (goto_x == x && goto_y == y))
         return -1;
-    int16_t nation = data_byte(goto_unit_field(unit, UNIT_NATION)) & 0xf;
+    int16_t nation = data_byte(unit_field(unit, UNIT_NATION)) & 0xf;
     int human = !computer_player(nation);
     int16_t dx = (int16_t)(goto_x - x), dy = (int16_t)(goto_y - y);
     if (abs16(dx) <= 1 && abs16(dy) <= 1) {
@@ -692,9 +686,9 @@ static int16_t goto_direction(int16_t unit, int debug)
             direction = (int16_t)CALLF0(path_local_search);
         }
         if (direction >= 0) {
-            if (data_byte(goto_unit_field(unit, UNIT_MOVES_USED)) != 0 &&
-                data_byte(goto_unit_field(unit, UNIT_ORDERS)) == ORDERS_AI_GO_TO &&
-                data_byte(goto_unit_field(unit, UNIT_AI_PLAN)) != '9' && steps_back(unit, direction)) {
+            if (data_byte(unit_field(unit, UNIT_MOVES_USED)) != 0 &&
+                data_byte(unit_field(unit, UNIT_ORDERS)) == ORDERS_AI_GO_TO &&
+                data_byte(unit_field(unit, UNIT_AI_PLAN)) != '9' && steps_back(unit, direction)) {
                 set_data_word(PATH_TARGET_X, U16(goto_x));
                 set_data_word(PATH_TARGET_Y, U16(goto_y));
                 if (debug)
@@ -706,17 +700,17 @@ static int16_t goto_direction(int16_t unit, int debug)
             }
         }
     }
-    if (!nearest || (data_byte(goto_unit_field(unit, UNIT_NATION)) & 0xf) >= 4)
+    if (!nearest || (data_byte(unit_field(unit, UNIT_NATION)) & 0xf) >= 4)
         return direction;
     /* no path: the nearest step */
     dy = (int16_t)(data_word(PATH_TARGET_Y) - y);
     dx = (int16_t)(data_word(PATH_TARGET_X) - x);
     if (dx == 0 && dy == 0) {
-        set_data_byte(goto_unit_field(unit, UNIT_ORDERS), 0);
+        set_data_byte(unit_field(unit, UNIT_ORDERS), 0);
         if (!human && type >= CARAVEL && type <= MAN_O_WAR) {
             CALLF(ship_lift_with_passengers, U16(unit));
-            CALLF(unit_stack_move_to, U16(unit), data_byte(goto_unit_field(unit, UNIT_GOTO_X)),
-                  data_byte(goto_unit_field(unit, UNIT_GOTO_Y)));
+            CALLF(unit_stack_move_to, U16(unit), data_byte(unit_field(unit, UNIT_GOTO_X)),
+                  data_byte(unit_field(unit, UNIT_GOTO_Y)));
         }
         use_up_moves(unit);
         if (debug)
@@ -726,11 +720,11 @@ static int16_t goto_direction(int16_t unit, int debug)
     direction = nearest_step(unit, x, y, nation, ship, human, goto_x, goto_y);
     if (steps_back(unit, direction)) {
         direction = -1;
-        if (data_byte(goto_unit_field(unit, UNIT_ORDERS)) == ORDERS_AI_GO_TO &&
-            data_byte(goto_unit_field(unit, UNIT_AI_PLAN)) != '9') {
+        if (data_byte(unit_field(unit, UNIT_ORDERS)) == ORDERS_AI_GO_TO &&
+            data_byte(unit_field(unit, UNIT_AI_PLAN)) != '9') {
             /* a random step instead, up to 8 tries */
             for (int tries = 0; direction < 0 && tries < 8; tries++) {
-                direction = random_range(0, 7);
+                direction = random_number(0, 7);
                 int16_t nx = (int16_t)(direction_dx(direction) + x), ny = (int16_t)(direction_dy(direction) + y);
                 int16_t owner = (int16_t)CALLF(map_owner_nation, U16(nx), U16(ny));
                 if (owner >= 0 && owner != nation)
@@ -746,7 +740,7 @@ static int16_t goto_direction(int16_t unit, int debug)
             use_up_moves(unit);
     }
     if (debug)
-        goto_debug(PATH_DEBUG_SIX, direction, (int8_t)data_byte(goto_unit_field(unit, UNIT_AI_DIRECTION)), 0);
+        goto_debug(PATH_DEBUG_SIX, direction, (int8_t)data_byte(unit_field(unit, UNIT_AI_DIRECTION)), 0);
     if (direction == 8) {
         use_up_moves(unit);
         direction = -1;
@@ -760,7 +754,7 @@ static int goto_reported(int16_t unit)
 {
     return (debug_flags() & DEBUG_REPORT_GOTO_STEPS) &&
            (data_word(REVEAL_MAP) != 0 ||
-            (data_byte(goto_unit_field(unit, UNIT_NATION)) & 0xf) == data_byte(VIEWING_NATION));
+            (data_byte(unit_field(unit, UNIT_NATION)) & 0xf) == data_byte(VIEWING_NATION));
 }
 
 /* The direction a unit going somewhere (UNIT_GOTO_X/Y) steps in next, or -1 (kept in
@@ -774,7 +768,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_goto_direction, !goto_reported((int16_t)AX)) /* int
     int16_t direction = goto_direction(unit, goto_reported(unit));
     set_data_word(PATH_DEBUG_LOCAL, 0);
     set_data_word(PATH_DEBUG_COARSE, 0);
-    set_data_byte(goto_unit_field(unit, UNIT_AI_DIRECTION), (uint8_t)direction);
+    set_data_byte(unit_field(unit, UNIT_AI_DIRECTION), (uint8_t)direction);
     SI = POP();
     frame_leave();
     result_word(U16(direction));

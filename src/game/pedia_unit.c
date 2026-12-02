@@ -7,22 +7,16 @@
  * the name, the combat strength (the veteran's or the damaged artillery's in brackets), the moves
  * and the cargo holds. Waits for a key or a click: not checked. */
 #include "pedia.h"
+#include "helpers.h"
 
-static uint16_t unit_rec(int16_t unit) { return (uint16_t)(UNITS + unit * UNIT_SIZE); }
-static uint8_t unit_field(int16_t unit, uint16_t field) { return data_byte((uint16_t)(unit_rec(unit) + field)); }
-static void set_unit_field(int16_t unit, uint16_t field, uint8_t value) { set_data_byte((uint16_t)(unit_rec(unit) + field), value); }
 static uint8_t type_field(int16_t unit, uint16_t field)
 {
-    return data_byte((uint16_t)(UNIT_TYPES + unit_field(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + field));
-}
-static uint16_t type_name(int16_t unit)
-{
-    return data_word((uint16_t)(UNIT_TYPES + unit_field(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME));
+    return data_byte((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + field));
 }
 /* The types a colonist becomes with tools, muskets, horses ... */
 static int is_colonist_role(int16_t unit)
 {
-    uint8_t type = unit_field(unit, UNIT_TYPE);
+    uint8_t type = unit_byte(unit, UNIT_TYPE);
     return type == SOLDIER || type == DRAGOON || type == PIONEER || type == SCOUT || type == MISSIONARY;
 }
 
@@ -52,24 +46,24 @@ LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void (int type) */
     uint16_t text = (uint16_t)(BP - 0x52);
     int16_t unit = (int16_t)call_far_function(display_unit_create, 4, 0, 0xfffa, 0xfffa, data_word(PLAYER_NATION));
     if (unit < 0) {
-        pedia_frame_leave();
+        frame_leave();
         return;
     }
-    set_unit_field(unit, UNIT_ORDERS, 0);
-    set_unit_field(unit, UNIT_TYPE, (uint8_t)RW(SS, (uint16_t)(BP + 6)));
-    set_unit_field(unit, UNIT_SPECIALTY, FREE_COLONIST);
+    set_unit_byte(unit, UNIT_ORDERS, 0);
+    set_unit_byte(unit, UNIT_TYPE, (uint8_t)RW(SS, (uint16_t)(BP + 6)));
+    set_unit_byte(unit, UNIT_SPECIALTY, FREE_COLONIST);
     int16_t y = pedia_draw_title();
-    pedia_heading_open(text, type_name(unit));
+    pedia_heading_open(text, unit_type_name_of(unit));
     y = (int16_t)(y + pedia_heading_close(text, 1, y) + 0xe);
     const int16_t left = 8;
     int16_t x = left, job = 0;
-    if (unit_field(unit, UNIT_TYPE) == COLONIST) {
-        set_unit_field(unit, UNIT_SPECIALTY, NO_SPECIALTY);
+    if (unit_byte(unit, UNIT_TYPE) == COLONIST) {
+        set_unit_byte(unit, UNIT_SPECIALTY, NO_SPECIALTY);
         draw_unit(unit, 8, y);
         x = 0x1a;
         int16_t in_row = 1;
         for (int16_t specialty = INDENTURED_SERVANT; specialty <= INDIAN_CONVERT; specialty++) {
-            set_unit_field(unit, UNIT_SPECIALTY, (uint8_t)specialty);
+            set_unit_byte(unit, UNIT_SPECIALTY, (uint8_t)specialty);
             draw_unit(unit, x, y);
             x = (int16_t)(x + 0x12);
             in_row++;
@@ -77,7 +71,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void (int type) */
         for (int16_t specialty = 0; specialty <= SEASONED_SCOUT; specialty++) {
             if (specialty == FREE_COLONIST || specialty == EXPERT_TEACHER)
                 continue;
-            set_unit_field(unit, UNIT_SPECIALTY, (uint8_t)specialty);
+            set_unit_byte(unit, UNIT_SPECIALTY, (uint8_t)specialty);
             draw_unit(unit, x, y);
             x = (int16_t)(x + 0x12);
             if (++in_row >= 0x11) {
@@ -88,36 +82,36 @@ LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void (int type) */
         }
     } else if (is_colonist_role(unit)) {
         job = (int16_t)call_far_function(unit_job, 1, (uint16_t)unit);
-        set_unit_field(unit, UNIT_SPECIALTY, FREE_COLONIST);
+        set_unit_byte(unit, UNIT_SPECIALTY, FREE_COLONIST);
         draw_unit(unit, x, y);
         x = (int16_t)(x + 0x12);
-        set_unit_field(unit, UNIT_SPECIALTY, (uint8_t)job);
+        set_unit_byte(unit, UNIT_SPECIALTY, (uint8_t)job);
         if (job == VETERAN_DRAGOON)
-            set_unit_field(unit, UNIT_SPECIALTY, VETERAN_SOLDIER);
+            set_unit_byte(unit, UNIT_SPECIALTY, VETERAN_SOLDIER);
         draw_unit(unit, x, y);
         x = (int16_t)(x + 0x12);
     } else {
         draw_unit(unit, x, y);
         x = (int16_t)(x + 0x12);
-        if (unit_field(unit, UNIT_TYPE) == ARTILLERY) {
-            set_unit_field(unit, UNIT_STATUS, (uint8_t)(unit_field(unit, UNIT_STATUS) | UNIT_STATUS_DAMAGED));
+        if (unit_byte(unit, UNIT_TYPE) == ARTILLERY) {
+            set_unit_byte(unit, UNIT_STATUS, (uint8_t)(unit_byte(unit, UNIT_STATUS) | UNIT_STATUS_DAMAGED));
             draw_unit(unit, x, y);
             x = (int16_t)(x + 0x12);
-            set_unit_field(unit, UNIT_STATUS, (uint8_t)(unit_field(unit, UNIT_STATUS) & 0x7f));
+            set_unit_byte(unit, UNIT_STATUS, (uint8_t)(unit_byte(unit, UNIT_STATUS) & 0x7f));
         }
     }
 
     /* "Soldier (and Veteran Soldier)", "Artillery (and Damaged Artillery" */
     text_clear(text);
-    text_table_string(text, type_name(unit));
+    text_table_string(text, unit_type_name_of(unit));
     if (is_colonist_role(unit)) {
         append_and(text, data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_EXPERT_NAME)));
         text_call(text_append_close_parenthesis, text);
     }
-    if (unit_field(unit, UNIT_TYPE) == ARTILLERY) {
+    if (unit_byte(unit, UNIT_TYPE) == ARTILLERY) {
         append_and(text, data_word(LABEL_DAMAGED));
         text_call(text_append_space, text);
-        text_table_string(text, type_name(unit));
+        text_table_string(text, unit_type_name_of(unit));
     }
     tiny_text_colored(text, x, (int16_t)(y + 6), text_colour());
     y = (int16_t)(y + 0x18);
@@ -127,43 +121,43 @@ LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void (int type) */
     text_clear(text);
     text_table_string(text, data_word(LABEL_COMBAT));
     text_call(text_append_colon, text);
-    text_number(text, type_field(unit, UNIT_TYPE_COMBAT));
-    if (unit_field(unit, UNIT_TYPE) == ARTILLERY) {
+    append_number(text, type_field(unit, UNIT_TYPE_COMBAT));
+    if (unit_byte(unit, UNIT_TYPE) == ARTILLERY) {
         text_spaces(text, 3);
         text_call(text_append_open_parenthesis, text);
         text_table_string(text, data_word(LABEL_ATTACK));
         text_call(text_append_colon, text);
         text_call(text_append_plus, text);
-        text_number(text, (uint16_t)(type_field(unit, UNIT_TYPE_ATTACK) - type_field(unit, UNIT_TYPE_COMBAT)));
+        append_number(text, (uint16_t)(type_field(unit, UNIT_TYPE_ATTACK) - type_field(unit, UNIT_TYPE_COMBAT)));
         text_call(text_append_space, text);
         text_table_string(text, data_word(LABEL_DAMAGED));
         text_call(text_append_colon, text);
         text_call(text_append_minus, text);
-        text_number(text, 2);
+        append_number(text, 2);
         text_call(text_append_close_parenthesis, text);
-    } else if (unit_field(unit, UNIT_TYPE) == SOLDIER || unit_field(unit, UNIT_TYPE) == DRAGOON) {
+    } else if (unit_byte(unit, UNIT_TYPE) == SOLDIER || unit_byte(unit, UNIT_TYPE) == DRAGOON) {
         text_spaces(text, 3);
         text_call(text_append_open_parenthesis, text);
         text_table_string(text, data_word(LABEL_VETERAN));
         text_call(text_append_colon, text);
-        text_number(text, (uint16_t)((int16_t)(type_field(unit, UNIT_TYPE_ATTACK) * 3) >> 1));
+        append_number(text, (uint16_t)((int16_t)(type_field(unit, UNIT_TYPE_ATTACK) * 3) >> 1));
         text_call(text_append_close_parenthesis, text);
     }
     text_spaces(text, 3);
     text_table_string(text, data_word(LABEL_MOVES));
     text_call(text_append_colon, text);
-    text_number(text, (uint16_t)(type_field(unit, UNIT_TYPE_MOVES) / 3));
+    append_number(text, (uint16_t)(type_field(unit, UNIT_TYPE_MOVES) / 3));
     if (type_field(unit, UNIT_TYPE_CARGO)) {
         text_spaces(text, 3);
         text_call(text_append_open_parenthesis, text);
         text_table_string(text, data_word(LABEL_CARGO_HOLDS));
         text_call(text_append_colon, text);
-        text_number(text, type_field(unit, UNIT_TYPE_CARGO));
+        append_number(text, type_field(unit, UNIT_TYPE_CARGO));
         text_call(text_append_close_parenthesis, text);
     }
     tiny_text_colored(text, x, y, text_colour());
 
-    pedia_show_page(text, PEDIA_SECTION_UNIT, RW(SS, (uint16_t)(BP + 6)), (int16_t)(y + 0xc), type_name(unit));
+    pedia_show_page(text, PEDIA_SECTION_UNIT, RW(SS, (uint16_t)(BP + 6)), (int16_t)(y + 0xc), unit_type_name_of(unit));
     call_far_function(unit_delete, 1, (uint16_t)(data_word(UNIT_COUNT) - 1));
-    pedia_frame_leave();
+    frame_leave();
 }

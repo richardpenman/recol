@@ -3,89 +3,21 @@
 #ifndef RECOL_ORDERS_H
 #define RECOL_ORDERS_H
 
-#include "ai.h"
+#include "helpers.h"
 
 /* The unit the player gives orders to (HEADER_UNIT_INDEX: -1 when none). */
 static inline int16_t selected_unit(void) { return (int16_t)data_word(HEADER_UNIT_INDEX); }
-static inline void set_unit_orders(int16_t unit, uint8_t orders) { set_unit_byte(unit, UNIT_ORDERS, orders); }
-static inline int unit_is_ship_type(int16_t unit) { return is_ship_type(unit_type_of(unit)); }
-static inline int independence_declared(void) { return data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE; }
 static inline int cheat_mode(void) { return data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE; }
 /* The tutorial's hints are on: selecting a unit may show one (and wait for the player). */
 static inline int tutorial_on(void) { return data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL; }
 
-/* The result (none, a word), and no 32-bit or byte result left claimed by a callee replacement. */
-static inline void orders_return_void(void)
-{
-    return_nothing();
-    lift_result_long = 0;
-    lift_result_byte = 0;
-}
-static inline void orders_return_word(uint16_t value)
-{
-    AX = value;
-    lift_result_long = 0;
-    lift_result_byte = 0;
-}
-
-/* The original's stack frame (enter locals, 0 and the registers it saves), so that the calls
- * made from the replacement find the stack where the original's do; its arguments and locals
- * (bp - offset) are reached through BP. */
-static inline void orders_frame_open(uint16_t locals, int saved_registers)
-{
-    PUSH(BP);
-    BP = SP;
-    SP = (uint16_t)(SP - locals - 2 * saved_registers);
-}
-static inline void orders_frame_close(void)
-{
-    SP = BP;
-    BP = POP();
-}
-static inline uint16_t orders_arg(int n) { return RW(SS, (uint16_t)(BP + 6 + 2 * n)); }
-static inline uint16_t orders_local(uint16_t offset) { return (uint16_t)(BP - offset); }
-static inline uint16_t local_word(uint16_t offset) { return RW(SS, (uint16_t)(BP - offset)); }
-static inline void set_local_word(uint16_t offset, uint16_t value) { WW(SS, (uint16_t)(BP - offset), value); }
-
-static inline int16_t show_with_advisor(uint16_t section, uint16_t advisor)
-{
-    return (int16_t)CALLF(message_show_with_advisor, section, advisor);
-}
 static inline int16_t show_game_text(uint16_t section)
 {
     BX = section;
     return (int16_t)CALLF0(message_show_game_text);
 }
-static inline FarPointer load_game_message(uint16_t section)
-{
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    CALLF0(message_load);
-    return far_pointer(DX, AX);
-}
-static inline void sound_effect(uint16_t command)
-{
-    AX = command;
-    CALLF0(sound_command);
-}
 static inline void redraw_map_view(void) { CALLF(map_view_redraw, 1); }
-static inline int16_t stack_at(int16_t x, int16_t y)
-{
-    AX = (uint16_t)x;
-    DX = (uint16_t)y;
-    return (int16_t)CALLF0(unit_stack_at);
-}
-static inline int16_t next_on_tile(int16_t unit)
-{
-    AX = (uint16_t)unit;
-    return (int16_t)CALLF0(unit_next_on_tile);
-}
 static inline int16_t colony_on(int16_t x, int16_t y) { return (int16_t)CALLF(colony_at, U16(x), U16(y)); }
-static inline uint16_t unit_type_name_index(uint8_t type)
-{
-    return data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME));
-}
 
 /* GAME.TXT sections (their names in the data segment). */
 enum {

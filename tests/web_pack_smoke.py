@@ -4,8 +4,12 @@
 GAME_DIR, then choose the player's folder (as the folder picker would), play with the classic
 assets, play with the experimental ones again though the folder is there (the screens must be the
 pack's, not the classic ones), and remove the folder's files.
-With freecol.data next to the page (make web-freecol), FreeCol's music and sounds must be in the
-browser's files and the files' sound driver loaded.
+With freecol.data next to the page (make web-freecol), FreeCol's sounds must be in the browser's
+files and the files' sound driver loaded; the music is not in freecol.data but fetched piece by
+piece (freecol/sound/music/, tools/freecol_web.py): the page's start must fetch none, and once a
+new game is under way a piece must be fetched (all of it, its size as sound/music/remote.txt says)
+and played by the files' driver. The start-up's download is printed. The page runs recol-jspi.js
+where Chromium has JSPI; RECOL_WEB_ASYNCIFY=1 makes it run recol.js (the ASYNCIFY build).
 Usage: web_pack_smoke.py OUT_PREFIX [GAME_DIR] (Playwright's Chromium)."""
 import functools
 import http.server
@@ -47,13 +51,32 @@ def play(page, name, button):
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chromium')
     ctx = b.new_context(viewport={'width': 960, 'height': 600})
+    if os.environ.get('RECOL_WEB_ASYNCIFY'):
+        # the page as in a browser without JSPI: the ASYNCIFY build (recol.js)
+        ctx.add_init_script('delete WebAssembly.Suspending;')
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     console = []
     page.on('console', lambda m: console.append(m.text))
     page.on('console', lambda m: print('console:', m.text[:200]) if 'error' in m.text.lower() else None)
+    responses = []          # (url, bytes)
+
+    def response(r):
+        try:
+            responses.append((r.url, int(r.header_value('content-length') or 0)))
+        except Exception:
+            responses.append((r.url, 0))
+    page.on('response', response)
     page.goto(url)
+    page.wait_for_selector('#play-free', state='visible', timeout=60000)
+    page.wait_for_timeout(1000)
+    startup = list(responses)
+    print('start-up download: %.1f MB in %d files (%s)' % (
+        sum(n for _, n in startup) / 1e6, len(startup),
+        ', '.join('%s %.1f MB' % (u.rsplit('/', 1)[-1], n / 1e6) for u, n in startup if n > 1e6)))
+    if any('/sound/music/' in u and u.endswith('.ogg') for u, _ in startup):
+        failures.append('the start-up fetched music')
     pack = play(page, 'pack', '#play-free')
     # FreeCol's music and sounds (make web-freecol: freecol.data next to the page): in the browser's
     # files, and played by the files' driver
@@ -65,6 +88,38 @@ with sync_playwright() as p:
               (music, driver[0] if driver else "the files' driver not loaded"))
         if music <= 0 or not driver:
             failures.append("FreeCol's files are not in the page or not played")
+        remote = page.evaluate("(() => { try { return FS.readFile('/freecol/sound/music/remote.txt', "
+                               "{encoding: 'utf8'}); } catch (e) { return ''; } })()")
+        sizes = dict(l.split()[:2] for l in remote.splitlines() if l.strip() and not l.startswith('#'))
+        if not sizes:
+            failures.append('no sound/music/remote.txt in freecol.data')
+        # a new game, to the voyage: the game plays a piece, its file is fetched, then played
+        page.locator('#canvas').focus()
+        playing = []
+        for _ in range(5):
+            page.keyboard.press('Enter')      # difficulty, nation, name, nation, advantage
+            page.wait_for_timeout(4000)
+        for _ in range(60):
+            playing = [t for t in console if t.startswith('recol: playing ') and '(fetched)' in t]
+            if playing:
+                break
+            page.keyboard.press('Enter')      # the King's audience, the voyage
+            page.wait_for_timeout(2000)
+        fetched = [(u, n) for u, n in responses if '/freecol/sound/music/' in u and u.endswith('.ogg')]
+        print('music: %d of %d pieces fetched (%s); %s' % (
+            len(fetched), len(sizes), ', '.join('%s %.2f MB' % (u.rsplit('/', 1)[-1], n / 1e6) for u, n in fetched),
+            playing[0] if playing else 'none played'))
+        if not playing:
+            failures.append('no fetched piece of music played')
+        else:
+            path = playing[0].split()[2]
+            name = path.rsplit('/', 1)[-1]
+            size = page.evaluate("(p) => { try { return FS.stat(p).size; } catch (e) { return -1; } }", path)
+            if str(size) != sizes.get(name):
+                failures.append('%s: %s bytes in the files, remote.txt says %s' % (path, size, sizes.get(name)))
+        if len(fetched) > 3:
+            failures.append('%d pieces fetched: the game should fetch only what it plays' % len(fetched))
+        page.close()        # (the game under way: not to slow the pages below)
     if game:
         page = ctx.new_page()
         page.on('pageerror', lambda e: errors.append(str(e)))

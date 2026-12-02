@@ -1,6 +1,6 @@
 /* The computer players' settling (overlay 13): how much a nation wants new colonies, where its
  * colonists should found them, and the enemies next to a tile. */
-#include "ai.h"
+#include "helpers.h"
 
 static int8_t leader_trait(int16_t nation, uint16_t trait)
 {
@@ -113,7 +113,7 @@ LIFTED_FAR(ai_unit_colony_founding_score) /* int (int nation, int unit) */
 LIFTED_FAR(unit_stack_find_settler) /* int (int unit) */
 {
     int16_t found = -1, unit;
-    for (unit = (int16_t)arg_far(0); unit >= 0; unit = ai_next_on_tile(unit)) {
+    for (unit = (int16_t)arg_far(0); unit >= 0; unit = next_unit_on_tile(unit)) {
         uint8_t type = unit_type_of(unit);
         if ((unit_type_byte(type, UNIT_TYPE_AI_ROLES) & 0x40) && (found < 0 || unit_type_of(found) < type))
             found = unit;
@@ -137,7 +137,7 @@ LIFTED_FAR(ai_settler_best_direction) /* int (int nation, int x, int y, int regi
         int16_t owner = (int16_t)CALLF(map_owner_nation, U16(x), U16(y));
         if (owner >= 0) {
             if ((int16_t)CALLF(map_settlement_nation, U16(x), U16(y)) < 0 && nation == owner) {
-                int16_t unit = ai_stack_at(x, y);
+                int16_t unit = stack_at(x, y);
                 if (CALLF(unit_stack_total, U16(unit), STACK_UNITS) == 1) {
                     int artillery = unit_type_of(unit) == ARTILLERY;
                     if (artillery != (int16_t)arg_far(4))
@@ -219,11 +219,11 @@ LIFTED_FAR(ai_find_adjacent_enemy) /* int (int x, int y, int nation, int natives
             continue;
         int16_t other = (int16_t)CALLF(map_unit_nation, U16(x), U16(y));
         if (other >= 0 && other != nation) {
-            int16_t unit = other < EUROPEAN_NATION_COUNT ? -1 : ai_stack_at(x, y);
+            int16_t unit = other < EUROPEAN_NATION_COUNT ? -1 : stack_at(x, y);
             result = enemy_nation(nation, other, natives, unit);
             if (result >= 0 && water) {
                 int warship = 0;
-                for (unit = ai_stack_at(x, y); unit >= 0; unit = ai_next_on_tile(unit)) {
+                for (unit = stack_at(x, y); unit >= 0; unit = next_unit_on_tile(unit)) {
                     uint8_t type = unit_type_of(unit);
                     if (is_ship_type(type) && unit_type_byte(type, UNIT_TYPE_ATTACK) != 0)
                         warship = 1;

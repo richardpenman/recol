@@ -39,7 +39,7 @@ LIFTED_FAR(view_mode_enter) /* void (void) */
     };
     for (unsigned i = 0; i < sizeof hidden / sizeof *hidden; i++)
         option_hidden(hidden[i]);
-    orders_return_void();
+    result_none();
 }
 
 /* The ORDERS menu for the selected unit (out of the view mode): Build Colony for a colonist (Join
@@ -48,7 +48,7 @@ LIFTED_FAR(view_mode_enter) /* void (void) */
  * a carrier (Load and Unload in a colony, Dump Cargo with goods aboard). */
 LIFTED_FAR(orders_menu_update) /* void (void) */
 {
-    orders_frame_open(0xc, 0);
+    frame_enter_saving(0xc, 0);
     int16_t unit = selected_unit();
     if (data_word(VIEW_MODE) != 0)
         goto done;
@@ -56,7 +56,7 @@ LIFTED_FAR(orders_menu_update) /* void (void) */
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
     uint8_t terrain = (uint8_t)CALLF(map_terrain_type, U16(x), U16(y));
     /* the flags unit_order_abilities sets, in the original's frame */
-    uint16_t colonist = orders_local(0xa), pioneer = orders_local(2);
+    uint16_t colonist = local_address(0xa), pioneer = local_address(2);
     WW(SS, colonist, 0);
     WW(SS, pioneer, 0);
     if (S16(CALLF(unit_job, U16(unit))) >= 0)
@@ -110,8 +110,8 @@ LIFTED_FAR(orders_menu_update) /* void (void) */
         option_hidden(ORDER_DUMP_CARGO);
     }
 done:
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }
 
 /* The selection of the next unit wanting orders (`skip`: even when the selected one still wants
@@ -122,7 +122,7 @@ done:
  * unless the End of Turn option is on). Then the ORDERS menu, and the tutorial's hint (checked without the tutorial: its hints wait). */
 LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
 {
-    orders_frame_open(4, 0);
+    frame_enter_saving(4, 0);
     uint16_t woken = 0;
     int redraw = data_word(VIEW_MODE) == 0 ? 0 : 1;
     int16_t unit = selected_unit();
@@ -135,7 +135,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
         set_data_word(SELECTED_UNIT_BLINKS, 1);
     }
     AX = data_word(HEADER_UNIT_INDEX);
-    if (!CALLF0(unit_wants_orders) || orders_arg(0) != 0) {
+    if (!CALLF0(unit_wants_orders) || frame_arg(0) != 0) {
         AX = data_word(HEADER_UNIT_INDEX);
         CALLF(unit_select, CALLF0(unit_find_next_wanting_orders));
         uint8_t orders = unit_byte(selected_unit(), UNIT_ORDERS);
@@ -166,6 +166,6 @@ LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
     }
     if (selected_unit() >= 0 && (data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL))
         call_near_function(tutorial_advise_selected_unit, 0);
-    orders_frame_close();
-    orders_return_word(woken);
+    frame_leave();
+    result_word_keeping_void(woken);
 }

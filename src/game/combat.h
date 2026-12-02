@@ -2,7 +2,7 @@
 #ifndef RECOL_COMBAT_H
 #define RECOL_COMBAT_H
 
-#include "ai.h"
+#include "helpers.h"
 
 /* GAME.TXT's sections of the battles' messages (their names in the data segment). */
 enum {
@@ -75,62 +75,7 @@ enum {
     COMBAT_UNIT_TAXED = 0x40,           /* its loss lowers its nation's tax (AI_PURCHASES's byte 1) */
 };
 
-/* The result of a replacement as a word (the result flags nested replacements set are cleared). */
-static inline void return_word(uint16_t value)
-{
-    AX = value;
-    lift_result_long = lift_result_byte = lift_result_void = 0;
-}
-
-static inline int is_human(int16_t nation) { return nation < EUROPEAN_NATION_COUNT && is_human_player(nation); }
-
-static inline int16_t random_number(int16_t low, int16_t high)
-{
-    return (int16_t)CALLF(random_between, U16(low), U16(high));
-}
-
-static inline int has_father(int16_t nation, uint16_t father)
-{
-    return CALLF(nation_has_founding_father, U16(nation), father) != 0;
-}
-
-static inline void set_table_string(uint16_t slot, uint16_t index) { CALLF(message_set_table_string, slot, index); }
 static inline void set_message_string(uint16_t slot, uint16_t text) { CALLF(message_set_string, slot, text, DS); }
-static inline void set_message_number(uint16_t slot, int32_t number)
-{
-    CALLF(message_set_number, slot, (uint16_t)number, (uint16_t)((uint32_t)number >> 16));
-}
-static inline uint16_t show_advisor(uint16_t section, uint16_t advisor)
-{
-    return CALLF(message_show_with_advisor, section, advisor);
-}
-static inline uint16_t adjective(int16_t nation) { return CALLF(nation_adjective, U16(nation)); }
-static inline uint16_t people_name(int16_t nation) { return CALLF(nation_people_name, U16(nation)); }
-static inline void sound(uint16_t command)
-{
-    AX = command;
-    CALLF0(sound_command);
-}
-
-static inline uint16_t unit_type_word(uint8_t type, uint16_t field)
-{
-    return data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + field));
-}
-static inline uint16_t unit_type_name(uint8_t type) { return unit_type_word(type, UNIT_TYPE_NAME); }
-static inline int unit_is_ship(int16_t unit) { return is_ship_type(unit_type_of(unit)); }
-
-static inline uint16_t nation_field(int16_t nation, uint16_t field) { return (uint16_t)(nation_record(nation) + field); }
-static inline uint16_t colony_record_of(int16_t colony) { return (uint16_t)(COLONIES + colony * COLONY_SIZE); }
-static inline uint16_t selected_colony(void) { return data_word(SELECTED_COLONY_RECORD); }
-static inline uint16_t selected_tribe(void) { return data_word(SELECTED_TRIBE_RECORD); }
-
-static inline int32_t data_long(uint16_t offset) { return ai_data_long(offset); }
-static inline void set_data_long(uint16_t offset, int32_t value) { ai_set_data_long(offset, value); }
-
-static inline uint8_t nation_unit_type_count(int16_t nation, int type)
-{
-    return data_byte((uint16_t)(NATION_UNIT_TYPE_COUNTS + nation * 19 + type));
-}
 
 static inline uint16_t village_alarm_field(int16_t village, int16_t nation)
 {

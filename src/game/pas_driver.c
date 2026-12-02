@@ -32,6 +32,7 @@
 #include <stdio.h>
 
 #include "sound_c_driver.h"
+#include "helpers.h"
 
 /* ---- the loaded driver ---- */
 
@@ -168,13 +169,6 @@ static void stack_set_word(uint16_t below, uint16_t value)
     stack_set((uint16_t)(below - 1), (uint8_t)(value >> 8));
 }
 
-static void digi_call_stop_all(void)
-{
-    uint16_t ds = DS;
-    DS = c_driver_segment;
-    AX = digi_stop_all();
-    DS = ds;
-}
 
 
 /* ======== the music (DS = the data segment) ======== */
@@ -427,7 +421,7 @@ static void music_reset(void)
     }
     opl_write(3, 0xbd, 0xc0);
     set_db(DRUM_CHANNEL, 0xff);     /* 0c56 */
-    digi_call_stop_all();
+    driver_digi_stop_all();
     set_dw(MUSIC_BUSY, busy);
 }
 
@@ -581,7 +575,7 @@ static void effects_fade(void)
     CX = SILENT_TRACK;
     for (int i = MUSIC_CHANNELS; i < ALL_CHANNELS; i++)
         set_dw((uint16_t)(channel_address(i) + CH_AT), SILENT_TRACK);
-    digi_call_stop_all();
+    driver_digi_stop_all();
 }
 
 /* 080f: paused: the sweeps held, every operator's level to the least on both halves (not kept).
@@ -828,12 +822,6 @@ static void channel_key_off(void)
 {
     uint8_t reg = (uint8_t)(db(VOICE_REGISTER) + 0xb0);
     opl_write(bank(), reg, opl_shadow(bank(), reg) & 0xdf);
-}
-
-/* 10ec: a drum note's digitized sound. */
-static uint16_t drum_sound(uint8_t note)
-{
-    return note < 0x25 ? 4 : note < 0x2a ? 3 : note < 0x32 ? 2 : note < 0x37 ? 1 : 0;
 }
 
 /* 1122: a note played: on the drums' channel a digitized drum; else the volume, and the frequency

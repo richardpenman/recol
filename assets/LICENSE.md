@@ -22,9 +22,9 @@ What is here, and where it comes from:
 - `fonts/source/`: those free fonts, unmodified, each under its own licence, its text beside it
   (`fonts/source/CREDITS.txt`): Pixel Operator (CC0 1.0), Tom Thumb (CC0 1.0, or MIT, or CC-BY
   3.0), Pinyon Script (SIL Open Font License 1.1).
-- `text/`: placeholder texts from `tools/placeholder_text.py`: the section keys, layout directives
-  and control codes the program looks up, the rules' numbers, names written for reCol, and
-  placeholders ("GAME DOS 1") in place of every sentence. No wording of the original texts.
+- The texts are not in the pack: they are written afresh for reCol and built into the program
+  (`src/platform/game_text.c`, `src/platform/pack_texts.c`, MIT like reCol's code). A
+  `text/NAME.TXT` put in the pack is read instead of the built-in one.
 - `layout.txt`: the sizes and counts of the game's pictures, sprites and fonts and the header
   fields its loaders read (facts about the file formats, no content).
 - `art_spec.json`, `art_spec.csv`: the art specification (docs/ART_SPEC.md).

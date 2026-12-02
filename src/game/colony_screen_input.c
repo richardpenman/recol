@@ -5,11 +5,7 @@
 #include "game.h"
 #include "lift.h"
 #include "colony_screen.h"
-
-static int mouse_in(int16_t x, int16_t y, int16_t width, int16_t height)
-{
-    return call_far_function(mouse_in_rectangle, 4, (uint16_t)x, (uint16_t)y, (uint16_t)width, (uint16_t)height) != 0;
-}
+#include "helpers.h"
 
 /* The panel under the mouse (enum ColonyScreenArea), 0x14 for none. */
 LIFTED_FAR(colony_screen_area_at_mouse) /* int (void) */
@@ -40,7 +36,7 @@ LIFTED_FAR(colony_screen_area_at_mouse) /* int (void) */
  * as colony_screen_draw_population places them; the last one when the mouse is beyond them. */
 LIFTED_FAR(colony_screen_colonist_at_mouse) /* int (void) */
 {
-    int16_t total = (int16_t)((int8_t)colony_byte(COLONY_POPULATION) + data_word(SELECTED_COLONY_TILE_COLONISTS));
+    int16_t total = (int16_t)((int8_t)selected_colony_byte(COLONY_POPULATION) + data_word(SELECTED_COLONY_TILE_COLONISTS));
     int16_t found = (int16_t)(total - 1), x = 2, owed = 0;
     for (int16_t i = 0; i < total; i++) {
         int16_t icon = (int16_t)call_far_function(selected_colony_colonist_icon, 1, (uint16_t)i);
@@ -54,7 +50,7 @@ LIFTED_FAR(colony_screen_colonist_at_mouse) /* int (void) */
             owed--;
         }
         x = (int16_t)(x + advance);
-        if ((int8_t)colony_byte(COLONY_POPULATION) - i - 1 == 0)
+        if ((int8_t)selected_colony_byte(COLONY_POPULATION) - i - 1 == 0)
             x = (int16_t)(x + 4);
         if (x > (int16_t)data_word(MOUSE_X)) {
             found = i;
@@ -130,7 +126,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_put_colonist_on_tile) /* void (void) */
                                                      data_word(COLONY_SCREEN_SELECTED_COLONIST));
             if (job >= 9 || job == 0 || job == 8) {
                 /* not an outdoor job other than farming or fishing: the one the tile is for */
-                uint16_t record = colony_record();
+                uint16_t record = selected_colony();
                 int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + data_word(COLONY_SCREEN_LAND_CURSOR_Y) - 2);
                 int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + data_word(COLONY_SCREEN_LAND_CURSOR_X) - 2);
                 job = call_far_function(map_is_water, 2, (uint16_t)map_x, (uint16_t)map_y) ? EXPERT_FISHERMAN
@@ -305,7 +301,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_goods) /* void (void) */
         call_far_function(colony_screen_status_transfer, 3, (uint16_t)cargo, 0, 1);
         set_data_byte(COLONY_SCREEN_DRAG_FROM_COLONY, 1);
         set_data_byte(COLONY_SCREEN_DRAGGED_CARGO, (uint8_t)cargo);
-        int16_t amount = (int16_t)data_word((uint16_t)(colony_record() + COLONY_GOODS + 2 * cargo));
+        int16_t amount = (int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo));
         if (amount > 100)
             amount = 100;
         set_data_byte(COLONY_SCREEN_DRAGGED_AMOUNT, (uint8_t)amount);
@@ -321,7 +317,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_production) /* void (void) */
     uint16_t size = stack_reserve(4);
     uint16_t before = data_word(COLONY_SCREEN_PRESSED_BUTTON);
     set_data_word(COLONY_SCREEN_PRESSED_BUTTON, 0xffff);
-    if ((int8_t)colony_byte(COLONY_PRODUCING) >= 0) {
+    if ((int8_t)selected_colony_byte(COLONY_PRODUCING) >= 0) {
         call_far_function(colony_screen_button_size, 3, data_word(LABEL_BUY), (uint16_t)(size + 2), size);
         if (mouse_in(0xd8, 0x8a, (int16_t)data_word((uint16_t)(size + 2)), (int16_t)data_word(size)))
             set_data_word(COLONY_SCREEN_PRESSED_BUTTON, 0);
@@ -479,10 +475,6 @@ static void set_menu_title(int16_t unit)
 }
 
 static uint8_t unit_orders(int16_t unit) { return data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_ORDERS)); }
-static void set_unit_orders(int16_t unit, uint8_t orders)
-{
-    set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_ORDERS), orders);
-}
 
 static int ship_option_shown(int16_t ship, int16_t line)
 {
@@ -615,7 +607,7 @@ static int16_t tile_job(uint16_t colonist)
 {
     int16_t job = (int16_t)call_far_function(selected_colony_colonist_job, 1, colonist);
     if (job >= 9 || job == EXPERT_FISHERMAN || job == EXPERT_FARMER) {
-        uint16_t record = colony_record();
+        uint16_t record = selected_colony();
         int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + data_word(COLONY_SCREEN_LAND_CURSOR_Y) - 2);
         int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + data_word(COLONY_SCREEN_LAND_CURSOR_X) - 2);
         job = call_far_function(map_is_water, 2, (uint16_t)map_x, (uint16_t)map_y) ? EXPERT_FISHERMAN : EXPERT_FARMER;
@@ -689,7 +681,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_land) /* void (void) */
         if (!data_word(MOUSE_RIGHT_PRESS)) {
             call_far_function(colony_screen_put_colonist_on_tile, 0);
         } else if (data_byte((uint16_t)(SELECTED_COLONY_TILE_REACH + 5 * tile_x + tile_y)) != REACH_OUT_OF_REACH) {
-            uint16_t record = colony_record();
+            uint16_t record = selected_colony();
             int16_t map_y = (int16_t)(tile_y + data_byte((uint16_t)(record + COLONY_Y)) - 2);
             int16_t map_x = (int16_t)(tile_x + data_byte((uint16_t)(record + COLONY_X)) - 2);
             uint16_t type = call_far_function(map_terrain_type, 2, (uint16_t)map_x, (uint16_t)map_y);
@@ -750,7 +742,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_buildings) /* void (void) */
         if (call_far_function(building_base_level, 1, (uint16_t)building) == 0) {
             /* (the units on the tile, drawn in the building of level 0 of their kind) */
             if (worker_index >= 0)
-                colonist = (int16_t)((int8_t)colony_byte(COLONY_POPULATION) + worker_index);
+                colonist = (int16_t)((int8_t)selected_colony_byte(COLONY_POPULATION) + worker_index);
         } else if (worker_index >= 0) {
             colonist = (int16_t)call_far_function(selected_colony_nth_colonist_with_job, 2, (uint16_t)job,
                                                   (uint16_t)worker_index);
@@ -870,13 +862,6 @@ static void draw_label(uint16_t text, int16_t x, int16_t y, int16_t width)
     call_far_function_popping(font_draw_text, 5, 0, text, SS, font.offset, font.segment);
 }
 
-static int16_t tiny_width(uint16_t text)
-{
-    FarPointer font = data_far_pointer(TINY_FONT);
-    AX = 0;
-    return (int16_t)call_far_function_popping(font_text_width, 4, text, SS, font.offset, font.segment);
-}
-
 /* A building's name over it (an empty lot: "empty"? the label at 0x2eae; layout 3 adds the one at
  * 0x2eb0). */
 LIFTED_FAR(colony_screen_describe_building) /* void (int building, int x, int y, int layout) */
@@ -899,7 +884,7 @@ LIFTED_FAR(colony_screen_describe_building) /* void (int building, int x, int y,
             call_far_function(text_append_table_string, 2, text, data_word(LABEL_BUILDING_LOT));
         }
     }
-    int16_t width = (int16_t)(tiny_width(text) - 1 + 2);
+    int16_t width = (int16_t)(tiny_text_width_of(text) - 1 + 2);
     int16_t x = (int16_t)((layout_width >> 1) - (width >> 1) + argument_x), y = argument_y;
     if (layout == 2 || layout == 4 || building < 0)
         y = (int16_t)(y + (layout_height >> 1) - (7 >> 1));
@@ -919,12 +904,12 @@ LIFTED_FAR(colony_screen_describe_goods) /* void (int cargo) */
     call_far_function(text_append_table_string, 2, text, data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
     call_far_function(text_append_space, 1, text);
     call_far_function(text_append_open_parenthesis, 1, text);
-    call_far_function(text_append_number, 3, text, SS, data_word((uint16_t)(colony_record() + COLONY_GOODS + 2 * cargo)));
+    call_far_function(text_append_number, 3, text, SS, data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo)));
     call_far_function(text_append_space, 1, text);
     call_far_function(text_append_table_string, 2, text, data_word(LABEL_GOODS_UNITS));
     call_far_function(text_append_close_parenthesis, 1, text);
     int16_t centre = (int16_t)(cargo * 0x13 + 0xa);
-    int16_t width = (int16_t)(tiny_width(text) - 1 + 2);
+    int16_t width = (int16_t)(tiny_text_width_of(text) - 1 + 2);
     int16_t x = (int16_t)call_far_function(clamp, 3, (uint16_t)(centre - (width >> 1)), 0, (uint16_t)(0x131 - width));
     draw_label(text, x, 0xc1, width);
     SP = saved;
@@ -946,7 +931,7 @@ LIFTED_FAR(colony_screen_describe_tile) /* void (int tile) */
     }
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x50);
-    uint16_t record = colony_record();
+    uint16_t record = selected_colony();
     int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + y - 2);
     set_far_byte(far_pointer(SS, text), 0, 0);
     int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + x - 2);
@@ -971,7 +956,7 @@ LIFTED_FAR(colony_screen_describe_tile) /* void (int tile) */
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_PLOWED));
     }
     int16_t pixel_y = (int16_t)(y * 0x18 + 8);
-    int16_t width = (int16_t)(tiny_width(text) - 1 + 2);
+    int16_t width = (int16_t)(tiny_text_width_of(text) - 1 + 2);
     int16_t centre = (int16_t)(x * 0x18 + 0xd4);
     int16_t pixel_x = (int16_t)call_far_function(clamp, 3, (uint16_t)(centre - (width >> 1)), 0xc8, (uint16_t)(0x140 - width));
     draw_label(text, pixel_x, pixel_y, width);

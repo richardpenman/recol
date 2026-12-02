@@ -100,8 +100,6 @@ enum {
     SET_VIEW_NO_SPECIAL_VIEW = 6,
 };
 
-static uint16_t cursor_x(void) { return data_word(CURSOR_X); }
-static uint16_t cursor_y(void) { return data_word(CURSOR_Y); }
 static int reveal_map(void) { return data_word(REVEAL_MAP) != 0; }
 
 /* message_show: the section of a file, the answer (DX: the value shown, the default choice ...). */
@@ -122,8 +120,6 @@ static int16_t create_unit(uint16_t type, uint16_t nation)
 {
     return (int16_t)CALLF(unit_create, type, nation, cursor_x(), cursor_y());
 }
-
-static uint16_t unit_field(int16_t unit, uint16_t field) { return (uint16_t)(UNITS + unit * UNIT_SIZE + field); }
 
 /* Create Unit (CHEAT): a unit on the cursor's tile, of the playing nation or one chosen (Foreign
  * Unit, then the unit again), seen by every European nation. */
@@ -360,10 +356,10 @@ static void adviser_report(uint16_t command)
  * 0x1e, 0), the command's function run, then the menus' options updated. */
 void menu_command_execute_body(void)
 {
-    orders_frame_open(0x1e, 0);
+    frame_enter_saving(0x1e, 0);
     set_local_word(6, 0);   /* (the Kill Indians message's far pointer, cleared) */
     set_local_word(8, 0);
-    uint16_t command = orders_arg(0);
+    uint16_t command = frame_arg(0);
     int16_t answer;
     switch (command) {
     case COMMAND_GAME_OPTIONS: CALLF0(game_options_dialog); break;
@@ -455,6 +451,6 @@ void menu_command_execute_body(void)
         break;
     }
     CALLF0(orders_menu_update);
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }

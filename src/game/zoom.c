@@ -25,6 +25,7 @@
 #include "hd.h"
 #include "lift.h"
 #include "platform/platform.h"
+#include "helpers.h"
 
 static const int16_t ZOOM_TILE_SIZES[] = {16, 14, 12, 10, 8, 6, 4, 2};
 enum {
@@ -70,11 +71,9 @@ static struct {
     uint16_t given_x, given_y, real_x, real_y;
 } Zoom = {.tile = FULL_TILE};
 
-static int16_t word_at(uint16_t offset) { return (int16_t)data_word(offset); }
-
 static int16_t view_zoom(void)
 {
-    int16_t zoom = word_at(VIEW_ZOOM);
+    int16_t zoom = data_int(VIEW_ZOOM);
     return zoom < 0 ? 0 : zoom > MAX_ZOOM ? MAX_ZOOM : zoom;
 }
 
@@ -135,18 +134,6 @@ static int full_size_offset(int offset, int tile)
     return whole * FULL_TILE + (within * (FULL_TILE - 1) + (tile - 1) / 2) / (tile - 1);
 }
 
-static void read_record(uint16_t record, uint16_t words[4])
-{
-    for (int i = 0; i < 4; i++)
-        words[i] = data_word((uint16_t)(record + 2 * i));
-}
-
-static void write_record(uint16_t record, const uint16_t words[4])
-{
-    for (int i = 0; i < 4; i++)
-        set_data_word((uint16_t)(record + 2 * i), words[i]);
-}
-
 /* What `draw` draws for a tile at full size (on a surface whose record it is given, the tile's
  * top left at SPRITE_TILE_X, SPRITE_TILE_Y), reduced onto a surface with the tile's top left at
  * (x, y). */
@@ -179,8 +166,8 @@ static void draw_full_size_twice(FullSizeDrawing draw, void *context)
 static int view_right_limit(const Surface *to)
 {
     int limit = to->width;
-    if (wide_map_mode() && word_at(VIEW_PIXEL_WIDTH) < limit)
-        limit = word_at(VIEW_PIXEL_WIDTH);
+    if (wide_map_mode() && data_int(VIEW_PIXEL_WIDTH) < limit)
+        limit = data_int(VIEW_PIXEL_WIDTH);
     return limit;
 }
 
@@ -264,19 +251,19 @@ void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width,
                                int16_t x, int16_t y, int16_t width, int16_t nation, int16_t height)
 {
     call_far_function(map_view_layout, 0);
-    int16_t tile = word_at(VIEW_TILE_PIXELS);
+    int16_t tile = data_int(VIEW_TILE_PIXELS);
     /* the tiles drawn (as draw_terrain clips them) */
-    int16_t left = x < word_at(VIEW_LEFT) ? word_at(VIEW_LEFT) : x;
-    int16_t top = y < word_at(VIEW_TOP) ? word_at(VIEW_TOP) : y;
+    int16_t left = x < data_int(VIEW_LEFT) ? data_int(VIEW_LEFT) : x;
+    int16_t top = y < data_int(VIEW_TOP) ? data_int(VIEW_TOP) : y;
     int16_t right = (int16_t)(x + width - 1), bottom = (int16_t)(y + height - 1);
-    if (right > word_at(VIEW_RIGHT))
-        right = word_at(VIEW_RIGHT);
-    if (bottom > word_at(VIEW_BOTTOM))
-        bottom = word_at(VIEW_BOTTOM);
+    if (right > data_int(VIEW_RIGHT))
+        right = data_int(VIEW_RIGHT);
+    if (bottom > data_int(VIEW_BOTTOM))
+        bottom = data_int(VIEW_BOTTOM);
 
     /* the view at full size */
-    int view_width = ((word_at(VIEW_PIXEL_WIDTH) + tile - 1) / tile + 2) * FULL_TILE;
-    int view_height = ((word_at(VIEW_PIXEL_HEIGHT) + tile - 1) / tile + 2) * FULL_TILE;
+    int view_width = ((data_int(VIEW_PIXEL_WIDTH) + tile - 1) / tile + 2) * FULL_TILE;
+    int view_height = ((data_int(VIEW_PIXEL_HEIGHT) + tile - 1) / tile + 2) * FULL_TILE;
     if (!Zoom.view || view_width != Zoom.view_width || view_height != Zoom.view_height) {
         hd_unregister(Zoom.view);
         free(Zoom.view);
@@ -307,8 +294,8 @@ void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width,
         return;
     /* (with the tiles drawn beyond the map's edges, terrain.c) */
     terrain_beyond_map_extent(&left, &top, &right, &bottom);
-    int first_x = (left - word_at(VIEW_LEFT) + word_at(VIEW_MARGIN_X)) * tile;
-    int first_y = (top - word_at(VIEW_TOP) + word_at(VIEW_MARGIN_Y)) * tile;
+    int first_x = (left - data_int(VIEW_LEFT) + data_int(VIEW_MARGIN_X)) * tile;
+    int first_y = (top - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * tile;
     int end_x = first_x + (right - left + 1) * tile, end_y = first_y + (bottom - top + 1) * tile;
     /* within the surface and the view (its last column may be partly shown) */
     if (first_x < 0)
@@ -514,20 +501,20 @@ void zoom_cursor_blink(void)
     }
     if (data_word(END_OF_TURN))
         call_far_function(status_panel_draw_end_of_turn, 1, 1);
-    int16_t x = word_at(CURSOR_X), y = word_at(CURSOR_Y);
+    int16_t x = data_int(CURSOR_X), y = data_int(CURSOR_Y);
     if (call_far_function(map_is_inner_tile, 2, (uint16_t)x, (uint16_t)y)) {
         uint16_t nation = data_word(REVEAL_MAP) ? 0xffff : data_word(VIEWING_NATION);
         call_far_function(minimap_redraw_area, 7, (uint16_t)x, (uint16_t)y, 1, 1, 1, nation, data_word(CURSOR_SHOWN));
     }
-    if (x < word_at(VIEW_LEFT) || x >= word_at(VIEW_LEFT) + word_at(VIEW_WIDTH) || y < word_at(VIEW_TOP) ||
-        y >= word_at(VIEW_TOP) + word_at(VIEW_HEIGHT))
+    if (x < data_int(VIEW_LEFT) || x >= data_int(VIEW_LEFT) + data_int(VIEW_WIDTH) || y < data_int(VIEW_TOP) ||
+        y >= data_int(VIEW_TOP) + data_int(VIEW_HEIGHT))
         return;
-    int16_t pixel_x = (int16_t)((x - word_at(VIEW_LEFT) + word_at(VIEW_MARGIN_X)) * word_at(VIEW_TILE_PIXELS_COPY));
-    int16_t pixel_y = (int16_t)((y - word_at(VIEW_TOP) + word_at(VIEW_MARGIN_Y)) * word_at(VIEW_TILE_PIXELS));
+    int16_t pixel_x = (int16_t)((x - data_int(VIEW_LEFT) + data_int(VIEW_MARGIN_X)) * data_int(VIEW_TILE_PIXELS_COPY));
+    int16_t pixel_y = (int16_t)((y - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * data_int(VIEW_TILE_PIXELS));
     /* (the view's last column may be partly shown) */
-    int16_t width = word_at(VIEW_TILE_PIXELS_COPY);
-    if (pixel_x + width > word_at(VIEW_PIXEL_WIDTH))
-        width = (int16_t)(word_at(VIEW_PIXEL_WIDTH) - pixel_x);
+    int16_t width = data_int(VIEW_TILE_PIXELS_COPY);
+    if (pixel_x + width > data_int(VIEW_PIXEL_WIDTH))
+        width = (int16_t)(data_int(VIEW_PIXEL_WIDTH) - pixel_x);
     AX = BX = (uint16_t)pixel_x;
     DX = (uint16_t)pixel_y;
     call_far_function_popping(surface_blit, 11, data_word(VIEW_TILE_PIXELS), (uint16_t)width,
@@ -590,7 +577,7 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
                       (uint16_t)from_y, 1);
     int16_t left = to_x < from_x ? to_x : from_x, top = to_y < from_y ? to_y : from_y;
     int16_t columns = to_x != from_x ? 2 : 1, rows = to_y != from_y ? 2 : 1;
-    int16_t tile_width = word_at(VIEW_TILE_PIXELS_COPY), tile_height = word_at(VIEW_TILE_PIXELS);
+    int16_t tile_width = data_int(VIEW_TILE_PIXELS_COPY), tile_height = data_int(VIEW_TILE_PIXELS);
     int16_t width = (int16_t)(tile_width * columns), height = (int16_t)(tile_height * rows);
     call_far_function(map_view_copy_background_area, 4, (uint16_t)left, (uint16_t)top, (uint16_t)columns,
                       (uint16_t)rows);
@@ -602,11 +589,11 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
         other_y = data_byte((uint16_t)(record + UNIT_Y));
         call_far_function(map_view_copy_background_area, 4, (uint16_t)other_x, (uint16_t)other_y, 1, 1);
         draw_unit_at((uint16_t)other, 0,
-                     (int16_t)((other_x - word_at(VIEW_LEFT) + word_at(VIEW_MARGIN_X)) * tile_width),
-                     (int16_t)((other_y - word_at(VIEW_TOP) + word_at(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
+                     (int16_t)((other_x - data_int(VIEW_LEFT) + data_int(VIEW_MARGIN_X)) * tile_width),
+                     (int16_t)((other_y - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
     }
-    int16_t pixel_y = (int16_t)((top - word_at(VIEW_TOP) + word_at(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP);
-    int16_t pixel_x = (int16_t)((word_at(VIEW_MARGIN_X) - word_at(VIEW_LEFT) + left) * tile_width);
+    int16_t pixel_y = (int16_t)((top - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP);
+    int16_t pixel_x = (int16_t)((data_int(VIEW_MARGIN_X) - data_int(VIEW_LEFT) + left) * tile_width);
     /* what is under the slide, kept */
     surface_blit_records(pixel_x, pixel_y, SCREEN_SURFACE, 0, 0, UNIT_SLIDE_SAVE_SURFACE, width, height);
     int16_t step_x = sign((int16_t)(to_x - from_x)), step_y = sign((int16_t)(to_y - from_y));
@@ -637,11 +624,11 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
     call_far_function(map_view_copy_background_area, 4, (uint16_t)other_x, (uint16_t)other_y, 1, 1);
     if (flags & 0x10)
         draw_unit_at((uint16_t)other, 0,
-                     (int16_t)((other_x - word_at(VIEW_LEFT) + word_at(VIEW_MARGIN_X)) * tile_width),
-                     (int16_t)((other_y - word_at(VIEW_TOP) + word_at(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
+                     (int16_t)((other_x - data_int(VIEW_LEFT) + data_int(VIEW_MARGIN_X)) * tile_width),
+                     (int16_t)((other_y - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
     call_far_function(map_view_copy_background_area, 4, (uint16_t)from_x, (uint16_t)from_y, 1, 1);
-    draw_unit_at(unit, flags, (int16_t)((word_at(VIEW_MARGIN_X) - word_at(VIEW_LEFT) + from_x) * tile_width),
-                 (int16_t)((from_y - word_at(VIEW_TOP) + word_at(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
+    draw_unit_at(unit, flags, (int16_t)((data_int(VIEW_MARGIN_X) - data_int(VIEW_LEFT) + from_x) * tile_width),
+                 (int16_t)((from_y - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
     AX = BX = (uint16_t)pixel_x;
     DX = (uint16_t)pixel_y;
     call_far_function_popping(screen_show_rectangle, 3, (uint16_t)height, (uint16_t)width, (uint16_t)pixel_y);
@@ -686,7 +673,7 @@ LIFTED_FAR_UNCHECKED(map_view_handle_click) /* void (void) (not checked: it can 
 {
     if (zoom_is_fine()) {
         int16_t tile = (int16_t)zoom_tile_pixels(), original = (int16_t)(FULL_TILE >> view_zoom());
-        int16_t x = word_at(MOUSE_X), y = (int16_t)(word_at(MOUSE_Y) - VIEW_SCREEN_TOP);
+        int16_t x = data_int(MOUSE_X), y = (int16_t)(data_int(MOUSE_Y) - VIEW_SCREEN_TOP);
         Zoom.real_x = data_word(MOUSE_X);
         Zoom.real_y = data_word(MOUSE_Y);
         Zoom.given_x = (uint16_t)(x / tile * original + original / 2);
@@ -699,8 +686,8 @@ LIFTED_FAR_UNCHECKED(map_view_handle_click) /* void (void) (not checked: it can 
     if (getenv("RECOL_WIDE_DEBUG"))
         fprintf(stderr, "click (%d, %d) given (%d, %d): view %d,%d margin %d,%d tile %d cursor %d,%d\n",
                 (int16_t)Zoom.real_x, (int16_t)Zoom.real_y, (int16_t)Zoom.given_x, (int16_t)Zoom.given_y,
-                word_at(VIEW_LEFT), word_at(VIEW_TOP), word_at(VIEW_MARGIN_X), word_at(VIEW_MARGIN_Y),
-                word_at(VIEW_TILE_PIXELS), word_at(CURSOR_X), word_at(CURSOR_Y));
+                data_int(VIEW_LEFT), data_int(VIEW_TOP), data_int(VIEW_MARGIN_X), data_int(VIEW_MARGIN_Y),
+                data_int(VIEW_TILE_PIXELS), data_int(CURSOR_X), data_int(CURSOR_Y));
     uint16_t ax = AX, dx = DX;
     zoom_mouse_restore();
     AX = ax, DX = dx;

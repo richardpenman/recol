@@ -60,6 +60,10 @@ int plat_hd_exists(const char *relative);
  * picture's edges (a 320x200 screen in a window of another shape) takes those instead, so the
  * pointer is not repeated there. */
 void plat_set_pointer_cover(int x, int y, int w, int h, const uint8_t *under, int stride);
+/* The same for the HD frame (plat_present_hd): the HD pixels under the pointer, (w * n) x (h * n)
+ * colours 0xAARRGGBB in rows of w * n, at x, y (game pixels); rgba NULL: none (the save-under's
+ * colour numbers enlarged stand in). Given before each plat_present_hd. */
+void plat_set_hd_pointer_cover(const uint32_t *rgba, int n, int x, int y, int w, int h);
 
 /* Development timing (RECOL_PROFILE set): the time between plat_profile_start and
  * plat_profile_stop is added up under the name (a string literal), and the sums are listed on
@@ -80,6 +84,9 @@ enum {
 };
 /* Process pending events and yield to the host (the browser, on the web). */
 void plat_poll(void);
+/* The scripts' `window_mouse X Y` (tests): the system's mouse moved to (X, Y) of the window's
+ * pixels, as a real move there (beside a 320x200 picture: outside it). */
+void plat_window_mouse(int x, int y);
 /* Next key from the keyboard buffer, or KEY_NONE. */
 int plat_key(void);
 /* Next PC keyboard scan code (set 1, without the release bit) and whether it was pressed or
@@ -143,6 +150,12 @@ int plat_find_pack_file(const char *name, char *path, size_t size);
 /* The folders files are looked for in, first to last: the custom folder, the game's folder,
  * FreeCol's files, the pack (those there are). How many. */
 int plat_layer_dirs(const char *dirs[4]);
+/* A file that may arrive later: 1 if it is there, 0 while it is being fetched, -1 if it cannot be
+ * had. In the browser, a file missing from the files but listed in its folder's remote.txt
+ * ("FILE BYTES" lines: the music, tools/freecol_web.py) is fetched over HTTP from next to the page
+ * (its path without the leading '/') by the first call, without waiting, and is there once a later
+ * call answers 1; elsewhere a missing file is -1. */
+int plat_file_fetch(const char *path);
 FILE *pack_open(const char *name);
 /* Read a whole game file into memory (malloc'd); NULL if missing. */
 uint8_t *plat_load_game_file(const char *name, size_t *size);

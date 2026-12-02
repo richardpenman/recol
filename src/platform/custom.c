@@ -34,6 +34,7 @@
 
 #include "../engine/mads.h"
 #include "game_text.h"
+#include "pack_texts.h"
 #include "platform.h"
 
 enum { TRANSPARENT = MADS_TRANSPARENT };
@@ -910,10 +911,12 @@ static int split_name(const char *name, char *base, size_t size)
     return 0;
 }
 
-/* A game file made from the pack: GAME.TXT built in (game_text.c); as it is in text/, data/,
- * map/ or sound/; a picture from pictures/NAME.png; a sprite set from sprites/NAME/; a font from
- * fonts/NAME.png; the palette from palette/NAME.gpl; any file from its .hex in data/ (maps: map/,
- * CYCLE.DAT: palette/). Each is looked for in FreeCol's files' folder, then in the pack's
+/* A game file made from the pack: GAME.TXT built in (game_text.c); the other texts built in
+ * (pack_texts.c), unless FreeCol's files' folder or the pack has the file in text/ (FreeCol's
+ * TRIBE.TXT, made for its map of America); as it is in text/, data/, map/ or sound/; a picture
+ * from pictures/NAME.png; a sprite set from sprites/NAME/; a font from fonts/NAME.png; the
+ * palette from palette/NAME.gpl; any file from its .hex in data/ (maps: map/, CYCLE.DAT:
+ * palette/). Each is looked for in FreeCol's files' folder, then in the pack's
  * (plat_find_pack_file). */
 FILE *pack_open(const char *name)
 {
@@ -921,6 +924,16 @@ FILE *pack_open(const char *name)
     if (same_name(name, "GAME.TXT")) {
         size_t size = 0;
         char *text = game_text_file(&size);
+        FILE *f = text ? as_file(name, (const uint8_t *)text, size) : NULL;
+        free(text);
+        return f;
+    }
+    if (pack_text_has(name)) {
+        snprintf(other, sizeof other, "text/%s", name);
+        if ((plat_pack_dir()[0] || plat_freecol_dir()[0]) && plat_find_pack_file(other, path, sizeof path))
+            return fopen(path, "rb");
+        size_t size = 0;
+        char *text = pack_text_file(name, &size);
         FILE *f = text ? as_file(name, (const uint8_t *)text, size) : NULL;
         free(text);
         return f;

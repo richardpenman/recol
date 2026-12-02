@@ -8,6 +8,7 @@
  *   the units on the docks   224, 120, 96, 59        the buttons (recruit, purchase, train) 281, 89
  * The panel with the keyboard focus blinks; the title is the status line at the top. */
 #include "europe_screen.h"
+#include "helpers.h"
 
 /* ---- the nation, its units in Europe ---- */
 
@@ -26,13 +27,11 @@ LIFTED_FAR(lfsr_step) /* int (int *state, int taps) */
     AX = (uint16_t)((state >> 1) ^ (state & 1 ? arg_far(1) : 0));
 }
 
-static int is_ship_type(int type) { return type >= CARAVEL && type <= MAN_O_WAR; }
-
 /* The n-th unit (from 0) on the docks (not a ship), or -1. */
 LIFTED_FAR(europe_nth_dock_unit) /* int (int n) */
 {
     int16_t found = -1, count = -1;
-    for (int16_t unit = europe_first_unit(); unit >= 0; unit = europe_next_unit(unit))
+    for (int16_t unit = europe_first_unit(); unit >= 0; unit = next_unit_on_tile(unit))
         if (!is_ship_type(unit_byte(unit, UNIT_TYPE)) && ++count == (int16_t)arg_far(0))
             found = unit;
     AX = (uint16_t)found;
@@ -77,7 +76,7 @@ LIFTED_FAR(europe_count_dock_units) /* void (void) */
 {
     set_data_word(EUROPE_DOCK_UNIT_COUNT, 0);
     int16_t unit = europe_first_unit();
-    for (; unit >= 0; unit = europe_next_unit(unit))
+    for (; unit >= 0; unit = next_unit_on_tile(unit))
         if (!is_ship_type(unit_byte(unit, UNIT_TYPE)))
             set_data_word(EUROPE_DOCK_UNIT_COUNT, (uint16_t)(data_word(EUROPE_DOCK_UNIT_COUNT) + 1));
     AX = (uint16_t)unit;
@@ -112,13 +111,6 @@ LIFTED_FAR(europe_load_picture) /* void (void): EUROPE.PIK into the background *
 }
 
 /* ---- the market ---- */
-
-static int16_t tiny_text_width_of(uint16_t text)
-{
-    FarPointer font = data_far_pointer(TINY_FONT);
-    AX = 0;
-    return (int16_t)call_far_function_popping(font_text_width, 4, text, SS, font.offset, font.segment);
-}
 
 /* "Silver (Bidding 19, Asking 20)" (or "(Boycotted)") above the goods, in white on black. */
 LIFTED_FAR(europe_screen_describe_goods) /* void (int cargo) */
@@ -182,7 +174,7 @@ LIFTED_NEAR(europe_screen_show_title) /* void (int kind) */
     call_far_function(text_append_full_stop, 1, text);
     call_far_function(text_append_table_string, 2, text, data_word(LABEL_TITLE_TAX));
     call_far_function(text_append_number, 3, text, SS,
-                      (uint16_t)(int16_t)(int8_t)europe_nation_byte(EUROPEAN_NATION_TAX_RATE));
+                      (uint16_t)(int16_t)(int8_t)selected_nation_byte(EUROPEAN_NATION_TAX_RATE));
     call_far_function(text_append_percent, 1, text);
     call_far_function(text_append_space, 1, text);
     call_far_function(text_append_space, 1, text);
@@ -201,7 +193,7 @@ LIFTED_NEAR(europe_screen_draw_market) /* void (int show) */
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x14);
     uint16_t number = stack_reserve(0x14);
-    europe_restore_background(0, 0xb3, 0x140, 0x15);
+    restore_background(0, 0xb3, 0x140, 0x15);
     int16_t x = 1, y = 0xb5;
     for (int16_t cargo = 0; cargo < 16; cargo++, x += 0x13) {
         draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(cargo + 0x17),
@@ -351,7 +343,7 @@ LIFTED_NEAR(europe_screen_draw_docks) /* void (int show) */
     uint16_t locals = stack_reserve(10);   /* x, y, width, height, counter */
     uint16_t x_p = locals, y_p = (uint16_t)(locals + 2), width_p = (uint16_t)(locals + 4),
              height_p = (uint16_t)(locals + 6), counter = (uint16_t)(locals + 8);
-    europe_restore_background(0x8f, 0x76, 0x51, 0x3c);
+    restore_background(0x8f, 0x76, 0x51, 0x3c);
     if (data_word(EUROPE_SHIP_COUNT) == 0) {
         call_far_function(string_table_entry_far, 1, data_word(LABEL_PORT_EMPTY));
         call_far_function(tiny_text_draw_centered, 6, AX, DX, 0x8f, 0x51, 0x78, 0x45);
@@ -427,7 +419,7 @@ static void draw_ship_rows(int16_t first, int16_t second, int16_t left, uint16_t
     int16_t positions[2] = {first, second};
     for (int i = 0; i < 2; i++) {
         AX = DX = (uint16_t)(europe_nation() + positions[i]);
-        for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0; unit = europe_next_unit(unit))
+        for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0; unit = next_unit_on_tile(unit))
             call_far_function(europe_screen_draw_ship, 6, (uint16_t)unit, (uint16_t)left, 0xd, 1, counter, 0xffff);
     }
 }
@@ -439,7 +431,7 @@ LIFTED_FAR(europe_screen_draw_outbound_ships) /* void (int show) */
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x52);
     uint16_t counter = stack_reserve(2);
-    europe_restore_background(0x48, 0x76, 0x46, 0x33);
+    restore_background(0x48, 0x76, 0x46, 0x33);
     set_data_byte(text, 0);
     call_far_function(text_append_table_string, 2, text, data_word(LABEL_BOUND_FOR));
     call_far_function(tiny_text_draw_centered, 6, text, SS, 0x48, 0x46, 0x78, 0x45);
@@ -461,7 +453,7 @@ LIFTED_FAR(europe_screen_draw_inbound_ships) /* void (int show) */
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x52);
     uint16_t counter = stack_reserve(2);
-    europe_restore_background(1, 0x76, 0x46, 0x33);
+    restore_background(1, 0x76, 0x46, 0x33);
     call_far_function(string_table_entry_far, 1, data_word(LABEL_EXPECTED_SOON));
     call_far_function(crt_far_strcpy, 4, text, SS, AX, DX);
     call_far_function(tiny_text_draw_centered, 6, text, SS, 1, 0x46, 0x78, 0x45);
@@ -547,9 +539,9 @@ LIFTED_FAR(europe_screen_draw_dock_units) /* void (int show) */
     uint16_t show = arg_far(0);
     uint16_t saved = SP;
     uint16_t counter = stack_reserve(2);
-    europe_restore_background(0xe0, 0x78, 0x60, 0x3b);
+    restore_background(0xe0, 0x78, 0x60, 0x3b);
     WW(SS, counter, 0);
-    for (int16_t unit = europe_first_unit(); unit >= 0; unit = europe_next_unit(unit)) {
+    for (int16_t unit = europe_first_unit(); unit >= 0; unit = next_unit_on_tile(unit)) {
         if (is_ship_type(unit_byte(unit, UNIT_TYPE)))
             continue;
         int16_t colour = -1;
@@ -652,7 +644,7 @@ LIFTED_NEAR(europe_screen_draw_button) /* int (int label, int x, int y, int flag
 LIFTED_NEAR(europe_screen_draw_buttons) /* void (int show) */
 {
     uint16_t show = arg_near(0);
-    europe_restore_background(0x119, 0x59, 0x25, 0x20);
+    restore_background(0x119, 0x59, 0x25, 0x20);
     int16_t y = 0x59;
     for (int16_t button = 0; button < 3; button++) {
         uint16_t pressed = 0;
@@ -673,7 +665,7 @@ LIFTED_NEAR(europe_screen_draw_buttons) /* void (int show) */
 
 LIFTED_FAR(europe_screen_draw) /* void (void) */
 {
-    europe_restore_background(0, 8, 0x140, 0xc0);
+    restore_background(0, 8, 0x140, 0xc0);
     call_far_function(europe_count_units, 0);
     call_near_function(europe_screen_draw_market, 1, 0);
     call_near_function(europe_screen_show_title, 1, 0);
@@ -761,11 +753,6 @@ LIFTED_FAR(europe_screen_status_ship) /* void (int unit, int label) */
 }
 
 /* ---- the mouse ---- */
-
-static int mouse_in(int16_t x, int16_t y, int16_t width, int16_t height)
-{
-    return call_far_function(mouse_in_rectangle, 4, (uint16_t)x, (uint16_t)y, (uint16_t)width, (uint16_t)height) != 0;
-}
 
 /* What is under the mouse (enum EuropeArea). */
 LIFTED_FAR(europe_screen_area_at_mouse) /* int (void) */

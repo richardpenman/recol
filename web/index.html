@@ -183,6 +183,8 @@
     ? 'recol-jspi.js' : 'recol.js';
   // The standalone build: FreeCol's music and sounds first, when the page has them (freecol.js and
   // freecol.data, a data file of their own: make web-freecol, docs/ASSETS.md); then the program.
+  // (The music is not in it: the game fetches each piece from freecol/sound/music/ when it first
+  // plays it.)
   if (STANDALONE) {
     const freecol = document.createElement('script');
     freecol.src = 'freecol.js';

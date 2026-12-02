@@ -6,6 +6,7 @@
  * Each of these sets MAP_ERROR and returns 0 when it succeeded, 1 when not. The file functions are
  * checked against the originals with the DOS calls replayed (lift.c). */
 #include "reports.h"
+#include "helpers.h"
 
 static uint32_t map_tile_count(void)
 {
@@ -108,7 +109,7 @@ static int transfer_layer(RecompFn transfer, uint16_t layer, uint32_t bytes)
 {
     AX = (uint16_t)bytes;
     DX = (uint16_t)(bytes >> 16);
-    BX = lw(OPEN_FILE);
+    BX = local_word(OPEN_FILE);
     call_far_function_popping(transfer, 4, 1, 0, data_word(layer), data_word(U(layer + 2)));
     return (AX | DX) != 0;
 }
@@ -119,21 +120,21 @@ static int transfer_layer(RecompFn transfer, uint16_t layer, uint32_t bytes)
 LIFTED_FAR(map_load) /* int (void) */
 {
     frame_enter(6);
-    slw(RESULT, 1);
-    slw(OPEN_FILE, open_map_file(MAP_LOAD_MODE));
-    if (!lw(OPEN_FILE)) {
+    set_local_word(RESULT, 1);
+    set_local_word(OPEN_FILE, open_map_file(MAP_LOAD_MODE));
+    if (!local_word(OPEN_FILE)) {
         set_data_word(MAP_ERROR, MAP_ERROR_NOT_OPENED);
         goto close;
     }
-    if (!CF(crt_fread, MAP_WIDTH, 4, 1, lw(OPEN_FILE)) || !CF(crt_fread, lea(VERSION), 2, 1, lw(OPEN_FILE))) {
+    if (!CF(crt_fread, MAP_WIDTH, 4, 1, local_word(OPEN_FILE)) || !CF(crt_fread, local_address(VERSION), 2, 1, local_word(OPEN_FILE))) {
         set_data_word(MAP_ERROR, MAP_ERROR_HEADER);
         goto close;
     }
-    if (li(VERSION) != MAP_FILE_VERSION && (int16_t)data_word(MAP_VERSION) >= 0) {
+    if (local_int(VERSION) != MAP_FILE_VERSION && (int16_t)data_word(MAP_VERSION) >= 0) {
         set_data_word(MAP_ERROR, MAP_ERROR_VERSION);
         goto close;
     }
-    set_data_word(MAP_VERSION, lw(VERSION));
+    set_data_word(MAP_VERSION, local_word(VERSION));
     count_map_tiles();
     if (call_far_function(map_update_large_flag, 0))
         goto close;
@@ -146,13 +147,13 @@ LIFTED_FAR(map_load) /* int (void) */
                 goto close;
             }
     }
-    slw(RESULT, 0);
+    set_local_word(RESULT, 0);
     set_data_word(MAP_ERROR, 0);
     init_layer_surfaces();
 close:
-    if (lw(OPEN_FILE))
-        CF(crt_fclose, lw(OPEN_FILE));
-    AX = lw(RESULT);
+    if (local_word(OPEN_FILE))
+        CF(crt_fclose, local_word(OPEN_FILE));
+    AX = local_word(RESULT);
     frame_leave();
 }
 
@@ -162,18 +163,18 @@ close:
 LIFTED_FAR(map_save) /* int (void) */
 {
     frame_enter(6);
-    slw(RESULT, 1);
-    slw(OPEN_FILE, open_map_file(MAP_SAVE_MODE));
-    if (!lw(OPEN_FILE)) {
+    set_local_word(RESULT, 1);
+    set_local_word(OPEN_FILE, open_map_file(MAP_SAVE_MODE));
+    if (!local_word(OPEN_FILE)) {
         set_data_word(MAP_ERROR, MAP_ERROR_NOT_OPENED);
         goto close;
     }
-    if (!CF(crt_fwrite, MAP_WIDTH, 4, 1, lw(OPEN_FILE))) {
+    if (!CF(crt_fwrite, MAP_WIDTH, 4, 1, local_word(OPEN_FILE))) {
         set_data_word(MAP_ERROR, MAP_ERROR_HEADER);
         goto close;
     }
-    slw(VERSION, data_word(MAP_VERSION));
-    if (!CF(crt_fwrite, lea(VERSION), 2, 1, lw(OPEN_FILE))) {
+    set_local_word(VERSION, data_word(MAP_VERSION));
+    if (!CF(crt_fwrite, local_address(VERSION), 2, 1, local_word(OPEN_FILE))) {
         set_data_word(MAP_ERROR, MAP_ERROR_HEADER);
         goto close;
     }
@@ -187,12 +188,12 @@ LIFTED_FAR(map_save) /* int (void) */
                 goto close;
             }
     }
-    slw(RESULT, 0);
+    set_local_word(RESULT, 0);
     set_data_word(MAP_ERROR, 0);
 close:
-    if (lw(OPEN_FILE))
-        CF(crt_fclose, lw(OPEN_FILE));
-    AX = lw(RESULT);
+    if (local_word(OPEN_FILE))
+        CF(crt_fclose, local_word(OPEN_FILE));
+    AX = local_word(RESULT);
     frame_leave();
 }
 
@@ -225,26 +226,26 @@ LIFTED_FAR(map_load_size_and_allocate) /* int (int small in AX) */
     enum { SIZE_FILE = 4, SMALL = 6 };
     frame_enter(4);
     PUSH(AX);   /* (the argument, at BP - 6) */
-    slw(RESULT, 1);
-    slw(SIZE_FILE, 0);
+    set_local_word(RESULT, 1);
+    set_local_word(SIZE_FILE, 0);
     if (!data_word(MAP_GENERATED)) {
-        slw(SIZE_FILE, open_map_file(MAP_SIZE_READ_MODE));
+        set_local_word(SIZE_FILE, open_map_file(MAP_SIZE_READ_MODE));
         set_data_word(MAP_WIDTH, MAP_DEFAULT_WIDTH);
         set_data_word(MAP_HEIGHT, MAP_DEFAULT_HEIGHT);
         set_map_tile_count(MAP_DEFAULT_WIDTH * MAP_DEFAULT_HEIGHT);
-        if (lw(SIZE_FILE) && CF(crt_fread, MAP_WIDTH, 4, 1, lw(SIZE_FILE)))
+        if (local_word(SIZE_FILE) && CF(crt_fread, MAP_WIDTH, 4, 1, local_word(SIZE_FILE)))
             count_map_tiles();
     }
     if (!call_far_function(map_update_large_flag, 0)) {
-        AX = lw(SMALL);
+        AX = local_word(SMALL);
         if (call_far_function(map_allocate_layers, 0))
             set_data_word(MAP_ERROR, MAP_ERROR_NO_MEMORY);
         else
-            slw(RESULT, 0);
+            set_local_word(RESULT, 0);
     }
-    if (lw(SIZE_FILE))
-        CF(crt_fclose, lw(SIZE_FILE));
-    AX = lw(RESULT);
+    if (local_word(SIZE_FILE))
+        CF(crt_fclose, local_word(SIZE_FILE));
+    AX = local_word(RESULT);
     frame_leave();
 }
 

@@ -223,6 +223,7 @@ takes about 15 minutes. The recompiler also uses its function list when present.
 | `tools/recomp/` | The recompiler, its instruction tests, disassembler |
 | `src/dos/` | The emulated PC: CPU helpers, interpreter, DOS, BIOS, ports, sound |
 | `src/game_main.c` | The game |
+| `src/game/` | The C replacing the program's functions (the LIFTED macros); the helpers they share are in `helpers.h`, once each (`tools/find_duplicates.py` lists any function written twice) |
 | `src/engine/` | The MADS engine's resources and drawing, reconstructed |
 | `src/viewer.c` | The asset viewer |
 | `src/platform/` | SDL2: screen, input, audio, files |
