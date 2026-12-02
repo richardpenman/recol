@@ -19,7 +19,9 @@
 #include "cpu.h"
 #include "machine.h"
 
-#define MAX_LINES 512
+/* (512 until tests/pack_combat.py's paths needed more: a longer script was cut short without a
+ * word, and the game then waited for keys that never came) */
+#define MAX_LINES 4096
 
 static char lines[MAX_LINES][128];
 static int nlines, pos, active;
@@ -97,6 +99,9 @@ void script_init(void)
         if (*s)
             nlines++;
     }
+    char rest[128];
+    if (nlines == MAX_LINES && fgets(rest, sizeof rest, f))
+        fprintf(stderr, "script: %s has more than %d lines: the rest is not read\n", path, MAX_LINES);
     fclose(f);
     active = 1;
     next_ms = 0;
