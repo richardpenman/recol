@@ -246,6 +246,7 @@ def main():
         open(os.path.join(work, 'CREDITS.txt'), 'w', encoding='utf-8').write(credits_text(manifest, sizes))
         if os.path.exists(a.out):
             shutil.rmtree(a.out)
+        os.chmod(work, 0o755)    # (mkdtemp makes it private)
         os.rename(work, a.out)
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
