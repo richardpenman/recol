@@ -158,6 +158,12 @@ int sound_c_driver_call(uint16_t segment, uint16_t offset)
     if (!entry)
         return 0;
 #ifndef RECOL_STANDALONE
+    /* the files' driver has no original (its segment holds only a header): never run or checked
+     * against one */
+    if (driver == &files_driver) {
+        entry->entry();
+        return 1;
+    }
     static const SoundCDriver *original_of;
     static int original;
     if (original_of != driver) {

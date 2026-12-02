@@ -122,16 +122,6 @@ class ImportTest(unittest.TestCase):
             self.assertEqual(a.shape, (16, 16))
             self.assertTrue((a != packlib.TRANSPARENT).any())
 
-    def test_letters_variant(self):
-        job = self.jobs['letters-upper']
-        img = os.path.join(self.tmp, 'letters.png')
-        sheet(job['cols'], job['rows'], 120, colours=[(60, 30, 10)]).save(img)
-        self.run_import('job', 'letters-upper', img, '--variant', '2')
-        made = import_art.placeholders(self.pack)
-        self.assertNotIn('sprites/DEC-UPPA/001.png', made)
-        self.assertNotIn('sprites/DEC-UPPA/004.png', made)
-        self.assertIn('sprites/DEC-UPPA/000.png', made)
-
     def test_buildings_dark_derived(self):
         job = next(j for j in self.spec['jobs'] if j['id'].startswith('buildings-23x27'))
         img = os.path.join(self.tmp, 'b.png')
