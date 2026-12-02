@@ -7,7 +7,8 @@ gradients, noise and vector shapes (CC0, nothing from the game).
 writes, laid out as the HD art folders are (docs/ASSETS.md, "HD art"):
   OUT_DIR/sprites/TERRAIN/000-011.png   the twelve terrain and water tiles (16x16 in the game)
   OUT_DIR/sprites/ICONS/005.png         the caravel
-  OUT_DIR/sprites/ICONS/066,073-077.png colonists, a scout and a dragoon (a figure with a coat)
+  OUT_DIR/sprites/ICONS/066,073-077,081-108.png  colonists, scouts, dragoons (figures in coats)
+  OUT_DIR/sprites/ICONS/006,007,014,015,127.png  the other ships (as the caravel)
   OUT_DIR/pictures/OPENMENU.png         the opening menu's picture (320x200)
   OUT_DIR/pictures/DIFFICUL.png         the difficulty choice's picture
 at S times the game's sizes (default 8: tiles of 128x128, pictures of 2560x1600; the game scales
@@ -205,6 +206,14 @@ def main():
                                     (74, 8, (70, 120, 60), False), (75, 13, (140, 110, 60), True),
                                     (76, 14, (170, 40, 40), True), (77, 7, (90, 90, 150), False)):
         figure(w, 16, s, coat, mounted).save(os.path.join(args.out, 'sprites', 'ICONS', '%03d.png' % index))
+    # the colonists on the map and in the colonies (ICONS 81-108): figures in coats of many colours
+    for k, index in enumerate(range(81, 109)):
+        hue = k / 28.0
+        coat = tuple(int(90 + 110 * (0.5 + 0.5 * math.sin(2 * math.pi * (hue + j / 3)))) for j in range(3))
+        figure(8, 16, s, coat).save(os.path.join(args.out, 'sprites', 'ICONS', '%03d.png' % index))
+    # the other ships (merchantman, galleon, privateer, frigate, man-o-war): the caravel's drawing
+    for index, w in ((6, 13), (7, 14), (14, 13), (15, 13), (127, 14)):
+        caravel(w, 16, s).save(os.path.join(args.out, 'sprites', 'ICONS', '%03d.png' % index))
     picture(320 * s, 200 * s, 'reCol').save(os.path.join(args.out, 'pictures', 'OPENMENU.png'))
     picture(320 * s, 200 * s, 'Choose your difficulty').save(os.path.join(args.out, 'pictures', 'DIFFICUL.png'))
     print('HD demo art in %s (%dx)' % (args.out, s))

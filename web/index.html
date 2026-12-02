@@ -47,6 +47,11 @@
     canvas: document.getElementById('canvas'),
     print: (t) => console.log(t),
     printErr: (t) => console.warn(t),
+    // RECOL_* settings from the page's address (e.g. index.html?RECOL_HD=2): the environment the
+    // game reads them from
+    preRun: [() => {
+      for (const [k, v] of new URLSearchParams(location.search)) if (k.startsWith('RECOL_')) Module.ENV[k] = v;
+    }],
     onRuntimeInitialized() {
       FS.mkdir(GAME);
       FS.mount(IDBFS, {}, GAME);

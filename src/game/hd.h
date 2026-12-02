@@ -77,7 +77,8 @@ typedef struct {
 void hd_art_pixel(uint8_t *p, const HdArt *art, int x, int y, int behind, int silhouette);
 
 /* A sprite set loaded at the linear address (its name, e.g. "PHYS0.SS"), and the art of its sprite
- * `index` (w x h as drawn at full size; NULL: none). `scaled` gives it at another size (the scaled
+ * `index` as the drawing calls number them (from 1: its art is nnn.png, nnn = index - 1; w x h as
+ * drawn at full size; NULL: none). `scaled` gives it at another size (the scaled
  * sprites), made once and kept. */
 void hd_sheet_loaded(uint32_t sheet, const char *name);
 const HdArt *hd_sprite_art(uint32_t sheet, uint16_t index, int w, int h);

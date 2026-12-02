@@ -187,7 +187,11 @@ const HdArt *hd_sprite_art(uint32_t sheet, uint16_t index, int w, int h)
         if (set->any < 0)
             return NULL;
     }
+    /* (the drawing calls number the sprites from 1: sprite 1 is the file's 000) */
     index &= 0x7fff;
+    if (index == 0)
+        return NULL;
+    index--;
     if (index >= set->count) {
         int count = index + 64;
         Sprite **sprites = realloc(set->sprites, sizeof *sprites * count);
