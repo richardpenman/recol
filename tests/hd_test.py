@@ -1,8 +1,9 @@
 """The HD layer (docs/HD.md) against the 8-bit picture: hd_test.py GAME_DIR [--art DIR] [--keep DIR]
 
-Plays a scripted game (the opening menus, a new game, the voyage, the map scrolled and zoomed in
-and out, Jamestown founded and its colony screen, five turns with the reports, Europe) three times
-in build/recol-independent (RECOL_BINARY names another):
+Plays a scripted game (the opening menus, a new game, the voyage, the map zoomed out and in with
+Shift+X and Shift+Z and scrolled in view mode, Jamestown founded and its colony screen, five turns
+with the reports, Europe: as far as the script's keys land, which differs between the wide screen
+and the 320 x 200 one) in build/recol-independent (RECOL_BINARY names another):
 
   1. RECOL_HD=0: the 8-bit screenshots (the reference);
   2. RECOL_HD=4 without HD art: the same 8-bit screenshots (the HD layer changes nothing the game

@@ -115,3 +115,20 @@ scrolled and zoomed, a colony, five turns with the reports, Europe) with `RECOL_
 `RECOL_HD=4` and no art (the 8-bit screenshots identical; every presented HD frame, sampled at the
 middle of each N x N block, equal to the 8-bit frame; no fallback), the same in the 320 x 200 screen,
 and with the demonstration art.
+
+Results (a classic install, 2 cores, the offscreen SDL driver): no fallback in any run (the wide
+screen's 881 frames, the 320 x 200 screen's 1,572, with and without art), no frame differing from
+the 8-bit one, the 8-bit screenshots identical to RECOL_HD=0's; `tests/verify_lifted.py` with
+RECOL_HD=4 still 0 differing calls. Composing a 4x frame takes 0.4 to 1.3 ms on average (only the
+rows that changed); uploading it is the cost (1920 x 1080 at 480 x 270 game pixels: 9 to 19 ms a
+frame with SDL's software renderer, far less on a GPU). The browser build paints at the display's
+rate at RECOL_HD=0, 2 and 4 alike (`tests/web_hd_perf.py`).
+
+## Not done yet
+
+- HD fonts (the text is the 8-bit glyphs enlarged; text drawn over HD art stays sharp-edged).
+- A pixel overwritten by unknown code with the very colour number believed keeps its old block.
+- The pointer cover (the game's pointer taken out of a 320 x 200 picture when the mouse leaves the
+  window) is not applied to HD frames.
+- Rich pages are never given back while their memory is in use for other things (bounded by the
+  memory shadowed: at 4x at most 80 bytes per byte drawn into).
