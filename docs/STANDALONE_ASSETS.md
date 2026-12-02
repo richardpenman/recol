@@ -2,8 +2,8 @@
 
 To run without the player's Colonization, every file below that the game uses needs a
 replacement made for reCol. The standalone build does run without it now, on the free asset pack
-(`assets/`, docs/ASSETS.md), whose pictures, sprites, fonts, palette and texts are placeholders
-until the real ones are made (docs/ART_SPEC.md for the art). This lists the files, by kind, with
+(`assets/`, docs/ASSETS.md), whose pictures, sprites and palette are placeholders until the real
+ones are made (docs/ART_SPEC.md for the art); its fonts and texts are its own. This lists the files, by kind, with
 what each is for.
 
 Counts are from the DOS version (GOG's), 3.0 of 7 February 1995.
@@ -16,7 +16,7 @@ Counts are from the DOS version (GOG's), 3.0 of 7 February 1995.
 | [Sprites](#sprites-ss) (`.SS`) | 206 | about 1,500 | placeholders: `sprites/NAME/nnn.png` (the opening's and ending's: video) |
 | [Fonts](#fonts-ff) (`.FF`) | 5 | 5 fonts | made from free fonts (`fonts/NAME.png`, `tools/make_font.py`); the Declaration's handwriting too |
 | [Palette](#palette-and-colour-cycling) (`VICEROY.PAL`, `CYCLE.DAT`) | 2 | 1 palette, its cycles | a placeholder palette (`palette/VICEROY.gpl`); no cycles |
-| [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (12 used) | about 200 KB of text | `GAME.TXT` written afresh and built in (`src/platform/game_text.c`); the others placeholders (`text/`): keys, rules' numbers, no sentences |
+| [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (12 used) | about 200 KB of text | all ten written afresh and built in (`src/platform/game_text.c`, `src/platform/pack_texts.c`), the rules' numbers the original's |
 | [Map](#the-map-of-america-mp) (`AMER2.MP`) | 1 | 1 map | FreeCol's map, converted at build time (`make freecol-assets`; GPL v2, not in the repository) |
 | [Music and sound](#music-and-sound) | 5 (+ GOG's CD music) | the music, about 30 effects | FreeCol's music and some effects, downloaded at build time (`make freecol-assets`; CC BY 4.0 and GPL v2, not in the repository); the pack's own: not yet |
 | [Programs](#programs) | `VICEROY.EXE`, `OPENING.EXE`, `CLOSING.EXE` | the code | C: all 1,334 functions, and the opening and the ending |
@@ -102,11 +102,11 @@ afresh (numbers, names of real places and people), while the prose needs rewriti
 | File | Size | What it holds |
 | --- | ---: | --- |
 | `GAME.TXT` | 87 KB | every message (advisers, events, the King, natives, ...): **done**, written afresh and built into the program (`src/platform/game_text.c`, docs/ASSETS.md) |
-| `PEDIA.TXT` | 56 KB | the Colonizopedia's articles |
-| `NAMES.TXT` | 14 KB | the rules' tables: units, terrain, buildings, goods, nations, tribes, founding fathers, with their numbers |
-| `LABELS.TXT` | 3 KB | short labels (screens' titles, buttons) |
-| `MENU.TXT` | 2 KB | the menu bar |
-| `COLONY.TXT`, `TRIBE.TXT`, `WOODCUT.TXT`, `OPENING.TXT`, `CLOSING.TXT` | 6 KB | colony names, tribe texts, woodcut captions, the opening's and ending's texts |
+| `PEDIA.TXT` | 56 KB | the Colonizopedia's articles: **done**, 164 pages written afresh, built in (`src/platform/pack_texts.c`, docs/ASSETS.md "The texts") |
+| `NAMES.TXT` | 14 KB | the rules' tables: units, terrain, buildings, goods, nations, tribes, founding fathers, with their numbers: **done**, the original's numbers with names written for reCol, built in |
+| `LABELS.TXT` | 3 KB | short labels (screens' titles, buttons): **done**, built in |
+| `MENU.TXT` | 2 KB | the menu bar: **done**, built in |
+| `COLONY.TXT`, `TRIBE.TXT`, `WOODCUT.TXT`, `OPENING.TXT`, `CLOSING.TXT` | 6 KB | colony names, the villages' places on the map of America, woodcut captions, the opening's and ending's animations and texts: **done**, built in (`TRIBE.TXT`'s places are the original map's; FreeCol's map brings its own) |
 | `MAPEDIT.TXT`, `MAPMENU.TXT` | 6 KB | the map editor's (not needed) |
 | `README.TXT`, `CONFIG.TXT`, `DEBUG.TXT`, `MEMORY*.TXT`, `AUTOEXEC.TXT` | | documentation of the release (not needed) |
 
@@ -164,8 +164,8 @@ assets. Their formats are the game's own and would stay, so old saves keep worki
 
 1. Pictures and sprites: the custom folder already takes them, so artists can start now, set by
    set. `ICONS`, `PHYS0`, `TERRAIN` and `BUILDING` first: they are the screens players see most.
-2. Fonts and the texts: a custom-folder rule for each (a PNG font sheet; plain text files in the
-   same sections), then new versions.
+2. Fonts and the texts: done (the fonts made from free fonts, the texts written afresh and built
+   in).
 3. Sound: platform playback of new music and effects in place of the drivers.
 4. The map of America, the opening and the ending.
 5. With `VICEROY.EXE` all C, reCol starts with the new files alone.
