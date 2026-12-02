@@ -223,3 +223,10 @@ takes about 15 minutes. The recompiler also uses its function list when present.
 | `tests/` | Decoder cross-check, browser smoke test |
 | `tools/` | Format decoders, the overlay unpacker |
 | `docs/` | Notes on the formats and the reconstruction |
+
+## Licence
+
+reCol's code is under the [MIT licence](LICENSE). The free asset pack in `assets/` is CC0
+([assets/LICENSE.md](assets/LICENSE.md)); LodePNG, in `src/third_party`, is under the zlib
+licence. *Sid Meier's Colonization* itself, its program and its assets are not part of reCol and
+are not covered by these licences: the player provides their own copy.
