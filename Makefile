@@ -150,7 +150,7 @@ PACK_FILES := $(shell find assets -type f 2>/dev/null)
 WEB_PACK := --preload-file assets@/assets --exclude-file 'assets/art_spec.*' --exclude-file assets/placeholders.txt
 # (what a data file packed apart, FreeCol's below, needs of the program)
 WEB_PACKAGES := -sFORCE_FILESYSTEM \
-	-sEXPORTED_RUNTIME_METHODS=FS,callMain,FS_createPath,FS_createDataFile,FS_createPreloadedFile,addRunDependency,removeRunDependency
+	-sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV,FS_createPath,FS_createDataFile,FS_createPreloadedFile,addRunDependency,removeRunDependency
 web-standalone: build/web-standalone/index.html
 build/web-standalone/index.html: $(PACK_FILES) $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
 	@mkdir -p build/web-standalone

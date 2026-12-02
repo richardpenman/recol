@@ -15,6 +15,11 @@
     border-radius: 6px; cursor: pointer; font-weight: 600; }
   input[type=file] { display: none; }
   #play { font-size: 1.25rem; padding: .8rem 1.6rem; }
+  #modes { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0 .5rem; }
+  #modes .button { font-size: 1.1rem; padding: .8rem 1.3rem; }
+  #modes .secondary { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 2px var(--accent); }
+  .link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline;
+    cursor: pointer; }
   #status { margin-top: 1rem; min-height: 1.5em; }
   #canvas { display: none; width: 100vw; height: 100vh; object-fit: contain; image-rendering: pixelated;
     background: #000; outline: none; }
@@ -28,14 +33,24 @@
   <p id="intro">reCol needs your own copy of Sid Meier's Colonization (DOS). Choose its folder: the one
   with <code>VICEROY.EXE</code> (in GOG's version, <code>MPS/COLONIZE</code>). The files stay in
   this browser; nothing is uploaded.</p>
-  <p id="intro-free" hidden>reCol plays with its own free pictures, sprites and texts. If you have
-  Sid Meier's Colonization (DOS), you can use its classic art, texts and sounds instead: choose its
-  folder (in GOG's version, <code>MPS/COLONIZE</code>). The files stay in this browser; nothing is
-  uploaded.</p>
+  <div id="free" hidden>
+    <p>Play with reCol's own experimental art, texts and FreeCol's music, or with the classic art,
+    texts and sounds of your own Sid Meier's Colonization (DOS). Your saved games are the same either
+    way.</p>
+    <div id="modes">
+      <button id="play-free" class="button">Play with experimental assets</button>
+      <button id="play-classic" class="button secondary">Play with classic assets</button>
+    </div>
+    <p id="classic-note">Classic assets need your Colonization folder: the one with
+    <code>VICEROY.EXE</code> (in GOG's version, <code>MPS/COLONIZE</code>). You choose it once; the
+    files stay in this browser, nothing is uploaded.</p>
+    <p id="classic-have" hidden>Your Colonization files are in this browser.
+    <button id="change" class="link">Choose a different folder</button> ·
+    <button id="forget" class="link">Remove them</button></p>
+  </div>
   <button id="play" class="button" hidden>Click to play</button>
   <label class="button" id="choose">Choose the Colonization folder
     <input id="folder" type="file" webkitdirectory multiple></label>
-  <button id="forget" class="button" hidden>Use the free art instead</button>
   <div id="status"></div>
 </div>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
@@ -65,28 +80,45 @@
   function haveGame() {
     try { return FS.readdir(GAME).some((n) => n.toUpperCase() === 'VICEROY.PAL'); } catch (e) { return false; }
   }
-  // The standalone build: playable at once; the player's Colonization folder is optional (its
-  // files then come before the free pack's, file by file), and can be forgotten again.
+  // The standalone build: two ways to play. Experimental: the free pack (and FreeCol's files),
+  // the player's Colonization files left aside if the browser has them (RECOL_CLASSIC=0: only the
+  // saved games are read from the folder). Classic: the player's Colonization, its folder chosen
+  // the first time and kept in the browser.
+  let classicWanted = false;
   function free() {
     document.getElementById('intro').hidden = true;
-    document.getElementById('intro-free').hidden = false;
-    document.getElementById('choose').firstChild.textContent = 'Use my Colonization folder (optional)';
-    const forget = document.getElementById('forget');
-    forget.hidden = !haveGame();
-    status(haveGame() ? 'Using your Colonization files.' : '');
-    forget.onclick = () => {
-      // the game's files go; the saved games (*.SAV, HALLFAME.DAT) and the settings stay
-      for (const n of FS.readdir(GAME)) {
-        if (n === '.' || n === '..' || /\.(sav)$/i.test(n) || /^hallfame\.dat$/i.test(n)) continue;
-        const path = GAME + '/' + n;
-        if (FS.isDir(FS.stat(path).mode)) continue;
-        FS.unlink(path);
+    document.getElementById('choose').style.display = 'none';
+    document.getElementById('free').hidden = false;
+    const have = haveGame();
+    document.getElementById('classic-note').hidden = have;
+    document.getElementById('classic-have').hidden = !have;
+    status('');
+    document.getElementById('play-free').onclick = () => { Module.ENV.RECOL_CLASSIC = '0'; start(); };
+    document.getElementById('play-classic').onclick = () => {
+      if (haveGame()) {
+        start();
+      } else {
+        classicWanted = true;
+        document.getElementById('folder').click();
       }
-      FS.syncfs(false, () => free());
     };
-    const play = document.getElementById('play');
-    play.hidden = false;
-    play.onclick = start;
+    document.getElementById('change').onclick = () => { classicWanted = false; document.getElementById('folder').click(); };
+    document.getElementById('forget').onclick = () => {
+      // the game's files go; the saved games (*.SAV, HALLFAME.DAT) and the settings stay
+      try {
+        for (const n of FS.readdir(GAME)) {
+          if (n === '.' || n === '..' || /\.(sav)$/i.test(n) || /^hallfame\.dat$/i.test(n)) continue;
+          const path = GAME + '/' + n;
+          if (FS.isDir(FS.stat(path).mode)) continue;
+          FS.unlink(path);
+        }
+      } catch (e) {
+        status('Could not remove the files: ' + e);
+        return;
+      }
+      FS.syncfs(false, (err) => { free(); status(err ? 'Could not update the browser storage.' : 'Your Colonization files are removed.'); });
+    };
+    document.getElementById('play-free').focus();
   }
   // A click starts the game: the browser lets the game's sound play only after one.
   function ready() {
@@ -136,8 +168,9 @@
     }
     FS.syncfs(false, (err) => {
       if (err) console.warn('could not keep the files in this browser', err);
-      if (STANDALONE) free();
-      else ready();
+      if (!STANDALONE) ready();
+      else if (classicWanted) start();
+      else free();
     });
   });
 </script>

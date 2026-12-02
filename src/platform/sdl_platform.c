@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -50,10 +51,11 @@ static struct {
 /* RECOL_RESIZABLE=0 keeps the 320x200 screen at 4:3, as is the default while the replacements
  * are verified (RECOL_VERIFY: the checks compare the emulated memory only); RECOL_SCREEN=WxH
  * forces a size (and the resizable screen). */
-/* RECOL_SIDES: what fills the window beside a 320x200 screen: "blur" (the default: the screen
- * itself, blurred and darkened), "edges" (its edges carried outwards) or "black". */
-enum { SIDES_BLUR, SIDES_EDGES, SIDES_BLACK };
-static int sides_style = SIDES_BLUR;
+/* RECOL_SIDES: what fills the window beside a 320x200 screen: "colour" (the default: the screen's
+ * dominant colour, the same on both sides), "blur" (the screen itself, blurred and darkened),
+ * "edges" (its edges carried outwards) or "black". */
+enum { SIDES_COLOUR, SIDES_BLUR, SIDES_EDGES, SIDES_BLACK };
+static int sides_style = SIDES_COLOUR;
 
 /* What the window shows the picture from: the 8-bit picture's texture (scale 1) or the HD layer's
  * (src/game/hd.c: `scale` texture pixels per game pixel), and its pixels (0xAARRGGBB, rows of
@@ -79,7 +81,8 @@ static void read_screen_settings(void)
 {
     const char *sides = getenv("RECOL_SIDES");
     if (sides)
-        sides_style = !strcmp(sides, "edges") ? SIDES_EDGES : !strcmp(sides, "black") ? SIDES_BLACK : SIDES_BLUR;
+        sides_style = !strcmp(sides, "edges") ? SIDES_EDGES : !strcmp(sides, "black") ? SIDES_BLACK
+                    : !strcmp(sides, "blur") ? SIDES_BLUR : SIDES_COLOUR;
     const char *resizable = getenv("RECOL_RESIZABLE"), *screen = getenv("RECOL_SCREEN");
     P.resizable = resizable ? atoi(resizable) != 0 : getenv("RECOL_VERIFY") == NULL;
     if (screen && sscanf(screen, "%dx%d", &P.forced_width, &P.forced_height) == 2 && !(resizable && !P.resizable)) {
@@ -231,9 +234,9 @@ static void extend_picture_edges(SDL_Rect fitted, int out_w, int out_h, int widt
 /* ---- beside a 320x200 screen ----
  * The window beside the screen is filled, in order of preference, with the side art made for that
  * screen (custom/sidebar/NAME.png, NAME the full-screen picture the game loaded last: drawn to
- * cover the window, the screen over its middle), else with the screen itself blurred and darkened
- * (RECOL_SIDES=blur, the default: it suits every screen, whatever is at its edges), else its edges
- * carried outwards (edges) or black (black). */
+ * cover the window, the screen over its middle), else with the screen's dominant colour, the same
+ * on both sides (RECOL_SIDES=colour, the default), the screen itself blurred and darkened (blur),
+ * its edges carried outwards (edges) or black (black). */
 enum { BLUR_W = 24, BLUR_H = 18, BLUR_PASSES = 2, BLUR_DARKEN = 64 };
 
 static struct {
@@ -350,12 +353,42 @@ static void draw_blurred_sides(int out_w, int out_h, int width, int height)
     SDL_SetRenderDrawBlendMode(P.renderer, SDL_BLENDMODE_NONE);
 }
 
+/* The screen's dominant colour: the commonest of its colours (each channel to 5 bits), as the
+ * average of the screen's pixels of that colour, over the whole window (the picture goes on top). */
+static void draw_dominant_sides(int width, int height)
+{
+    static uint16_t count[1 << 15];
+    memset(count, 0, sizeof count);
+    int k = Source.scale, best = 0;
+    for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++) {
+            uint32_t c = Source.pixels[((size_t)y * k + k / 2) * width * k + (size_t)x * k + k / 2];
+            int key = (int)((c >> 9) & 0x7c00) | (int)((c >> 6) & 0x3e0) | (int)((c >> 3) & 0x1f);
+            if (count[key] < 0xffff && ++count[key] > count[best])
+                best = key;
+        }
+    uint32_t r = 0, g = 0, b = 0, n = 0;
+    for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++) {
+            uint32_t c = Source.pixels[((size_t)y * k + k / 2) * width * k + (size_t)x * k + k / 2];
+            int key = (int)((c >> 9) & 0x7c00) | (int)((c >> 6) & 0x3e0) | (int)((c >> 3) & 0x1f);
+            if (key == best)
+                r += (c >> 16) & 0xff, g += (c >> 8) & 0xff, b += c & 0xff, n++;
+        }
+    if (!n)
+        n = 1;
+    SDL_SetRenderDrawColor(P.renderer, (uint8_t)(r / n), (uint8_t)(g / n), (uint8_t)(b / n), 255);
+    SDL_RenderClear(P.renderer);
+}
+
 static void draw_sides(SDL_Rect fitted, int out_w, int out_h, int width, int height)
 {
     SDL_Texture *art = side_art();
     if (art) {
         SDL_Rect r = cover_rect(Sides.art_w, Sides.art_h, out_w, out_h);
         SDL_RenderCopy(P.renderer, art, NULL, &r);
+    } else if (sides_style == SIDES_COLOUR) {
+        draw_dominant_sides(width, height);
     } else if (sides_style == SIDES_BLUR) {
         draw_blurred_sides(out_w, out_h, width, height);
     } else if (sides_style == SIDES_EDGES) {
@@ -735,10 +768,12 @@ static void set_dirs(const char *game_dir)
 const char *plat_pack_dir(void) { return P.pack_dir; }
 const char *plat_freecol_dir(void) { return P.freecol_dir; }
 
+static int classic_files(void);
+
 int plat_layer_dirs(const char *dirs[4])
 {
     int n = 0;
-    const char *all[4] = {P.custom_dir, P.game_dir, P.freecol_dir, P.pack_dir};
+    const char *all[4] = {P.custom_dir, classic_files() ? P.game_dir : "", P.freecol_dir, P.pack_dir};
     for (int i = 0; i < 4; i++)
         if (all[i][0])
             dirs[n++] = all[i];
@@ -1247,8 +1282,31 @@ static int find_file(const char *dir, const char *name, char *path, size_t size)
     return found;
 }
 
+/* RECOL_CLASSIC=0: the game's folder's own files of Colonization (its pictures, texts, sounds ...)
+ * are not used, only the files the game writes there (the saved games, the hall of fame): the
+ * game plays on the free pack (and FreeCol's files) though the player's Colonization is there. */
+static int written_by_game(const char *name)
+{
+    const char *base = strrchr(name, '/');
+    base = base ? base + 1 : name;
+    size_t n = strlen(base);
+    return (n > 4 && strcasecmp(base + n - 4, ".SAV") == 0) || strcasecmp(base, "HALLFAME.DAT") == 0;
+}
+
+static int classic_files(void)
+{
+    static int classic = -1;
+    if (classic < 0) {
+        const char *v = getenv("RECOL_CLASSIC");
+        classic = !(v && strcmp(v, "0") == 0);
+    }
+    return classic;
+}
+
 static int find_game_file(const char *name, char *path, size_t size)
 {
+    if (!classic_files() && !written_by_game(name))
+        return 0;
     return find_file(P.game_dir, name, path, size);
 }
 
@@ -1348,7 +1406,7 @@ int plat_list_game_files(const char *ext, char (*names)[16], int max)
         char up[16];
         for (size_t i = 0; i <= l; i++)
             up[i] = (char)toupper((unsigned char)de->d_name[i]);
-        if (strcmp(up + l - el, ext) == 0)
+        if (strcmp(up + l - el, ext) == 0 && (classic_files() || written_by_game(up)))
             memcpy(names[n++], up, l + 1);
     }
     closedir(d);

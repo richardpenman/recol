@@ -1,7 +1,7 @@
 /* pointer_sidebar: the system's mouse pointer over the window (src/platform/sdl_platform.c).
  *
  * A 320x200 screen (the title, the colony, Europe, the reports, the menus) in a wider window is
- * drawn with the sides filled (blurred, by default): the mouse moves freely into those side bars,
+ * drawn with the sides filled (the screen's dominant colour, by default): the mouse moves freely into those side bars,
  * where the system's pointer shows and the game's own pointer goes (it is held at the picture's
  * edge only with RECOL_SIDES=edges, where the window is all picture). A picture shown with black
  * borders around it (the map screen in a window it doesn't fill) shows the system's pointer over
@@ -92,7 +92,7 @@ int main(void)
     plat_set_palette(palette);
 
     /* a 320x200 screen: fitted at 4:3 in the middle (600 high: 800 wide, from x 240), the sides
-     * blurred */
+     * filled with its dominant colour */
     static uint8_t screen[320 * 200];
     for (int i = 0; i < 320 * 200; i++)
         screen[i] = (uint8_t)(i % 251);
