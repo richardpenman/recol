@@ -37,12 +37,6 @@ enum {
     UNIT_JOB = 0x17,                    /* byte: the job of a unit drawn as a colonist */
 };
 
-static uint16_t frame_arg_word(int n) { return RW(SS, (uint16_t)(BP + 6 + 2 * n)); }
-static uint16_t local(uint16_t offset) { return (uint16_t)(BP - offset); }
-static void text_clear(uint16_t text) { WB(SS, text, 0); }
-static void append_label(uint16_t text, uint16_t index) { call_far_function(text_append_table_string, 2, text, index); }
-static void append_number(uint16_t text, uint16_t value) { call_far_function(text_append_number, 3, text, SS, value); }
-
 typedef struct {
     int drawing, side;
     int16_t y, x, column;
@@ -54,9 +48,9 @@ enum { LABEL = 0x6c, VALUE = 0xc8, COUNTS = 0x16 };
 static void emit_line(Analysis *a)
 {
     if (a->drawing) {
-        call_far_function(tiny_text_draw_colored, 5, local(LABEL), SS, (uint16_t)a->x, (uint16_t)(a->y + 6),
+        call_far_function(tiny_text_draw_colored, 5, local_address(LABEL), SS, (uint16_t)a->x, (uint16_t)(a->y + 6),
                           data_byte(TEXT_COLOR_DEFAULT));
-        call_far_function(tiny_text_draw_right_aligned, 5, local(VALUE), SS, (uint16_t)(a->column + 0x50),
+        call_far_function(tiny_text_draw_right_aligned, 5, local_address(VALUE), SS, (uint16_t)(a->column + 0x50),
                           (uint16_t)(a->y + 6), data_byte(TEXT_COLOR_HIGHLIGHT));
         a->y = (int16_t)(a->y + 0x14);
         a->x = a->column;
@@ -68,23 +62,23 @@ static void emit_line(Analysis *a)
 /* A line "label  +n%" (sign: '+', '-' or 0 for none; percent). */
 static void percent_line(Analysis *a, uint16_t label, int sign, int16_t value, int percent)
 {
-    text_clear(local(LABEL));
-    append_label(local(LABEL), label);
-    text_clear(local(VALUE));
+    text_clear(local_address(LABEL));
+    text_table_string(local_address(LABEL), label);
+    text_clear(local_address(VALUE));
     if (sign)
-        call_far_function(sign == '+' ? text_append_plus : text_append_minus, 1, local(VALUE));
-    append_number(local(VALUE), (uint16_t)value);
+        call_far_function(sign == '+' ? text_append_plus : text_append_minus, 1, local_address(VALUE));
+    append_number(local_address(VALUE), (uint16_t)value);
     if (percent)
-        call_far_function(text_append_percent, 1, local(VALUE));
+        call_far_function(text_append_percent, 1, local_address(VALUE));
     emit_line(a);
 }
 static void unit_name_label(int16_t unit, uint16_t flags_high)
 {
-    text_clear(local(LABEL));
+    text_clear(local_address(LABEL));
     if (flags_high & 2)
-        append_label(local(LABEL), call_far_function(job_name, 1, (uint16_t)(int8_t)data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_JOB))));
+        text_table_string(local_address(LABEL), call_far_function(job_name, 1, (uint16_t)(int8_t)data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_JOB))));
     else
-        append_label(local(LABEL), data_word((uint16_t)(UNIT_TYPES + data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE)) * UNIT_TYPE_SIZE)));
+        text_table_string(local_address(LABEL), data_word((uint16_t)(UNIT_TYPES + data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE)) * UNIT_TYPE_SIZE)));
 }
 
 static void side_lines(Analysis *a, int16_t unit)
@@ -92,7 +86,7 @@ static void side_lines(Analysis *a, int16_t unit)
     uint16_t flags = data_word((uint16_t)(COMBAT_ATTACK_FLAGS + 2 * a->side));
     uint16_t flags_2 = data_word((uint16_t)(COMBAT_ATTACK_FLAGS_2 + 2 * a->side));
     uint8_t low = (uint8_t)flags, high = (uint8_t)(flags >> 8);
-    int16_t x0 = (int16_t)frame_arg_word(4), y0 = (int16_t)frame_arg_word(5);
+    int16_t x0 = (int16_t)frame_arg(4), y0 = (int16_t)frame_arg(5);
     uint16_t unit_record = (uint16_t)(UNITS + unit * UNIT_SIZE);
     a->x = a->column;
     if (a->drawing) {
@@ -106,8 +100,8 @@ static void side_lines(Analysis *a, int16_t unit)
     uint16_t base;
     unit_name_label(unit, high);
     base = (high & 2) ? 1 : data_word((uint16_t)(ANALYSIS_BASE_STRENGTHS + 2 * a->side));
-    text_clear(local(VALUE));
-    append_number(local(VALUE), base);
+    text_clear(local_address(VALUE));
+    append_number(local_address(VALUE), base);
     emit_line(a);
     if (high & 4) {
         if (a->drawing) {
@@ -117,27 +111,27 @@ static void side_lines(Analysis *a, int16_t unit)
             call_far_function_popping(sprite_draw, 3, (uint16_t)(a->y + 2), data_word(ICON_SPRITES), data_word(ICON_SPRITES + 2));
         }
         a->x = (int16_t)(a->x + 8);
-        text_clear(local(LABEL));
-        append_label(local(LABEL), data_word(ANALYSIS_VETERAN));
-        text_clear(local(VALUE));
-        call_far_function(text_append_plus, 1, local(VALUE));
-        append_number(local(VALUE), 1);
+        text_clear(local_address(LABEL));
+        text_table_string(local_address(LABEL), data_word(ANALYSIS_VETERAN));
+        text_clear(local_address(VALUE));
+        call_far_function(text_append_plus, 1, local_address(VALUE));
+        append_number(local_address(VALUE), 1);
         emit_line(a);
     }
     uint8_t type = data_byte((uint16_t)(unit_record + UNIT_TYPE));
     if ((low & 2) && (type == SOLDIER || type == DRAGOON) && data_byte((uint16_t)(unit_record + UNIT_JOB)) == 0x15)
         percent_line(a, data_word(ANALYSIS_ATTACK_BONUS), '+', 0x32, 1);
     if (low & 4) {
-        text_clear(local(LABEL));
-        append_label(local(LABEL), data_word(ANALYSIS_MOVEMENT));
-        call_far_function(text_append_colon, 1, local(LABEL));
-        call_far_function(text_append_space, 1, local(LABEL));
+        text_clear(local_address(LABEL));
+        text_table_string(local_address(LABEL), data_word(ANALYSIS_MOVEMENT));
+        call_far_function(text_append_colon, 1, local_address(LABEL));
+        call_far_function(text_append_space, 1, local_address(LABEL));
         uint8_t moves = data_byte((uint16_t)(unit_record + 0xc));
-        append_number(local(LABEL), moves);
-        text_clear(local(VALUE));
-        call_far_function(text_append_minus, 1, local(VALUE));
-        append_number(local(VALUE), (uint16_t)((int16_t)(uint16_t)(0x64 * moves) >> 3));
-        call_far_function(text_append_percent, 1, local(VALUE));
+        append_number(local_address(LABEL), moves);
+        text_clear(local_address(VALUE));
+        call_far_function(text_append_minus, 1, local_address(VALUE));
+        append_number(local_address(VALUE), (uint16_t)((int16_t)(uint16_t)(0x64 * moves) >> 3));
+        call_far_function(text_append_percent, 1, local_address(VALUE));
         emit_line(a);
     }
     if (high & 1)
@@ -165,21 +159,21 @@ static void side_lines(Analysis *a, int16_t unit)
         int16_t colony = (int16_t)call_far_function(colony_at, 2, (uint16_t)x0, (uint16_t)y0);
         WW(SS, (uint16_t)(BP + 0x16), (uint16_t)colony);
         call_far_function(colony_select, 1, (uint16_t)colony);
-        text_clear(local(LABEL));
-        append_label(local(LABEL), data_word(ANALYSIS_REBELS));
-        text_clear(local(VALUE));
-        call_far_function(text_append_plus, 1, local(VALUE));
-        append_number(local(VALUE), (uint16_t)(0x64 - call_far_function(selected_colony_liberty_percent, 0)));
-        call_far_function(text_append_percent, 1, local(VALUE));
+        text_clear(local_address(LABEL));
+        text_table_string(local_address(LABEL), data_word(ANALYSIS_REBELS));
+        text_clear(local_address(VALUE));
+        call_far_function(text_append_plus, 1, local_address(VALUE));
+        append_number(local_address(VALUE), (uint16_t)(0x64 - call_far_function(selected_colony_liberty_percent, 0)));
+        call_far_function(text_append_percent, 1, local_address(VALUE));
         emit_line(a);
     }
     if (flags_2 & 4) {
-        text_clear(local(LABEL));
-        append_label(local(LABEL), data_word(ANALYSIS_TORIES));
-        text_clear(local(VALUE));
-        call_far_function(text_append_plus, 1, local(VALUE));
-        append_number(local(VALUE), call_far_function(selected_colony_liberty_percent, 0));
-        call_far_function(text_append_percent, 1, local(VALUE));
+        text_clear(local_address(LABEL));
+        text_table_string(local_address(LABEL), data_word(ANALYSIS_TORIES));
+        text_clear(local_address(VALUE));
+        call_far_function(text_append_plus, 1, local_address(VALUE));
+        append_number(local_address(VALUE), call_far_function(selected_colony_liberty_percent, 0));
+        call_far_function(text_append_percent, 1, local_address(VALUE));
         emit_line(a);
     }
     if (low & 0x80) {
@@ -252,25 +246,25 @@ static void side_lines(Analysis *a, int16_t unit)
         percent_line(a, data_word(ANALYSIS_LABEL_6E), '+', 0x32, 1);
     if (data_byte(HEADER_FLAGS_HIGH) & ANALYSIS_DEBUG) {
         unit_name_label(unit, high);
-        text_clear(local(VALUE));
-        call_far_function(text_append_plus, 1, local(VALUE));
-        append_number(local(VALUE), a->side == 0 ? frame_arg_word(10) : frame_arg_word(11));
+        text_clear(local_address(VALUE));
+        call_far_function(text_append_plus, 1, local_address(VALUE));
+        append_number(local_address(VALUE), a->side == 0 ? frame_arg(10) : frame_arg(11));
         emit_line(a);
-        text_clear(local(VALUE));
-        call_far_function(text_append_plus, 1, local(VALUE));
-        append_number(local(VALUE), a->side == 0 ? frame_arg_word(12)
-                                                  : (uint16_t)(frame_arg_word(11) + frame_arg_word(10)));
-        text_clear(local(LABEL));
+        text_clear(local_address(VALUE));
+        call_far_function(text_append_plus, 1, local_address(VALUE));
+        append_number(local_address(VALUE), a->side == 0 ? frame_arg(12)
+                                                  : (uint16_t)(frame_arg(11) + frame_arg(10)));
+        text_clear(local_address(LABEL));
         emit_line(a);
     }
 }
 
 static void analysis_body(void)
 {
-    if ((int16_t)frame_arg_word(8) >= 0)
-        call_far_function(colony_select, 1, frame_arg_word(8));
-    if ((int16_t)frame_arg_word(9) >= 0)
-        call_far_function(village_select, 1, frame_arg_word(9));
+    if ((int16_t)frame_arg(8) >= 0)
+        call_far_function(colony_select, 1, frame_arg(8));
+    if ((int16_t)frame_arg(9) >= 0)
+        call_far_function(village_select, 1, frame_arg(9));
     int16_t left = 0, top = 0, first_y = 0;
     WW(SS, (uint16_t)(BP - COUNTS), 0);
     WW(SS, (uint16_t)(BP - COUNTS + 2), 0);
@@ -299,7 +293,7 @@ static void analysis_body(void)
             a.side = side;
             a.y = first_y;
             a.column = (int16_t)(left + (side ? 0x68 : 2));
-            side_lines(&a, (int16_t)(side ? frame_arg_word(1) : frame_arg_word(0)));
+            side_lines(&a, (int16_t)(side ? frame_arg(1) : frame_arg(0)));
         }
     }
     AX = 0;

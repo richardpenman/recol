@@ -89,18 +89,18 @@ LIFTED_FAR_POPPING(palette_write_range, 4) /* void (int first in AX, int count i
     PUSH(DI);
     PUSH(SI);
     uint16_t first = AX, count = DX;
-    slw(2, first * 3);
-    slw(4, count * 3);
+    set_local_word(2, first * 3);
+    set_local_word(4, count * 3);
     CX = first;
     set_data_word(PALETTE_READING, 1);
     BX = data_word(PALETTE_COLORS_PER_RETRACE);
     PUSH(DS);
-    SI = (uint16_t)(frame_arg(0) + lw(2));
+    SI = (uint16_t)(frame_arg(0) + local_word(2));
     DS = frame_arg(1);
     DX = DAC_WRITE_INDEX;
-    AX = lw(8);
+    AX = local_word(8);
     port_out8(DX, AL);
-    write_dac(lw(4), BX);
+    write_dac(local_word(4), BX);
     DS = POP();
     set_data_word(PALETTE_READING, 0);
     SI = POP();
@@ -213,11 +213,11 @@ LIFTED_FAR(palette_cycle_step) /* void (void) */
 LIFTED_FAR(palette_area_save) /* void (int restore) */
 {
     frame_enter(0xa);
-    slw(0xa, 0xff00);
-    slw(8, VGA_SEGMENT);
-    slw(6, 0xfd50);
-    slw(4, VGA_SEGMENT);
-    slw(2, 0x60);
+    set_local_word(0xa, 0xff00);
+    set_local_word(8, VGA_SEGMENT);
+    set_local_word(6, 0xfd50);
+    set_local_word(4, VGA_SEGMENT);
+    set_local_word(2, 0x60);
     if (frame_arg(0))
         call_far_function(crt_far_memcpy, 5, 0xff00, VGA_SEGMENT, 0xfd50, VGA_SEGMENT, 0x60);
     else

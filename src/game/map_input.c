@@ -3,15 +3,7 @@
  * it waits for the player: not checked against the original (but the pointer's two functions). */
 #include "orders.h"
 
-static int32_t clock_now(void)
-{
-    uint16_t low = CALLF0(clock_ticks);
-    return (int32_t)((uint32_t)DX << 16 | low);
-}
-static int32_t data_long(uint16_t offset) { return ai_data_long(offset); }
-static void set_data_long(uint16_t offset, int32_t value) { ai_set_data_long(offset, value); }
 static uint16_t form_command(void) { return far_word(data_far_pointer(CURRENT_FORM), FORM_COMMAND); }
-static uint16_t alt_down(void) { return (uint16_t)(RB(BIOS_SEGMENT, BIOS_SHIFT_STATE) & BIOS_ALT_DOWN); }
 static int16_t pressed_key(void) { return S16(data_word(KEY_PRESSED)); }
 static int running(void) { return data_word(DEMONSTRATION_RUNNING) != 0; }
 
@@ -20,14 +12,14 @@ LIFTED_FAR(mouse_pointer_set_sprite) /* void (int sprite) */
 {
     AX = arg_far(0);
     call_far_function_popping(mouse_pointer_set_image, 2, data_word(MOUSE_ARROW_SPRITES), data_word(MOUSE_ARROW_SPRITES + 2));
-    orders_return_void();
+    result_none();
 }
 
 /* The arrow. */
 LIFTED_FAR(mouse_pointer_set_default) /* void (void) */
 {
     CALLF(mouse_pointer_set_sprite, 1);
-    orders_return_void();
+    result_none();
 }
 
 /* The selected unit carries on with its orders: a trade route, going somewhere, fortifying,
@@ -44,7 +36,7 @@ LIFTED_FAR_UNCHECKED(selected_unit_follow_orders) /* void (void) */
     case ORDERS_ROAD: CALLF(unit_work_road, U16(unit)); break;
     default: CALLF0(map_process_input); break;
     }
-    orders_return_void();
+    result_none();
 }
 
 /* The human player's turn: the map redrawn, the first unit wanting orders selected; then until the
@@ -54,7 +46,7 @@ LIFTED_FAR_UNCHECKED(selected_unit_follow_orders) /* void (void) */
  * hint is given. */
 LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
 {
-    orders_frame_open(6, 0);
+    frame_enter_saving(6, 0);
     set_data_word(HUMAN_TURN_ACTIVE, 1);
     CALLF(map_view_redraw, 1);
     set_data_word(HEADER_UNIT_INDEX, 0xffff);
@@ -89,8 +81,8 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
                 CALLF0(map_process_input);
         }
     } while (running() && data_word(HUMAN_TURN_ACTIVE) && !data_word(WAIT_TIMES_OUT));
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }
 
 /* The player's input until something is done: the cursor blinking (every 20 ticks, at once after a
@@ -101,7 +93,7 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
  * pressed and released alone pulls the first menu down. */
 LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
 {
-    orders_frame_open(8, 0);
+    frame_enter_saving(8, 0);
     uint16_t done = 0;
     if (data_word(VIEW_MODE) == 0)
         set_data_word(PLAYER_GAVE_ORDERS, 1);
@@ -198,15 +190,15 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
         }
         CALLF0(music_update);
     }
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }
 
 /* The click being handled where it was pressed: on the map view, the minimap or the status
  * panel. Returns whether something was done. */
 LIFTED_FAR_UNCHECKED(map_handle_mouse) /* int (void) */
 {
-    orders_frame_open(2, 0);
+    frame_enter_saving(2, 0);
     uint16_t done = 0;
     set_data_word(MOUSE_AREA, CALLF0(mouse_screen_area));
     if (data_word(MOUSE_PRESSED))
@@ -218,15 +210,15 @@ LIFTED_FAR_UNCHECKED(map_handle_mouse) /* int (void) */
         case 3: done = CALLF0(status_panel_handle_click); break;
         }
     }
-    orders_frame_close();
-    orders_return_word(done);
+    frame_leave();
+    result_word_keeping_void(done);
 }
 
 /* A click released on the status panel: "End of Turn" ends the turn; otherwise it switches between
  * the view mode and the units (the next one wanting orders). */
 LIFTED_FAR_UNCHECKED(status_panel_handle_click) /* int (void) */
 {
-    orders_frame_open(2, 0);
+    frame_enter_saving(2, 0);
     uint16_t done = 0;
     if (data_word(MOUSE_AREA) == data_word(MOUSE_PRESSED_AREA) && data_word(MOUSE_RELEASED)) {
         done = 1;
@@ -241,8 +233,8 @@ LIFTED_FAR_UNCHECKED(status_panel_handle_click) /* int (void) */
     }
     if (done)
         CALLF0(map_cursor_blink);
-    orders_frame_close();
-    orders_return_word(done);
+    frame_leave();
+    result_word_keeping_void(done);
 }
 
 /* Whether the colony on the cursor's tile is one the player may open: its own, or any when the
@@ -262,7 +254,7 @@ static int16_t openable_colony(void)
  * the key was taken. */
 LIFTED_FAR_UNCHECKED(move_mode_key_enter) /* int (void) */
 {
-    orders_frame_open(4, 0);
+    frame_enter_saving(4, 0);
     uint16_t taken = 1;
     if (pressed_key() != KEY_ENTER) {
         taken = 0;
@@ -272,8 +264,8 @@ LIFTED_FAR_UNCHECKED(move_mode_key_enter) /* int (void) */
         if (colony >= 0)
             CALLF(colony_screen_run, U16(colony));
     }
-    orders_frame_close();
-    orders_return_word(taken);
+    frame_leave();
+    result_word_keeping_void(taken);
 }
 
 /* Enter and Space in the view mode: Enter opens the colony under the cursor, or ends the turn at
@@ -281,7 +273,7 @@ LIFTED_FAR_UNCHECKED(move_mode_key_enter) /* int (void) */
  * ends). */
 LIFTED_FAR_UNCHECKED(view_mode_key_enter_or_space) /* int (void) */
 {
-    orders_frame_open(4, 0);
+    frame_enter_saving(4, 0);
     uint16_t taken = 1;
     int end_turn = 0;
     if (pressed_key() == KEY_ENTER) {
@@ -303,8 +295,8 @@ LIFTED_FAR_UNCHECKED(view_mode_key_enter_or_space) /* int (void) */
     }
     if (end_turn)
         set_data_word(HUMAN_TURN_ACTIVE, 0);
-    orders_frame_close();
-    orders_return_word(taken);
+    frame_leave();
+    result_word_keeping_void(taken);
 }
 
 /* The view's centre moved to x (or y: `vertical`), kept on the map's side it moves towards
@@ -337,7 +329,7 @@ static void toggle_cheat_mode(void)
  * mode (in it, any of Alt-W, Alt-I, Alt-K, Alt-N leaves it). Returns whether the key was taken. */
 LIFTED_FAR_UNCHECKED(map_handle_key) /* int (void) */
 {
-    orders_frame_open(6, 0);
+    frame_enter_saving(6, 0);
     uint16_t taken = 1;
     int16_t direction = -1;
     int cheat_progress = 0;
@@ -392,8 +384,8 @@ LIFTED_FAR_UNCHECKED(map_handle_key) /* int (void) */
         taken = 1;
     }
     CALLF0(orders_menu_update);
-    orders_frame_close();
-    orders_return_word(taken);
+    frame_leave();
+    result_word_keeping_void(taken);
 }
 
 /* ---- the map view's zoom and a click on it (as the originals; zoom.c lifts them for the map
@@ -403,8 +395,8 @@ LIFTED_FAR_UNCHECKED(map_handle_key) /* int (void) */
  * redrawn around the cursor (recentred if need be). */
 void map_view_zoom_to_body(void)
 {
-    orders_frame_open(0, 0);
-    int16_t zoom = S16(orders_arg(0));
+    frame_enter_saving(0, 0);
+    int16_t zoom = S16(frame_arg(0));
     if (zoom < 0)
         zoom = 0;
     if (zoom > 3)
@@ -415,7 +407,7 @@ void map_view_zoom_to_body(void)
     uint16_t x = data_word(CURSOR_X), y = data_word(CURSOR_Y);
     if (!CALLF(map_view_redraw_area, x, y, x, y, 0))
         CALLF(map_view_redraw, 1);
-    orders_frame_close();
+    frame_leave();
 }
 
 enum {
@@ -432,7 +424,7 @@ enum {
  * the view on the tile. Returns whether the click opened or ordered something. */
 void map_view_handle_click_body(void)
 {
-    orders_frame_open(0x1e, 0);
+    frame_enter_saving(0x1e, 0);
     uint16_t done = 0;
     if (data_word(MOUSE_AREA) != data_word(MOUSE_PRESSED_AREA))
         goto end;
@@ -502,6 +494,6 @@ void map_view_handle_click_body(void)
 menu:
     CALLF0(orders_menu_update);
 end:
-    orders_frame_close();
+    frame_leave();
     AX = done;
 }

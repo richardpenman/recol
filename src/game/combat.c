@@ -27,7 +27,7 @@ LIFTED_FAR(unit_stack_choose_defender) /* int (int unit, int attacker) */
         }
     }
     AX = U16(stack);
-    for (int16_t unit = (int16_t)CALLF0(unit_first_on_tile); unit >= 0; unit = ai_next_on_tile(unit)) {
+    for (int16_t unit = (int16_t)CALLF0(unit_first_on_tile); unit >= 0; unit = next_unit_on_tile(unit)) {
         uint16_t attack = CALLF(unit_combat_strength, U16(unit), 0);
         uint8_t defence = (uint8_t)CALLF(unit_defence_strength, U16(unit), U16(attacker));
         uint16_t value = (uint16_t)((defence << 8) - attack + 0xff);
@@ -48,5 +48,5 @@ LIFTED_FAR(unit_stack_choose_defender) /* int (int unit, int attacker) */
         }
     }
     SP = entry;
-    return_word(U16(best));
+    result_word(U16(best));
 }

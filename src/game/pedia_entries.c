@@ -7,6 +7,7 @@
  * PEDIA.TXT named after the kind and the number (CARGO8, UNIT11 ...), drawn on the panel without a
  * box. The pages wait for a key or a click: not checked against the originals. */
 #include "pedia.h"
+#include "helpers.h"
 
 /* The wood panel on the screen, kept in the background surface too (what is under the texts). */
 LIFTED_FAR(screen_draw_wood_panel) /* void (void) */
@@ -28,7 +29,7 @@ LIFTED_FAR(pedia_append_text) /* char * (char *text, int kind) */
     pedia_frame_enter(0);
     call_far_function(text_file_read_section_line, 3, PEDIA_TEXT_FILE, PEDIA_TEXT_SECTION, RW(SS, (uint16_t)(BP + 8)));
     call_far_function(crt_strcat, 2, RW(SS, (uint16_t)(BP + 6)), TEXT_FILE_LINE);
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* The message of PEDIA.TXT named by the text, drawn on the panel (the screen kept in the background
@@ -53,7 +54,7 @@ LIFTED_FAR(pedia_show_text) /* void (char *section) */
     DX = data_word(LARGE_FONT + 2);
     set_data_word(MESSAGE_FONT, AX);
     set_data_word(MESSAGE_FONT + 2, DX);
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* ---- the pages' common parts ---- */
@@ -93,16 +94,13 @@ void pedia_show_page_text(uint16_t text)
 void pedia_show_page(uint16_t text, uint16_t section, uint16_t number, int16_t y, uint16_t name_index)
 {
     call_far_function(crt_strcpy, 2, text, section);
-    text_number(text, number);
+    append_number(text, number);
     set_data_word(MESSAGE_NEXT_Y, (uint16_t)y);
     call_far_function(message_set_table_string, 2, 0, name_index);
     pedia_show_page_text(text);
 }
 
 /* ---- the goods ---- */
-
-static uint16_t cargo_name(int16_t cargo) { return data_word((uint16_t)(CARGO_NAMES + 2 * cargo)); }
-static uint16_t job_expert_name(int16_t job) { return data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_EXPERT_NAME)); }
 
 /* A row of the goods' page at y: the expert who makes them (job, -1: none), the goods' icon and
  * six more behind it, the name and "(with Expert Farmers)". Cargo -1: fish (the fisherman's). */
@@ -143,7 +141,7 @@ LIFTED_FAR(pedia_draw_cargo_row) /* void (int cargo, int job, int y) */
         text_call(text_append_close_parenthesis, text);
     }
     tiny_text_colored(text, x, (int16_t)(y + 4), text_colour());
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* The goods' page: the rows of the raw goods and what is made from them (food: also fish; silver,
@@ -193,7 +191,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_cargo) /* void (int cargo) */
         y = (int16_t)(y + 0x14);
     }
     pedia_show_page(text, PEDIA_SECTION_CARGO, (uint16_t)cargo, (int16_t)(y + 10), cargo_name(cargo));
-    pedia_frame_leave();
+    frame_leave();
 }
 
 /* ---- the founding fathers, the others (concepts) ---- */
@@ -208,7 +206,7 @@ static void show_plain_page(uint16_t name_index, uint16_t kind, uint16_t section
     pedia_heading_open(text, name_index);
     y = (int16_t)(y + pedia_heading_close(text, kind, y) + 0xe);
     pedia_show_page(text, section, RW(SS, (uint16_t)(BP + 6)), y, name_index);
-    pedia_frame_leave();
+    frame_leave();
 }
 
 LIFTED_FAR_UNCHECKED(pedia_show_father) /* void (int father) */
@@ -216,7 +214,8 @@ LIFTED_FAR_UNCHECKED(pedia_show_father) /* void (int father) */
     show_plain_page(data_word((uint16_t)(FATHERS + (int16_t)arg_far(0) * FATHER_SIZE)), 5, PEDIA_SECTION_FATHER);
 }
 
-LIFTED_FAR_UNCHECKED(pedia_show_misc) /* void (int entry) */
+/* A game concept's page (the Colonizopedia's "other" entries; its text: PEDIA_SECTION_MISC, "MISC" and the number). */
+LIFTED_FAR_UNCHECKED(pedia_show_concept) /* void (int entry) */
 {
-    show_plain_page(data_word((uint16_t)(PEDIA_MISC_NAMES + 2 * (int16_t)arg_far(0))), 6, PEDIA_SECTION_MISC);
+    show_plain_page(data_word((uint16_t)(PEDIA_CONCEPT_NAMES + 2 * (int16_t)arg_far(0))), 6, PEDIA_SECTION_MISC);
 }

@@ -92,6 +92,14 @@ uint16_t digi_initialize(uint16_t port, uint16_t card, uint16_t irq, uint16_t dm
 uint16_t digi_play(uint16_t sound);     /* 0, 1 (no such sound), or the queue's next entry's length */
 void digi_queue_clear(void);
 uint16_t digi_stop_all(void);           /* 0, or 1 if none was playing */
+/* digi_stop_all called from a driver's code (DS: the digitized part's segment); AX: its result. */
+static inline void driver_digi_stop_all(void)
+{
+    uint16_t ds = DS;
+    DS = c_driver_segment;
+    AX = digi_stop_all();
+    DS = ds;
+}
 void digi_shutdown(void);
 int digi_playing(void);                 /* (DIGI_PLAYING) */
 /* the card's interrupt handlers: their offsets in ASOUND.COL (plus code_delta), their C */

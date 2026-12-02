@@ -66,7 +66,6 @@ enum {
     GOODS_SHOWN_AT_MOST = 100,      /* a colony's goods weighed up to this amount */
 };
 
-static uint8_t tiny_font_height(void) { return far_byte(data_far_pointer(TINY_FONT), 0); }
 static uint16_t icon_word(uint16_t offset) { return far_word(data_far_pointer(ICON_SPRITES), offset); }
 static uint16_t icon_width(uint16_t sprite)
 {
@@ -130,8 +129,8 @@ static void draw_named_line(void (*append)(uint16_t text, uint16_t value))
     frame_enter(0x50);
     PUSH(SI);
     uint16_t value = frame_arg(0), x_at = frame_arg(1), y_at = frame_arg(2);
-    uint16_t text = lea(0x50);
-    slb(0x50, 0);
+    uint16_t text = local_address(0x50);
+    set_local_byte(0x50, 0);
     CALLF(text_append_open_parenthesis, text);
     append(text, value);
     CALLF(text_append_close_parenthesis, text);
@@ -191,7 +190,7 @@ void status_panel_draw_cargo_body(void)
     int16_t unit = frame_int(0);
     int16_t holds = unit_byte(unit, UNIT_CARGO_COUNT);
     for (int16_t hold = 0; hold < holds; hold++) {
-        WB(SS, (uint16_t)(lea(C_ORDER) + hold), (uint8_t)hold);
+        WB(SS, (uint16_t)(local_address(C_ORDER) + hold), (uint8_t)hold);
         uint16_t cargo = CALLF(unit_cargo_type, U16(unit), U16(hold));
         uint16_t amount = CALLF(unit_cargo_amount, U16(unit), U16(hold));
         uint16_t worth = cargo_worth((uint16_t)unit_nation_of(unit), cargo);
@@ -201,12 +200,12 @@ void status_panel_draw_cargo_body(void)
             worth = 0;
         if (cargo == HORSES)
             worth = 1;
-        WW(SS, (uint16_t)(lea(C_KEYS) + 2 * hold), (uint16_t)(worth * amount));
+        WW(SS, (uint16_t)(local_address(C_KEYS) + 2 * hold), (uint16_t)(worth * amount));
     }
     AX = (uint16_t)holds;
-    call_far_function_popping(sort_keys_with_bytes, 4, lea(C_KEYS), SS, lea(C_ORDER), SS);
+    call_far_function_popping(sort_keys_with_bytes, 4, local_address(C_KEYS), SS, local_address(C_ORDER), SS);
     for (int16_t i = 0; i < holds; i++) {
-        uint16_t hold = RB(SS, (uint16_t)(lea(C_ORDER) + i));
+        uint16_t hold = RB(SS, (uint16_t)(local_address(C_ORDER) + i));
         uint16_t cargo = CALLF(unit_cargo_type, U16(unit), hold);
         int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), hold);
         uint16_t sprite = (uint16_t)((amount < 100 ? CARGO_ICON_PARTIAL : CARGO_ICON_FULL) + cargo);
@@ -229,22 +228,20 @@ enum {
     D_KEYS = 0xa6,          /* 16 words: their worth */
 };
 
-static uint16_t text(void) { return lea(D_TEXT); }
-static void clear_text(void) { slb(D_TEXT, 0); }
-static uint16_t panel_x(void) { return lw(D_X); }
-static int16_t panel_y(void) { return li(D_Y); }
-static void set_panel_y(int value) { slw(D_Y, value); }
+static uint16_t text(void) { return local_address(D_TEXT); }
+static void clear_text(void) { set_local_byte(D_TEXT, 0); }
+static uint16_t panel_x(void) { return local_word(D_X); }
+static int16_t panel_y(void) { return local_int(D_Y); }
+static void set_panel_y(int value) { set_local_word(D_Y, value); }
 static int16_t line_height(void) { return (int16_t)(tiny_font_height() + 1); }
 static void next_line(void) { set_panel_y(panel_y() + line_height()); }
 
 static void append_string(uint16_t index) { CALLF(text_append_table_string, text(), index); }
 static void append_label(uint16_t label) { append_string(data_word(label)); }
 static void append_space(void) { CALLF(text_append_space, text()); }
-static void append_number(uint16_t value) { CALLF(text_append_number, text(), SS, value); }
+static void panel_append_number(uint16_t value) { CALLF(text_append_number, text(), SS, value); }
 static void append_open(void) { CALLF(text_append_open_parenthesis, text()); }
 static void append_close(void) { CALLF(text_append_close_parenthesis, text()); }
-static uint16_t cursor_x(void) { return data_word(CURSOR_X); }
-static uint16_t cursor_y(void) { return data_word(CURSOR_Y); }
 
 /* The text at (x, y); its right end. */
 static uint16_t draw_text(uint16_t x, int y) { return CALLF(tiny_text_draw, text(), SS, x, U16(y)); }
@@ -279,15 +276,15 @@ static void append_cursor_place(void)
     append_label(INFO_PLACE);
     append_space();
     append_open();
-    append_number(cursor_x());
+    panel_append_number(cursor_x());
     CALLF(text_append_comma, text());
-    append_number(cursor_y());
+    panel_append_number(cursor_y());
     append_close();
 }
 static void append_cursor_region(void)
 {
     append_space();
-    append_number((uint8_t)CALLF(map_region, cursor_x(), cursor_y()));
+    panel_append_number((uint8_t)CALLF(map_region, cursor_x(), cursor_y()));
 }
 static int numbers_shown(void) { return (data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_HIGH_NUMBERS) != 0; }
 
@@ -299,11 +296,7 @@ static void append_unit_destination(int16_t unit)
 }
 static void append_unit_trade_route(int16_t unit)
 {
-    append_number((uint16_t)(CALLF(unit_trade_route, U16(unit)) + 1));
-}
-static uint16_t unit_type_name(int16_t unit)
-{
-    return data_word((uint16_t)(UNIT_TYPES + unit_type_of(unit) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME));
+    panel_append_number((uint16_t)(CALLF(unit_trade_route, U16(unit)) + 1));
 }
 static uint16_t order_name(uint8_t orders) { return data_word((uint16_t)(ORDER_NAMES + 2 * orders)); }
 static int carries_cargo(int16_t unit)
@@ -333,12 +326,12 @@ static void draw_selected_unit(void)
     int16_t thirds = (int16_t)(moves % 3);
     moves = (int16_t)(moves / 3);
     if (moves || !thirds) {
-        append_number(U16(moves));
+        panel_append_number(U16(moves));
         if (thirds)
             append_space();
     }
     if (thirds) {
-        append_number(U16(thirds));
+        panel_append_number(U16(thirds));
         CALLF(crt_strcat, text(), MOVES_THIRDS_TEXT);
     }
     draw_text(text_x, panel_y());
@@ -352,12 +345,12 @@ static void draw_selected_unit(void)
     set_panel_y(top + UNIT_ROW_HEIGHT);
     clear_text();
     if (data_word(REVEAL_MAP) && numbers_shown()) {
-        append_number(U16(unit));
+        panel_append_number(U16(unit));
         append_space();
     }
     append_string(data_word((uint16_t)(NATION_ABBREVIATIONS + 2 * unit_nation_of(unit))));
     append_space();
-    append_string(unit_type_name(unit));
+    append_string(unit_type_name_of(unit));
     draw_line();
     if ((int16_t)CALLF(unit_job, U16(unit)) >= 0) {
         clear_text();
@@ -368,7 +361,7 @@ static void draw_selected_unit(void)
     if (unit_type_of(unit) == PIONEER) {
         clear_text();
         append_open();
-        append_number(unit_byte(unit, UNIT_TOOLS));
+        panel_append_number(unit_byte(unit, UNIT_TOOLS));
         append_space();
         append_label(CARGO_NAMES + 2 * TOOLS);
         append_close();
@@ -380,7 +373,7 @@ static void draw_selected_unit(void)
         append_open();
         append_label(LABEL_TREASURY);
         append_space();
-        append_number((uint16_t)(unit_byte(unit, UNIT_SPECIALTY) * 100));   /* (a treasure's gold in hundreds) */
+        panel_append_number((uint16_t)(unit_byte(unit, UNIT_SPECIALTY) * 100));   /* (a treasure's gold in hundreds) */
         append_close();
         draw_detail(panel_x(), panel_y());
         next_line();
@@ -427,7 +420,7 @@ static void draw_cursor_place(int visible)
 
 static void draw_feature_line(uint16_t name)
 {
-    call_far_function(status_panel_draw_feature_line, 3, name, lea(D_X), lea(D_Y));
+    call_far_function(status_panel_draw_feature_line, 3, name, local_address(D_X), local_address(D_Y));
 }
 
 /* The cursor's tile: its terrain (an ocean apart from the high seas as a lake) and river, a road
@@ -443,7 +436,7 @@ static void draw_tile(int visible)
     int16_t type = (int16_t)CALLF(map_terrain_type, cursor_x(), cursor_y());
     if (type == TERRAIN_OCEAN && (uint8_t)CALLF(map_region, cursor_x(), cursor_y()) != REGION_HIGH_SEAS)
         type = TERRAIN_LAKE;
-    call_far_function(status_panel_draw_terrain_line, 3, U16(type), lea(D_X), lea(D_Y));
+    call_far_function(status_panel_draw_terrain_line, 3, U16(type), local_address(D_X), local_address(D_Y));
     if (terrain & TERRAIN_LAYER_RIVER)
         draw_feature_line((terrain & TERRAIN_LAYER_MAJOR_RIVER) ? OTHER_NAME_MAJOR_RIVER : OTHER_NAME_MINOR_RIVER);
     if ((uint8_t)CALLF(map_flags, cursor_x(), cursor_y()) & (TILE_ROAD | TILE_HAS_SETTLEMENT))
@@ -466,12 +459,6 @@ static uint16_t draw_icon_title(uint16_t label)
 }
 static void next_icon_line(void) { set_panel_y(panel_y() + icon_word(ICON_CARGO_HEIGHT) + 1); }
 
-static uint16_t colony_record(void) { return data_word(SELECTED_COLONY_RECORD); }
-static int16_t colony_goods(uint16_t cargo)
-{
-    return (int16_t)data_word((uint16_t)(colony_record() + COLONY_GOODS + 2 * cargo));
-}
-
 /* A colony the viewer knows of: its picture and name; for the viewer's own (all, cheating) the
  * icons of its 5 most valuable goods (by the nation's selling prices, amounts weighed up to 100;
  * tools and muskets as 1, horses below 150 as nothing), and when debugging the cargo a computer
@@ -480,37 +467,37 @@ static void draw_colony(int16_t colony)
 {
     CALLF(colony_select, U16(colony));
     uint16_t text_x = (uint16_t)(panel_x() + SETTLEMENT_TEXT_X);
-    uint16_t nation = data_byte((uint16_t)(colony_record() + COLONY_NATION));
+    uint16_t nation = data_byte((uint16_t)(selected_colony() + COLONY_NATION));
     AX = U16(colony);
     DX = (uint16_t)(panel_x() + 2);
     BX = U16(panel_y());
     call_far_function_popping(colony_draw, 7, 0, 0, UNIT_SCALE, SURFACE_WORDS(SCREEN_SURFACE));
-    CALLF(tiny_text_draw, (uint16_t)(colony_record() + COLONY_NAME), DS, text_x, U16(panel_y() + 10));
+    CALLF(tiny_text_draw, (uint16_t)(selected_colony() + COLONY_NAME), DS, text_x, U16(panel_y() + 10));
     set_panel_y(panel_y() + tiny_font_height() + 0x11);
-    if (data_byte((uint16_t)(colony_record() + COLONY_NATION)) != data_byte(VIEWING_NATION) && !data_word(REVEAL_MAP))
+    if (data_byte((uint16_t)(selected_colony() + COLONY_NATION)) != data_byte(VIEWING_NATION) && !data_word(REVEAL_MAP))
         return;
     clear_text();
     append_label(INFO_GOODS);
     int16_t shown = 0;
     for (uint16_t cargo = 0; cargo < CARGO_COUNT; cargo++) {
-        WB(SS, (uint16_t)(lea(D_ORDER) + cargo), (uint8_t)cargo);
+        WB(SS, (uint16_t)(local_address(D_ORDER) + cargo), (uint8_t)cargo);
         uint16_t worth = cargo_worth(nation, cargo);
         if (cargo == MUSKETS)
             worth = 1;
         if (cargo == TOOLS)
             worth = 1;
-        if (cargo == HORSES && colony_goods(cargo) < HORSES_KEPT)
+        if (cargo == HORSES && selected_colony_goods(cargo) < HORSES_KEPT)
             worth = 0;
-        int16_t amount = colony_goods(cargo);
+        int16_t amount = selected_colony_goods(cargo);
         if (amount > GOODS_SHOWN_AT_MOST)
             amount = GOODS_SHOWN_AT_MOST;
-        WW(SS, (uint16_t)(lea(D_KEYS) + 2 * cargo), (uint16_t)(amount * worth));
+        WW(SS, (uint16_t)(local_address(D_KEYS) + 2 * cargo), (uint16_t)(amount * worth));
     }
     AX = CARGO_COUNT;
-    call_far_function_popping(sort_keys_with_bytes, 4, lea(D_KEYS), SS, lea(D_ORDER), SS);
+    call_far_function_popping(sort_keys_with_bytes, 4, local_address(D_KEYS), SS, local_address(D_ORDER), SS);
     for (int16_t i = CARGO_COUNT - 1; i >= 0; i--) {
-        uint16_t cargo = RB(SS, (uint16_t)(lea(D_ORDER) + i));
-        int16_t amount = colony_goods(cargo);
+        uint16_t cargo = RB(SS, (uint16_t)(local_address(D_ORDER) + i));
+        int16_t amount = selected_colony_goods(cargo);
         if (amount <= 0 || shown >= MOST_GOODS_SHOWN)
             continue;
         if (!shown)
@@ -524,7 +511,7 @@ static void draw_colony(int16_t colony)
         next_icon_line();
     if (!data_word(REVEAL_MAP) && (int16_t)data_word(FIXED_VIEWING_NATION) < 0)
         return;
-    int16_t wanted = (int8_t)data_byte((uint16_t)(colony_record() + COLONY_AI_WANTED_CARGO));
+    int16_t wanted = (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_AI_WANTED_CARGO));
     if (wanted < 0)
         return;
     text_x = draw_icon_title(LABEL_ASK);
@@ -599,7 +586,7 @@ static void draw_stack(int16_t unit)
                 append_label(LABEL_EXPERT);
                 append_space();
             }
-            append_number(unit_byte(unit, UNIT_TOOLS));
+            panel_append_number(unit_byte(unit, UNIT_TOOLS));
             append_space();
             append_label(CARGO_NAMES + 2 * TOOLS);
         } else if ((int16_t)CALLF(unit_job, U16(unit)) >= 0) {
@@ -609,20 +596,20 @@ static void draw_stack(int16_t unit)
             clear_text();
             append_label(LABEL_TREASURY);
             append_space();
-            append_number((uint16_t)(unit_byte(unit, UNIT_SPECIALTY) * 100));
+            panel_append_number((uint16_t)(unit_byte(unit, UNIT_SPECIALTY) * 100));
         } else if (carries_cargo(unit)) {
             CALLF(status_panel_draw_cargo, U16(unit), text_x, U16(panel_y()));
             detailed = 0;
         } else {
             clear_text();
-            append_string(unit_type_name(unit));
+            append_string(unit_type_name_of(unit));
         }
         if (detailed)
             draw_detail(text_x, panel_y() + 4);
         int16_t orders_y = (int16_t)(panel_y() - tiny_font_height() + 0x10);
         clear_text();
         if (data_word(REVEAL_MAP) && numbers_shown()) {
-            append_number(U16(unit));
+            panel_append_number(U16(unit));
             append_space();
         }
         uint8_t orders = unit_byte(unit, UNIT_ORDERS);
@@ -657,7 +644,7 @@ static void draw_foreign_unit(int16_t unit)
         append_string(CALLF(nation_adjective, U16(unit_nation_of(unit))));
         draw_text(text_x, panel_y() + 4);
     }
-    draw_string(unit_type_name(unit), text_x, panel_y() + 10);
+    draw_string(unit_type_name_of(unit), text_x, panel_y() + 10);
     set_panel_y(panel_y() + UNIT_ROW_HEIGHT);
 }
 
@@ -681,13 +668,13 @@ void status_panel_draw_body(void)
                   ((uint8_t)CALLF(map_visibility, cursor_x(), cursor_y()) & nation_bit(data_byte(VIEWING_NATION))) ||
                   data_word(REVEAL_MAP);
     set_panel_y(PANEL_TEXT_Y);
-    slw(D_X, PANEL_TEXT_X);
+    set_local_word(D_X, PANEL_TEXT_X);
 
     /* the season and year, the treasury and the tax rate */
     clear_text();
     append_string(data_word((uint16_t)(SEASON_NAMES + 2 * data_word(SEASON))));
     append_space();
-    append_number(data_word(YEAR));
+    panel_append_number(data_word(YEAR));
     draw_line();
     clear_text();
     append_label(LABEL_TREASURY);
@@ -699,7 +686,7 @@ void status_panel_draw_body(void)
     append_space();
     append_label(LABEL_TITLE_TAX);
     append_space();
-    append_number(U16((int8_t)data_byte((uint16_t)(nation + EUROPEAN_NATION_TAX_RATE))));
+    panel_append_number(U16((int8_t)data_byte((uint16_t)(nation + EUROPEAN_NATION_TAX_RATE))));
     CALLF(text_append_percent, text());
     draw_line();
 
@@ -743,7 +730,7 @@ void status_panel_draw_body(void)
                 clear_text();
                 append_string(CALLF(nation_people_name, data_word(SELECTED_TRIBE_NATION)));
                 append_space();
-                append_number(CALLF(tribe_alarm, U16(tribe), data_word(VIEWING_NATION)));
+                panel_append_number(CALLF(tribe_alarm, U16(tribe), data_word(VIEWING_NATION)));
                 draw_line();
             }
     }

@@ -17,7 +17,6 @@ static inline int8_t orthogonal_dx(int d) { return (int8_t)data_byte((uint16_t)(
 static inline int8_t orthogonal_dy(int d) { return (int8_t)data_byte((uint16_t)(ORTHOGONAL_DY + d)); }
 static inline int8_t colony_tile_dx(int i) { return (int8_t)data_byte((uint16_t)(COLONY_TILE_DX + i)); }
 static inline int8_t colony_tile_dy(int i) { return (int8_t)data_byte((uint16_t)(COLONY_TILE_DY + i)); }
-static inline int16_t world_option(int option) { return (int16_t)data_word((uint16_t)(WORLD_OPTIONS + 2 * option)); }
 
 /* Land is made strictly inside MAPGEN_LEFT ... MAPGEN_BOTTOM (signed bytes). */
 static int inside_land_bounds(int16_t x, int16_t y)
@@ -210,8 +209,8 @@ static void build_coarse_grid_body(void)
             for (int16_t tile_y = 1; tile_y < 0x49; tile_y += 4, row++) {
                 AX = U16(tile_x);
                 DX = U16(tile_y);
-                BX = lea(CELL_X);
-                int16_t region = (int16_t)call_near_function_popping(path_grid_cell_tile, 2, U16(water), lea(CELL_Y));
+                BX = local_address(CELL_X);
+                int16_t region = (int16_t)call_near_function_popping(path_grid_cell_tile, 2, U16(water), local_address(CELL_Y));
                 if (region < 0)
                     continue;
                 for (int d = 0; d < 4; d++) {
@@ -221,13 +220,13 @@ static void build_coarse_grid_body(void)
                         continue;
                     AX = U16(nx);
                     DX = U16(ny);
-                    BX = lea(NEIGHBOUR_X);
-                    if ((int16_t)call_near_function_popping(path_grid_cell_tile, 2, U16(water), lea(NEIGHBOUR_Y)) != region)
+                    BX = local_address(NEIGHBOUR_X);
+                    if ((int16_t)call_near_function_popping(path_grid_cell_tile, 2, U16(water), local_address(NEIGHBOUR_Y)) != region)
                         continue;
-                    AX = lw(CELL_X);
-                    DX = lw(CELL_Y);
-                    BX = lw(NEIGHBOUR_X);
-                    int16_t distance = (int16_t)call_far_function_popping(path_local_distance, 3, 9, U16(water), lw(NEIGHBOUR_Y));
+                    AX = local_word(CELL_X);
+                    DX = local_word(CELL_Y);
+                    BX = local_word(NEIGHBOUR_X);
+                    int16_t distance = (int16_t)call_far_function_popping(path_local_distance, 3, 9, U16(water), local_word(NEIGHBOUR_Y));
                     if (distance <= 0 || distance >= 8)
                         continue;
                     uint16_t cell = (uint16_t)(grid + row + column_offset);
@@ -394,10 +393,10 @@ static void move_by_direction(int d)
 LIFTED_FAR(map_generate_walk_diagonal) /* void (int x, int y) */
 {
     frame_enter(6);
-    int16_t steps = (int16_t)(random_range(1, 0x40) + 2);
+    int16_t steps = (int16_t)(random_number(1, 0x40) + 2);
     while (steps-- != 0 && inside_land_bounds(frame_int(0), frame_int(1))) {
         plot_land(frame_int(0), frame_int(1));
-        move_by_direction(random_range(1, 4) * 2 - 1);
+        move_by_direction(random_number(1, 4) * 2 - 1);
     }
     show_voyage();
     frame_leave();
@@ -408,19 +407,19 @@ LIFTED_FAR(map_generate_walk_diagonal) /* void (int x, int y) */
 LIFTED_FAR(map_generate_walk_wide) /* void (int x, int y) */
 {
     frame_enter(6);
-    int16_t steps = (int16_t)(random_range(1, 0x30) + 2);
+    int16_t steps = (int16_t)(random_number(1, 0x30) + 2);
     while (steps-- != 0 && inside_land_bounds(frame_int(0), frame_int(1))) {
         int16_t x = frame_int(0), y = frame_int(1);
         plot_land(x, y);
-        if (random_range(1, 4) == 1)
+        if (random_number(1, 4) == 1)
             plot_land((int16_t)(x + 1), (int16_t)(y + 1));
-        if (random_range(1, 4) == 1)
+        if (random_number(1, 4) == 1)
             plot_land((int16_t)(x - 1), (int16_t)(y + 1));
-        if (random_range(1, 4) == 1)
+        if (random_number(1, 4) == 1)
             plot_land((int16_t)(x + 1), (int16_t)(y - 1));
-        if (random_range(1, 4) == 1)
+        if (random_number(1, 4) == 1)
             plot_land((int16_t)(x - 1), (int16_t)(y - 1));
-        move_by_direction(random_range(1, 4) * 2 - 1);
+        move_by_direction(random_number(1, 4) * 2 - 1);
     }
     show_voyage();
     frame_leave();
@@ -431,10 +430,10 @@ LIFTED_FAR(map_generate_walk_wide) /* void (int x, int y) */
 LIFTED_FAR(map_generate_walk_narrow) /* void (int x, int y) */
 {
     frame_enter(6);
-    int16_t steps = (int16_t)(random_range(1, 0x10) + 2);
+    int16_t steps = (int16_t)(random_number(1, 0x10) + 2);
     while (steps-- != 0 && inside_land_bounds(frame_int(0), frame_int(1))) {
         surface_put(MAPGEN_SCRATCH_SURFACE, frame_int(0), frame_int(1), 1);
-        move_by_direction((random_range(1, 4) - 1) * 2);
+        move_by_direction((random_number(1, 4) - 1) * 2);
     }
     show_voyage();
     frame_leave();
@@ -450,11 +449,11 @@ static void add_landmass_body(void)
     surface_clear(MAPGEN_SCRATCH_SURFACE, 0);
     int16_t x, y;
     do {
-        x = (int16_t)(random_range(1, (int16_t)(map_width() - 0x10)) + 7);
-        y = (int16_t)(random_range(1, (int16_t)(map_height() - 8)) + 3);
+        x = (int16_t)(random_number(1, (int16_t)(map_width() - 0x10)) + 7);
+        y = (int16_t)(random_number(1, (int16_t)(map_height() - 8)) + 3);
     } while (island && surface_pixel(FLAGS_LAYER_SURFACE, x, y) != 0);
     if (island) {
-        int16_t walks = random_range(1, 10);
+        int16_t walks = random_number(1, 10);
         CALLF(map_generate_walk_narrow, U16(x), U16(y));
         if (walks >= 7)
             CALLF(map_generate_walk_narrow, U16(x), U16(y));
@@ -526,13 +525,13 @@ static void rivers_body(void)
         int16_t x, y;
         uint16_t pixel;
         do {
-            x = random_range(1, (int16_t)(map_width() - 2));
-            y = random_range(1, (int16_t)(map_height() - 2));
+            x = random_number(1, (int16_t)(map_width() - 2));
+            y = random_number(1, (int16_t)(map_height() - 2));
             pixel = surface_pixel(MAPGEN_SCRATCH_SURFACE, x, y);
         } while ((pixel & TERRAIN_RAISED) || water_tile(x, y));
         int16_t source_x = x, source_y = y;
-        int16_t heading = (int16_t)(random_range(0, 3) * 2);
-        int16_t side = random_range(0, 1);
+        int16_t heading = (int16_t)(random_number(0, 3) * 2);
+        int16_t side = random_number(0, 1);
         int16_t mouth_x = 0, mouth_y = 0;
         int reached;
         for (;;) {
@@ -551,7 +550,7 @@ static void rivers_body(void)
                     mouth_y = y;
                 }
             }
-            int16_t chance = random_range(0, 0x63), turn;
+            int16_t chance = random_number(0, 0x63), turn;
             if (chance < 0x3c)
                 turn = heading;
             else {
@@ -570,8 +569,8 @@ static void rivers_body(void)
         }
         if ((reached || (pixel & TERRAIN_RIVER)) && length >= 3) {
             made++;
-            if (reached && random_range(1, (int16_t)((world_option(WORLD_CLIMATE) + 6) * 2)) > 6) {
-                int16_t steps = random_range(1, (int16_t)(world_option(WORLD_CLIMATE) * 2 + 3));
+            if (reached && random_number(1, (int16_t)((world_option(WORLD_CLIMATE) + 6) * 2)) > 6) {
+                int16_t steps = random_number(1, (int16_t)(world_option(WORLD_CLIMATE) * 2 + 3));
                 pixel = surface_pixel(TERRAIN_LAYER_SURFACE, mouth_x, mouth_y);
                 int16_t up;
                 do {
@@ -592,7 +591,7 @@ static void rivers_body(void)
             for (int i = 0; i < COLONY_TILES; i++) {
                 int16_t ny = (int16_t)(colony_tile_dy(i) + source_y), nx = (int16_t)(colony_tile_dx(i) + source_x);
                 pixel = surface_pixel(TERRAIN_LAYER_SURFACE, nx, ny);
-                if ((pixel & TERRAIN_TYPE_MASK) < 0x10 && random_range(0, 1) != 0) {
+                if ((pixel & TERRAIN_TYPE_MASK) < 0x10 && random_number(0, 1) != 0) {
                     pixel += 8;
                     surface_put(TERRAIN_LAYER_SURFACE, nx, ny, pixel);
                 }
@@ -622,10 +621,10 @@ static uint16_t latitude_terrain(int16_t y)
 {
     int16_t distance;
     int16_t half = (int16_t)(map_height() >> 1);
-    if (half - random_range(1, 0x10) - y + 8 > 0)
-        distance = (int16_t)(half - random_range(1, 0x10) - y + 8);
+    if (half - random_number(1, 0x10) - y + 8 > 0)
+        distance = (int16_t)(half - random_number(1, 0x10) - y + 8);
     else
-        distance = (int16_t)-(half - random_range(1, 0x10) - y + 8);
+        distance = (int16_t)-(half - random_number(1, 0x10) - y + 8);
     distance = (int16_t)(distance + (1 - world_option(WORLD_TEMPERATURE)) * 2);
     if (distance < 0)
         distance = 0;
@@ -661,7 +660,7 @@ static void make_land(void)
     int16_t islands = (int16_t)(15 - regions);
     if (islands > 0) {
         if (world_option(WORLD_LAND_FORM) > 0)
-            islands = (int16_t)-(random_range(0, islands) - islands);
+            islands = (int16_t)-(random_number(0, islands) - islands);
         for (int16_t i = 0; islands > i; i++)
             CALLF(map_generate_add_landmass, 1);
     }
@@ -721,7 +720,7 @@ static void make_climate(void)
         int16_t quarter = (int16_t)((map_height() >> 2) - distance);
         if (quarter <= 0)
             quarter = (int16_t)-((map_height() >> 2) - distance);
-        int16_t moisture = random_range(0, (int16_t)(quarter + (world_option(WORLD_CLIMATE) << 2)));
+        int16_t moisture = random_number(0, (int16_t)(quarter + (world_option(WORLD_CLIMATE) << 2)));
         int16_t x;
         for (x = 0; x < map_width(); x++) {
             uint16_t pixel = terrain_pixel(x, y);
@@ -743,7 +742,7 @@ static void make_climate(void)
                     case 2: type = 0; break;
                     case 3: {
                         int16_t range = (int16_t)(moisture > 0 ? moisture : -moisture);
-                        if (random_range(0, range))
+                        if (random_number(0, range))
                             type = 1;
                         else {
                             type = 2;
@@ -760,18 +759,18 @@ static void make_climate(void)
                     case 3: type = 4; break;
                     case 4:
                         moisture = (int16_t)(moisture - 2);
-                        if (random_range(0, 3) == 0)
+                        if (random_number(0, 3) == 0)
                             type = 6;
                         break;
                     case 5:
                         moisture = (int16_t)(moisture - 2);
-                        if (random_range(0, 3) == 0)
+                        if (random_number(0, 3) == 0)
                             type = 7;
                         break;
                     }
                 }
                 if (moisture > 0)
-                    moisture = (int16_t)(moisture - random_range(1, (int16_t)(7 - world_option(WORLD_CLIMATE) * 2)));
+                    moisture = (int16_t)(moisture - random_number(1, (int16_t)(7 - world_option(WORLD_CLIMATE) * 2)));
                 else if (moisture < 0)
                     moisture++;
             }
@@ -797,7 +796,7 @@ static void make_climate(void)
                     case 3: type = 4; break;
                     case 4:
                         moisture = (int16_t)(moisture - 2);
-                        if (random_range(0, 1) == 0)
+                        if (random_number(0, 1) == 0)
                             type = 6;
                         break;
                     case 5:
@@ -807,7 +806,7 @@ static void make_climate(void)
                     }
                 }
                 if (moisture > 0)
-                    moisture = (int16_t)(moisture - random_range(1, (int16_t)(7 - world_option(WORLD_CLIMATE) * 2)));
+                    moisture = (int16_t)(moisture - random_number(1, (int16_t)(7 - world_option(WORLD_CLIMATE) * 2)));
                 else if (moisture < 0)
                     moisture++;
             }
@@ -828,12 +827,12 @@ static void make_hills(void)
     int16_t x = 0, y = 0;
     for (int16_t i = 0; (world_option(WORLD_HILLS) + 1) * 0x320 > i; i++) {
         if (i & 1) {
-            int16_t d = random_range(0, 8);
+            int16_t d = random_number(0, 8);
             x = (int16_t)(x + direction_dx(d));
             y = (int16_t)(y + direction_dy(d));
         } else {
-            x = random_range(1, (int16_t)(map_width() - 2));
-            y = random_range(1, (int16_t)(map_height() - 2));
+            x = random_number(1, (int16_t)(map_width() - 2));
+            y = random_number(1, (int16_t)(map_height() - 2));
         }
         uint16_t pixel = terrain_pixel(x, y);
         uint16_t type = pixel & TERRAIN_TYPE_MASK;
@@ -845,58 +844,58 @@ static void make_hills(void)
             surface_put(FLAGS_LAYER_SURFACE, x, y, 1);
         } else {
             int mark = 0;
-            slw(HILL_CHANCE, 0);
-            slw(MOUNTAIN_CHANCE, 0);
+            set_local_word(HILL_CHANCE, 0);
+            set_local_word(MOUNTAIN_CHANCE, 0);
             switch (type) {
             case 0:
-                slw(HILL_CHANCE, 1);
-                slw(MOUNTAIN_CHANCE, 0);
-                if (random_range(0, 1) == 0)
+                set_local_word(HILL_CHANCE, 1);
+                set_local_word(MOUNTAIN_CHANCE, 0);
+                if (random_number(0, 1) == 0)
                     type = 2;
                 break;
             case 1:
-                slw(HILL_CHANCE, 1);
-                slw(MOUNTAIN_CHANCE, 1);
-                if (random_range(0, 1) == 0)
+                set_local_word(HILL_CHANCE, 1);
+                set_local_word(MOUNTAIN_CHANCE, 1);
+                if (random_number(0, 1) == 0)
                     type = 3;
                 break;
             case 2:
             case 3:
-                if (type == 3 && random_range(0, 2) == 0)
+                if (type == 3 && random_number(0, 2) == 0)
                     type = 2;
-                slw(MOUNTAIN_CHANCE, 2);
-                slw(HILL_CHANCE, 2);
-                mark = random_range(0, 1) == 0 ? 2 : 0;
+                set_local_word(MOUNTAIN_CHANCE, 2);
+                set_local_word(HILL_CHANCE, 2);
+                mark = random_number(0, 1) == 0 ? 2 : 0;
                 break;
             case 4:
             case 5:
-                slw(HILL_CHANCE, 3);
-                slw(MOUNTAIN_CHANCE, type == 4 ? 1 : 2);
-                if (random_range(0, 1) == 0)
+                set_local_word(HILL_CHANCE, 3);
+                set_local_word(MOUNTAIN_CHANCE, type == 4 ? 1 : 2);
+                if (random_number(0, 1) == 0)
                     type = type == 4 ? 6 : 7;
-                mark = random_range(0, 1) == 0 ? 1 : 0;
+                mark = random_number(0, 1) == 0 ? 1 : 0;
                 break;
             case 6:
-                slw(HILL_CHANCE, 5);
-                slw(MOUNTAIN_CHANCE, 3);
-                if (random_range(0, 1) == 0)
+                set_local_word(HILL_CHANCE, 5);
+                set_local_word(MOUNTAIN_CHANCE, 3);
+                if (random_number(0, 1) == 0)
                     type = 4;
-                mark = random_range(0, 1) == 0 ? 2 : 0;
+                mark = random_number(0, 1) == 0 ? 2 : 0;
                 break;
             case 7:
-                slw(HILL_CHANCE, 5);
-                slw(MOUNTAIN_CHANCE, 3);
-                if (random_range(0, 1) != 0)
+                set_local_word(HILL_CHANCE, 5);
+                set_local_word(MOUNTAIN_CHANCE, 3);
+                if (random_number(0, 1) != 0)
                     type = 5;
-                mark = random_range(0, 1) != 0 ? 2 : 0;
+                mark = random_number(0, 1) != 0 ? 2 : 0;
                 break;
             }
             if (mark)
                 surface_put(FLAGS_LAYER_SURFACE, x, y, U16(mark));
         }
-        if (li(HILL_CHANCE) != 0 && random_range(0, li(HILL_CHANCE)) == 0) {
+        if (local_int(HILL_CHANCE) != 0 && random_number(0, local_int(HILL_CHANCE)) == 0) {
             pixel |= TERRAIN_RAISED;
-            if (li(MOUNTAIN_CHANCE) != 0 && random_range(0, li(MOUNTAIN_CHANCE)) == 0)
+            if (local_int(MOUNTAIN_CHANCE) != 0 && random_number(0, local_int(MOUNTAIN_CHANCE)) == 0)
                 pixel |= TERRAIN_HIGH;
         }
         put_terrain(x, y, (pixel & 0xe0) | type);
@@ -915,14 +914,14 @@ static void make_forests(void)
             if (pixel == TERRAIN_OCEAN)
                 continue;
             if (surface_pixel(FLAGS_LAYER_SURFACE, x, y) == 1) {
-                if (random_range(0, 8) != 0)
+                if (random_number(0, 8) != 0)
                     pixel += 0x10;
                 else
                     pixel += 8;
             } else if (CALLF(tile_next_to_water, U16(x), U16(y))) {
-                if (random_range(0, 1) == 0)
+                if (random_number(0, 1) == 0)
                     pixel += 8;
-                else if (random_range(0, 4) != 0)
+                else if (random_number(0, 4) != 0)
                     pixel += 0x10;
             }
             put_terrain(x, y, pixel);
@@ -988,11 +987,11 @@ static void make_arctic(void)
             y = (int16_t)(pole != 0 ? 2 : map_height() - 3);
             if (!water_tile(x, y)) {
                 uint16_t type = U16(terrain_type_at(x, y));
-                uint16_t arctic = random_range(0, 1) >= 1 ? TERRAIN_ARCTIC : 0;
+                uint16_t arctic = random_number(0, 1) >= 1 ? TERRAIN_ARCTIC : 0;
                 put_terrain(x, y, arctic | (type & 0xe0));
             }
             y = (int16_t)(pole != 0 ? 3 : map_height() - 4);
-            if (random_range(0, 1) != 0 && !water_tile(x, y)) {
+            if (random_number(0, 1) != 0 && !water_tile(x, y)) {
                 uint16_t type = U16(terrain_type_at(x, y));
                 put_terrain(x, y, type & 0xe0);
             }
@@ -1028,18 +1027,18 @@ static void make_edges(void)
 static void place_europeans(int america)
 {
     enum { ROWS = 0xc };
-    CALLF(crt_memset, lea(ROWS), U16(-1), 4);
+    CALLF(crt_memset, local_address(ROWS), U16(-1), 4);
     for (int16_t i = 0; i < 4; i++) {
         int16_t nation = (int16_t)((i + (int16_t)data_word(PLAYER_NATION)) % 4);
         int16_t row;
         do
-            row = i == 0 && !america ? random_range(1, 2) : random_range(0, 3);
-        while (lb((uint16_t)(ROWS - row)) >= 0);
-        slb((uint16_t)(ROWS - row), nation);
+            row = i == 0 && !america ? random_number(1, 2) : random_number(0, 3);
+        while (local_signed_byte((uint16_t)(ROWS - row)) >= 0);
+        set_local_byte((uint16_t)(ROWS - row), nation);
         show_voyage();
     }
     for (int16_t row = 0; row < 4; row++) {
-        int16_t nation = lb((uint16_t)(ROWS - row));
+        int16_t nation = local_signed_byte((uint16_t)(ROWS - row));
         int16_t y = (int16_t)(map_height() / 5 * (row + 1));
         int16_t x = (int16_t)(map_width() - 2);
         while (x > 2 && terrain_type_at(x, y) == TERRAIN_SEA_LANE)
@@ -1054,7 +1053,7 @@ static void place_europeans(int america)
 static void generate_body(void)
 {
     int america = frame_arg(0) != 0;
-    set_data_word(RUMOUR_SEED, U16(random_range(1, 0x7fff)));
+    set_data_word(RUMOUR_SEED, U16(random_number(1, 0x7fff)));
     set_data_word(RUMOUR_SEED + 2, 0);
     int16_t north_open = 0;
     if (!america) {
@@ -1065,7 +1064,7 @@ static void generate_body(void)
         set_data_byte(MAPGEN_RIGHT, (uint8_t)(data_byte(MAP_WIDTH) - 6));
         set_data_byte(MAPGEN_TOP, 0);
         set_data_byte(MAPGEN_BOTTOM, data_byte(MAP_HEIGHT));
-        north_open = random_range(0, 1);
+        north_open = random_number(0, 1);
         if (north_open)
             set_data_byte(MAPGEN_TOP, 5);
         else
@@ -1083,8 +1082,8 @@ static void generate_body(void)
             surface_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, (int16_t)(map_height() - 4), map_width(), 4, TERRAIN_OCEAN);
         surface_outline(TERRAIN_LAYER_SURFACE, 2, 0, (int16_t)(map_width() - 3), (int16_t)(map_height() - 1), TERRAIN_OCEAN);
         for (int i = 0; i < 0x28; i++) {
-            surface_put(TERRAIN_LAYER_SURFACE, (int16_t)(random_range(1, map_width()) - 1), 1, TERRAIN_ARCTIC);
-            surface_put(TERRAIN_LAYER_SURFACE, (int16_t)(random_range(1, map_width()) - 1), (int16_t)(map_height() - 2),
+            surface_put(TERRAIN_LAYER_SURFACE, (int16_t)(random_number(1, map_width()) - 1), 1, TERRAIN_ARCTIC);
+            surface_put(TERRAIN_LAYER_SURFACE, (int16_t)(random_number(1, map_width()) - 1), (int16_t)(map_height() - 2),
                         TERRAIN_ARCTIC);
         }
         make_sea_lanes();
@@ -1143,7 +1142,6 @@ LIFTED_FAR(map_generate) /* void (int america) */
 
 /* ---- the natives ---- */
 
-static uint16_t tribe_field(uint16_t field) { return (uint16_t)(data_word(SELECTED_TRIBE_RECORD) + field); }
 static uint16_t coarse_cell(int16_t x, int16_t y) { return (uint16_t)(AI_COARSE_MAP + x / 5 * 0x12 + y / 5); }
 /* Land where a village may be: inner, without a settlement or units, and tundra, plains,
  * grassland, prairie, savannah or marsh (forested or not). */
@@ -1177,24 +1175,24 @@ static void tribes_reset(void)
         CALLF0(text_file_read_number);
         CALLF0(text_file_read_number);
         uint16_t level = CALLF0(text_file_read_number);
-        set_data_byte(tribe_field(TRIBE_LEVEL), (uint8_t)level);
-        set_data_byte(tribe_field(1), 1);
-        set_data_byte(tribe_field(0), 1);
+        set_data_byte(selected_tribe_field(TRIBE_LEVEL), (uint8_t)level);
+        set_data_byte(selected_tribe_field(1), 1);
+        set_data_byte(selected_tribe_field(0), 1);
         for (int i = 4; i <= 8; i++)
-            set_data_byte(tribe_field((uint16_t)i), 0);
-        set_data_word(tribe_field(TRIBE_HORSES), 0);
-        set_data_word(tribe_field(TRIBE_SILVER), 0);
+            set_data_byte(selected_tribe_field((uint16_t)i), 0);
+        set_data_word(selected_tribe_field(TRIBE_HORSES), 0);
+        set_data_word(selected_tribe_field(TRIBE_SILVER), 0);
         for (int16_t nation = 0; nation < 4; nation++) {
             int16_t extra = 0;
             if (data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0)
                 extra = (int16_t)(data_byte(DIFFICULTY) * 2);
-            set_data_word(tribe_field((uint16_t)(TRIBE_ALARM + nation * 2)), U16(random_range(0, 0xe) + extra));
-            set_data_byte(tribe_field((uint16_t)(TRIBE_TENSION + nation)), 0);
+            set_data_word(selected_tribe_field((uint16_t)(TRIBE_ALARM + nation * 2)), U16(random_number(0, 0xe) + extra));
+            set_data_byte(selected_tribe_field((uint16_t)(TRIBE_TENSION + nation)), 0);
         }
         for (int i = 0; i < 12; i++)
-            set_data_byte(tribe_field((uint16_t)(TRIBE_RELATIONS + i)), 0);
+            set_data_byte(selected_tribe_field((uint16_t)(TRIBE_RELATIONS + i)), 0);
         for (int i = 0; i < 16; i++)
-            set_data_word(tribe_field((uint16_t)(TRIBE_GOODS_TRADED + 2 * i)), 0);
+            set_data_word(selected_tribe_field((uint16_t)(TRIBE_GOODS_TRADED + 2 * i)), 0);
     }
 }
 
@@ -1206,8 +1204,8 @@ static int place_capital(int16_t tribe, int16_t *x_out, int16_t *y_out)
     int16_t tries = 0;
     for (;;) {
         tries++;
-        int16_t x = random_range(8, (int16_t)(map_width() - 8));
-        int16_t y = random_range(0xc, (int16_t)(map_height() - 0xc));
+        int16_t x = random_number(8, (int16_t)(map_width() - 8));
+        int16_t y = random_number(0xc, (int16_t)(map_height() - 0xc));
         int good = 0;
         if (!water_tile(x, y) && !((uint8_t)CALLF(map_terrain, U16(x), U16(y)) & TERRAIN_RAISED)) {
             find_nearest_village(x, y);
@@ -1242,11 +1240,11 @@ static void villages_from_file(int16_t tribe)
         int good;
         do {
             tries++;
-            int16_t dx = random_range(-1, 1);
-            dx = (int16_t)(dx + random_range(-1, 1));
+            int16_t dx = random_number(-1, 1);
+            dx = (int16_t)(dx + random_number(-1, 1));
             vx = (int16_t)(dx + x);
-            int16_t dy = random_range(-1, 1);
-            dy = (int16_t)(dy + random_range(-1, 1));
+            int16_t dy = random_number(-1, 1);
+            dy = (int16_t)(dy + random_number(-1, 1));
             vy = (int16_t)(dy + y);
             good = 0;
             if (village_land(vx, vy)) {
@@ -1263,7 +1261,7 @@ static void villages_from_file(int16_t tribe)
                 set_data_byte(flags, (uint8_t)(data_byte(flags) | VILLAGE_FLAGS_CAPITAL));
                 capital = 0;
             }
-            slw(VILLAGES_MADE, lw(VILLAGES_MADE) + 1);
+            set_local_word(VILLAGES_MADE, local_word(VILLAGES_MADE) + 1);
         }
     }
 }
@@ -1279,14 +1277,14 @@ static void more_villages(int16_t *made)
             return;
         int16_t tribe;
         do
-            tribe = random_range(0, 7);
+            tribe = random_number(0, 7);
         while (data_byte((uint16_t)(TRIBE_VILLAGE_COUNTS + tribe)) == 0);
         uint16_t record = (uint16_t)(TRIBES + tribe * TRIBE_SIZE);
         int16_t cx = data_byte(record) / 5, cy = data_byte((uint16_t)(record + 1)) / 5;
         int found = 0;
         tries++;
         do {
-            int d = random_range(0, 7);
+            int d = random_number(0, 7);
             cx = (int16_t)(cx + direction_dx(d));
             cy = (int16_t)(cy + direction_dy(d));
             if (cx < 0 || cx >= 0xf || cy < 0 || cy >= 0x12)
@@ -1314,7 +1312,7 @@ static void more_villages(int16_t *made)
                 }
             }
         if (sites != 0) {
-            int16_t site = random_range(0, (int16_t)(sites - 1));
+            int16_t site = random_number(0, (int16_t)(sites - 1));
             int16_t x = data_byte((uint16_t)(VILLAGE_SITES_X + site)), y = data_byte((uint16_t)(VILLAGE_SITES_Y + site));
             find_nearest_village(x, y);
             /* (the tribe selected last: the eighth) */
@@ -1340,12 +1338,12 @@ static void villages_body(void)
     int from_file = 0;
     if (data_word(AMERICA_MAP)) {
         from_file = 1;
-        CALLF(crt_strcpy, lea(PATH), TRIBE_FILE_NAME);
+        CALLF(crt_strcpy, local_address(PATH), TRIBE_FILE_NAME);
         if (data_word(CUSTOM_MAP_CHOSEN)) {
-            CALLF(crt_strcpy, lea(PATH), CHOSEN_MAP_NAME);
-            CALLF(crt_strcat, lea(PATH), TRIBE_FILE_SUFFIX);
+            CALLF(crt_strcpy, local_address(PATH), CHOSEN_MAP_NAME);
+            CALLF(crt_strcat, local_address(PATH), TRIBE_FILE_SUFFIX);
         }
-        BX = lea(PATH);
+        BX = local_address(PATH);
         if (!CALLF0(game_file_exists))
             from_file = 0;
     }
@@ -1354,10 +1352,10 @@ static void villages_body(void)
         if (from_file) {
             CALLF(string_table_entry_far, data_word((uint16_t)(TRIBE_NAMES + tribe * TRIBE_NAMES_SIZE + TRIBE_NAME_ADJECTIVE)));
             FarPointer name = far_pointer_result();
-            CALLF(crt_far_strcpy, lea(SECTION), SS, name.offset, name.segment);
-            CALLF(crt_far_strupr, lea(SECTION), SS);
+            CALLF(crt_far_strcpy, local_address(SECTION), SS, name.offset, name.segment);
+            CALLF(crt_far_strupr, local_address(SECTION), SS);
             /* (read when the section is not found, as the original does) */
-            if (!CALLF(text_file_open_section, lea(PATH), lea(SECTION)))
+            if (!CALLF(text_file_open_section, local_address(PATH), local_address(SECTION)))
                 villages_from_file(tribe);
             continue;
         }
@@ -1385,8 +1383,8 @@ static void villages_body(void)
         uint8_t region = region_at(data_byte(record), data_byte((uint16_t)(record + 1)));
         int16_t x, y, good;
         do {
-            x = (int16_t)(data_byte(record) + random_range(-2, 2));
-            y = (int16_t)(random_range(-2, 2) + data_byte((uint16_t)(record + 1)));
+            x = (int16_t)(data_byte(record) + random_number(-2, 2));
+            y = (int16_t)(random_number(-2, 2) + data_byte((uint16_t)(record + 1)));
             good = (int16_t)CALLF(map_is_inner_tile, U16(x), U16(y));
             if (good) {
                 if (region_at(x, y) != region)
@@ -1413,8 +1411,8 @@ static void villages_body(void)
             for (int16_t x = (int16_t)(data_byte(data_word(SELECTED_VILLAGE_RECORD)) - 2);
                  data_byte(data_word(SELECTED_VILLAGE_RECORD)) + 2 >= x; x++)
                 if (inner_tile(x, y) && terrain_type_at(x, y) == TERRAIN_MOUNTAINS)
-                    set_data_word(tribe_field(TRIBE_SILVER),
-                                  (uint16_t)(data_word(tribe_field(TRIBE_SILVER)) + data_byte(tribe_field(TRIBE_LEVEL))));
+                    set_data_word(selected_tribe_field(TRIBE_SILVER),
+                                  (uint16_t)(data_word(selected_tribe_field(TRIBE_SILVER)) + data_byte(selected_tribe_field(TRIBE_LEVEL))));
     }
 }
 

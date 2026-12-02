@@ -82,11 +82,11 @@ LIFTED_FAR(icon_row_draw_number) /* void (int number, int x, int y, int colour, 
     frame_enter(0x16);
     if (frame_int(0) > 0) {
         WW(SS, (uint16_t)(BP + 0xa), (uint16_t)(frame_arg(2) + 2));
-        call_far_function(crt_itoa, 3, frame_arg(0), lea(TEXT), 10);
+        call_far_function(crt_itoa, 3, frame_arg(0), local_address(TEXT), 10);
         AX = 0;
-        int16_t width = (int16_t)(call_far_function_popping(font_text_width, 4, lea(TEXT), SS, data_word(TINY_FONT),
+        int16_t width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(TEXT), SS, data_word(TINY_FONT),
                                                             data_word(TINY_FONT + 2)) - 1);
-        slw(TEXT_WIDTH, width);
+        set_local_word(TEXT_WIDTH, width);
         if (frame_arg(4))
             surface_fill_rectangle(SCREEN_SURFACE, frame_int(1), frame_int(2), (int16_t)(width + 2), 7, 0);
         AX = 0xffff;
@@ -95,7 +95,7 @@ LIFTED_FAR(icon_row_draw_number) /* void (int number, int x, int y, int colour, 
         AX = (uint16_t)(frame_arg(1) + 1);
         DX = (uint16_t)(frame_arg(2) + 1);
         BX = SCREEN_SURFACE;
-        call_far_function_popping(font_draw_text, 5, 0, lea(TEXT), SS, data_word(TINY_FONT), data_word(TINY_FONT + 2));
+        call_far_function_popping(font_draw_text, 5, 0, local_address(TEXT), SS, data_word(TINY_FONT), data_word(TINY_FONT + 2));
     }
     frame_leave();
     result_none();
@@ -119,52 +119,52 @@ LIFTED_FAR_POPPING(icon_row_draw, 0xc) /* void (int icon in AX, int count in DX,
     PUSH(AX);
 #define ARG(offset) RW(SS, (uint16_t)(BP + (offset)))
 #define SET_ARG(offset, value) WW(SS, (uint16_t)(BP + (offset)), (uint16_t)(value))
-    slw(CROSS_X, 0);
-    slw(SPACING, call_far_function_popping(icon_row_spacing, 7, ARG(FLAGS), lea(SHIFT), lea(LEFTOVER),
+    set_local_word(CROSS_X, 0);
+    set_local_word(SPACING, call_far_function_popping(icon_row_spacing, 7, ARG(FLAGS), local_address(SHIFT), local_address(LEFTOVER),
                                            ARG(CENTRE_WIDTH), ARG(WIDTH), ARG(Y), (uint16_t)(BP + X)));
-    if (lw(SPACING)) {
-        slw(ACCUMULATED, 0);
-        slw(DEFICIT, ARG(DEFICIT_ARGUMENT));
-        slw(PLAIN_SHIFTED, lw(COUNT) - lw(DEFICIT));
-        slw(PLAIN, lw(PLAIN_SHIFTED));
-        uint8_t shift = (uint8_t)lw(SHIFT);
+    if (local_word(SPACING)) {
+        set_local_word(ACCUMULATED, 0);
+        set_local_word(DEFICIT, ARG(DEFICIT_ARGUMENT));
+        set_local_word(PLAIN_SHIFTED, local_word(COUNT) - local_word(DEFICIT));
+        set_local_word(PLAIN, local_word(PLAIN_SHIFTED));
+        uint8_t shift = (uint8_t)local_word(SHIFT);
         SET_ARG(DEFICIT_ARGUMENT, shift_right((int16_t)ARG(DEFICIT_ARGUMENT), shift));
-        slw(PLAIN_SHIFTED, shift_right(li(PLAIN_SHIFTED), shift));
-        slw(SPREAD, shift_right(li(SPACING_COUNT), shift));
-        slw(SHIFTED_COUNT, shift_right(li(COUNT), shift));
+        set_local_word(PLAIN_SHIFTED, shift_right(local_int(PLAIN_SHIFTED), shift));
+        set_local_word(SPREAD, shift_right(local_int(SPACING_COUNT), shift));
+        set_local_word(SHIFTED_COUNT, shift_right(local_int(COUNT), shift));
         /* (halved: an odd number of each counts the half one with the plain icons) */
-        if (lw(SHIFT) && (lw(DEFICIT) & lw(PLAIN) & 1))
-            slw(PLAIN, lw(PLAIN) + 1);
-        slw(START_X, ARG(X));
-        for (slw(I, 0); li(I) < li(SHIFTED_COUNT); slw(I, lw(I) + 1)) {
+        if (local_word(SHIFT) && (local_word(DEFICIT) & local_word(PLAIN) & 1))
+            set_local_word(PLAIN, local_word(PLAIN) + 1);
+        set_local_word(START_X, ARG(X));
+        for (set_local_word(I, 0); local_int(I) < local_int(SHIFTED_COUNT); set_local_word(I, local_word(I) + 1)) {
             int16_t y = (int16_t)(ARG(Y) + 1);
             if (ARG(FLAGS) & ICON_ROW_SHADOWED) {
-                AX = lw(ICON);
+                AX = local_word(ICON);
                 DX = ARG(X);
                 BX = U16(y);
                 call_far_function_popping(icon_draw_with_shadow, 1, 3);
             } else {
-                draw_icon(lw(ICON), (int16_t)ARG(X), y);
+                draw_icon(local_word(ICON), (int16_t)ARG(X), y);
             }
-            if (li(PLAIN_SHIFTED) == li(I))
-                slw(CROSS_X, ARG(X));
-            if (li(PLAIN_SHIFTED) <= li(I))
+            if (local_int(PLAIN_SHIFTED) == local_int(I))
+                set_local_word(CROSS_X, ARG(X));
+            if (local_int(PLAIN_SHIFTED) <= local_int(I))
                 draw_icon(ICON_CROSS, (int16_t)ARG(X), y);
-            SET_ARG(X, ARG(X) + lw(SPACING));
+            SET_ARG(X, ARG(X) + local_word(SPACING));
             if (ARG(FLAGS) & ICON_ROW_SPREAD) {
-                slw(ACCUMULATED, lw(ACCUMULATED) + lw(LEFTOVER));
-                while (li(ACCUMULATED) >= li(SPREAD)) {
-                    slw(ACCUMULATED, lw(ACCUMULATED) - lw(SPREAD));
+                set_local_word(ACCUMULATED, local_word(ACCUMULATED) + local_word(LEFTOVER));
+                while (local_int(ACCUMULATED) >= local_int(SPREAD)) {
+                    set_local_word(ACCUMULATED, local_word(ACCUMULATED) - local_word(SPREAD));
                     SET_ARG(X, ARG(X) + 1);
                 }
             }
         }
-        slw(SHOW, data_word(ICON_ROW_SHOW_NUMBERS));
-        if (lw(SPACING) == 1 && li(COUNT) > 1)
-            slw(SHOW, 1);
-        if (lw(SHOW)) {
-            call_far_function(icon_row_draw_number, 5, lw(PLAIN), (uint16_t)(lw(START_X) + 2), ARG(Y), 0xf, 1);
-            call_far_function(icon_row_draw_number, 5, lw(DEFICIT), (uint16_t)(lw(CROSS_X) + 2), ARG(Y), 0xc, 1);
+        set_local_word(SHOW, data_word(ICON_ROW_SHOW_NUMBERS));
+        if (local_word(SPACING) == 1 && local_int(COUNT) > 1)
+            set_local_word(SHOW, 1);
+        if (local_word(SHOW)) {
+            call_far_function(icon_row_draw_number, 5, local_word(PLAIN), (uint16_t)(local_word(START_X) + 2), ARG(Y), 0xf, 1);
+            call_far_function(icon_row_draw_number, 5, local_word(DEFICIT), (uint16_t)(local_word(CROSS_X) + 2), ARG(Y), 0xc, 1);
         }
     }
 #undef ARG
@@ -184,7 +184,7 @@ LIFTED_FAR_POPPING(icon_row_icon_at, 0xa) /* int (int icon in AX, int count in D
     uint16_t x_argument = (uint16_t)(SP + 4 + 2 * 4);
     frame_enter(0xc);
     int16_t found = -1;
-    int16_t spacing = (int16_t)call_far_function_popping(icon_row_spacing, 7, flags, lea(SHIFT), 0, frame_arg(1),
+    int16_t spacing = (int16_t)call_far_function_popping(icon_row_spacing, 7, flags, local_address(SHIFT), 0, frame_arg(1),
                                                          frame_arg(2), U16(y), x_argument);
     if (spacing) {
         int16_t width = icon_width(icon);
@@ -475,13 +475,13 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
     PUSH(AX);
     PUSH(DI);
     PUSH(SI);
-    int16_t x = li(X), scale = frame_int(0), width = frame_int(1), y = frame_int(2);
+    int16_t x = local_int(X), scale = frame_int(0), width = frame_int(1), y = frame_int(2);
     FarPointer sheet = data_far_pointer(ICON_SPRITES), tiny = data_far_pointer(TINY_FONT);
-    slb(FLAGS, lb(FLAGS) & ~UNIT_DRAW_NO_LETTER);
-    uint16_t flags = lw(FLAGS);
+    set_local_byte(FLAGS, local_signed_byte(FLAGS) & ~UNIT_DRAW_NO_LETTER);
+    uint16_t flags = local_word(FLAGS);
     AX = unit;
     DX = flags & UNIT_DRAW_SHIPS_FIRST;
-    BX = lea(SHOWN);
+    BX = local_address(SHOWN);
     uint16_t icon = call_far_function(unit_stack_display_icon, 0);
     int stacked = 0;
     if (flags & UNIT_DRAW_STACKED) {
@@ -489,7 +489,7 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
         AX = call_far_function(unit_first_on_tile, 0);
         stacked = (int16_t)call_far_function(unit_next_on_tile, 0) >= 0;
     }
-    uint16_t record = (uint16_t)(UNITS + lw(SHOWN) * UNIT_SIZE);
+    uint16_t record = (uint16_t)(UNITS + local_word(SHOWN) * UNIT_SIZE);
     uint8_t type = data_byte((uint16_t)(record + UNIT_TYPE));
     int ship = type >= CARAVEL && type <= MAN_O_WAR;
     int kind = FLAG_RIGHT_BOTTOM;
@@ -540,10 +540,10 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
             turns = (int16_t)((int16_t)(turns + 1) >> 1);
         letter = turns < 10 ? (uint8_t)(turns + '0') : '+';
     }
-    slb(LETTER, letter);
-    slb(LETTER_END, 0);
+    set_local_byte(LETTER, letter);
+    set_local_byte(LETTER_END, 0);
     AX = 0;
-    int16_t box_width = (int16_t)(call_far_function_popping(font_text_width, 4, lea(LETTER), SS, tiny.offset,
+    int16_t box_width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(LETTER), SS, tiny.offset,
                                                             tiny.segment) + 3);
     int16_t box_height = (int16_t)(far_byte(tiny, 0) + 3);
     int16_t icon_w = icon_width((int16_t)icon), drawn_width, height;
@@ -554,10 +554,10 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
         AX = icon;
         DX = U16(x);
         BX = U16(y);
-        call_far_function_popping(sprite_scaled_rectangle, 5, lea(RECTANGLE), SS, U16(scale), sheet.offset,
+        call_far_function_popping(sprite_scaled_rectangle, 5, local_address(RECTANGLE), SS, U16(scale), sheet.offset,
                                   sheet.segment);
-        drawn_width = li(RECTANGLE_WIDTH);
-        height = li(RECTANGLE_HEIGHT);
+        drawn_width = local_int(RECTANGLE_WIDTH);
+        height = local_int(RECTANGLE_HEIGHT);
     }
     int16_t left = x;
     if (width > drawn_width)
@@ -640,7 +640,7 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
         AX = U16(box_x + 2);
         DX = U16(box_y + 2);
         BX = SCREEN_SURFACE;
-        call_far_function_popping(font_draw_text, 5, 0, lea(LETTER), SS, tiny.offset, tiny.segment);
+        call_far_function_popping(font_draw_text, 5, 0, local_address(LETTER), SS, tiny.offset, tiny.segment);
         if (damaged)
             draw_icon(ICON_CROSS, (int16_t)(icon_x + 4), (int16_t)(y + 4));
     }
@@ -697,8 +697,8 @@ void village_draw_body(void) /* void (int village in AX, int x in DX, int y in B
         draw_scaled(VILLAGE_CAPITAL_SPRITE, centre, surface, scale, bottom);
     if (scale == 100) {
         int16_t bar_x = (int16_t)(x + 6);
-        int16_t nation = (int16_t)call_far_function(village_most_threatening_nation, 2, village, lea(THREAT));
-        int16_t bars = li(THREAT);
+        int16_t nation = (int16_t)call_far_function(village_most_threatening_nation, 2, village, local_address(THREAT));
+        int16_t bars = local_int(THREAT);
         if (nation >= 0) {
             uint8_t inside, edge;
             if (data_word(VIEWING_NATION) == U16(nation)) {
@@ -746,9 +746,9 @@ void village_draw_body(void) /* void (int village in AX, int x in DX, int y in B
             call_far_function(crt_itoa, 3,
                               data_word((uint16_t)(VILLAGES + VILLAGE_ALARM +
                                                    (village * 9 + data_word(VIEWING_NATION)) * 2)),
-                              lea(TEXT), 10);
+                              local_address(TEXT), 10);
             AX = 0;
-            int16_t text_width = (int16_t)(call_far_function_popping(font_text_width, 4, lea(TEXT), SS, tiny.offset,
+            int16_t text_width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(TEXT), SS, tiny.offset,
                                                                      tiny.segment) - 1);
             fill_on_surface(surface, (int16_t)(x + 2), (int16_t)(y + 9), (int16_t)(text_width + 2),
                             (int16_t)(far_byte(tiny, 0) + 1), 0);
@@ -758,7 +758,7 @@ void village_draw_body(void) /* void (int village in AX, int x in DX, int y in B
             AX = U16(x + 3);
             DX = U16(y + 10);
             BX = surface;
-            call_far_function_popping(font_draw_text, 5, 0, lea(TEXT), SS, tiny.offset, tiny.segment);
+            call_far_function_popping(font_draw_text, 5, 0, local_address(TEXT), SS, tiny.offset, tiny.segment);
         }
     }
     if (scale <= 25)
@@ -846,11 +846,11 @@ void colony_draw_body(void) /* void (int colony in AX, int x in DX, int y in BX,
         call_far_function_popping(font_set_colors, 1, colour);
         if (frame_arg(1)) {
             FarPointer tiny = data_far_pointer(TINY_FONT);
-            call_far_function(crt_itoa, 3, U16(population), lea(TEXT), 10);
+            call_far_function(crt_itoa, 3, U16(population), local_address(TEXT), 10);
             AX = U16(x + 7);
             DX = U16(y + 7);
             BX = surface;
-            call_far_function_popping(font_draw_text, 5, 0, lea(TEXT), SS, tiny.offset, tiny.segment);
+            call_far_function_popping(font_draw_text, 5, 0, local_address(TEXT), SS, tiny.offset, tiny.segment);
         }
         if (frame_arg(0)) {
             FarPointer large = data_far_pointer(LARGE_FONT);

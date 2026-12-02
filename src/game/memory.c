@@ -11,6 +11,7 @@
  * (PRESERVED_SURFACE) or, when there is not enough, in a temporary file. */
 #include "game.h"
 #include "lift.h"
+#include "helpers.h"
 
 enum {
     MEMORY_DEFAULT_NAME = 0x2674,       /* the name memory_allocate gives (unused but passed along) */
@@ -47,14 +48,7 @@ enum {
 /* Surface records (near): +0 the height, +2 the width, +4 the pixels (far). */
 enum { SURFACE_HEIGHT = 0, SURFACE_WIDTH = 2, SURFACE_PIXELS = 4 };
 
-static uint32_t data_long(uint16_t at) { return data_word(at) | (uint32_t)data_word((uint16_t)(at + 2)) << 16; }
-static void set_data_long(uint16_t at, uint32_t v)
-{
-    set_data_word(at, (uint16_t)v);
-    set_data_word((uint16_t)(at + 2), (uint16_t)(v >> 16));
-}
 static uint32_t result_long(void) { return AX | (uint32_t)DX << 16; }
-static uint32_t arg_long(int n) { return arg_far(n) | (uint32_t)arg_far(n + 1) << 16; }
 
 /* A size in paragraphs as the originals work it out: (size >> 4) + 1. */
 static uint16_t paragraphs(uint32_t size) { return (uint16_t)(((int32_t)size >> 4) + 1); }
@@ -137,7 +131,7 @@ LIFTED_FAR_POPPING(memory_allocate_named, 4) /* void far *(long size in DX:AX, c
             DX = (uint16_t)(DX | AX);
             if (block) {
                 uint32_t left = largest_upper_block();
-                if ((int32_t)left < (int32_t)data_long(MEMORY_LEAST_UPPER_FREE))
+                if ((int32_t)left < (int32_t)data_unsigned_long(MEMORY_LEAST_UPPER_FREE))
                     set_data_long(MEMORY_LEAST_UPPER_FREE, left);
                 goto done;
             }
@@ -148,7 +142,7 @@ LIFTED_FAR_POPPING(memory_allocate_named, 4) /* void far *(long size in DX:AX, c
         if (!CF())
             block = (uint32_t)AX << 16;
         uint32_t left = largest_dos_block();
-        if ((int32_t)left < (int32_t)data_long(MEMORY_LEAST_DOS_FREE))
+        if ((int32_t)left < (int32_t)data_unsigned_long(MEMORY_LEAST_DOS_FREE))
             set_data_long(MEMORY_LEAST_DOS_FREE, left);
     }
 done:

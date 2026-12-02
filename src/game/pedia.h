@@ -10,6 +10,7 @@
 #include "game.h"
 #include "lift.h"
 #include "colony_screen.h"
+#include "helpers.h"
 
 /* enter size, 0 */
 static inline uint16_t pedia_frame_enter(uint16_t size)
@@ -18,12 +19,6 @@ static inline uint16_t pedia_frame_enter(uint16_t size)
     BP = SP;
     SP = (uint16_t)(SP - size);
     return BP;
-}
-/* leave */
-static inline void pedia_frame_leave(void)
-{
-    SP = BP;
-    BP = POP();
 }
 
 /* The entries: a far array of string table indices, two far arrays of bytes. */
@@ -38,9 +33,6 @@ static inline uint8_t pedia_entry_subtype(int16_t entry)
     return far_byte(data_far_pointer(PEDIA_ENTRY_SUBTYPES), (uint16_t)entry);
 }
 
-/* The tiny font's height (its first byte). */
-static inline uint16_t tiny_font_height(void) { return far_byte(data_far_pointer(TINY_FONT), 0); }
-
 /* A word of a sprite's header in a sheet (12 bytes per sprite from +0x3e: +0 the width, +2 the
  * height); the sheet given as its far pointer. */
 static inline int16_t sheet_sprite_word(FarPointer sheet, int16_t sprite, uint16_t field)
@@ -48,13 +40,6 @@ static inline int16_t sheet_sprite_word(FarPointer sheet, int16_t sprite, uint16
     return (int16_t)far_word(sheet, (uint16_t)(0x3e + sprite * 12 + field));
 }
 
-/* ---- text in the frame ---- */
-static inline void text_clear(uint16_t text) { WB(SS, text, 0); }
-static inline void text_table_string(uint16_t text, uint16_t index)
-{
-    call_far_function(text_append_table_string, 2, text, index);
-}
-static inline void text_number(uint16_t text, uint16_t number) { call_far_function(text_append_number, 3, text, SS, number); }
 static inline void text_spaces(uint16_t text, uint16_t count) { call_far_function(text_append_spaces, 2, text, count); }
 static inline void text_call(RecompFn append, uint16_t text) { call_far_function(append, 1, text); }
 
@@ -63,8 +48,6 @@ static inline uint16_t tiny_text_colored(uint16_t text, int16_t x, int16_t y, ui
 {
     return call_far_function(tiny_text_draw_colored, 5, text, SS, (uint16_t)x, (uint16_t)y, colour);
 }
-static inline uint8_t text_colour(void) { return data_byte(TEXT_COLOR_DEFAULT); }
-static inline uint8_t highlight_colour(void) { return data_byte(TEXT_COLOR_HIGHLIGHT); }
 
 static inline void draw_icon_sprite(int16_t sprite, int16_t x, int16_t y)
 {

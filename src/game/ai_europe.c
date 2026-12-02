@@ -2,7 +2,7 @@
  * artillery bought, colonists recruited and armed, pioneers and missionaries made of colonists on
  * the docks, soldiers recruited for the ships, then the ships loaded (goods its colonies want) and
  * sent. */
-#include "ai.h"
+#include "helpers.h"
 
 /* Fields of the European nations' records the Europe screen also uses. */
 enum {
@@ -14,31 +14,22 @@ enum {
     NATION_HORSES_IN_EUROPE = 0x4a,     /* word: horses kept in Europe */
 };
 
-static uint16_t nation_rec(void) { return data_word(SELECTED_EUROPEAN_NATION_RECORD); }
-static int32_t gold(void) { return ai_data_long((uint16_t)(nation_rec() + EUROPEAN_NATION_GOLD)); }
-static void add_gold(int32_t amount) { ai_set_data_long((uint16_t)(nation_rec() + EUROPEAN_NATION_GOLD), gold() + amount); }
-static uint8_t nrec_byte(uint16_t field) { return data_byte((uint16_t)(nation_rec() + field)); }
-static void set_nrec_byte(uint16_t field, uint8_t value) { set_data_byte((uint16_t)(nation_rec() + field), value); }
-static uint16_t nrec_word(uint16_t field) { return data_word((uint16_t)(nation_rec() + field)); }
-static void set_nrec_word(uint16_t field, uint16_t value) { set_data_word((uint16_t)(nation_rec() + field), value); }
-static uint8_t built(int16_t nation, int type) { return data_byte((uint16_t)(NATION_UNIT_TYPE_COUNTS + nation * 0x13 + type)); }
-static uint8_t stat(uint16_t table, int16_t nation) { return data_byte((uint16_t)(table + nation)); }
+static void set_nrec_byte(uint16_t field, uint8_t value) { set_data_byte((uint16_t)(selected_nation_record() + field), value); }
+static uint16_t nrec_word(uint16_t field) { return data_word((uint16_t)(selected_nation_record() + field)); }
+static void set_nrec_word(uint16_t field, uint16_t value) { set_data_word((uint16_t)(selected_nation_record() + field), value); }
 static int expert(int16_t unit) { return CALLF(specialty_is_expert, U16((int8_t)unit_byte(unit, UNIT_SPECIALTY))) != 0; }
-static int16_t random(int16_t high) { return (int16_t)CALLF(random_between, 0, U16(high)); }
-static int16_t buy_price(uint16_t cargo) { return (int16_t)CALLF(european_market_buy_price, cargo); }
 static int8_t need(int cargo) { return (int8_t)data_byte((uint16_t)(AI_CARGO_NEEDS + cargo)); }
 static void adjust_need(int cargo, int delta)
 {
     set_data_byte((uint16_t)(AI_CARGO_NEEDS + cargo), (uint8_t)(data_byte((uint16_t)(AI_CARGO_NEEDS + cargo)) + delta));
 }
-static int independence(void) { return data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE; }
 
 /* The gold is made at least the purchase's price. */
 static void gold_at_least_price(int purchase)
 {
     int32_t price = (int16_t)data_word((uint16_t)(AI_PURCHASES + purchase * AI_PURCHASE_SIZE + AI_PURCHASE_PRICE));
-    if (gold() < price)
-        ai_set_data_long((uint16_t)(nation_rec() + EUROPEAN_NATION_GOLD), price);
+    if (selected_nation_gold() < price)
+        set_data_long((uint16_t)(selected_nation_record() + EUROPEAN_NATION_GOLD), price);
 }
 
 /* An expert armed: his specialty goes to the docks, in place of a recruit who is no expert, whose
@@ -49,9 +40,9 @@ static void swap_expert_to_docks(int16_t unit)
         return;
     uint16_t specialty = NO_SPECIALTY;
     for (uint16_t k = 0; k < 3; k++) {
-        if (CALLF(specialty_is_expert, nrec_byte((uint16_t)(NATION_DOCK_SPECIALTIES + k))))
+        if (CALLF(specialty_is_expert, selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + k))))
             continue;
-        specialty = nrec_byte((uint16_t)(NATION_DOCK_SPECIALTIES + k));
+        specialty = selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + k));
         set_nrec_byte((uint16_t)(NATION_DOCK_SPECIALTIES + k), unit_byte(unit, UNIT_SPECIALTY));
         break;
     }
@@ -61,7 +52,7 @@ static void swap_expert_to_docks(int16_t unit)
 /* With a college, a new soldier may be a veteran. */
 static int veteran_roll(int16_t nation)
 {
-    return stat(AI_VETERAN_CHANCES, nation) >= random((int16_t)(built(nation, DRAGOON) + built(nation, SOLDIER)));
+    return nation_statistic(AI_VETERAN_CHANCES, nation) >= random_up_to((int16_t)(nation_unit_type_count(nation, DRAGOON) + nation_unit_type_count(nation, SOLDIER)));
 }
 
 /* Lowers a price by DIFFICULTY tenths (from the 100th turn). */
@@ -85,7 +76,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
     CALLF(european_nation_select, U16(nation));
 
     /* the king's subsidy */
-    int16_t subsidy = (int16_t)((int16_t)(data_word(YEAR) - 1500) / 50 + stat(NATION_COLONY_COUNTS, nation));
+    int16_t subsidy = (int16_t)((int16_t)(data_word(YEAR) - 1500) / 50 + nation_statistic(NATION_COLONY_COUNTS, nation));
     if ((int16_t)data_word(TURN) < 20)
         subsidy = 0;
     if ((int16_t)data_word(YEAR) >= 1700)
@@ -96,7 +87,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
     if (data_byte(DIFFICULTY) == 4)
         amount = (int16_t)(amount << 1);
     amount = (int16_t)(amount << 2);
-    add_gold(amount);
+    selected_nation_add_gold(amount);
 
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT) && !college; colony++) {
         CALLF(colony_select, U16(colony));
@@ -105,19 +96,19 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             college = 1;
     }
     /* after the declaration, men-of-war in Europe go to the king */
-    if (independence())
-        for (unit = ai_stack_at(europe, europe); unit >= 0; unit = ai_next_on_tile(unit))
+    if (independence_declared())
+        for (unit = stack_at(europe, europe); unit >= 0; unit = next_unit_on_tile(unit))
             if (unit_nation_of(unit) == (uint8_t)nation && unit_type_of(unit) == MAN_O_WAR) {
                 CALLF(unit_delete, U16(unit));
                 set_data_word(REF_UNIT_COUNTS + 4, (uint16_t)(data_word(REF_UNIT_COUNTS + 4) + 1));
             }
-    int16_t no_ships = stat(NATION_SHIP_COUNT, nation) < 1;
+    int16_t no_ships = nation_statistic(NATION_SHIP_COUNT, nation) < 1;
     int16_t raiders = 0;
     for (int16_t other = 0; other < EUROPEAN_NATION_COUNT; other++)
         if (other != nation)
-            raiders = (int16_t)(raiders + built(other, PRIVATEER) + (built(other, FRIGATE) << 2));
+            raiders = (int16_t)(raiders + nation_unit_type_count(other, PRIVATEER) + (nation_unit_type_count(other, FRIGATE) << 2));
     raiders = (int16_t)(raiders >> 2);
-    if (independence())
+    if (independence_declared())
         raiders = 0;
 
     /* a frigate or a privateer against the raiders of its colonies */
@@ -125,21 +116,21 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
     int16_t frigate = 0, privateer = 0;
     if ((near_privateers || near_ships) && raiders) {
         frigate = 1;
-        if ((stat(NATION_COLONY_COUNTS, nation) >> 1) > near_privateers &&
-            (int16_t)(stat(NATION_POPULATION, nation) >> 1) > (int16_t)data_word(AI_POPULATION_NEAR_PRIVATEERS) &&
-            ((int16_t)data_word(TURN) <= 200 || gold() < 2000))
+        if ((nation_statistic(NATION_COLONY_COUNTS, nation) >> 1) > near_privateers &&
+            (int16_t)(nation_statistic(NATION_POPULATION, nation) >> 1) > (int16_t)data_word(AI_POPULATION_NEAR_PRIVATEERS) &&
+            ((int16_t)data_word(TURN) <= 200 || selected_nation_gold() < 2000))
             frigate = 0;
         if (frigate)
-            frigate = built(nation, FRIGATE) == 0 && built((int16_t)data_word(PLAYER_NATION), FRIGATE) != 0;
+            frigate = nation_unit_type_count(nation, FRIGATE) == 0 && nation_unit_type_count((int16_t)data_word(PLAYER_NATION), FRIGATE) != 0;
     }
     if ((near_privateers || near_ships) && raiders && !frigate) {
         privateer = 1;
-        if ((stat(NATION_COLONY_COUNTS, nation) >> 1) > near_ships &&
-            (int16_t)(stat(NATION_POPULATION, nation) >> 1) > (int16_t)data_word(AI_POPULATION_NEAR_SHIPS) &&
-            ((int16_t)data_word(TURN) <= 100 || gold() < 1000))
+        if ((nation_statistic(NATION_COLONY_COUNTS, nation) >> 1) > near_ships &&
+            (int16_t)(nation_statistic(NATION_POPULATION, nation) >> 1) > (int16_t)data_word(AI_POPULATION_NEAR_SHIPS) &&
+            ((int16_t)data_word(TURN) <= 100 || selected_nation_gold() < 1000))
             privateer = 0;
         if (privateer)
-            privateer = built(nation, PRIVATEER) < 2 && built((int16_t)data_word(PLAYER_NATION), PRIVATEER) != 0;
+            privateer = nation_unit_type_count(nation, PRIVATEER) < 2 && nation_unit_type_count((int16_t)data_word(PLAYER_NATION), PRIVATEER) != 0;
     }
     if (no_ships)
         gold_at_least_price(1);
@@ -150,19 +141,19 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
 
     int16_t most_warships = 0, tied = 0;
     for (int16_t other = 0; other < EUROPEAN_NATION_COUNT; other++)
-        if (stat(NATION_WARSHIPS, other) >= most_warships)
-            most_warships = stat(NATION_WARSHIPS, other);
+        if (nation_statistic(NATION_WARSHIPS, other) >= most_warships)
+            most_warships = nation_statistic(NATION_WARSHIPS, other);
     for (int16_t other = 0; other < EUROPEAN_NATION_COUNT; other++)
-        if (stat(NATION_WARSHIPS, other) == most_warships)
+        if (nation_statistic(NATION_WARSHIPS, other) == most_warships)
             tied++;
-    int16_t warship_wanted = frigate || stat(NATION_WARSHIPS, nation) < most_warships || tied > 1;
-    int16_t carriers = (int16_t)(((stat(NATION_PEOPLE, nation) >> 1) + stat(NATION_COLONY_COUNTS, nation) * 2) >> 1);
-    if ((uint8_t)carriers >= stat(NATION_SHIP_HOLDS, nation) && !independence())
+    int16_t warship_wanted = frigate || nation_statistic(NATION_WARSHIPS, nation) < most_warships || tied > 1;
+    int16_t carriers = (int16_t)(((nation_statistic(NATION_PEOPLE, nation) >> 1) + nation_statistic(NATION_COLONY_COUNTS, nation) * 2) >> 1);
+    if ((uint8_t)carriers >= nation_statistic(NATION_SHIP_HOLDS, nation) && !independence_declared())
         holds_short = 1;
 
     /* ships */
-    if (!independence() &&
-        (int16_t)((stat(NATION_PEOPLE, nation) >> 1) + stat(NATION_COLONY_COUNTS, nation)) >= stat(NATION_SHIP_HOLDS, nation)) {
+    if (!independence_declared() &&
+        (int16_t)((nation_statistic(NATION_PEOPLE, nation) >> 1) + nation_statistic(NATION_COLONY_COUNTS, nation)) >= nation_statistic(NATION_SHIP_HOLDS, nation)) {
         bought = 0;
         if (frigate)
             bought = (int16_t)CALLF(ai_buy_unit, 5, 100);
@@ -172,61 +163,61 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             bought = (int16_t)CALLF(ai_buy_unit, 4, 100);
         if (!bought && privateer)
             return;
-        if (!bought && stat(NATION_WARSHIPS, nation) < 8 && random(1) && warship_wanted)
+        if (!bought && nation_statistic(NATION_WARSHIPS, nation) < 8 && random_up_to(1) && warship_wanted)
             bought = (int16_t)CALLF(ai_buy_unit, 5, 0x23);
-        if (!bought && random(3))
+        if (!bought && random_up_to(3))
             bought = (int16_t)CALLF(ai_buy_unit, 3, 50);
-        if (!bought && !random(1) && stat(NATION_SHIP_HOLDS, nation) < 12)
+        if (!bought && !random_up_to(1) && nation_statistic(NATION_SHIP_HOLDS, nation) < 12)
             bought = (int16_t)CALLF(ai_buy_unit, 2, 20);
-        if (!bought && stat(NATION_SHIP_HOLDS, nation) <= 2)
+        if (!bought && nation_statistic(NATION_SHIP_HOLDS, nation) <= 2)
             bought = (int16_t)CALLF(ai_buy_unit, 1, 20);
-        if (!bought && stat(NATION_WARSHIPS, nation) < 4 && !random(3) && warship_wanted && !holds_short)
+        if (!bought && nation_statistic(NATION_WARSHIPS, nation) < 4 && !random_up_to(3) && warship_wanted && !holds_short)
             bought = (int16_t)CALLF(ai_buy_unit, 4, 30);
     }
     if (!bought && no_ships)
         return;
 
     /* artillery when the colonies lack muskets */
-    first = ai_stack_at(europe, europe);
+    first = stack_at(europe, europe);
     artillery = (int16_t)CALLF(unit_stack_total, U16(first), STACK_ARTILLERY);
-    if (!artillery && !independence() && (int8_t)data_byte(AI_CARGO_NEEDS + MUSKETS) > 0 && !random(3) &&
-        !holds_short && stat(NATION_SHIP_HOLDS, nation) > 4) {
+    if (!artillery && !independence_declared() && (int8_t)data_byte(AI_CARGO_NEEDS + MUSKETS) > 0 && !random_up_to(3) &&
+        !holds_short && nation_statistic(NATION_SHIP_HOLDS, nation) > 4) {
         CALLF(ai_buy_unit, 0, 0x14);
-        first = ai_stack_at(europe, europe);
+        first = stack_at(europe, europe);
         artillery = (int16_t)CALLF(unit_stack_total, U16(first), STACK_ARTILLERY);
     }
     int16_t expansion = (int16_t)CALLF(ai_nation_expansion_score, U16(nation));
-    for (unit = first; unit >= 0; unit = ai_next_on_tile(unit))
+    for (unit = first; unit >= 0; unit = next_unit_on_tile(unit))
         if (!is_ship_type(unit_type_of(unit)))
             landsmen = 1;
     if ((int16_t)data_word(TURN) % 3 == 0)
         no_recruits = 1;
     if (unit_byte(unit, UNIT_STATUS) & 0x20)    /* (unit is -1 here: the byte before the units) */
         no_recruits = 1;
-    if (stat(NATION_COLONY_COUNTS, nation) == 0)
+    if (nation_statistic(NATION_COLONY_COUNTS, nation) == 0)
         no_recruits = 0;
 
     /* a recruit */
-    if (!independence() && !landsmen && !holds_short && !no_recruits &&
-        (int16_t)((int8_t)stat(AI_EXPANDING, nation) - stat(NATION_COLONIST_UNITS, nation)) >=
-            (int16_t)(stat(NATION_COLONY_COUNTS, nation) >> 1)) {
-        uint16_t record = nation_rec();
+    if (!independence_declared() && !landsmen && !holds_short && !no_recruits &&
+        (int16_t)((int8_t)nation_statistic(AI_EXPANDING, nation) - nation_statistic(NATION_COLONIST_UNITS, nation)) >=
+            (int16_t)(nation_statistic(NATION_COLONY_COUNTS, nation) >> 1)) {
+        uint16_t record = selected_nation_record();
         int32_t divisor = -1 - (int32_t)(int16_t)data_word((uint16_t)(record + NATION_CROSSES_NEEDED));
         int16_t base = (int16_t)((data_byte((uint16_t)(record + NATION_RECRUIT_BASE)) - data_byte(DIFFICULTY) + 7) * 20);
         int32_t dividend = (int32_t)base * (int16_t)data_word((uint16_t)(record + NATION_CROSSES));
         int16_t quotient = (int16_t)call_far_function_popping(crt_long_divide, 4, U16(dividend),
                                                               U16((uint32_t)dividend >> 16), U16(divisor),
                                                               U16((uint32_t)divisor >> 16));
-        int16_t extra = (int16_t)((uint16_t)(30 * stat(NATION_PEOPLE, nation)) - data_word(TURN));
+        int16_t extra = (int16_t)((uint16_t)(30 * nation_statistic(NATION_PEOPLE, nation)) - data_word(TURN));
         extra = (int16_t)(extra << 1);
         if (extra < 0)
             extra = 0;
         price36 = (int16_t)(quotient + base);
-        if ((int32_t)(int16_t)(price36 + extra) <= ai_data_long((uint16_t)(record + EUROPEAN_NATION_GOLD))) {
-            ai_set_data_long((uint16_t)(record + EUROPEAN_NATION_GOLD),
-                             ai_data_long((uint16_t)(record + EUROPEAN_NATION_GOLD)) - price36);
-            picked = random(2);
-            unit = (int16_t)CALLF(europe_create_unit, nrec_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked)));
+        if ((int32_t)(int16_t)(price36 + extra) <= data_long((uint16_t)(record + EUROPEAN_NATION_GOLD))) {
+            set_data_long((uint16_t)(record + EUROPEAN_NATION_GOLD),
+                             data_long((uint16_t)(record + EUROPEAN_NATION_GOLD)) - price36);
+            picked = random_up_to(2);
+            unit = (int16_t)CALLF(europe_create_unit, selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked)));
             if (unit >= 0) {
                 first = unit;
                 uint8_t next = (uint8_t)CALLF(europe_random_immigrant, 0);
@@ -237,9 +228,9 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
 
     /* the colonists on the docks (the experts after the others) */
     for (int16_t pass = 0; pass < 2; pass++) {
-        first = ai_stack_at(europe, europe);
-        for (unit = first; unit >= 0; unit = ai_next_on_tile(unit)) {
-            if (independence() || (int16_t)CALLF(unit_job, U16(unit)) < 0)
+        first = stack_at(europe, europe);
+        for (unit = first; unit >= 0; unit = next_unit_on_tile(unit)) {
+            if (independence_declared() || (int16_t)CALLF(unit_job, U16(unit)) < 0)
                 continue;
             if (expert(unit) != (pass != 0))
                 continue;
@@ -250,20 +241,20 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             {
                 int16_t is_expert = expert(unit);
                 int arm;
-                if ((int8_t)data_byte(AI_CARGO_NEEDS + MUSKETS) > 0 && random((int16_t)(is_expert + 1)) == 0)
+                if ((int8_t)data_byte(AI_CARGO_NEEDS + MUSKETS) > 0 && random_up_to((int16_t)(is_expert + 1)) == 0)
                     arm = 1;
                 else
-                    arm = expansion != 0 && random((int16_t)(is_expert + 2)) == 0 && (int16_t)data_word(TURN) >= 100;
+                    arm = expansion != 0 && random_up_to((int16_t)(is_expert + 2)) == 0 && (int16_t)data_word(TURN) >= 100;
                 if (arm) {
                     price18 = (int16_t)(buy_price(MUSKETS) * 50);
-                    if (nrec_byte(NATION_MUSKETS_IN_EUROPE))
+                    if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE))
                         price18 = 0;
-                    if (gold() >= price18 && !holds_short) {
-                        if (nrec_byte(NATION_MUSKETS_IN_EUROPE))
-                            set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(nrec_byte(NATION_MUSKETS_IN_EUROPE) - 1));
+                    if (selected_nation_gold() >= price18 && !holds_short) {
+                        if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE))
+                            set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) - 1));
                         else
                             CALLF(european_market_record_purchase, MUSKETS, 50);
-                        add_gold(-price18);
+                        selected_nation_add_gold(-price18);
                         set_unit_byte(unit, UNIT_TYPE, SOLDIER);
                         swap_expert_to_docks(unit);
                         expansion = 0;
@@ -274,9 +265,9 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
                         price18 = (int16_t)(buy_price(HORSES) * 50);
                         if (nrec_word(NATION_HORSES_IN_EUROPE) >= 50)
                             price18 = 0;
-                        if (gold() < price18)
+                        if (selected_nation_gold() < price18)
                             continue;
-                        add_gold(-price18);
+                        selected_nation_add_gold(-price18);
                         set_unit_byte(unit, UNIT_TYPE, DRAGOON);
                         if (nrec_word(NATION_HORSES_IN_EUROPE) >= 50)
                             set_nrec_word(NATION_HORSES_IN_EUROPE, (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) - 50));
@@ -289,16 +280,16 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             /* a pioneer */
             if (unit_type_of(unit) != COLONIST)
                 goto missionary;
-            if ((int16_t)(expansion - built(nation, PIONEER)) <= 0 || random(2) != 0 || settle != 0)
+            if ((int16_t)(expansion - nation_unit_type_count(nation, PIONEER)) <= 0 || random_up_to(2) != 0 || settle != 0)
                 goto missionary;
-            if ((int16_t)data_word(TURN) >= 100 && built(nation, PIONEER) >= random(2))
+            if ((int16_t)data_word(TURN) >= 100 && nation_unit_type_count(nation, PIONEER) >= random_up_to(2))
                 continue;
-            if (expert(unit) && random(4) != 0)
+            if (expert(unit) && random_up_to(4) != 0)
                 continue;
             price18 = (int16_t)(buy_price(TOOLS) * 100);
-            if (gold() < price18)
+            if (selected_nation_gold() < price18)
                 goto missionary;
-            add_gold(-price18);
+            selected_nation_add_gold(-price18);
             CALLF(european_market_record_purchase, TOOLS, 100);
             set_unit_byte(unit, UNIT_TYPE, PIONEER);
             settle |= expansion;
@@ -307,59 +298,59 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             adjust_need(TOOLS, -1);
             continue;
         missionary:
-            if (unit_type_of(unit) != COLONIST || built(nation, MISSIONARY) != 0 || (int16_t)data_word(TURN) <= 50)
+            if (unit_type_of(unit) != COLONIST || nation_unit_type_count(nation, MISSIONARY) != 0 || (int16_t)data_word(TURN) <= 50)
                 continue;
-            if ((int16_t)data_word(TURN) >= 200 && random(3) != 0)
+            if ((int16_t)data_word(TURN) >= 200 && random_up_to(3) != 0)
                 continue;
             if ((int16_t)data_word(TURN) % 7 != 0)
                 continue;
-            if (expert(unit) && random(7) != 0)
+            if (expert(unit) && random_up_to(7) != 0)
                 continue;
             set_unit_byte(unit, UNIT_TYPE, MISSIONARY);
             set_data_byte((uint16_t)(NATION_UNIT_TYPE_COUNTS + nation * 0x13 + MISSIONARY),
-                          (uint8_t)(built(nation, MISSIONARY) + 1));
+                          (uint8_t)(nation_unit_type_count(nation, MISSIONARY) + 1));
         }
     }
 
     /* soldiers recruited to fill the ships' holds */
     int16_t soldiers = (int16_t)CALLF(unit_stack_total, U16(first), STACK_SOLDIERS);
     int16_t largest = 0, room = 0;
-    if (independence())
+    if (independence_declared())
         soldiers = (int16_t)(soldiers + CALLF(unit_stack_total, U16(first), STACK_ARTILLERY));
-    if (soldiers != 0 && !holds_short && !no_recruits && !independence()) {
+    if (soldiers != 0 && !holds_short && !no_recruits && !independence_declared()) {
         largest = (int16_t)CALLF(unit_stack_total, U16(first), STACK_LARGEST_HOLDS);
         room = (int16_t)(largest - soldiers);
         if ((int16_t)data_word(TURN) > 80) {
             /* the muskets and horses kept are evened out */
-            while ((uint16_t)(nrec_byte(NATION_MUSKETS_IN_EUROPE) + 1) < (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) / 50)) {
+            while ((uint16_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) + 1) < (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) / 50)) {
                 set_nrec_word(NATION_HORSES_IN_EUROPE, (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) - 50));
-                set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(nrec_byte(NATION_MUSKETS_IN_EUROPE) + 1));
+                set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) + 1));
             }
-            while ((uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) / 50 + 1) < nrec_byte(NATION_MUSKETS_IN_EUROPE)) {
-                set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(nrec_byte(NATION_MUSKETS_IN_EUROPE) - 1));
+            while ((uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) / 50 + 1) < selected_nation_byte(NATION_MUSKETS_IN_EUROPE)) {
+                set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) - 1));
                 set_nrec_word(NATION_HORSES_IN_EUROPE, (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) + 50));
             }
         }
         if (artillery == 0 && largest >= 6) {
             if ((int16_t)data_word(TURN) >= 40)
                 price36 = (int16_t)((10 - data_byte(DIFFICULTY)) * 100);
-            if (nrec_byte(EUROPEAN_NATION_AI_COUNTDOWNS)) {
-                set_nrec_byte(EUROPEAN_NATION_AI_COUNTDOWNS, (uint8_t)(nrec_byte(EUROPEAN_NATION_AI_COUNTDOWNS) - 1));
+            if (selected_nation_byte(EUROPEAN_NATION_AI_COUNTDOWNS)) {
+                set_nrec_byte(EUROPEAN_NATION_AI_COUNTDOWNS, (uint8_t)(selected_nation_byte(EUROPEAN_NATION_AI_COUNTDOWNS) - 1));
                 price36 = 0;
             }
             int16_t price = price36;
-            if (gold() >= price) {
+            if (selected_nation_gold() >= price) {
                 unit = (int16_t)CALLF(unit_create, ARTILLERY, U16(nation), U16(europe), U16(europe));
                 if (unit >= 0) {
                     room--;
-                    add_gold(-price);
+                    selected_nation_add_gold(-price);
                 }
             }
         }
         int16_t recruited;
         do {
             recruited = 0;
-            uint16_t record = nation_rec();
+            uint16_t record = selected_nation_record();
             int32_t divisor = -1 - (int32_t)(int16_t)data_word((uint16_t)(record + NATION_CROSSES_NEEDED));
             int16_t base = (int16_t)(((data_byte((uint16_t)(record + NATION_RECRUIT_BASE)) + 7) << 1) -
                                      (data_byte(DIFFICULTY) & 0xfe));
@@ -370,24 +361,24 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
                                                                   U16((uint32_t)divisor >> 16));
             int16_t price = (int16_t)(base + quotient);
             price36 = price;
-            if (nrec_byte(NATION_MUSKETS_IN_EUROPE) == 0) {
+            if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE) == 0) {
                 price = (int16_t)(price + buy_price(MUSKETS) * 50);
                 price36 = price;
             }
             if ((int16_t)data_word(TURN) >= 100)
                 price36 = (int16_t)(price36 + difficulty_discount(price));
-            if (gold() < price36)
+            if (selected_nation_gold() < price36)
                 break;
-            picked = random(2);
-            unit = (int16_t)CALLF(europe_create_unit, nrec_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked)));
+            picked = random_up_to(2);
+            unit = (int16_t)CALLF(europe_create_unit, selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked)));
             if (unit < 0)
                 goto ships;
             if (unit_type_of(unit) == SOLDIER || unit_type_of(unit) == DRAGOON) {
-                if (nrec_byte(NATION_MUSKETS_IN_EUROPE) == 0) {
+                if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE) == 0) {
                     price36 = (int16_t)(price36 + (int16_t)(buy_price(MUSKETS) * -50));
                     CALLF(european_market_record_sale, MUSKETS, 50);
                 } else
-                    set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(nrec_byte(NATION_MUSKETS_IN_EUROPE) + 1));
+                    set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) + 1));
             } else if (unit_type_of(unit) == PIONEER) {
                 price36 = (int16_t)(price36 + (int16_t)((int16_t)CALLF(european_market_sell_price, TOOLS) * -100));
                 CALLF(european_market_record_sale, TOOLS, 100);
@@ -397,11 +388,11 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
                 set_unit_byte(unit, UNIT_TYPE, SOLDIER);
                 swap_expert_to_docks(unit);
             }
-            add_gold(-price36);
-            if (nrec_byte(NATION_MUSKETS_IN_EUROPE) == 0)
+            selected_nation_add_gold(-price36);
+            if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE) == 0)
                 CALLF(european_market_record_purchase, MUSKETS, 50);
             else
-                set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(nrec_byte(NATION_MUSKETS_IN_EUROPE) - 1));
+                set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) - 1));
             if (college && unit_byte(unit, UNIT_SPECIALTY) != VETERAN_SOLDIER && veteran_roll(nation))
                 set_unit_byte(unit, UNIT_SPECIALTY, VETERAN_SOLDIER);
             price18 = (int16_t)(buy_price(HORSES) * 50);
@@ -409,8 +400,8 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
                 price18 = (int16_t)(price18 + difficulty_discount(price18));
             if (nrec_word(NATION_HORSES_IN_EUROPE) >= 50)
                 price18 = 0;
-            if (gold() >= price18)
-                add_gold(-price18);
+            if (selected_nation_gold() >= price18)
+                selected_nation_add_gold(-price18);
             set_unit_byte(unit, UNIT_TYPE, DRAGOON);
             if (nrec_word(NATION_HORSES_IN_EUROPE) >= 50)
                 set_nrec_word(NATION_HORSES_IN_EUROPE, (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) - 50));
@@ -427,12 +418,12 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
 ships:;
     /* the ships unload, load what the colonies want and sail: one at a time, the one whose holds
      * fit the soldiers first */
-    int16_t enough = stat(EUROPE_UNIT_COUNTS, nation) ? stat(EUROPE_UNIT_COUNTS, nation) : 0;
+    int16_t enough = nation_statistic(EUROPE_UNIT_COUNTS, nation) ? nation_statistic(EUROPE_UNIT_COUNTS, nation) : 0;
     enough = (int16_t)(enough + (data_byte(TURN) & 1));
     int16_t sailed;
     do {
         sailed = 0;
-        for (unit = ai_stack_at(europe, europe); !sailed && unit >= 0; unit = ai_next_on_tile(unit)) {
+        for (unit = stack_at(europe, europe); !sailed && unit >= 0; unit = next_unit_on_tile(unit)) {
             if ((unit_byte(unit, UNIT_STATUS) & UNIT_STATUS_DAMAGED) && unit_type_of(unit) != ARTILLERY)
                 continue;
             if (!is_ship_type(unit_type_of(unit)))
@@ -444,7 +435,7 @@ ships:;
                     set_data_word(HOLD_AMOUNT, CALLF(unit_cargo_amount, U16(unit), 0));
                     set_data_word(HOLD_AMOUNT, (uint16_t)((int16_t)(data_word(HOLD_AMOUNT) + 0x31) / 50));
                     set_nrec_byte(NATION_MUSKETS_IN_EUROPE,
-                                  (uint8_t)(nrec_byte(NATION_MUSKETS_IN_EUROPE) + (uint8_t)data_word(HOLD_AMOUNT)));
+                                  (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) + (uint8_t)data_word(HOLD_AMOUNT)));
                     CALLF(unit_unload_hold, U16(unit), 0);
                 } else if (cargo == HORSES) {
                     CALLF(unit_unload_hold, U16(unit), 0);
@@ -462,7 +453,7 @@ ships:;
             }
             for (int16_t cargo = MUSKETS; cargo >= 0; cargo--) {
                 if (unit_type_byte(unit_type_of(unit), UNIT_TYPE_CARGO) == unit_byte(unit, UNIT_CARGO_COUNT) ||
-                    holds_short || stat(NATION_COLONY_COUNTS, nation) == 0)
+                    holds_short || nation_statistic(NATION_COLONY_COUNTS, nation) == 0)
                     break;
                 if (need(cargo) < (int8_t)enough && !no_recruits)
                     continue;
@@ -473,7 +464,7 @@ ships:;
                         continue;
                 }
                 price18 = (int16_t)(buy_price((uint16_t)cargo) * (int16_t)data_word(HOLD_AMOUNT));
-                if (gold() < price18)
+                if (selected_nation_gold() < price18)
                     continue;
                 CALLF(european_market_buy, U16(unit), U16(cargo), 100);
                 adjust_need(cargo, -1);

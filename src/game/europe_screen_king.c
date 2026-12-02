@@ -6,18 +6,13 @@
 #include "game.h"
 #include "lift.h"
 #include "europe_screen.h"
+#include "helpers.h"
 
 /* ---- helpers ---- */
 
-static int is_human(int16_t nation)
-{
-    return nation < EUROPEAN_NATION_COUNT &&
-           data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0;
-}
-
 static uint8_t difficulty(void) { return data_byte(DIFFICULTY); }
 
-static uint16_t record_field(uint16_t field) { return (uint16_t)(europe_nation_record() + field); }
+static uint16_t record_field(uint16_t field) { return (uint16_t)(selected_nation_record() + field); }
 static uint8_t record_byte(uint16_t field) { return data_byte(record_field(field)); }
 static void set_record_byte(uint16_t field, uint8_t value) { set_data_byte(record_field(field), value); }
 static uint16_t record_word(uint16_t field) { return data_word(record_field(field)); }
@@ -33,26 +28,6 @@ static void set_record_gold(int32_t gold)
     set_record_word(EUROPEAN_NATION_GOLD + 2, (uint16_t)((uint32_t)gold >> 16));
 }
 
-static int16_t random_number(int16_t low, int16_t high)
-{
-    return (int16_t)call_far_function(random_between, 2, (uint16_t)low, (uint16_t)high);
-}
-
-static int has_father(int16_t nation, int father)
-{
-    return call_far_function(nation_has_founding_father, 2, (uint16_t)nation, (uint16_t)father) != 0;
-}
-
-/* message_load of a GAME.TXT section: the message, or a null pointer. */
-static FarPointer load_message(uint16_t section)
-{
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    call_far_function(message_load, 0);
-    return far_pointer(DX, AX);
-}
-
 /* message_show of a GAME.TXT section: the answer. */
 static int16_t show_message(uint16_t section)
 {
@@ -60,11 +35,6 @@ static int16_t show_message(uint16_t section)
     BX = GAME_TEXT_FILE;
     DX = 0;
     return (int16_t)call_far_function(message_show, 0);
-}
-
-static void free_message(FarPointer message)
-{
-    call_far_function_popping(memory_free, 2, message.offset, message.segment);
 }
 
 static void add_element(FarPointer message, FarPointer text, uint16_t line)
@@ -85,17 +55,6 @@ static void set_menu_options(FarPointer message, int list)
     set_far_word(message, 0x22, 8);
 }
 
-static FarPointer table_string(uint16_t index)
-{
-    call_far_function(string_table_entry_far, 1, index);
-    return far_pointer_result();
-}
-
-static void set_message_number(uint16_t slot, int32_t number)
-{
-    call_far_function(message_set_number, 3, slot, (uint16_t)number, (uint16_t)((uint32_t)number >> 16));
-}
-
 /* "<name> |   (Cost: <price>)" into text (the train and purchase menus' lines); `name` is already
  * there; num: a buffer for the number. */
 static void append_cost(uint16_t text, uint16_t num, uint16_t separator, int16_t price)
@@ -109,12 +68,6 @@ static void append_cost(uint16_t text, uint16_t num, uint16_t separator, int16_t
     call_far_function(text_append_table_string, 2, text, data_word(LABEL_COST_END));
 }
 
-static uint16_t unit_type_word(int type, uint16_t field)
-{
-    return data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + field));
-}
-
-static uint16_t specialty_expert_name(int specialty) { return data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_EXPERT_NAME)); }
 static int16_t expert_price(int specialty) { return (int16_t)data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_EXPERT_PRICE)); }
 
 /* ---- the Royal University ---- */
@@ -139,7 +92,7 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
     AX = (uint16_t)count;
     call_far_function_popping(sort_keys_with_bytes, 4, keys, SS, specialties, SS);
     for (;;) {
-        message = load_message(KING_RECRUIT_SECTION);
+        message = load_game_message(KING_RECRUIT_SECTION);
         if (far_pointer_is_null(message))
             break;
         set_menu_options(message, 1);
@@ -153,7 +106,7 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
             if (page * PER_PAGE > index || (page + 1) * PER_PAGE <= index)
                 continue;
             WB(SS, text, 0);
-            call_far_function(text_append_table_string, 2, text, specialty_expert_name(specialty));
+            call_far_function(text_append_table_string, 2, text, job_expert_name(specialty));
             int16_t price = expert_price(specialty);
             append_cost(text, num, COST_SEPARATOR, price);
             add_element(message, far_pointer(SS, text), (uint16_t)(specialty + 2));
@@ -164,7 +117,7 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
             add_element(message, table_string(data_word(LABEL_MORE)), MENU_NEXT_PAGE);
         set_data_word(MESSAGE_HELP_AVAILABLE, 1);
         int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
-        free_message(message);
+        free_memory(message);
         message = far_pointer(0, 0);
         if (choice < 2)
             break;
@@ -189,7 +142,7 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
         break;
     }
     if (!far_pointer_is_null(message))
-        free_message(message);
+        free_memory(message);
     SP = saved;
     return_nothing();
 }
@@ -200,7 +153,7 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
  * by a tax rise; at 60% or more, no (KINGNO). */
 LIFTED_FAR_UNCHECKED(king_demand_tax_increase) /* void (void) */
 {
-    int human = is_human(europe_nation());
+    int human = is_human_european(europe_nation());
     if ((int8_t)record_byte(EUROPEAN_NATION_TAX_RATE) >= 60) {
         if (human)
             show_message(KING_NO_SECTION);
@@ -263,7 +216,7 @@ LIFTED_FAR(europe_random_immigrant) /* char (int any) */
     int16_t tries = 0, result;
     int16_t nation = europe_nation();
     if (!arg_far(0)) {
-        int16_t level = is_human(nation) ? difficulty() : 1;
+        int16_t level = is_human_european(nation) ? difficulty() : 1;
         int16_t r = random_number(1, 15);
         level++;
         if ((level + 2) >> 1 >= r) {
@@ -361,7 +314,7 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
             set_data_word(MESSAGE_ADVISOR, 2);
             section = RECRUIT_SECTION;
         }
-        message = load_message(section);
+        message = load_game_message(section);
         if (far_pointer_is_null(message))
             break;
         set_menu_options(message, !is_free && !chosen);
@@ -377,14 +330,14 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
             if (specialty == NO_SPECIALTY)
                 specialty = FREE_COLONIST;
             WB(SS, text, 0);
-            call_far_function(text_append_table_string, 2, text, specialty_expert_name(specialty));
+            call_far_function(text_append_table_string, 2, text, job_expert_name(specialty));
             add_element(message, far_pointer(SS, text), (uint16_t)(i + 1));
             if (record_gold() < price)
                 disable_element(message, (uint16_t)(i + 1));
         }
         set_data_word(MESSAGE_HELP_REQUESTED, 0);
         int16_t choice;
-        if (is_human(europe_nation())) {
+        if (is_human_european(europe_nation())) {
             set_data_word(MESSAGE_HELP_AVAILABLE, 1);
             choice = (int16_t)(call_far_function(message_run, 2, message.offset, message.segment) - 1);
         } else {
@@ -420,7 +373,7 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
     }
     set_data_word(MESSAGE_ADVISOR, 0xffff);
     if (!far_pointer_is_null(message))
-        free_message(message);
+        free_memory(message);
     SP = saved;
     return_nothing();
 }
@@ -436,7 +389,7 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
     FarPointer message = far_pointer(0, 0);
     for (;;) {
         set_data_word(MESSAGE_ADVISOR, 2);
-        message = load_message(PURCHASE_SECTION);
+        message = load_game_message(PURCHASE_SECTION);
         if (far_pointer_is_null(message))
             break;
         set_menu_options(message, 1);
@@ -456,7 +409,7 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
         }
         set_data_word(MESSAGE_HELP_AVAILABLE, 1);
         int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
-        free_message(message);
+        free_memory(message);
         message = far_pointer(0, 0);
         if (choice < 2)
             break;
@@ -490,7 +443,7 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
     }
     set_data_word(MESSAGE_ADVISOR, 0xffff);
     if (!far_pointer_is_null(message))
-        free_message(message);
+        free_memory(message);
     SP = saved;
     return_nothing();
 }
@@ -533,7 +486,7 @@ LIFTED_FAR(nation_crosses_needed) /* int (int nation, int *change) */
     if (total > 4000)
         total = 4000;
     int16_t needed = total;
-    if (!is_human(europe_nation()))
+    if (!is_human_european(europe_nation()))
         needed = (int16_t)((int16_t)((8 - difficulty()) * total) >> 3);
     if (europe_nation() == 0)
         needed = (int16_t)((int16_t)(needed << 1) / 3);
@@ -547,7 +500,7 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
 {
     int16_t at_peace = 0, at_war = 0, their_factor = 0, our_factor = 0;
     int16_t nation = europe_nation();
-    if (!is_human(nation) || has_father(nation, BENJAMIN_FRANKLIN) ||
+    if (!is_human_european(nation) || has_father(nation, BENJAMIN_FRANKLIN) ||
         (int16_t)((difficulty() + 2) * (int16_t)data_word(TURN)) < 800) {
         return_nothing();
         return;
@@ -642,7 +595,7 @@ LIFTED_FAR_UNCHECKED(king_raise_tax) /* int (void) */
         period -= 3;
     if ((int16_t)data_word(YEAR) > 1750)
         period -= 3;
-    int16_t level = is_human(nation) ? (int16_t)(difficulty() - 2) : 0;
+    int16_t level = is_human_european(nation) ? (int16_t)(difficulty() - 2) : 0;
     period = (int16_t)(period - 2 * level);
     if ((int16_t)data_word(TURN) % period || (int8_t)record_byte(EUROPEAN_NATION_TAX_RATE) > 85) {
         AX = 0;
@@ -737,7 +690,7 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
     set_record_word(EUROPEAN_NATION_CROSSES, (uint16_t)crosses);
     SP = saved;
     if (crosses > needed) {
-        if (is_human(nation)) {
+        if (is_human_european(nation)) {
             call_far_function(music_set_next_mood, 1, 2);
             if (!data_word(BACKGROUND_MUSIC_ON))
                 call_far_function(music_change_mood, 1, 2);
@@ -753,11 +706,11 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
             int16_t unit = (int16_t)call_far_function(europe_create_unit, 1, (uint16_t)specialty);
             if (unit >= 0) {
                 call_far_function(unit_move_to_bottom_of_stack, 1, (uint16_t)unit);
-                if (is_human(nation)) {
+                if (is_human_european(nation)) {
                     if (specialty == NO_SPECIALTY)
                         specialty = FREE_COLONIST;
                     call_far_function(message_set_table_string, 2, 0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
-                    call_far_function(message_set_table_string, 2, 1, specialty_expert_name(specialty));
+                    call_far_function(message_set_table_string, 2, 1, job_expert_name(specialty));
                     call_far_function(message_show_with_advisor, 2, UNREST_SECTION, 4);
                     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) &&
                         !(data_byte(HEADER_TUTORIAL_SHOWN_2) & TUTORIAL_IMMIGRANT)) {
@@ -768,7 +721,7 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
                 set_record_byte(EUROPEAN_NATION_FLAGS, (uint8_t)(record_byte(EUROPEAN_NATION_FLAGS) | EUROPEAN_NATION_FLAG_IMMIGRATED));
             }
         }
-        if (is_human(europe_nation())) {
+        if (is_human_european(europe_nation())) {
             int16_t first = europe_first_unit();
             if (call_far_function(unit_stack_total, 2, (uint16_t)first, STACK_LARGEST_HOLDS))
                 set_data_word(EUROPE_HUMAN_HAS_SHIP, 1);
@@ -789,7 +742,7 @@ LIFTED_FAR(european_nations_init) /* void (void) */
         call_far_function(european_nation_select, 1, (uint16_t)nation);
         set_record_byte(EUROPEAN_NATION_FLAGS, 0);
         set_record_gold(0);
-        if (is_human(europe_nation())) {
+        if (is_human_european(europe_nation())) {
             if (difficulty() == 0)
                 set_record_gold(1000);
             else if (difficulty() == 1)
@@ -821,7 +774,7 @@ LIFTED_FAR(european_nations_init) /* void (void) */
         set_record_byte(EUROPEAN_NATION_DOCK_RECRUITS + 1,
                         (uint8_t)call_far_function(europe_random_immigrant, 1, difficulty() < 3));
         set_record_byte(EUROPEAN_NATION_DOCK_RECRUITS + 2, (uint8_t)call_far_function(europe_random_immigrant, 1, 1));
-        if (is_human(europe_nation())) {
+        if (is_human_european(europe_nation())) {
             if (difficulty() == 0) {
                 set_record_byte(EUROPEAN_NATION_DOCK_RECRUITS, MASTER_CARPENTER);
                 set_record_byte(EUROPEAN_NATION_DOCK_RECRUITS + 1, EXPERT_FARMER);

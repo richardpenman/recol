@@ -6,24 +6,25 @@
  * cycling held), shown whole, and stays until a key or a click: the reports themselves wait for the
  * player (LIFTED_FAR_UNCHECKED), the parts they draw with are checked. */
 #include "reports.h"
+#include "helpers.h"
 
 /* REPORTn.PIK on the screen surface, its palette set (or the screen filled when it is missing). */
 LIFTED_FAR(report_load_background) /* void (int n) */
 {
     enum { NAME = 0x50, SAVED_CYCLING = 0x52, PALETTE = 0x352 };
     frame_enter(0x352);
-    CF(crt_strcpy, lea(NAME), REPORT_PICTURE_NAME);
-    append_number(lea(NAME), frame_arg(0));
-    if (CF(picture_load, lea(NAME), SURFACE_ARGS(SCREEN_SURFACE), 0, lea(PALETTE), SS)) {
+    CF(crt_strcpy, local_address(NAME), REPORT_PICTURE_NAME);
+    append_number(local_address(NAME), frame_arg(0));
+    if (CF(picture_load, local_address(NAME), SURFACE_ARGS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
         AX = (uint16_t)((AX & 0xff00) | 0x22);
         call_far_function_popping(surface_fill, 4, SURFACE_ARGS(SCREEN_SURFACE));
     } else {
-        slw(SAVED_CYCLING, data_word(PALETTE_CYCLING));
+        set_local_word(SAVED_CYCLING, data_word(PALETTE_CYCLING));
         set_data_word(PALETTE_CYCLING, 0);
         AX = 0x98;
         DX = 0x64;
-        call_far_function_popping(palette_write_range, 2, lea(PALETTE), SS);
-        AX = lw(SAVED_CYCLING);
+        call_far_function_popping(palette_write_range, 2, local_address(PALETTE), SS);
+        AX = local_word(SAVED_CYCLING);
         set_data_word(PALETTE_CYCLING, AX);
     }
     frame_leave();
@@ -103,104 +104,104 @@ LIFTED_FAR_UNCHECKED(report_indian_advisor) /* void (int nation) */
     uint16_t nation = frame_arg(0);
     CF(report_load_background, 1);
     draw_table_string_centred(data_word(LABEL_INDIAN_ADVISER_REPORT), 0, 0x140, 5, 0x90);
-    slw(LEFT, 10);
-    slw(TOP, 0x19);
-    for (slw(TRIBE, 0); li(TRIBE) < 8; lw_add(TRIBE, 1)) {
-        CF(tribe_select, lw(TRIBE));
-        slw(NATION, data_word(SELECTED_TRIBE_NATION));
-        if (!(CF(nation_relation, nation, lw(NATION)) & RELATION_MET) && !(tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_EXTINCT))
+    set_local_word(LEFT, 10);
+    set_local_word(TOP, 0x19);
+    for (set_local_word(TRIBE, 0); local_int(TRIBE) < 8; local_word_add(TRIBE, 1)) {
+        CF(tribe_select, local_word(TRIBE));
+        set_local_word(NATION, data_word(SELECTED_TRIBE_NATION));
+        if (!(CF(nation_relation, nation, local_word(NATION)) & RELATION_MET) && !(tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_EXTINCT))
             continue;
-        slw(X, lw(LEFT));
-        slw(Y, lw(TOP));
-        slw(MOOD, CF(percent_quarter, CF(tribe_alarm, lw(TRIBE), nation)));
-        AX = CF(tribe_alarm, lw(TRIBE), nation);
-        slw(ALARM_STEP, (int16_t)(AX - li(MOOD) * 0x19) / 5);
-        if (li(MOOD) > 0)
-            slw(ALARM_STEP, 4 - li(ALARM_STEP));
-        slw(ALARM_STEP, CF(clamp, lw(ALARM_STEP), 0, 4));
-        slw(MOOD_SHOWN, lw(MOOD));
-        slw(NO_PEACE, 0);
-        if (!(CF(nation_relation, nation, lw(NATION)) & RELATION_PEACE)) {
-            slw(NO_PEACE, 1);
-            slw(MOOD_SHOWN, 4);
+        set_local_word(X, local_word(LEFT));
+        set_local_word(Y, local_word(TOP));
+        set_local_word(MOOD, CF(percent_quarter, CF(tribe_alarm, local_word(TRIBE), nation)));
+        AX = CF(tribe_alarm, local_word(TRIBE), nation);
+        set_local_word(ALARM_STEP, (int16_t)(AX - local_int(MOOD) * 0x19) / 5);
+        if (local_int(MOOD) > 0)
+            set_local_word(ALARM_STEP, 4 - local_int(ALARM_STEP));
+        set_local_word(ALARM_STEP, CF(clamp, local_word(ALARM_STEP), 0, 4));
+        set_local_word(MOOD_SHOWN, local_word(MOOD));
+        set_local_word(NO_PEACE, 0);
+        if (!(CF(nation_relation, nation, local_word(NATION)) & RELATION_PEACE)) {
+            set_local_word(NO_PEACE, 1);
+            set_local_word(MOOD_SHOWN, 4);
         }
         if (tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_EXTINCT)
-            slw(MOOD, 3);
-        draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(lw(MOOD) + 0x72), li(X), li(Y));
-        lw_add(X, 0x14);
-        lw_add(Y, 3);
-        slb(COLOUR, data_byte((uint16_t)(NATION_COLORS + lw(NATION))));
-        if (lw(NATION) == 10)
-            slb(COLOUR, 0xc);
-        text_clear(lea(TEXT));
-        append_table_string(lea(TEXT), CF(nation_people_name, lw(NATION)));
-        append_colon(lea(TEXT));
+            set_local_word(MOOD, 3);
+        draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(local_word(MOOD) + 0x72), local_int(X), local_int(Y));
+        local_word_add(X, 0x14);
+        local_word_add(Y, 3);
+        set_local_byte(COLOUR, data_byte((uint16_t)(NATION_COLORS + local_word(NATION))));
+        if (local_word(NATION) == 10)
+            set_local_byte(COLOUR, 0xc);
+        text_clear(local_address(TEXT));
+        append_table_string(local_address(TEXT), CF(nation_people_name, local_word(NATION)));
+        append_colon(local_address(TEXT));
         int extinct = (tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_EXTINCT) != 0;
         if (extinct)
-            append_table_string(lea(TEXT), data_word(LABEL_EXTINCT));
-        slw(X, draw_shadowed(lea(TEXT), lw(X), lw(Y), lb(COLOUR), extinct));
+            append_table_string(local_address(TEXT), data_word(LABEL_EXTINCT));
+        set_local_word(X, draw_shadowed(local_address(TEXT), local_word(X), local_word(Y), local_byte(COLOUR), extinct));
         if (tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_EXTINCT) {
-            lw_add(TOP, 0x15);  /* (the next tribe shown lower) */
+            local_word_add(TOP, 0x15);  /* (the next tribe shown lower) */
             continue;
         }
         uint16_t level_names = (uint16_t)(TRIBE_LEVEL_NAMES + tribe_byte(TRIBE_LEVEL) * TRIBE_LEVEL_NAMES_SIZE);
-        text_clear(lea(TEXT));
-        append_table_string(lea(TEXT), data_word(level_names));
-        slw(X, 0x136 - tiny_width(lea(TEXT)));
-        draw_shadowed(lea(TEXT), lw(X), lw(Y), lb(COLOUR), 0);
+        text_clear(local_address(TEXT));
+        append_table_string(local_address(TEXT), data_word(level_names));
+        set_local_word(X, 0x136 - tiny_width(local_address(TEXT)));
+        draw_shadowed(local_address(TEXT), local_word(X), local_word(Y), local_byte(COLOUR), 0);
         /* the next line: the settlements, the missions, the muskets, the horses */
-        slw(X, lw(LEFT) + 0x1e);
-        lw_add(Y, tiny_font_height() + 2);
-        slw(SETTLEMENTS, 0);
-        slw(MISSIONS, 0);
-        for (slw(I, 0); li(I) < (int16_t)data_word(VILLAGE_COUNT); lw_add(I, 1)) {
-            AX = lw(I);
-            if (data_byte((uint16_t)(VILLAGES + li(I) * VILLAGE_SIZE + VILLAGE_NATION)) != lb(NATION))
+        set_local_word(X, local_word(LEFT) + 0x1e);
+        local_word_add(Y, tiny_font_height() + 2);
+        set_local_word(SETTLEMENTS, 0);
+        set_local_word(MISSIONS, 0);
+        for (set_local_word(I, 0); local_int(I) < (int16_t)data_word(VILLAGE_COUNT); local_word_add(I, 1)) {
+            AX = local_word(I);
+            if (data_byte((uint16_t)(VILLAGES + local_int(I) * VILLAGE_SIZE + VILLAGE_NATION)) != local_byte(NATION))
                 continue;
-            CF(village_select, lw(I));
-            lw_add(SETTLEMENTS, 1);
+            CF(village_select, local_word(I));
+            local_word_add(SETTLEMENTS, 1);
             if ((data_byte((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_MISSION)) & 0xf) == (uint8_t)nation)
-                lw_add(MISSIONS, 1);
+                local_word_add(MISSIONS, 1);
         }
-        slw(MUSKET_COUNT, (int8_t)tribe_byte(TRIBE_MUSKETS));
-        for (slw(I, 0); li(I) < (int16_t)data_word(UNIT_COUNT); lw_add(I, 1)) {
-            uint16_t unit = (uint16_t)(UNITS + li(I) * UNIT_SIZE);
+        set_local_word(MUSKET_COUNT, (int8_t)tribe_byte(TRIBE_MUSKETS));
+        for (set_local_word(I, 0); local_int(I) < (int16_t)data_word(UNIT_COUNT); local_word_add(I, 1)) {
+            uint16_t unit = (uint16_t)(UNITS + local_int(I) * UNIT_SIZE);
             uint8_t type = data_byte((uint16_t)(unit + UNIT_TYPE));
-            if ((data_byte((uint16_t)(unit + UNIT_NATION)) & 0xf) == lb(NATION) &&
+            if ((data_byte((uint16_t)(unit + UNIT_NATION)) & 0xf) == local_byte(NATION) &&
                 (type == ARMED_BRAVE || type == MOUNTED_WARRIOR))
-                lw_add(MUSKET_COUNT, 1);
+                local_word_add(MUSKET_COUNT, 1);
         }
-        slw(MUSKET_COUNT, (int16_t)(li(MUSKET_COUNT) * 0x32));
-        text_clear(lea(TEXT));
-        append_number(lea(TEXT), lw(SETTLEMENTS));
-        append_space(lea(TEXT));
-        append_table_string(lea(TEXT), data_word((uint16_t)(level_names + (lw(SETTLEMENTS) == 1 ? 2 : 4))));
-        draw_tiny(lea(TEXT), lw(X), lw(Y), 0);
-        lw_add(X, 0x38);
-        if (lw(MISSIONS)) {
-            text_clear(lea(TEXT));
-            append_number(lea(TEXT), lw(MISSIONS));
-            append_space(lea(TEXT));
-            append_table_string(lea(TEXT), data_word(lw(MISSIONS) == 1 ? LABEL_MISSION : LABEL_MISSIONS));
-            draw_tiny(lea(TEXT), lw(X), lw(Y), 0);
+        set_local_word(MUSKET_COUNT, (int16_t)(local_int(MUSKET_COUNT) * 0x32));
+        text_clear(local_address(TEXT));
+        append_number(local_address(TEXT), local_word(SETTLEMENTS));
+        append_space(local_address(TEXT));
+        append_table_string(local_address(TEXT), data_word((uint16_t)(level_names + (local_word(SETTLEMENTS) == 1 ? 2 : 4))));
+        draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0);
+        local_word_add(X, 0x38);
+        if (local_word(MISSIONS)) {
+            text_clear(local_address(TEXT));
+            append_number(local_address(TEXT), local_word(MISSIONS));
+            append_space(local_address(TEXT));
+            append_table_string(local_address(TEXT), data_word(local_word(MISSIONS) == 1 ? LABEL_MISSION : LABEL_MISSIONS));
+            draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0);
         }
-        lw_add(X, 0x38);
-        if (lw(MUSKET_COUNT)) {
-            text_clear(lea(TEXT));
-            append_number(lea(TEXT), lw(MUSKET_COUNT));
-            append_space(lea(TEXT));
-            append_table_string(lea(TEXT), data_word((uint16_t)(CARGO_NAMES + 2 * MUSKETS)));
-            draw_tiny(lea(TEXT), lw(X), lw(Y), 0);
+        local_word_add(X, 0x38);
+        if (local_word(MUSKET_COUNT)) {
+            text_clear(local_address(TEXT));
+            append_number(local_address(TEXT), local_word(MUSKET_COUNT));
+            append_space(local_address(TEXT));
+            append_table_string(local_address(TEXT), data_word((uint16_t)(CARGO_NAMES + 2 * MUSKETS)));
+            draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0);
         }
-        lw_add(X, 0x38);
+        local_word_add(X, 0x38);
         if (tribe_byte(TRIBE_HORSE_HERDS)) {
-            text_clear(lea(TEXT));
-            append_number(lea(TEXT), (uint16_t)(int8_t)tribe_byte(TRIBE_HORSE_HERDS));
-            append_space(lea(TEXT));
-            append_table_string(lea(TEXT), data_word(LABEL_HORSE_HERDS));
-            draw_tiny(lea(TEXT), lw(X), lw(Y), 0);
+            text_clear(local_address(TEXT));
+            append_number(local_address(TEXT), (uint16_t)(int8_t)tribe_byte(TRIBE_HORSE_HERDS));
+            append_space(local_address(TEXT));
+            append_table_string(local_address(TEXT), data_word(LABEL_HORSE_HERDS));
+            draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0);
         }
-        lw_add(TOP, 0x15);
+        local_word_add(TOP, 0x15);
     }
     report_finish();
     SI = POP();
@@ -218,8 +219,8 @@ LIFTED_FAR_UNCHECKED(report_religious_advisor) /* void (int nation) */
     CF(european_nation_select, frame_arg(0));
     CF(report_load_background, 2);
     draw_table_string_centred(data_word(LABEL_RELIGIOUS_ADVISER_REPORT), 0, 0x140, 5, 0x90);
-    slw(X, 10);
-    slw(Y, 0x19);
+    set_local_word(X, 10);
+    set_local_word(Y, 0x19);
     uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     AX = 0x39;
     DX = data_word((uint16_t)(record + EUROPEAN_NATION_CROSSES_NEEDED));
@@ -227,9 +228,9 @@ LIFTED_FAR_UNCHECKED(report_religious_advisor) /* void (int nation) */
     call_far_function_popping(icon_row_draw, 6, 1, 0, 0, 0x12c, 0x19, 10);
     if (data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE) {
         record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
-        CF(crt_sprintf, lea(TEXT), REPORT_OF_FORMAT, data_word((uint16_t)(record + EUROPEAN_NATION_CROSSES)),
+        CF(crt_sprintf, local_address(TEXT), REPORT_OF_FORMAT, data_word((uint16_t)(record + EUROPEAN_NATION_CROSSES)),
            data_word((uint16_t)(record + EUROPEAN_NATION_CROSSES_NEEDED)));
-        draw_tiny(lea(TEXT), 10, 0x19, 0xf);
+        draw_tiny(local_address(TEXT), 10, 0x19, 0xf);
     }
     report_finish();
     frame_leave();
@@ -274,140 +275,140 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     CF(european_nation_select, nation);
     CF(report_load_background, 3);
     draw_table_string_centred(data_word(LABEL_CONTINENTAL_CONGRESS_ACTIVITIES), 0, 0x140, 5, 0x90);
-    slw(X, 4);
-    slw(Y, 0x19);
-    text_clear(lea(TEXT));
+    set_local_word(X, 4);
+    set_local_word(Y, 0x19);
+    text_clear(local_address(TEXT));
     uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)) {
-        append_table_string(lea(TEXT), data_word(LABEL_NEXT_CONGRESS_SESSION));
-        append_colon(lea(TEXT));
+        append_table_string(local_address(TEXT), data_word(LABEL_NEXT_CONGRESS_SESSION));
+        append_colon(local_address(TEXT));
         int16_t father = (int16_t)data_word((uint16_t)(record + EUROPEAN_NATION_FATHER_ELECTED));
         if (father >= 0) {
-            CF(text_append_open_parenthesis, lea(TEXT));
-            append_table_string(lea(TEXT), data_word((uint16_t)(FATHERS + father * FATHER_SIZE)));
-            CF(text_append_close_parenthesis, lea(TEXT));
+            CF(text_append_open_parenthesis, local_address(TEXT));
+            append_table_string(local_address(TEXT), data_word((uint16_t)(FATHERS + father * FATHER_SIZE)));
+            CF(text_append_close_parenthesis, local_address(TEXT));
         }
     } else if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INTERVENTION)) {
-        append_table_string(lea(TEXT), CF(nation_adjective, data_word(INTERVENTION_NATION)));
-        append_space(lea(TEXT));
-        append_table_string(lea(TEXT), data_word(LABEL_INTERVENTION));
-        append_colon(lea(TEXT));
+        append_table_string(local_address(TEXT), CF(nation_adjective, data_word(INTERVENTION_NATION)));
+        append_space(local_address(TEXT));
+        append_table_string(local_address(TEXT), data_word(LABEL_INTERVENTION));
+        append_colon(local_address(TEXT));
     }
-    slw(NEEDED, CF(nation_liberty_bells_needed, nation));
+    set_local_word(NEEDED, CF(nation_liberty_bells_needed, nation));
     record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     int16_t bells = (int16_t)data_word((uint16_t)(record + EUROPEAN_NATION_BELLS_TOWARD_FATHER));
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INTERVENTION)
-        slw(NEEDED, bells >= li(NEEDED) ? bells : li(NEEDED));
-    slw(HAVE, bells <= li(NEEDED) ? bells : li(NEEDED));
+        set_local_word(NEEDED, bells >= local_int(NEEDED) ? bells : local_int(NEEDED));
+    set_local_word(HAVE, bells <= local_int(NEEDED) ? bells : local_int(NEEDED));
     if (data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE) {
-        append_space(lea(TEXT));
-        CF(text_append_open_parenthesis, lea(TEXT));
-        append_number(lea(TEXT), (uint16_t)(lw(NEEDED) - lw(HAVE)));
-        append_space(lea(TEXT));
-        append_table_string(lea(TEXT), data_word(LABEL_WORD_IN));
-        append_space(lea(TEXT));
-        append_number(lea(TEXT), lw(NEEDED));
-        CF(text_append_close_parenthesis, lea(TEXT));
+        append_space(local_address(TEXT));
+        CF(text_append_open_parenthesis, local_address(TEXT));
+        append_number(local_address(TEXT), (uint16_t)(local_word(NEEDED) - local_word(HAVE)));
+        append_space(local_address(TEXT));
+        append_table_string(local_address(TEXT), data_word(LABEL_WORD_IN));
+        append_space(local_address(TEXT));
+        append_number(local_address(TEXT), local_word(NEEDED));
+        CF(text_append_close_parenthesis, local_address(TEXT));
     }
-    draw_tiny(lea(TEXT), lw(X), lw(Y), 0x92);
-    lw_add(Y, tiny_font_height() + 2);
+    draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
+    local_word_add(Y, tiny_font_height() + 2);
     AX = 0x3f;
-    DX = lw(NEEDED);
-    BX = lw(HAVE);
-    call_far_function_popping(icon_row_draw, 6, 1, 0, 0, 0x12c, lw(Y), lw(X));
-    slw(Y, lw(Y) + icon_height(0x3f) + 2);
+    DX = local_word(NEEDED);
+    BX = local_word(HAVE);
+    call_far_function_popping(icon_row_draw, 6, 1, 0, 0, 0x12c, local_word(Y), local_word(X));
+    set_local_word(Y, local_word(Y) + icon_height(0x3f) + 2);
     /* the rebels and the tories among the nation's people */
     uint8_t people = data_byte((uint16_t)(NATION_PEOPLE + nation));
-    slw(PEOPLE, people ? people : 1);
-    int32_t product = (int32_t)(int16_t)lw(PEOPLE) * (int16_t)data_word(REBEL_PERCENT);
-    slw(REBELS, call_far_function_popping(crt_long_divide, 4, (uint16_t)product, (uint16_t)(product >> 16), 0x64, 0));
-    slw(TORIES, lw(PEOPLE) - lw(REBELS));
-    text_clear(lea(TEXT));
-    append_table_string(lea(TEXT), data_word(LABEL_REBEL));
-    append_space(lea(TEXT));
-    append_table_string(lea(TEXT), data_word(LABEL_SENTIMENT));
-    append_colon(lea(TEXT));
-    append_number(lea(TEXT), data_word(REBEL_PERCENT));
-    CF(text_append_percent, lea(TEXT));
-    append_space(lea(TEXT));
-    append_space(lea(TEXT));
-    append_space(lea(TEXT));
-    append_table_string(lea(TEXT), data_word(LABEL_TORY));
-    append_space(lea(TEXT));
-    append_table_string(lea(TEXT), data_word(LABEL_SENTIMENT));
-    append_colon(lea(TEXT));
-    append_number(lea(TEXT), (uint16_t)(0x64 - data_word(REBEL_PERCENT)));
-    CF(text_append_percent, lea(TEXT));
-    lw_add(Y, 0xc);
-    draw_tiny(lea(TEXT), lw(X), lw(Y), 0x92);
-    slw(Y, tiny_font_height() + lw(Y) + 2);
+    set_local_word(PEOPLE, people ? people : 1);
+    int32_t product = (int32_t)(int16_t)local_word(PEOPLE) * (int16_t)data_word(REBEL_PERCENT);
+    set_local_word(REBELS, call_far_function_popping(crt_long_divide, 4, (uint16_t)product, (uint16_t)(product >> 16), 0x64, 0));
+    set_local_word(TORIES, local_word(PEOPLE) - local_word(REBELS));
+    text_clear(local_address(TEXT));
+    append_table_string(local_address(TEXT), data_word(LABEL_REBEL));
+    append_space(local_address(TEXT));
+    append_table_string(local_address(TEXT), data_word(LABEL_SENTIMENT));
+    append_colon(local_address(TEXT));
+    append_number(local_address(TEXT), data_word(REBEL_PERCENT));
+    CF(text_append_percent, local_address(TEXT));
+    append_space(local_address(TEXT));
+    append_space(local_address(TEXT));
+    append_space(local_address(TEXT));
+    append_table_string(local_address(TEXT), data_word(LABEL_TORY));
+    append_space(local_address(TEXT));
+    append_table_string(local_address(TEXT), data_word(LABEL_SENTIMENT));
+    append_colon(local_address(TEXT));
+    append_number(local_address(TEXT), (uint16_t)(0x64 - data_word(REBEL_PERCENT)));
+    CF(text_append_percent, local_address(TEXT));
+    local_word_add(Y, 0xc);
+    draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
+    set_local_word(Y, tiny_font_height() + local_word(Y) + 2);
     CF0(icon_rows_clear);
-    add_icon_row(0x7c, lw(REBELS));
-    add_icon_row(0x7d, lw(TORIES));
-    draw_icon_rows(lw(X), lw(Y), 0);
-    lw_add(Y, icon_height(0x7c) + 0xe);
+    add_icon_row(0x7c, local_word(REBELS));
+    add_icon_row(0x7d, local_word(TORIES));
+    draw_icon_rows(local_word(X), local_word(Y), 0);
+    local_word_add(Y, icon_height(0x7c) + 0xe);
     /* the forces */
-    slw(INTERVENTION_TOTAL, 0);
-    slw(REF_TOTAL, 0);
-    for (slw(I, 0); li(I) < 4; lw_add(I, 1)) {
-        lw_add(REF_TOTAL, data_word((uint16_t)(REF_UNIT_COUNTS + 2 * lw(I))));
-        lw_add(INTERVENTION_TOTAL, data_word((uint16_t)(INTERVENTION_UNIT_COUNTS + 2 * lw(I))));
+    set_local_word(INTERVENTION_TOTAL, 0);
+    set_local_word(REF_TOTAL, 0);
+    for (set_local_word(I, 0); local_int(I) < 4; local_word_add(I, 1)) {
+        local_word_add(REF_TOTAL, data_word((uint16_t)(REF_UNIT_COUNTS + 2 * local_word(I))));
+        local_word_add(INTERVENTION_TOTAL, data_word((uint16_t)(INTERVENTION_UNIT_COUNTS + 2 * local_word(I))));
     }
-    if (lw(REF_TOTAL)) {
-        text_clear(lea(TEXT));
-        append_table_string(lea(TEXT), CF(nation_original_adjective, nation));
-        append_space(lea(TEXT));
-        append_table_string(lea(TEXT), data_word(LABEL_EXPEDITIONARY_FORCE));
-        append_colon(lea(TEXT));
-        draw_tiny(lea(TEXT), lw(X), lw(Y), 0x92);
-        lw_add(Y, tiny_font_height() + 2);
+    if (local_word(REF_TOTAL)) {
+        text_clear(local_address(TEXT));
+        append_table_string(local_address(TEXT), CF(nation_original_adjective, nation));
+        append_space(local_address(TEXT));
+        append_table_string(local_address(TEXT), data_word(LABEL_EXPEDITIONARY_FORCE));
+        append_colon(local_address(TEXT));
+        draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
+        local_word_add(Y, tiny_font_height() + 2);
         CF0(icon_rows_clear);
         add_icon_row(unit_type_icon(REGULAR), data_word(REF_UNIT_COUNTS));
         add_icon_row(unit_type_icon(CAVALRY), data_word(REF_UNIT_COUNTS + 2));
         add_icon_row(unit_type_icon(ARTILLERY), data_word(REF_UNIT_COUNTS + 6));
         add_icon_row(unit_type_icon(MAN_O_WAR), data_word(REF_UNIT_COUNTS + 4));
-        draw_icon_rows(lw(X), lw(Y), 1);
-        lw_add(Y, icon_height(0x7c) + 0xe);
+        draw_icon_rows(local_word(X), local_word(Y), 1);
+        local_word_add(Y, icon_height(0x7c) + 0xe);
     }
-    if (lw(INTERVENTION_TOTAL)) {
-        text_clear(lea(TEXT));
-        append_table_string(lea(TEXT), CF(nation_adjective, data_word(INTERVENTION_NATION)));
-        append_space(lea(TEXT));
-        append_table_string(lea(TEXT), data_word(LABEL_INTERVENTION_FORCE));
-        append_colon(lea(TEXT));
-        draw_tiny(lea(TEXT), lw(X), lw(Y), 0x92);
-        lw_add(Y, tiny_font_height() + 2);
+    if (local_word(INTERVENTION_TOTAL)) {
+        text_clear(local_address(TEXT));
+        append_table_string(local_address(TEXT), CF(nation_adjective, data_word(INTERVENTION_NATION)));
+        append_space(local_address(TEXT));
+        append_table_string(local_address(TEXT), data_word(LABEL_INTERVENTION_FORCE));
+        append_colon(local_address(TEXT));
+        draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
+        local_word_add(Y, tiny_font_height() + 2);
         CF0(icon_rows_clear);
         add_icon_row(unit_type_icon(CONTINENTAL_ARMY), data_word(INTERVENTION_UNIT_COUNTS));
         add_icon_row(unit_type_icon(CONTINENTAL_CAVALRY), data_word(INTERVENTION_UNIT_COUNTS + 2));
         add_icon_row(unit_type_icon(ARTILLERY), data_word(INTERVENTION_UNIT_COUNTS + 6));
         add_icon_row(unit_type_icon(MAN_O_WAR), data_word(INTERVENTION_UNIT_COUNTS + 4));
-        draw_icon_rows(lw(X), lw(Y), 1);
-        lw_add(Y, icon_height(0x7c) + 0xe);
+        draw_icon_rows(local_word(X), local_word(Y), 1);
+        local_word_add(Y, icon_height(0x7c) + 0xe);
     }
     /* the founding fathers, 4 to a line */
-    text_clear(lea(TEXT));
-    append_table_string(lea(TEXT), data_word(LABEL_FOUNDING_FATHERS));
-    append_colon(lea(TEXT));
-    draw_tiny(lea(TEXT), lw(X), lw(Y), 0x92);
-    slw(FATHER_X, lw(X));
-    lw_add(Y, tiny_font_height() + 2);
-    slw(FATHER_Y, lw(Y));
-    slw(COLUMN, 0);
-    slw(ROWS, 0);
-    for (slw(I, 0); li(I) < FOUNDING_FATHER_COUNT; lw_add(I, 1)) {
-        if (!CF(nation_has_founding_father, nation, lw(I)))
+    text_clear(local_address(TEXT));
+    append_table_string(local_address(TEXT), data_word(LABEL_FOUNDING_FATHERS));
+    append_colon(local_address(TEXT));
+    draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
+    set_local_word(FATHER_X, local_word(X));
+    local_word_add(Y, tiny_font_height() + 2);
+    set_local_word(FATHER_Y, local_word(Y));
+    set_local_word(COLUMN, 0);
+    set_local_word(ROWS, 0);
+    for (set_local_word(I, 0); local_int(I) < FOUNDING_FATHER_COUNT; local_word_add(I, 1)) {
+        if (!CF(nation_has_founding_father, nation, local_word(I)))
             continue;
-        text_clear(lea(TEXT));
-        append_table_string(lea(TEXT), data_word((uint16_t)(FATHERS + li(I) * FATHER_SIZE)));
-        draw_tiny(lea(TEXT), lw(FATHER_X), lw(FATHER_Y), 0x61);
-        lw_add(FATHER_X, 0x4e);
-        lw_add(COLUMN, 1);
-        if (li(COLUMN) >= 4) {
-            slw(COLUMN, 0);
-            lw_add(ROWS, 1);
-            lw_add(FATHER_Y, tiny_font_height() + 2);
-            slw(FATHER_X, lw(X));
+        text_clear(local_address(TEXT));
+        append_table_string(local_address(TEXT), data_word((uint16_t)(FATHERS + local_int(I) * FATHER_SIZE)));
+        draw_tiny(local_address(TEXT), local_word(FATHER_X), local_word(FATHER_Y), 0x61);
+        local_word_add(FATHER_X, 0x4e);
+        local_word_add(COLUMN, 1);
+        if (local_int(COLUMN) >= 4) {
+            set_local_word(COLUMN, 0);
+            local_word_add(ROWS, 1);
+            local_word_add(FATHER_Y, tiny_font_height() + 2);
+            set_local_word(FATHER_X, local_word(X));
         }
     }
     report_finish();

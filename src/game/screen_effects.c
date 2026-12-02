@@ -42,13 +42,13 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
     PUSH(DI);
     PUSH(SI);
     int16_t frame = frame_int(0);
-    call_far_function(crt_strcpy, 2, lea(NAME), VOYAGE_PICTURE_PREFIX);
+    call_far_function(crt_strcpy, 2, local_address(NAME), VOYAGE_PICTURE_PREFIX);
     if (frame < 10)
-        call_far_function(crt_strcat, 2, lea(NAME), VOYAGE_PICTURE_ZERO);
-    call_far_function(text_append_number, 3, lea(NAME), SS, U16(frame));
+        call_far_function(crt_strcat, 2, local_address(NAME), VOYAGE_PICTURE_ZERO);
+    call_far_function(text_append_number, 3, local_address(NAME), SS, U16(frame));
     if (frame == 1)
         call_far_function(screen_clear, 0);
-    if (!call_far_function(picture_load, 8, lea(NAME), SURFACE_WORDS(SCREEN_SURFACE), 0, lea(PALETTE), SS)) {
+    if (!call_far_function(picture_load, 8, local_address(NAME), SURFACE_WORDS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
         AX = 0;
         DX = 0;
         BX = 0x140;
@@ -65,9 +65,9 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
             call_far_function(message_set_table_string, 2, 0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
             break;
         case 4:
-            WB(SS, lea(NAME), 0);
-            call_far_function(text_append_country_name, 3, nation, 0, lea(NAME));
-            call_far_function(message_set_string, 3, 0, lea(NAME), SS);
+            WB(SS, local_address(NAME), 0);
+            call_far_function(text_append_country_name, 3, nation, 0, local_address(NAME));
+            call_far_function(message_set_string, 3, 0, local_address(NAME), SS);
             call_far_function(text_file_read_section_line, 3, GAME_TEXT_FILE, MY_LEADER_SECTION, data_word(PLAYER_NATION));
             call_far_function(message_set_string, 3, 1, TEXT_FILE_LINE, DS);
             break;
@@ -76,17 +76,17 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
         set_data_word(MESSAGE_NEXT_FLAGS, (uint16_t)(data_word(MESSAGE_NEXT_FLAGS) | 0x20));
         set_data_word(MESSAGE_SHOW_LATER, 1);
         set_data_word(MESSAGE_GAME_STYLE, 0);
-        call_far_function(crt_strcpy, 2, lea(NAME), VOYAGE_TEXT_PREFIX);
-        call_far_function(text_append_number, 3, lea(NAME), SS, U16(frame));
+        call_far_function(crt_strcpy, 2, local_address(NAME), VOYAGE_TEXT_PREFIX);
+        call_far_function(text_append_number, 3, local_address(NAME), SS, U16(frame));
         uint16_t colour = data_word(MESSAGE_TEXT_COLORS), colour_2 = data_word(MESSAGE_TEXT_COLORS + 6);
         set_data_word(MESSAGE_TEXT_COLORS, 0xe);
         set_data_word(MESSAGE_TEXT_COLORS + 6, 0x36);
-        BX = lea(NAME);
+        BX = local_address(NAME);
         call_far_function(message_show_game_text, 0);
         set_data_word(MESSAGE_TEXT_COLORS, colour);
         set_data_word(MESSAGE_TEXT_COLORS + 6, colour_2);
         if (frame == 1)
-            call_far_function_popping(palette_set, 2, lea(PALETTE), SS);
+            call_far_function_popping(palette_set, 2, local_address(PALETTE), SS);
         call_far_function(screen_show_bytes, 1, 8);
     }
     set_data_word(MESSAGE_SHOW_LATER, 0);
@@ -109,7 +109,7 @@ LIFTED_FAR(music_piece_track) /* int (int piece) */
     uint16_t track = 0x25;
     if (piece >= 1 && piece <= 26)
         track = tracks[piece - 1] ? tracks[piece - 1] : (uint16_t)(piece + 0x1b);
-    slw(2, track);
+    set_local_word(2, track);
     frame_leave();
     result_word(track);
 }
@@ -132,43 +132,43 @@ LIFTED_FAR(music_update) /* void (void) */
     if ((on || data_word(MUSIC_PLAY_ONCE)) && !call_far_function(sound_driver_command, 1, 8)) {
         set_data_word(MUSIC_PLAY_ONCE, 0);
         if ((int16_t)data_word(MUSIC_REQUESTED_TRACK) >= 0) {
-            slw(TRACK, data_word(MUSIC_REQUESTED_TRACK));
+            set_local_word(TRACK, data_word(MUSIC_REQUESTED_TRACK));
             set_data_word(MUSIC_REQUESTED_TRACK, 0xffff);
         } else {
             call_far_function(random_reseed, 1, data_word(EXTRA_RANDOM_SEED));
             if (!(data_byte(HEADER_FLAGS) & 1)) {
-                slw(BASE, 1);
-                slw(RANGE, 0xc);
+                set_local_word(BASE, 1);
+                set_local_word(RANGE, 0xc);
                 if (!call_far_function(random_between, 2, 0, 8)) {
-                    slw(BASE, 0xd);
-                    slw(RANGE, 0xb);
+                    set_local_word(BASE, 0xd);
+                    set_local_word(RANGE, 0xb);
                 }
             } else {
-                slw(BASE, 0xd);
-                slw(RANGE, 6);
+                set_local_word(BASE, 0xd);
+                set_local_word(RANGE, 6);
                 if (!call_far_function(random_between, 2, 0, 4)) {
-                    slw(BASE, 1);
-                    slw(RANGE, 0xc);
+                    set_local_word(BASE, 1);
+                    set_local_word(RANGE, 0xc);
                 }
             }
             if (data_byte(DEMONSTRATION_MODE)) {
-                slw(BASE, 1);
-                slw(RANGE, 0x18);
+                set_local_word(BASE, 1);
+                set_local_word(RANGE, 0x18);
             }
             uint16_t playing = data_word(MUSIC_TRACK);
             switch (data_word(MUSIC_NEXT_MOOD)) {
-            case 1: slw(BASE, 1); slw(RANGE, 7); break;
-            case 2: slw(BASE, 8); slw(RANGE, 5); break;
-            case 3: slw(BASE, 0xd); slw(RANGE, 6); break;
-            case 4: slw(BASE, 0x13); slw(RANGE, 4); break;
-            case 5: if (playing != 0x33) { slw(BASE, 0x17); slw(RANGE, 1); } break;
-            case 6: if (playing != 0x35) { slw(BASE, 0x19); slw(RANGE, 1); } break;
-            case 7: if (playing != 0x36) { slw(BASE, 0x1a); slw(RANGE, 1); } break;
+            case 1: set_local_word(BASE, 1); set_local_word(RANGE, 7); break;
+            case 2: set_local_word(BASE, 8); set_local_word(RANGE, 5); break;
+            case 3: set_local_word(BASE, 0xd); set_local_word(RANGE, 6); break;
+            case 4: set_local_word(BASE, 0x13); set_local_word(RANGE, 4); break;
+            case 5: if (playing != 0x33) { set_local_word(BASE, 0x17); set_local_word(RANGE, 1); } break;
+            case 6: if (playing != 0x35) { set_local_word(BASE, 0x19); set_local_word(RANGE, 1); } break;
+            case 7: if (playing != 0x36) { set_local_word(BASE, 0x1a); set_local_word(RANGE, 1); } break;
             }
             do {
-                slw(PIECE, call_far_function(random_between, 2, 0, (uint16_t)(lw(RANGE) - 1)) + lw(BASE));
-                slw(TRACK, call_far_function(music_piece_track, 1, lw(PIECE)));
-            } while (data_word(MUSIC_TRACK) == lw(TRACK));
+                set_local_word(PIECE, call_far_function(random_between, 2, 0, (uint16_t)(local_word(RANGE) - 1)) + local_word(BASE));
+                set_local_word(TRACK, call_far_function(music_piece_track, 1, local_word(PIECE)));
+            } while (data_word(MUSIC_TRACK) == local_word(TRACK));
             call_far_function(random_reseed, 1, data_word(GAME_RANDOM_SEED));
             if (data_word(MUSIC_NEXT_MOOD) == 0) {
                 /* (the mood of the piece chosen) */
@@ -176,7 +176,7 @@ LIFTED_FAR(music_update) /* void (void) */
                     {6, 1}, {0xc, 2}, {0x12, 3}, {0x16, 4}, {0x18, 5}, {0x19, 6}};
                 uint16_t mood = 7;
                 for (int i = 5; i >= 0; i--)
-                    if (li(PIECE) <= moods[i].up_to)
+                    if (local_int(PIECE) <= moods[i].up_to)
                         mood = moods[i].mood;
                 set_data_word(MUSIC_NEXT_MOOD, mood);
             }
@@ -184,7 +184,7 @@ LIFTED_FAR(music_update) /* void (void) */
             set_data_word(MUSIC_NEXT_MOOD, data_word(MUSIC_MOOD_AFTER));
             set_data_word(MUSIC_MOOD_AFTER, 0);
         }
-        AX = lw(TRACK);
+        AX = local_word(TRACK);
         set_data_word(MUSIC_TRACK, AX);
         call_far_function(sound_command, 0);
     }
@@ -295,10 +295,10 @@ LIFTED_FAR(surface_copy_enlarged_dithered) /* void (Surface from, Surface to, in
     uint16_t bx = 0, cx = 0;
     for (;;) {
         cx = width;
-        slw(WRITTEN, 0);
+        set_local_word(WRITTEN, 0);
         if ((RB(SS, rows_argument) & 3) == 0) {
             bx = (uint16_t)(bx + 0xd);
-            slw(ROW_DITHER, 0);
+            set_local_word(ROW_DITHER, 0);
         }
         do {
             al = RB(from.segment, si++);
@@ -308,23 +308,23 @@ LIFTED_FAR(surface_copy_enlarged_dithered) /* void (Surface from, Surface to, in
             WB(to.segment, di, al);
             hd_plain(&mem[LIN(to.segment, di)], 1);
             di++;
-            slw(WRITTEN, lw(WRITTEN) + 1);
+            set_local_word(WRITTEN, local_word(WRITTEN) + 1);
             dl = (uint8_t)~dl;
             if (dl) {
                 if ((di & 3) == 0) {
                     bx = (uint16_t)(bx + 0x11);
-                    slw(ROW_DITHER, lw(ROW_DITHER) + 0x11);
+                    set_local_word(ROW_DITHER, local_word(ROW_DITHER) + 0x11);
                 }
                 al = dither(al, (uint8_t)bx, RW(SS, rows_argument), di);
                 WB(to.segment, di, al);
                 hd_plain(&mem[LIN(to.segment, di)], 1);
                 di++;
-                slw(WRITTEN, lw(WRITTEN) + 1);
+                set_local_word(WRITTEN, local_word(WRITTEN) + 1);
             }
         } while (--cx);
-        bx = (uint16_t)(bx - lw(ROW_DITHER));
+        bx = (uint16_t)(bx - local_word(ROW_DITHER));
         si = (uint16_t)(si - width);
-        di = (uint16_t)(di - lw(WRITTEN) + to_width);
+        di = (uint16_t)(di - local_word(WRITTEN) + to_width);
         if (ah) {
             dh = (uint8_t)~dh;
             if (dh)
@@ -383,7 +383,7 @@ LIFTED_FAR_CHECKED_WHEN(first_event_show, first_event_was_seen((int16_t)arg_far(
 {
     frame_enter(2);
     int16_t event = frame_int(0);
-    slw(2, 1);
+    set_local_word(2, 1);
     if (event > 0) {
         if (call_far_function(first_event_seen, 1, U16(event))) {
             frame_leave();
@@ -405,8 +405,8 @@ LIFTED_FAR_CHECKED_WHEN(first_event_show, first_event_was_seen((int16_t)arg_far(
     case 6: call_far_function(music_play_track, 1, 0x39); break;
     case 9: call_far_function(music_change_mood, 1, 2); break;
     }
-    slw(2, call_far_function(woodcut_show, 1, U16(event)));
-    uint16_t shown = lw(2);
+    set_local_word(2, call_far_function(woodcut_show, 1, U16(event)));
+    uint16_t shown = local_word(2);
     frame_leave();
     result_word(shown);
 }

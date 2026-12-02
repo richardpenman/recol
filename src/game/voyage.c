@@ -2,12 +2,7 @@
  * VOYAGE_FRAME_TICKS, until the last, a key or a click. */
 #include "game.h"
 #include "lift.h"
-
-static uint32_t clock_now(void)
-{
-    uint16_t low = call_far_function(clock_ticks, 0);
-    return low | (uint32_t)DX << 16;
-}
+#include "helpers.h"
 
 static void quit_if_requested(void)
 {

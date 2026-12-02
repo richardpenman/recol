@@ -8,6 +8,7 @@
  * or a river add, the special resource's bonus, the expert's), then the move cost and the defence
  * bonus. Waits for a key or a click: not checked. */
 #include "pedia.h"
+#include "helpers.h"
 
 /* The text of a job's line: "Farmer: 3" in the highlight colour, then "    Plow/River: +1". */
 static int16_t draw_yield(uint16_t text, int16_t job, uint8_t yield, int16_t x, int16_t y)
@@ -20,7 +21,7 @@ static int16_t draw_yield(uint16_t text, int16_t job, uint8_t yield, int16_t x, 
         amount++;
     if (job == 5)
         amount = (uint16_t)(amount << 1);
-    text_number(text, amount);
+    append_number(text, amount);
     x = (int16_t)tiny_text_colored(text, x, (int16_t)(y + 6), highlight_colour());
     text_clear(text);
     text_spaces(text, 4);
@@ -29,7 +30,7 @@ static int16_t draw_yield(uint16_t text, int16_t job, uint8_t yield, int16_t x, 
     text_table_string(text, data_word(LABEL_RIVER));
     text_call(text_append_colon, text);
     text_call(text_append_plus, text);
-    text_number(text, (uint16_t)((job == 5) + (job == 4) + 1));
+    append_number(text, (uint16_t)((job == 5) + (job == 4) + 1));
     return (int16_t)tiny_text_colored(text, x, (int16_t)(y + 6), text_colour());
 }
 
@@ -49,15 +50,15 @@ static int16_t draw_resource_bonus(uint16_t text, int16_t resource, int16_t job,
     text_call(text_append_colon, text);
     if (bonus < 0) {
         text_call(text_append_times, text);
-        text_number(text, 2);
+        append_number(text, 2);
     } else {
         if (job == 5)
             bonus = (int16_t)(bonus << 1);
         text_call(text_append_plus, text);
-        text_number(text, (uint16_t)bonus);
+        append_number(text, (uint16_t)bonus);
         if (job == 8 || job == 0) {
             call_far_function(crt_strcat, 2, text, PEDIA_SLASH_2);
-            text_number(text, (uint16_t)(bonus << 1));
+            append_number(text, (uint16_t)(bonus << 1));
         }
     }
     return (int16_t)tiny_text_colored(text, x, (int16_t)(y + 6), highlight_colour());
@@ -72,10 +73,10 @@ static int16_t draw_expert_bonus(uint16_t text, int16_t job, int16_t x, int16_t 
     text_call(text_append_colon, text);
     if (job == 0 || job == 8) {
         text_call(text_append_plus, text);
-        text_number(text, 3);
+        append_number(text, 3);
     } else {
         text_call(text_append_times, text);
-        text_number(text, 2);
+        append_number(text, 2);
     }
     return (int16_t)tiny_text_colored(text, x, (int16_t)(y + 6), text_colour());
 }
@@ -190,21 +191,21 @@ LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void (int terrain) */
     text_clear(text);
     text_table_string(text, data_word(LABEL_MOVE_COST));
     text_call(text_append_colon, text);
-    text_number(text, data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + TERRAIN_TYPE_MOVE_COST)));
+    append_number(text, data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + TERRAIN_TYPE_MOVE_COST)));
     text_spaces(text, 4);
     text_table_string(text, data_word(LABEL_DEFENCE_BONUS));
     text_call(text_append_colon, text);
     text_call(text_append_plus, text);
-    text_number(text, (uint16_t)(0x19 * data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + TERRAIN_TYPE_DEFENCE))));
+    append_number(text, (uint16_t)(0x19 * data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + TERRAIN_TYPE_DEFENCE))));
     text_call(text_append_percent, text);
     tiny_text_colored(text, x, (int16_t)(line_y + 6), text_colour());
     line_y = (int16_t)(line_y + 0x17);
     y = line_y < picture_bottom ? picture_bottom : line_y;
 
     call_far_function(crt_strcpy, 2, text, PEDIA_SECTION_TERRAIN);
-    text_number(text, (uint16_t)terrain);
+    append_number(text, (uint16_t)terrain);
     set_data_word(MESSAGE_NEXT_Y, (uint16_t)y);
     call_far_function(message_set_string, 3, 0, name, SS);
     pedia_show_page_text(text);
-    pedia_frame_leave();
+    frame_leave();
 }

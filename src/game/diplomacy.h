@@ -2,13 +2,7 @@
 #ifndef RECOL_DIPLOMACY_H
 #define RECOL_DIPLOMACY_H
 
-#include "ai.h"
-
-/* A European nation played by a human. */
-static inline int is_human_european(int16_t nation)
-{
-    return nation < EUROPEAN_NATION_COUNT && is_human_player(nation);
-}
+#include "helpers.h"
 
 /* The original's frame (its locals and saved registers, below the saved BP): the stack pointer
  * set where the original's calls are made from, so that callees reading what the stack holds
@@ -19,11 +13,6 @@ static inline uint16_t frame_open(uint16_t bytes)
     SP = (uint16_t)(SP - 2 - bytes);
     return saved;
 }
-
-/* A far function's argument n (and its change in place) once its frame has moved the stack
- * pointer: from the stack pointer at the entry. */
-static inline uint16_t entry_arg(uint16_t entry, int n) { return RW(SS, (uint16_t)(entry + 4 + 2 * n)); }
-static inline void set_entry_arg(uint16_t entry, int n, uint16_t value) { WW(SS, (uint16_t)(entry + 4 + 2 * n), value); }
 
 /* What nations_update_relations will do for two nations: 0 nothing, else the section of the news
  * it shows (and waits): with NATION_RANK_ORDER as it is, or as european_nations_rank may leave it

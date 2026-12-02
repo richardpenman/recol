@@ -13,6 +13,7 @@
 #include "game.h"
 #include "lift.h"
 #include "platform/platform.h"
+#include "helpers.h"
 
 /* The 4 sides of a tile: north, east, south, west (signed bytes). */
 enum {
@@ -72,13 +73,10 @@ enum {
     RIVERS_MAX_ZOOM = 3,
 };
 
-static int16_t word_at(uint16_t offset) { return (int16_t)data_word(offset); }
 /* (drawn at full size to be reduced to a tile size between the original levels, zoom.c: all of
  * zoom 0's details) */
-static int16_t zoom(void) { return zoom_full_size() ? 0 : word_at(VIEW_ZOOM); }
-static int16_t row_length(void) { return word_at(VIEW_DRAW_WIDTH); }
-static int8_t table_byte(uint16_t table, int i) { return (int8_t)data_byte((uint16_t)(table + i)); }
-static int16_t absolute(int16_t value) { return (int16_t)(value > 0 ? value : -value); }
+static int16_t zoom(void) { return zoom_full_size() ? 0 : data_int(VIEW_ZOOM); }
+static int16_t row_length(void) { return data_int(VIEW_DRAW_WIDTH); }
 
 /* The offset from the drawn tile to a neighbour (dx and dy -1 to 1) in the layers. */
 static uint16_t neighbour_offset(int8_t dx, int8_t dy)
@@ -94,7 +92,7 @@ static uint8_t layer_byte(uint16_t pointer, uint16_t offset) { return far_byte(d
 static uint8_t shown_type(uint8_t terrain)
 {
     uint8_t type = terrain & TERRAIN_TYPE_MASK;
-    switch (word_at(VIEW_HIDDEN_TERRAIN)) {
+    switch (data_int(VIEW_HIDDEN_TERRAIN)) {
     case 2:
         if (type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC)
             type = (uint8_t)((type & 7) | TERRAIN_FIRST_FORESTED);
@@ -116,10 +114,6 @@ static uint8_t unforested_type_shown(uint8_t terrain)
     return shown_type(type);
 }
 
-static int is_water_type(uint8_t type) { return type == TERRAIN_OCEAN || type == TERRAIN_SEA_LANE; }
-
-static int is_forested(uint8_t type) { return type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC; }
-
 /* Whether the nation drawn for has not seen a tile (with these visibility bits). */
 static int unseen(uint8_t visibility)
 {
@@ -132,10 +126,10 @@ static int unseen(uint8_t visibility)
 static void draw_phys0_sprite(uint16_t sprite)
 {
     FarPointer sheet = data_far_pointer(PHYS0_SPRITES);
-    int16_t x = word_at(DRAW_TILE_PIXEL_X), y = word_at(DRAW_TILE_PIXEL_Y);
+    int16_t x = data_int(DRAW_TILE_PIXEL_X), y = data_int(DRAW_TILE_PIXEL_Y);
     AX = sprite;
     BX = BACKGROUND_SURFACE;
-    if (word_at(VIEW_SPRITE_SCALE) >= FULL_SIZE) {
+    if (data_int(VIEW_SPRITE_SCALE) >= FULL_SIZE) {
         DX = (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_X) + x - SPRITE_CENTRE_X);
         call_far_function_popping(sprite_draw, 3, (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_Y) + y - SPRITE_BOTTOM_Y),
                                   sheet.offset, sheet.segment);
@@ -151,7 +145,7 @@ static void draw_phys0_sprite(uint16_t sprite)
 static void draw_terrain_sprite(uint16_t sprite, int behind)
 {
     FarPointer sheet = data_far_pointer(TERRAIN_SPRITES);
-    int16_t x = word_at(DRAW_TILE_PIXEL_X), y = word_at(DRAW_TILE_PIXEL_Y);
+    int16_t x = data_int(DRAW_TILE_PIXEL_X), y = data_int(DRAW_TILE_PIXEL_Y);
     if (zoom() == 0)
         call_far_function(behind ? terrain_tile_draw_behind : terrain_tile_draw, 6, sheet.offset, sheet.segment,
                           sprite, BACKGROUND_SURFACE,
@@ -247,8 +241,8 @@ static uint16_t neighbour_flags(uint8_t flags, int16_t max_zoom)
 static int within_small_view(int16_t x, int16_t y)
 {
     uint16_t radius = data_word(VIEW_SMALL);
-    return call_far_function(map_offset_within_radius, 3, (uint16_t)absolute((int16_t)(x - word_at(VIEW_CENTRE_X))),
-                             (uint16_t)absolute((int16_t)(y - word_at(VIEW_CENTRE_Y))), radius) != 0;
+    return call_far_function(map_offset_within_radius, 3, (uint16_t)abs16((int16_t)(x - data_int(VIEW_CENTRE_X))),
+                             (uint16_t)abs16((int16_t)(y - data_int(VIEW_CENTRE_Y))), radius) != 0;
 }
 
 /* map_tile_draw_neighbour_edges: at each side where the neighbour's terrain differs, its
@@ -263,9 +257,9 @@ static void draw_neighbour_edges(int tile_hidden, int tile_is_water, int water_e
     set_data_word(DRAW_TILE_PARITY, 0);
     for (int side = 0; side < SIDE_COUNT; side++) {
         int8_t dx = table_byte(SIDE_DX, side), dy = table_byte(SIDE_DY, side);
-        int16_t x = (int16_t)(word_at(DRAW_TILE_X) + dx), y = (int16_t)(word_at(DRAW_TILE_Y) + dy);
+        int16_t x = (int16_t)(data_int(DRAW_TILE_X) + dx), y = (int16_t)(data_int(DRAW_TILE_Y) + dy);
         int off_map = !is_inner_tile(x, y);
-        if (word_at(VIEW_SMALL))
+        if (data_int(VIEW_SMALL))
             off_map |= !within_small_view(x, y);
         uint16_t offset = neighbour_offset(dx, dy);
         uint8_t type = unforested_type_shown(layer_byte(DRAW_TILE_TERRAIN, offset));
@@ -275,7 +269,7 @@ static void draw_neighbour_edges(int tile_hidden, int tile_is_water, int water_e
         if (is_water_type(type) && !tile_is_water) {
             for (int i = DIRECTION_COUNT - 1; is_water_type(type) && i >= 0; i--) {
                 int16_t nx = (int16_t)(x + table_byte(DIRECTION_DX, i)), ny = (int16_t)(y + table_byte(DIRECTION_DY, i));
-                if ((i & 1) || nx < 0 || ny < 0 || nx >= word_at(MAP_WIDTH) || ny >= word_at(MAP_HEIGHT))
+                if ((i & 1) || nx < 0 || ny < 0 || nx >= data_int(MAP_WIDTH) || ny >= data_int(MAP_HEIGHT))
                     continue;
                 type = unforested_type_shown((uint8_t)call_far_function(map_terrain, 2, (uint16_t)nx, (uint16_t)ny));
             }
@@ -295,7 +289,7 @@ static void draw_neighbour_edges(int tile_hidden, int tile_is_water, int water_e
 static void draw_special_resource(int not_in_small_view)
 {
     uint16_t resource = call_far_function(map_special_resource, 2, data_word(DRAW_TILE_X), data_word(DRAW_TILE_Y));
-    if (resource != NO_RESOURCE && !(not_in_small_view && word_at(VIEW_SMALL)))
+    if (resource != NO_RESOURCE && !(not_in_small_view && data_int(VIEW_SMALL)))
         draw_phys0_sprite((uint16_t)(resource + SPRITE_SPECIAL_RESOURCE));
 }
 
@@ -346,7 +340,7 @@ static void draw_coast(uint8_t water, uint8_t rivers)
                 draw_phys0_sprite((uint16_t)(mouth + side));
         }
     }
-    if (zoom() == 0 && !word_at(VIEW_SMALL))
+    if (zoom() == 0 && !data_int(VIEW_SMALL))
         draw_special_resource(0);
 }
 
@@ -411,13 +405,13 @@ static void draw_terrain_tile(int hidden)
         uint16_t sides = side_neighbours(DRAW_TILE_TERRAIN, RIVERS_MAX_ZOOM, has_any_bits, TERRAIN_RIVER);
         draw_phys0_sprite((uint16_t)(sprite + (sides ? sides : ALL_SIDES)));
     }
-    if (zoom() == 0 && !word_at(VIEW_HIDDEN_TERRAIN)) {
+    if (zoom() == 0 && !data_int(VIEW_HIDDEN_TERRAIN)) {
         draw_special_resource(1);
-        if (has_rumour(word_at(DRAW_TILE_X), word_at(DRAW_TILE_Y)))
+        if (has_rumour(data_int(DRAW_TILE_X), data_int(DRAW_TILE_Y)))
             draw_phys0_sprite(SPRITE_RUMOUR);
     }
     if ((data_byte(DRAW_TILE_FLAG_BITS) & (TILE_HAS_SETTLEMENT | TILE_ROAD)) && !coast &&
-        !word_at(VIEW_HIDDEN_TERRAIN)) {
+        !data_int(VIEW_HIDDEN_TERRAIN)) {
         uint16_t roads = neighbour_flags(TILE_HAS_SETTLEMENT | TILE_ROAD, ROADS_MAX_ZOOM);
         if (!roads)
             draw_phys0_sprite(SPRITE_ROAD_ALONE);
@@ -439,17 +433,17 @@ static void draw_terrain_tile(int hidden)
 
 int terrain_beyond_map_shown(void)
 {
-    return wide_map_mode() && !word_at(VIEW_SMALL) && (word_at(VIEW_MARGIN_X) || word_at(VIEW_MARGIN_Y));
+    return wide_map_mode() && !data_int(VIEW_SMALL) && (data_int(VIEW_MARGIN_X) || data_int(VIEW_MARGIN_Y));
 }
 
 /* The tiles of the whole view, the margins included (relative to the map). */
 static void view_with_margins(int16_t *left, int16_t *top, int16_t *right, int16_t *bottom)
 {
     int16_t tile = (int16_t)zoom_tile_pixels();
-    *left = (int16_t)(word_at(VIEW_LEFT) - word_at(VIEW_MARGIN_X));
-    *top = (int16_t)(word_at(VIEW_TOP) - word_at(VIEW_MARGIN_Y));
-    *right = (int16_t)(*left + (word_at(VIEW_PIXEL_WIDTH) + tile - 1) / tile - 1);
-    *bottom = (int16_t)(*top + (word_at(VIEW_PIXEL_HEIGHT) + tile - 1) / tile - 1);
+    *left = (int16_t)(data_int(VIEW_LEFT) - data_int(VIEW_MARGIN_X));
+    *top = (int16_t)(data_int(VIEW_TOP) - data_int(VIEW_MARGIN_Y));
+    *right = (int16_t)(*left + (data_int(VIEW_PIXEL_WIDTH) + tile - 1) / tile - 1);
+    *bottom = (int16_t)(*top + (data_int(VIEW_PIXEL_HEIGHT) + tile - 1) / tile - 1);
 }
 
 void terrain_beyond_map_extent(int16_t *left, int16_t *top, int16_t *right, int16_t *bottom)
@@ -458,13 +452,13 @@ void terrain_beyond_map_extent(int16_t *left, int16_t *top, int16_t *right, int1
         return;
     int16_t all_left, all_top, all_right, all_bottom;
     view_with_margins(&all_left, &all_top, &all_right, &all_bottom);
-    if (*left == word_at(VIEW_LEFT))
+    if (*left == data_int(VIEW_LEFT))
         *left = all_left;
-    if (*top == word_at(VIEW_TOP))
+    if (*top == data_int(VIEW_TOP))
         *top = all_top;
-    if (*right == word_at(VIEW_RIGHT))
+    if (*right == data_int(VIEW_RIGHT))
         *right = all_right;
-    if (*bottom == word_at(VIEW_BOTTOM))
+    if (*bottom == data_int(VIEW_BOTTOM))
         *bottom = all_bottom;
 }
 
@@ -472,9 +466,9 @@ enum { BEYOND_UNEXPLORED, BEYOND_OCEAN, BEYOND_SEA_LANE, BEYOND_KINDS, BEYOND_MA
 
 static int beyond_kind(int16_t x, int16_t y)
 {
-    if (word_at(MAP_LARGE))     /* (its layers hold the drawn area only) */
+    if (data_int(MAP_LARGE))     /* (its layers hold the drawn area only) */
         return BEYOND_OCEAN;
-    int16_t width = word_at(MAP_WIDTH), height = word_at(MAP_HEIGHT);
+    int16_t width = data_int(MAP_WIDTH), height = data_int(MAP_HEIGHT);
     int16_t nearest_x = x < 1 ? 1 : x > width - 2 ? (int16_t)(width - 2) : x;
     int16_t nearest_y = y < 1 ? 1 : y > height - 2 ? (int16_t)(height - 2) : y;
     uint16_t at = (uint16_t)(nearest_y * width + nearest_x);
@@ -493,7 +487,7 @@ static void draw_beyond_map(int16_t left, int16_t top, int16_t right, int16_t bo
     if (first_x == left && first_y == top && last_x == right && last_y == bottom)
         return;
     Surface surface = surface_record(DS, BACKGROUND_SURFACE);
-    int16_t tile_width = word_at(VIEW_TILE_PIXELS_COPY), tile_height = word_at(VIEW_TILE_PIXELS);
+    int16_t tile_width = data_int(VIEW_TILE_PIXELS_COPY), tile_height = data_int(VIEW_TILE_PIXELS);
     if (!surface.host || tile_width > BEYOND_MAX_TILE || tile_height > BEYOND_MAX_TILE)
         return;
     uint8_t pictures[BEYOND_KINDS][BEYOND_MAX_TILE * BEYOND_MAX_TILE];
@@ -503,8 +497,8 @@ static void draw_beyond_map(int16_t left, int16_t top, int16_t right, int16_t bo
         for (int16_t x = first_x; x <= last_x; x++) {
             if (x >= left && x <= right && y >= top && y <= bottom)
                 continue;
-            int at_x = (word_at(VIEW_MARGIN_X) + x - word_at(VIEW_LEFT)) * tile_width;
-            int at_y = (word_at(VIEW_MARGIN_Y) + y - word_at(VIEW_TOP)) * tile_height;
+            int at_x = (data_int(VIEW_MARGIN_X) + x - data_int(VIEW_LEFT)) * tile_width;
+            int at_y = (data_int(VIEW_MARGIN_Y) + y - data_int(VIEW_TOP)) * tile_height;
             int kind = beyond_kind(x, y);
             if (!drawn[kind]) {
                 /* drawn once, at the surface's top left (redrawn after), and kept */
@@ -559,24 +553,24 @@ static void draw_terrain(int16_t x, int16_t y, int16_t width, int16_t nation, in
 {
     set_data_byte(DRAW_VISIBILITY_MASK, nation >= 0 ? (uint8_t)(1u << ((nation + 4) & 31)) : 0);
     call_far_function(map_view_layout, 0);
-    if (word_at(VIEW_RIGHT) < x || word_at(VIEW_BOTTOM) < y)
+    if (data_int(VIEW_RIGHT) < x || data_int(VIEW_BOTTOM) < y)
         return;
     int16_t right = (int16_t)(width + x - 1), bottom = (int16_t)(height + y - 1);
-    if (right > word_at(VIEW_RIGHT))
-        right = word_at(VIEW_RIGHT);
-    if (x < word_at(VIEW_LEFT))
-        x = word_at(VIEW_LEFT);
-    if (bottom > word_at(VIEW_BOTTOM))
-        bottom = word_at(VIEW_BOTTOM);
-    if (y < word_at(VIEW_TOP))
-        y = word_at(VIEW_TOP);
+    if (right > data_int(VIEW_RIGHT))
+        right = data_int(VIEW_RIGHT);
+    if (x < data_int(VIEW_LEFT))
+        x = data_int(VIEW_LEFT);
+    if (bottom > data_int(VIEW_BOTTOM))
+        bottom = data_int(VIEW_BOTTOM);
+    if (y < data_int(VIEW_TOP))
+        y = data_int(VIEW_TOP);
     set_arg_far(1, (uint16_t)(bottom - y + 1));
-    int16_t column = (int16_t)(x - word_at(VIEW_LEFT)), row = (int16_t)(y - word_at(VIEW_TOP));
+    int16_t column = (int16_t)(x - data_int(VIEW_LEFT)), row = (int16_t)(y - data_int(VIEW_TOP));
 
     /* the first tile's bytes in the layers, and a row's length */
     FarPointer terrain, flags, visibility;
     uint16_t stride;
-    if (word_at(MAP_LARGE)) {
+    if (data_int(MAP_LARGE)) {
         /* the layers hold the drawn area only (from VIEW_DRAW_LEFT/TOP) */
         uint16_t first = (uint16_t)((row + 1) * row_length() + column + 1);
         terrain = far_pointer_add(data_far_pointer(MAP_TERRAIN_LAYER), first);
@@ -586,37 +580,37 @@ static void draw_terrain(int16_t x, int16_t y, int16_t width, int16_t nation, in
     } else {
         /* the whole map, from the first tile inside its edge */
         int16_t first_x = x < 1 ? 1 : x, first_y = y < 1 ? 1 : y;
-        uint16_t first = (uint16_t)(first_y * word_at(MAP_WIDTH) + first_x);
+        uint16_t first = (uint16_t)(first_y * data_int(MAP_WIDTH) + first_x);
         terrain = far_pointer_add(data_far_pointer(MAP_TERRAIN_LAYER), first);
         flags = far_pointer_add(data_far_pointer(MAP_FLAGS_LAYER), first);
         visibility = far_pointer_add(data_far_pointer(MAP_VISIBILITY_LAYER), first);
         stride = data_word(MAP_WIDTH);
     }
 
-    int16_t tile_width = word_at(VIEW_TILE_PIXELS_COPY), tile_height = word_at(VIEW_TILE_PIXELS);
+    int16_t tile_width = data_int(VIEW_TILE_PIXELS_COPY), tile_height = data_int(VIEW_TILE_PIXELS);
     int16_t distance_y = 0;
-    set_data_word(DRAW_TILE_PIXEL_Y, (uint16_t)((word_at(VIEW_MARGIN_Y) + row + 1) * tile_height - 1));
+    set_data_word(DRAW_TILE_PIXEL_Y, (uint16_t)((data_int(VIEW_MARGIN_Y) + row + 1) * tile_height - 1));
     for (int16_t ty = y; ty <= bottom; ty++) {
         set_data_word(DRAW_TILE_Y, (uint16_t)ty);
         set_draw_pointer(DRAW_TILE_TERRAIN, terrain);
         set_draw_pointer(DRAW_TILE_FLAGS, flags);
         set_draw_pointer(DRAW_TILE_VISIBILITY, visibility);
-        int inner_row = ty > 0 && ty < word_at(MAP_HEIGHT) - 1;
-        if (word_at(VIEW_SMALL))
-            distance_y = absolute((int16_t)(ty - word_at(VIEW_CENTRE_Y)));
+        int inner_row = ty > 0 && ty < data_int(MAP_HEIGHT) - 1;
+        if (data_int(VIEW_SMALL))
+            distance_y = abs16((int16_t)(ty - data_int(VIEW_CENTRE_Y)));
         set_data_word(DRAW_TILE_PARITY, 0);
         set_data_word(DRAW_TILE_PIXEL_X,
-                      (uint16_t)((word_at(VIEW_MARGIN_X) + column) * tile_width + (tile_width >> 1)));
+                      (uint16_t)((data_int(VIEW_MARGIN_X) + column) * tile_width + (tile_width >> 1)));
         for (int16_t tx = x; tx <= right; tx++) {
             set_data_word(DRAW_TILE_X, (uint16_t)tx);
-            int inner = inner_row && tx > 0 && tx < word_at(MAP_WIDTH) - 1;
+            int inner = inner_row && tx > 0 && tx < data_int(MAP_WIDTH) - 1;
             int hidden = !inner;
-            if (word_at(VIEW_SMALL))
+            if (data_int(VIEW_SMALL))
                 hidden |= !call_far_function(map_offset_within_radius, 3,
-                                             (uint16_t)absolute((int16_t)(tx - word_at(VIEW_CENTRE_X))),
+                                             (uint16_t)abs16((int16_t)(tx - data_int(VIEW_CENTRE_X))),
                                              (uint16_t)distance_y, data_word(VIEW_SMALL));
             draw_terrain_tile(hidden);
-            set_data_word(DRAW_TILE_PIXEL_X, (uint16_t)(word_at(DRAW_TILE_PIXEL_X) + word_at(VIEW_TILE_PIXELS_COPY)));
+            set_data_word(DRAW_TILE_PIXEL_X, (uint16_t)(data_int(DRAW_TILE_PIXEL_X) + data_int(VIEW_TILE_PIXELS_COPY)));
             if (inner) {
                 advance_draw_pointer(DRAW_TILE_TERRAIN, 1);
                 advance_draw_pointer(DRAW_TILE_FLAGS, 1);
@@ -624,7 +618,7 @@ static void draw_terrain(int16_t x, int16_t y, int16_t width, int16_t nation, in
             }
             set_data_byte(DRAW_TILE_PARITY, data_byte(DRAW_TILE_PARITY) ^ 1);
         }
-        set_data_word(DRAW_TILE_PIXEL_Y, (uint16_t)(word_at(DRAW_TILE_PIXEL_Y) + word_at(VIEW_TILE_PIXELS)));
+        set_data_word(DRAW_TILE_PIXEL_Y, (uint16_t)(data_int(DRAW_TILE_PIXEL_Y) + data_int(VIEW_TILE_PIXELS)));
         if (inner_row) {
             terrain.offset = (uint16_t)(terrain.offset + stride);
             flags.offset = (uint16_t)(flags.offset + stride);
@@ -656,133 +650,108 @@ LIFTED_FAR_POPPING(map_view_draw_terrain, 4) /* void (int x: AX, int y: DX, int 
  * they are checked when it runs (RECOL_ORIGINAL=map_view_draw_terrain: tests/verify_map_tiles.py).
  * Their frames are the originals' sizes. Near functions: AX, DX and the stack as noted. */
 
-static void tile_frame_enter(uint16_t size)
-{
-    PUSH(BP);
-    BP = SP;
-    SP = (uint16_t)(SP - size);
-}
-static void tile_frame_leave(void)
-{
-    SP = BP;
-    BP = POP();
-}
-static void tile_result(uint16_t value)
-{
-    AX = value;
-    lift_result_long = 0;
-    lift_result_byte = 0;
-    lift_result_void = 0;
-}
-static void tile_no_result(void)
-{
-    lift_result_long = 0;
-    lift_result_byte = 0;
-    return_nothing();
-}
-
 LIFTED_NEAR(map_tile_orthogonal_neighbours_with_flags) /* int (int flags in AX, int max_zoom in DX) */
 {
     uint16_t flags = AX;
     int16_t max_zoom = (int16_t)DX;
-    tile_frame_enter(2);
+    frame_enter(2);
     PUSH(AX);
     PUSH(SI);
     uint16_t found = side_neighbours(DRAW_TILE_FLAGS, max_zoom, has_any_bits, flags);
     SI = POP();
-    tile_frame_leave();
-    tile_result(found);
+    frame_leave();
+    result_word(found);
 }
 
 LIFTED_NEAR(map_tile_neighbours_with_terrain_bits) /* int (int bits in AX, int max_zoom in DX) */
 {
     uint16_t bits = AX;
     int16_t max_zoom = (int16_t)DX;
-    tile_frame_enter(2);
+    frame_enter(2);
     PUSH(AX);
     PUSH(SI);
     uint16_t found = side_neighbours(DRAW_TILE_TERRAIN, max_zoom, has_any_bits, bits);
     SI = POP();
-    tile_frame_leave();
-    tile_result(found);
+    frame_leave();
+    result_word(found);
 }
 
 LIFTED_NEAR(map_tile_neighbours_with_raised_terrain) /* int (int height bits in AX, int max_zoom in DX) */
 {
     uint16_t bits = AX;
     int16_t max_zoom = (int16_t)DX;
-    tile_frame_enter(4);
+    frame_enter(4);
     PUSH(AX);
     PUSH(SI);
     uint16_t found = side_neighbours(DRAW_TILE_TERRAIN, max_zoom, has_same_height, bits);
     SI = POP();
-    tile_frame_leave();
-    tile_result(found);
+    frame_leave();
+    result_word(found);
 }
 
 LIFTED_NEAR(map_tile_forest_at_offset) /* int (int unused, int offset) */
 {
     uint16_t offset = arg_near(1);
-    tile_frame_enter(4);
+    frame_enter(4);
     PUSH(SI);
     uint16_t forest = has_forest(layer_byte(DRAW_TILE_TERRAIN, offset), 0) ? 1 : 0;
     SI = POP();
-    tile_frame_leave();
-    tile_result(forest);
+    frame_leave();
+    result_word(forest);
 }
 
 LIFTED_NEAR(map_tile_forest_neighbours) /* int (int max_zoom in DX) */
 {
     int16_t max_zoom = (int16_t)DX;
-    tile_frame_enter(2);
+    frame_enter(2);
     PUSH(AX);
     uint16_t found = side_neighbours(DRAW_TILE_TERRAIN, max_zoom, has_forest, 0);
-    tile_frame_leave();
-    tile_result(found);
+    frame_leave();
+    result_word(found);
 }
 
 LIFTED_NEAR(map_tile_neighbour_flags_mask) /* int (int flags in AX, int max_zoom in DX) */
 {
     uint8_t flags = (uint8_t)AX;
     int16_t max_zoom = (int16_t)DX;
-    tile_frame_enter(0xa);
+    frame_enter(0xa);
     PUSH(AX);
     PUSH(SI);
     uint16_t found = neighbour_flags(flags, max_zoom);
     SI = POP();
-    tile_frame_leave();
-    tile_result(found);
+    frame_leave();
+    result_word(found);
 }
 
 LIFTED_NEAR(map_tile_count_land_neighbours) /* int (void) */
 {
-    tile_frame_enter(0x10);
+    frame_enter(0x10);
     PUSH(SI);
     uint16_t count = count_land_neighbours();
     SI = POP();
-    tile_frame_leave();
-    tile_result(count);
+    frame_leave();
+    result_word(count);
 }
 
 LIFTED_NEAR(map_tile_draw_phys0_sprite) /* void (int sprite in AX) */
 {
     uint16_t sprite = AX;
-    tile_frame_enter(4);
+    frame_enter(4);
     draw_phys0_sprite(sprite);
-    tile_frame_leave();
-    tile_no_result();
+    frame_leave();
+    result_none();
 }
 
 /* A PHYS0 sprite on the tile, only where nothing is drawn yet. */
 LIFTED_NEAR(map_tile_draw_phys0_sprite_behind) /* void (int sprite in AX) */
 {
     uint16_t sprite = AX;
-    tile_frame_enter(4);
+    frame_enter(4);
     FarPointer sheet = data_far_pointer(PHYS0_SPRITES);
-    int16_t x = word_at(DRAW_TILE_PIXEL_X), y = word_at(DRAW_TILE_PIXEL_Y);
+    int16_t x = data_int(DRAW_TILE_PIXEL_X), y = data_int(DRAW_TILE_PIXEL_Y);
     AX = sprite;
     BX = BACKGROUND_SURFACE;
-    if (word_at(VIEW_SPRITE_SCALE) >= FULL_SIZE) {
+    if (data_int(VIEW_SPRITE_SCALE) >= FULL_SIZE) {
         DX = (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_X) + x - SPRITE_CENTRE_X);
         call_far_function_popping(sprite_draw_behind, 3,
                                   (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_Y) + y - SPRITE_BOTTOM_Y), sheet.offset,
@@ -792,47 +761,47 @@ LIFTED_NEAR(map_tile_draw_phys0_sprite_behind) /* void (int sprite in AX) */
         call_far_function_popping(sprite_draw_scaled_behind, 4, data_word(VIEW_SPRITE_SCALE), (uint16_t)y,
                                   sheet.offset, sheet.segment);
     }
-    tile_frame_leave();
-    tile_no_result();
+    frame_leave();
+    result_none();
 }
 
 LIFTED_NEAR(map_tile_draw_terrain_sprite) /* void (int sprite in AX) */
 {
     uint16_t sprite = AX;
-    tile_frame_enter(4);
+    frame_enter(4);
     draw_terrain_sprite(sprite, 0);
-    tile_frame_leave();
-    tile_no_result();
+    frame_leave();
+    result_none();
 }
 
 LIFTED_NEAR(map_tile_draw_terrain_sprite_behind) /* void (int sprite in AX) */
 {
     uint16_t sprite = AX;
-    tile_frame_enter(4);
+    frame_enter(4);
     draw_terrain_sprite(sprite, 1);
-    tile_frame_leave();
-    tile_no_result();
+    frame_leave();
+    result_none();
 }
 
 LIFTED_NEAR(map_tile_draw_neighbour_edges) /* void (int tile_hidden, int tile_is_water, int water_edges) */
 {
     int tile_hidden = arg_near(0) != 0, tile_is_water = arg_near(1) != 0, water_edges = arg_near(2) != 0;
-    tile_frame_enter(0x2c);
+    frame_enter(0x2c);
     PUSH(SI);
     draw_neighbour_edges(tile_hidden, tile_is_water, water_edges);
     SI = POP();
-    tile_frame_leave();
-    tile_no_result();
+    frame_leave();
+    result_none();
 }
 
 LIFTED_NEAR(map_view_draw_terrain_tile) /* void (int hidden in AX) */
 {
     int hidden = AX != 0;
-    tile_frame_enter(0x24);
+    frame_enter(0x24);
     PUSH(AX);
     PUSH(SI);
     draw_terrain_tile(hidden);
     SI = POP();
-    tile_frame_leave();
-    tile_no_result();
+    frame_leave();
+    result_none();
 }

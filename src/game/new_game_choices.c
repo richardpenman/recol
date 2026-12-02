@@ -8,6 +8,7 @@
  * The locals whose addresses are passed on (the texts, the boxes' positions) are kept where the
  * originals keep them, in an emulated frame (reports.h). */
 #include "reports.h"
+#include "helpers.h"
 
 enum {
     KEY_BACKSPACE = 8, KEY_TAB = 9, KEY_ENTER = 0x0d, KEY_ESCAPE = 0x1b, KEY_SPACE = 0x20,
@@ -16,7 +17,6 @@ enum {
 
 /* ---- helpers ---- */
 
-static int16_t world_option(int16_t option) { return (int16_t)data_word(U(WORLD_OPTIONS + 2 * option)); }
 static void set_world_option(int16_t option, int16_t choice) { set_data_word(U(WORLD_OPTIONS + 2 * option), U(choice)); }
 static int16_t choice_cursor(void) { return (int16_t)data_word(CHOICE_CURSOR); }
 
@@ -71,9 +71,9 @@ static void box_position(RecompFn position, int16_t index, int16_t choice, int w
                          uint16_t y_local)
 {
     if (with_choice)
-        CF(position, U(index), U(choice), lea(x_local), lea(y_local));
+        CF(position, U(index), U(choice), local_address(x_local), local_address(y_local));
     else
-        CF(position, U(index), lea(x_local), lea(y_local));
+        CF(position, U(index), local_address(x_local), local_address(y_local));
 }
 
 /* The start of each choice screen: its picture (and palette, in the frame's PALETTE local) loaded
@@ -81,7 +81,7 @@ static void box_position(RecompFn position, int16_t index, int16_t choice, int w
 static int load_choice_picture(uint16_t name, uint16_t palette)
 {
     set_data_word(CHOICE_CURSOR, 0);
-    return CF(picture_load, name, SURFACE_ARGS(BACKGROUND_SURFACE), 0, lea(palette), SS) != 0;
+    return CF(picture_load, name, SURFACE_ARGS(BACKGROUND_SURFACE), 0, local_address(palette), SS) != 0;
 }
 
 /* The picture shown: the screen cleared, the palette set, the picture copied to the screen. */
@@ -89,7 +89,7 @@ static void show_choice_picture(uint16_t palette)
 {
     AX = 0;
     CF0(screen_clear);
-    call_far_function_popping(palette_set, 2, lea(palette), SS);
+    call_far_function_popping(palette_set, 2, local_address(palette), SS);
     copy_from_picture(0, 0, 0x140, 0xc8);
     AX = DX = BX = 0;
     call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
@@ -133,21 +133,21 @@ LIFTED_FAR(world_options_draw_choice) /* void (int option, int choice) */
     frame_enter(0x58);
     int16_t option = (int16_t)frame_arg(0), choice = (int16_t)frame_arg(1);
     box_position(world_options_box_position, option, choice, 1, X, Y);
-    int16_t x = li(X), y = li(Y);
+    int16_t x = local_int(X), y = local_int(Y);
     copy_from_picture(x, y, 0x48, 0x30);
-    slb(COLOUR, option == choice_cursor() ? 0x0e : 0x0a);
+    set_local_byte(COLOUR, option == choice_cursor() ? 0x0e : 0x0a);
     if (world_option(option) == choice) {
-        outline_rectangle(x, y, (int16_t)(x + 0x47), (int16_t)(y + 0x2f), lb(COLOUR));
-        uint16_t text = lea(TEXT);
-        slw(TEXT_Y, y + 0x17 - tiny_font_height());
+        outline_rectangle(x, y, (int16_t)(x + 0x47), (int16_t)(y + 0x2f), local_byte(COLOUR));
+        uint16_t text = local_address(TEXT);
+        set_local_word(TEXT_Y, y + 0x17 - tiny_font_height());
         text_clear(text);
         append_table_string(text, data_word(U(WORLD_OPTION_NAMES + 2 * option)));
         CF(crt_strcat, text, WORLD_OPTION_COLON);
-        draw_shadowed(text, x, 0x48, li(TEXT_Y), lb(COLOUR));
-        slw(TEXT_Y, y + 0x19);
+        draw_shadowed(text, x, 0x48, local_int(TEXT_Y), local_byte(COLOUR));
+        set_local_word(TEXT_Y, y + 0x19);
         text_clear(text);
         append_table_string(text, data_word(U(WORLD_OPTION_CHOICE_NAMES + 2 * (option * 3 + choice))));
-        draw_shadowed(text, x, 0x48, li(TEXT_Y), lb(COLOUR));
+        draw_shadowed(text, x, 0x48, local_int(TEXT_Y), local_byte(COLOUR));
     }
     show_rectangle(x, y, 0x48, 0x30);
     frame_leave();
@@ -159,7 +159,7 @@ LIFTED_FAR(world_options_draw_title) /* void (void) */
 {
     enum { CHOICE = 0x54, OPTION = 0x52, TEXT = 0x50 };
     frame_enter(0x54);
-    uint16_t text = lea(TEXT);
+    uint16_t text = local_address(TEXT);
     text_clear(text);
     append_table_string(text, data_word(LABEL_CUSTOMIZE_NEW_WORLD));
     CF(large_text_draw_centered, text, SS, 0, 0x140, 4, 0xfe, 0xfd);
@@ -169,9 +169,9 @@ LIFTED_FAR(world_options_draw_title) /* void (void) */
     DX = 0xb7;
     BX = 0;
     call_far_function_popping(screen_show_rectangle, 3, 0x10, 0x140, 0xb7);
-    for (slw(OPTION, 0); li(OPTION) < 4; lw_add(OPTION, 1))
-        for (slw(CHOICE, 0); li(CHOICE) < 3; lw_add(CHOICE, 1))
-            CF(world_options_draw_choice, lw(OPTION), lw(CHOICE));
+    for (set_local_word(OPTION, 0); local_int(OPTION) < 4; local_word_add(OPTION, 1))
+        for (set_local_word(CHOICE, 0); local_int(CHOICE) < 3; local_word_add(CHOICE, 1))
+            CF(world_options_draw_choice, local_word(OPTION), local_word(CHOICE));
     frame_leave();
     return_nothing();
 }
@@ -184,64 +184,64 @@ LIFTED_FAR_UNCHECKED(world_options_choose) /* int (void) */
     enum { KEY = 0x312, PALETTE = 0x310, CHOICE = 0x10, Y = 0xe, OPTION = 0xc, X = 0xa,
            PREVIOUS_CURSOR = 8, GOING = 6, RESULT = 4, PREVIOUS = 2 };
     frame_enter(0x312);
-    slw(RESULT, 1);
+    set_local_word(RESULT, 1);
     if (load_choice_picture(WORLD_OPTIONS_PICTURE, PALETTE))
         goto done;
     show_choice_picture(PALETTE);
     CF0(world_options_draw_title);
     CF0(mouse_reset_events);
-    slw(GOING, 1);
+    set_local_word(GOING, 1);
     do {
         AX = 0;
         CF0(mouse_poll);
-        slw(PREVIOUS, choice_cursor());
+        set_local_word(PREVIOUS, choice_cursor());
         if (CF0(key_available)) {
-            slw(KEY, CF0(key_read));
-            int16_t key = li(KEY), step = 0, move = 0;
+            set_local_word(KEY, CF0(key_read));
+            int16_t key = local_int(KEY), step = 0, move = 0;
             switch (key) {
             case KEY_SPACE: case KEY_DOWN: step = 1; break;
             case KEY_UP: step = 2; break;
             case KEY_BACKSPACE: case KEY_LEFT: move = 3; break;
             case KEY_TAB: case KEY_RIGHT: move = 1; break;
-            case KEY_ENTER: slw(GOING, 0); break;
+            case KEY_ENTER: set_local_word(GOING, 0); break;
             case KEY_ESCAPE: goto done;
             }
             if (step) {     /* the cursor's option: the next choice (or the previous) */
                 int16_t cursor = choice_cursor();
-                slw(PREVIOUS, world_option(cursor));
-                set_world_option(cursor, (int16_t)((li(PREVIOUS) + step) % 3));
-                CF(world_options_draw_choice, U(cursor), lw(PREVIOUS));
+                set_local_word(PREVIOUS, world_option(cursor));
+                set_world_option(cursor, (int16_t)((local_int(PREVIOUS) + step) % 3));
+                CF(world_options_draw_choice, U(cursor), local_word(PREVIOUS));
                 CF(world_options_draw_choice, U(cursor), U(world_option(cursor)));
             } else if (move) {  /* the cursor to the next option (or the previous) */
                 set_data_word(CHOICE_CURSOR, U((choice_cursor() + move) % 4));
-                CF(world_options_draw_choice, lw(PREVIOUS), U(world_option(li(PREVIOUS))));
+                CF(world_options_draw_choice, local_word(PREVIOUS), U(world_option(local_int(PREVIOUS))));
                 CF(world_options_draw_choice, U(choice_cursor()), U(world_option(choice_cursor())));
             }
         }
         if (mouse_busy()) {
-            for (slw(OPTION, 0); li(OPTION) < 4; lw_add(OPTION, 1))
-                for (slw(CHOICE, 0); li(CHOICE) < 3; lw_add(CHOICE, 1)) {
-                    int16_t option = li(OPTION), choice = li(CHOICE);
+            for (set_local_word(OPTION, 0); local_int(OPTION) < 4; local_word_add(OPTION, 1))
+                for (set_local_word(CHOICE, 0); local_int(CHOICE) < 3; local_word_add(CHOICE, 1)) {
+                    int16_t option = local_int(OPTION), choice = local_int(CHOICE);
                     box_position(world_options_box_position, option, choice, 1, X, Y);
-                    if (!CF(mouse_in_rectangle, lw(X), lw(Y), 0x48, 0x30) || world_option(option) == choice)
+                    if (!CF(mouse_in_rectangle, local_word(X), local_word(Y), 0x48, 0x30) || world_option(option) == choice)
                         continue;
-                    slw(PREVIOUS, world_option(option));
-                    slw(PREVIOUS_CURSOR, choice_cursor());
+                    set_local_word(PREVIOUS, world_option(option));
+                    set_local_word(PREVIOUS_CURSOR, choice_cursor());
                     set_data_word(CHOICE_CURSOR, U(option));
                     set_world_option(option, choice);
-                    CF(world_options_draw_choice, U(option), lw(PREVIOUS));
-                    CF(world_options_draw_choice, lw(PREVIOUS_CURSOR), U(world_option(li(PREVIOUS_CURSOR))));
+                    CF(world_options_draw_choice, U(option), local_word(PREVIOUS));
+                    CF(world_options_draw_choice, local_word(PREVIOUS_CURSOR), U(world_option(local_int(PREVIOUS_CURSOR))));
                     CF(world_options_draw_choice, U(option), U(choice));
                 }
             if (data_word(MOUSE_RELEASED) && (int16_t)data_word(MOUSE_Y) >= 0xb9)
-                slw(GOING, 0);
+                set_local_word(GOING, 0);
         }
-        next_round(lw(GOING));
-    } while (lw(GOING));
-    slw(RESULT, 0);
+        next_round(local_word(GOING));
+    } while (local_word(GOING));
+    set_local_word(RESULT, 0);
 done:
     leave_choice_screen();
-    AX = lw(RESULT);
+    AX = local_word(RESULT);
     frame_leave();
 }
 
@@ -266,22 +266,22 @@ LIFTED_FAR(difficulty_draw_choice) /* void (int level) */
     frame_enter(0x58);
     uint16_t level = frame_arg(0);
     box_position(difficulty_box_position, (int16_t)level, 0, 0, X, Y);
-    int16_t x = li(X), y = li(Y);
+    int16_t x = local_int(X), y = local_int(Y);
     copy_from_picture(x, y, 0x44, 0x5a);
-    slb(COLOUR, level < 4 ? colours[level] : 0x0c);
+    set_local_byte(COLOUR, level < 4 ? colours[level] : 0x0c);
     if (data_byte(DIFFICULTY) == level) {
-        outline_rectangle(x, y, (int16_t)(x + 0x43), (int16_t)(y + 0x59), lb(COLOUR));
-        uint16_t text = lea(TEXT);
-        slw(TEXT_Y, y + 0x2c - tiny_font_height());
+        outline_rectangle(x, y, (int16_t)(x + 0x43), (int16_t)(y + 0x59), local_byte(COLOUR));
+        uint16_t text = local_address(TEXT);
+        set_local_word(TEXT_Y, y + 0x2c - tiny_font_height());
         text_clear(text);
         append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * level)));
         CF(crt_strupr, text);
         CF(crt_strcat, text, DIFFICULTY_COLON);
-        draw_shadowed(text, x, 0x44, li(TEXT_Y), lb(COLOUR));
-        slw(TEXT_Y, y + 0x2e);
+        draw_shadowed(text, x, 0x44, local_int(TEXT_Y), local_byte(COLOUR));
+        set_local_word(TEXT_Y, y + 0x2e);
         text_clear(text);
         append_table_string(text, data_word(U(DIFFICULTY_DESCRIPTIONS + 2 * level)));
-        draw_shadowed(text, x, 0x44, li(TEXT_Y), lb(COLOUR));
+        draw_shadowed(text, x, 0x44, local_int(TEXT_Y), local_byte(COLOUR));
     }
     show_rectangle(x, y, 0x44, 0x5a);
     frame_leave();
@@ -293,10 +293,10 @@ LIFTED_FAR(difficulty_draw_title) /* void (void) */
 {
     enum { LEVEL = 0x54, TEXT = 0x52 };
     frame_enter(0x62);
-    draw_title_box(LABEL_CHOOSE, LABEL_DIFFICULTY_LEVEL, 0x17, 0x44, 0x14, 0x51, lea(TEXT));
+    draw_title_box(LABEL_CHOOSE, LABEL_DIFFICULTY_LEVEL, 0x17, 0x44, 0x14, 0x51, local_address(TEXT));
     show_rectangle(0, 0, 0x80, 0x67);
-    for (slw(LEVEL, 0); li(LEVEL) < 5; lw_add(LEVEL, 1))
-        CF(difficulty_draw_choice, lw(LEVEL));
+    for (set_local_word(LEVEL, 0); local_int(LEVEL) < 5; local_word_add(LEVEL, 1))
+        CF(difficulty_draw_choice, local_word(LEVEL));
     frame_leave();
     return_nothing();
 }
@@ -309,61 +309,61 @@ LIFTED_FAR_UNCHECKED(difficulty_choose) /* int (void) */
     enum { KEY = 0x312, PALETTE = 0x310, Y = 0x10, LEVEL = 0xe, X = 0xc, GOING = 8, RESULT = 6,
            PREVIOUS = 4, ANSWER = 2 };
     frame_enter(0x312);
-    slw(RESULT, 1);
+    set_local_word(RESULT, 1);
     if (load_choice_picture(DIFFICULTY_PICTURE, PALETTE)) {
         AX = DIFFICULTY_SECTION;
         BX = GAME_TEXT_FILE;
         DX = 0;
-        slw(ANSWER, call_far_function(message_show, 0));
-        if (li(ANSWER) <= 0)
+        set_local_word(ANSWER, call_far_function(message_show, 0));
+        if (local_int(ANSWER) <= 0)
             goto done;
-        set_data_byte(DIFFICULTY, U(lb(ANSWER) - 1));
-        slw(RESULT, 0);
+        set_data_byte(DIFFICULTY, U(local_byte(ANSWER) - 1));
+        set_local_word(RESULT, 0);
         goto done;
     }
     show_choice_picture(PALETTE);
     CF0(difficulty_draw_title);
     CF0(mouse_reset_events);
-    slw(GOING, 1);
+    set_local_word(GOING, 1);
     do {
         AX = 0;
         CF0(mouse_poll);
-        slw(PREVIOUS, choice_cursor());     /* (not used) */
+        set_local_word(PREVIOUS, choice_cursor());     /* (not used) */
         if (CF0(key_available)) {
-            slw(KEY, CF0(key_read));
+            set_local_word(KEY, CF0(key_read));
             int16_t step = 0;
-            switch (li(KEY)) {
+            switch (local_int(KEY)) {
             case KEY_SPACE: case KEY_TAB: case KEY_RIGHT: case KEY_DOWN: step = 1; break;
             case KEY_BACKSPACE: case KEY_UP: case KEY_LEFT: step = 4; break;
-            case KEY_ENTER: slw(GOING, 0); break;
+            case KEY_ENTER: set_local_word(GOING, 0); break;
             case KEY_ESCAPE: goto done;
             }
             if (step) {
-                slw(PREVIOUS, data_byte(DIFFICULTY));
-                set_data_byte(DIFFICULTY, U((li(PREVIOUS) + step) % 5));
-                CF(difficulty_draw_choice, lw(PREVIOUS));
+                set_local_word(PREVIOUS, data_byte(DIFFICULTY));
+                set_data_byte(DIFFICULTY, U((local_int(PREVIOUS) + step) % 5));
+                CF(difficulty_draw_choice, local_word(PREVIOUS));
                 CF(difficulty_draw_choice, data_byte(DIFFICULTY));
             }
         }
         if (mouse_busy()) {
-            for (slw(LEVEL, 0); li(LEVEL) < 5; lw_add(LEVEL, 1)) {
-                box_position(difficulty_box_position, li(LEVEL), 0, 0, X, Y);
-                if (!CF(mouse_in_rectangle, lw(X), lw(Y), 0x44, 0x5a))
+            for (set_local_word(LEVEL, 0); local_int(LEVEL) < 5; local_word_add(LEVEL, 1)) {
+                box_position(difficulty_box_position, local_int(LEVEL), 0, 0, X, Y);
+                if (!CF(mouse_in_rectangle, local_word(X), local_word(Y), 0x44, 0x5a))
                     continue;
-                slw(PREVIOUS, data_byte(DIFFICULTY));
-                set_data_byte(DIFFICULTY, lb(LEVEL));
-                CF(difficulty_draw_choice, lw(PREVIOUS));
+                set_local_word(PREVIOUS, data_byte(DIFFICULTY));
+                set_data_byte(DIFFICULTY, local_byte(LEVEL));
+                CF(difficulty_draw_choice, local_word(PREVIOUS));
                 CF(difficulty_draw_choice, data_byte(DIFFICULTY));
             }
             if (data_word(MOUSE_RELEASED) && (int16_t)data_word(MOUSE_Y) < 0x67 && (int16_t)data_word(MOUSE_X) < 0x80)
-                slw(GOING, 0);
+                set_local_word(GOING, 0);
         }
-        next_round(lw(GOING));
-    } while (lw(GOING));
-    slw(RESULT, 0);
+        next_round(local_word(GOING));
+    } while (local_word(GOING));
+    set_local_word(RESULT, 0);
 done:
     leave_choice_screen();
-    AX = lw(RESULT);
+    AX = local_word(RESULT);
     frame_leave();
 }
 
@@ -387,22 +387,22 @@ LIFTED_FAR(player_nation_draw_choice) /* void (int nation) */
     int16_t nation = (int16_t)frame_arg(0);
     if (nation >= 0 && nation <= 3) {
         box_position(player_nation_box_position, nation, 0, 0, X, Y);
-        int16_t x = li(X), y = li(Y);
+        int16_t x = local_int(X), y = local_int(Y);
         copy_from_picture(x, y, 0x58, 0x52);
-        slb(COLOUR, data_byte(U(NATION_COLORS + nation)));
+        set_local_byte(COLOUR, data_byte(U(NATION_COLORS + nation)));
         if ((int16_t)data_word(PLAYER_NATION) == nation) {
-            outline_rectangle(x, y, (int16_t)(x + 0x57), (int16_t)(y + 0x51), lb(COLOUR));
-            uint16_t text = lea(TEXT);
-            slw(TEXT_Y, y + 2);
+            outline_rectangle(x, y, (int16_t)(x + 0x57), (int16_t)(y + 0x51), local_byte(COLOUR));
+            uint16_t text = local_address(TEXT);
+            set_local_word(TEXT_Y, y + 2);
             text_clear(text);
             append_table_string(text, data_word(U(COUNTRY_NAMES + 2 * nation)));
             CF(crt_strupr, text);
             CF(crt_strcat, text, PLAYER_NATION_COLON);
-            draw_shadowed(text, x, 0x58, li(TEXT_Y), lb(COLOUR));
-            slw(TEXT_Y, y + 0x50 - tiny_font_height());
+            draw_shadowed(text, x, 0x58, local_int(TEXT_Y), local_byte(COLOUR));
+            set_local_word(TEXT_Y, y + 0x50 - tiny_font_height());
             text_clear(text);
             append_table_string(text, data_word(U(NATION_ADVANTAGES + 2 * nation)));
-            draw_shadowed(text, x, 0x58, li(TEXT_Y), lb(COLOUR));
+            draw_shadowed(text, x, 0x58, local_int(TEXT_Y), local_byte(COLOUR));
         }
         show_rectangle(x, y, 0x58, 0x52);
     }
@@ -415,10 +415,10 @@ LIFTED_FAR(player_nation_draw_title) /* void (void) */
 {
     enum { NATION = 0x54, TEXT = 0x52 };
     frame_enter(0x62);
-    draw_title_box(LABEL_SELECT, LABEL_EUROPEAN_POWER, 0, 0x70, 0x28, 0xb6, lea(TEXT));
+    draw_title_box(LABEL_SELECT, LABEL_EUROPEAN_POWER, 0, 0x70, 0x28, 0xb6, local_address(TEXT));
     show_rectangle(0, 0, 0x70, 0xc8);
-    for (slw(NATION, 0); li(NATION) < 4; lw_add(NATION, 1))
-        CF(player_nation_draw_choice, lw(NATION));
+    for (set_local_word(NATION, 0); local_int(NATION) < 4; local_word_add(NATION, 1))
+        CF(player_nation_draw_choice, local_word(NATION));
     frame_leave();
     return_nothing();
 }
@@ -433,64 +433,64 @@ LIFTED_FAR_UNCHECKED(player_nation_choose) /* int (void) */
     enum { KEY = 0x314, PALETTE = 0x312, Y = 0x12, STEP = 0x10, X = 0xe, GOING = 0xa, RESULT = 8,
            PREVIOUS = 6, NATION = 4, ANSWER = 2 };
     frame_enter(0x314);
-    slw(RESULT, 1);
+    set_local_word(RESULT, 1);
     if (load_choice_picture(PLAYER_NATION_PICTURE, PALETTE)) {
         set_data_word(MESSAGE_TRIBE, 4);
         AX = PLAYER_NATION_SECTION;
         BX = GAME_TEXT_FILE;
         DX = 0;
-        slw(ANSWER, call_far_function(message_show, 0));
-        if (li(ANSWER) <= 0)
+        set_local_word(ANSWER, call_far_function(message_show, 0));
+        if (local_int(ANSWER) <= 0)
             goto done;
-        set_data_word(PLAYER_NATION, U((uint8_t)(lb(ANSWER) - 1)));
-        slw(RESULT, 0);
+        set_data_word(PLAYER_NATION, U((uint8_t)(local_byte(ANSWER) - 1)));
+        set_local_word(RESULT, 0);
         goto done;
     }
     show_choice_picture(PALETTE);
     CF0(player_nation_draw_title);
     CF0(mouse_reset_events);
-    slw(GOING, 1);
+    set_local_word(GOING, 1);
     do {
         AX = 0;
         CF0(mouse_poll);
-        slw(PREVIOUS, choice_cursor());     /* (not used) */
+        set_local_word(PREVIOUS, choice_cursor());     /* (not used) */
         if (CF0(key_available)) {
-            slw(KEY, CF0(key_read));
-            int16_t key = li(KEY), step = 0;
+            set_local_word(KEY, CF0(key_read));
+            int16_t key = local_int(KEY), step = 0;
             switch (key) {
             case KEY_SPACE: case KEY_TAB: case KEY_RIGHT: step = 1; break;
             case KEY_UP: case KEY_DOWN: step = 2; break;
             case KEY_BACKSPACE: case KEY_LEFT: step = 3; break;
-            case KEY_ENTER: slw(GOING, 0); break;
+            case KEY_ENTER: set_local_word(GOING, 0); break;
             case KEY_ESCAPE: goto done;
             }
             if (step) {
-                slw(STEP, step);
-                slw(PREVIOUS, data_word(PLAYER_NATION));
-                set_data_word(PLAYER_NATION, U((uint8_t)((li(STEP) + li(PREVIOUS)) % 4)));
-                CF(player_nation_draw_choice, lw(PREVIOUS));
+                set_local_word(STEP, step);
+                set_local_word(PREVIOUS, data_word(PLAYER_NATION));
+                set_data_word(PLAYER_NATION, U((uint8_t)((local_int(STEP) + local_int(PREVIOUS)) % 4)));
+                CF(player_nation_draw_choice, local_word(PREVIOUS));
                 CF(player_nation_draw_choice, data_word(PLAYER_NATION));
             }
         }
         if (mouse_busy()) {
             int16_t boxes = data_word(MULTI_ENVIRONMENT) ? 5 : 4;
-            for (slw(NATION, 0); li(NATION) < boxes; lw_add(NATION, 1)) {
-                box_position(player_nation_box_position, li(NATION), 0, 0, X, Y);
-                if (!CF(mouse_in_rectangle, lw(X), lw(Y), 0x58, 0x52))
+            for (set_local_word(NATION, 0); local_int(NATION) < boxes; local_word_add(NATION, 1)) {
+                box_position(player_nation_box_position, local_int(NATION), 0, 0, X, Y);
+                if (!CF(mouse_in_rectangle, local_word(X), local_word(Y), 0x58, 0x52))
                     continue;
-                slw(PREVIOUS, data_word(PLAYER_NATION));
-                set_data_word(PLAYER_NATION, lb(NATION));
-                CF(player_nation_draw_choice, lw(PREVIOUS));
+                set_local_word(PREVIOUS, data_word(PLAYER_NATION));
+                set_data_word(PLAYER_NATION, local_byte(NATION));
+                CF(player_nation_draw_choice, local_word(PREVIOUS));
                 CF(player_nation_draw_choice, data_word(PLAYER_NATION));
             }
             if (data_word(MOUSE_RELEASED) && (int16_t)data_word(MOUSE_X) < 0x70)
-                slw(GOING, 0);
+                set_local_word(GOING, 0);
         }
-        next_round(lw(GOING));
-    } while (lw(GOING));
-    slw(RESULT, 0);
+        next_round(local_word(GOING));
+    } while (local_word(GOING));
+    set_local_word(RESULT, 0);
 done:
     leave_choice_screen();
-    AX = lw(RESULT);
+    AX = local_word(RESULT);
     frame_leave();
 }

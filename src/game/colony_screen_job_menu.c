@@ -10,6 +10,7 @@
 #include "game.h"
 #include "lift.h"
 #include "colony_screen.h"
+#include "helpers.h"
 
 enum {
     JOB_MENU_JOBS = 0x19,           /* the jobs offered: 0 to 24 */
@@ -30,14 +31,14 @@ static uint16_t set_job(uint16_t job)
 /* The unit on the colony's tile that the selected colonist number stands for. */
 static uint16_t tile_unit(void)
 {
-    int16_t population = (int8_t)colony_byte(COLONY_POPULATION);
+    int16_t population = (int8_t)selected_colony_byte(COLONY_POPULATION);
     return call_far_function(selected_colony_tile_colonist, 1, (uint16_t)-(int16_t)(population - selected_colonist()));
 }
 
 static void add_to_goods(const int16_t *amounts, int sign)
 {
     for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++) {
-        uint16_t goods = (uint16_t)(colony_record() + COLONY_GOODS + 2 * cargo);
+        uint16_t goods = (uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo);
         set_data_word(goods, (uint16_t)(data_word(goods) + sign * amounts[cargo]));
     }
 }
@@ -61,8 +62,8 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
     int16_t chosen = 0, current;
     int demotable, choice, continental = 0;
     for (;;) {      /* (again after the Colonizopedia) */
-        int16_t population = (int8_t)colony_byte(COLONY_POPULATION);
-        if (population <= (int16_t)selected_colonist() && (int8_t)colony_byte(COLONY_POPULATION) >= 0x20) {
+        int16_t population = (int8_t)selected_colony_byte(COLONY_POPULATION);
+        if (population <= (int16_t)selected_colonist() && (int8_t)selected_colony_byte(COLONY_POPULATION) >= 0x20) {
             WW(SS, outside_argument, 1);  /* a unit on the tile of a full colony: only the jobs outside */
             forced_outside = 1;
         }
@@ -92,7 +93,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
            50 muskets */
         for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++)
             offered[cargo] = 0;
-        int16_t tools = (int16_t)data_word((uint16_t)(colony_record() + COLONY_GOODS + 2 * TOOLS));
+        int16_t tools = (int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * TOOLS));
         offered[TOOLS] = (uint8_t)call_far_function(clamp, 3, (uint16_t)(tools / 20 * 20), 20, 100);
         offered[HORSES] = 50;
         offered[MUSKETS] = 50;
@@ -102,7 +103,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                 available++;
         /* a continental soldier or dragoon on the tile stays continental */
         continental = 0;
-        if ((int8_t)colony_byte(COLONY_POPULATION) <= (int16_t)selected_colonist() &&
+        if ((int8_t)selected_colony_byte(COLONY_POPULATION) <= (int16_t)selected_colonist() &&
             (current == JOB_SOLDIER || current == JOB_DRAGOON)) {
             uint16_t unit = tile_unit();
             uint8_t type = data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE));
@@ -110,7 +111,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                 continental = 1;
         }
         set_data_word(COLONY_SCREEN_JOB_MENU_OPEN, 1);
-        if ((int8_t)colony_byte(COLONY_POPULATION) <= (int16_t)selected_colonist()) {
+        if ((int8_t)selected_colony_byte(COLONY_POPULATION) <= (int16_t)selected_colonist()) {
             AX = tile_unit();
             call_far_function(unit_place_on_tile, 0);
         }
@@ -137,12 +138,12 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                 } else {
                     made[job] = (int16_t)call_far_function(selected_colony_colonist_production, 2, selected_colonist(), cargo_slot);
                     if (job == ELDER_STATESMAN) {
-                        uint8_t nation = colony_byte(COLONY_NATION);
+                        uint8_t nation = selected_colony_byte(COLONY_NATION);
                         if (call_far_function(nation_has_founding_father, 2, nation, THOMAS_JEFFERSON))
                             made[job] = (int16_t)(made[job] + (made[job] >> 1));
-                        nation = colony_byte(COLONY_NATION);
+                        nation = selected_colony_byte(COLONY_NATION);
                         if (call_far_function(nation_has_founding_father, 2, nation, THOMAS_PAINE)) {
-                            int8_t tax = (int8_t)data_byte((uint16_t)(EUROPEAN_NATIONS + colony_byte(COLONY_NATION) * EUROPEAN_NATION_SIZE +
+                            int8_t tax = (int8_t)data_byte((uint16_t)(EUROPEAN_NATIONS + selected_colony_byte(COLONY_NATION) * EUROPEAN_NATION_SIZE +
                                                                       EUROPEAN_NATION_TAX_RATE));
                             made[job] = (int16_t)(made[job] + (int16_t)(tax * made[job]) / 100);
                         }
@@ -157,7 +158,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
         if (on_tile)
             call_far_function(selected_colony_set_tile_worker, 3, RW(SS, tile_x), RW(SS, tile_y), selected_colonist() & 0xff);
         if (current == HARDY_PIONEER) {
-            uint16_t goods = (uint16_t)(colony_record() + COLONY_GOODS + 2 * TOOLS);
+            uint16_t goods = (uint16_t)(selected_colony() + COLONY_GOODS + 2 * TOOLS);
             set_data_word(goods, (uint16_t)(data_word(goods) - equipment_stock[TOOLS]));
             equipment_stock[TOOLS] = 0;
         }

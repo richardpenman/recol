@@ -2,12 +2,11 @@
  * kept at the map position (EUROPE_POSITION + nation, EUROPE_POSITION + nation). */
 #include "game.h"
 #include "lift.h"
-
-static uint16_t selected_nation(void) { return data_word(SELECTED_EUROPEAN_NATION_RECORD); }
+#include "helpers.h"
 
 static int8_t price(int16_t cargo)
 {
-    return (int8_t)data_byte((uint16_t)(selected_nation() + EUROPEAN_NATION_PRICES + cargo));
+    return (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_PRICES + cargo));
 }
 
 LIFTED_FAR(european_market_buy_price) /* int (int cargo): at least 0 */
@@ -25,7 +24,7 @@ LIFTED_FAR(european_market_sell_price) /* int (int cargo): at least 0 */
 
 LIFTED_FAR(european_market_boycotted) /* int (int cargo): its bit, not 0 or 1 */
 {
-    AX = (uint16_t)((1u << (arg_far(0) & 31)) & data_word((uint16_t)(selected_nation() + EUROPEAN_NATION_BOYCOTTS)));
+    AX = (uint16_t)((1u << (arg_far(0) & 31)) & data_word((uint16_t)(selected_nation_record() + EUROPEAN_NATION_BOYCOTTS)));
 }
 
 /* The n-th ship (from 0) of the selected nation in Europe, or -1. */

@@ -2,6 +2,7 @@
  * each with its cargo, its location and its destination, 7 to a page over a grid
  * (report_naval_title, checked). The pages wait for the player (LIFTED_FAR_UNCHECKED). */
 #include "reports.h"
+#include "helpers.h"
 
 /* The title, the columns' names (ship, cargo, location, destination), the grid's lines. */
 LIFTED_FAR(report_naval_title) /* void (int nation) */
@@ -14,32 +15,30 @@ LIFTED_FAR(report_naval_title) /* void (int nation) */
     CF(european_nation_select, frame_arg(0));
     CF(report_load_background, 7);
     draw_table_string_centred(data_word(LABEL_NAVAL_ADVISER_REPORT), 0, 0x140, 5, 0x90);
-    slw(TOP, 0x19);
+    set_local_word(TOP, 0x19);
     for (int column = 0; column < 4; column++) {
-        text_clear(lea(TEXT));
-        append_table_string(lea(TEXT), data_word(columns[column][0]));
+        text_clear(local_address(TEXT));
+        append_table_string(local_address(TEXT), data_word(columns[column][0]));
         if (column == 0) {
-            slw(HEADER_Y, 0x1b);
-            slw(LEFT, 2);
+            set_local_word(HEADER_Y, 0x1b);
+            set_local_word(LEFT, 2);
         }
-        CF(tiny_text_draw_centered, lea(TEXT), SS, columns[column][1], columns[column][2], 0x1b, 0x92);
+        CF(tiny_text_draw_centered, local_address(TEXT), SS, columns[column][1], columns[column][2], 0x1b, 0x92);
     }
-    for (slw(I, 1); li(I) <= 3; lw_add(I, 1)) {
-        AX = (uint16_t)(lw(I) * 0x50 + lw(LEFT));
+    for (set_local_word(I, 1); local_int(I) <= 3; local_word_add(I, 1)) {
+        AX = (uint16_t)(local_word(I) * 0x50 + local_word(LEFT));
         DX = 0x19;
         BX = 0xb4;
         call_far_function_popping(surface_draw_vertical_line, 5, 0x77, SURFACE_ARGS(SCREEN_SURFACE));
     }
-    for (slw(I, 0); li(I) < 8; lw_add(I, 1)) {
+    for (set_local_word(I, 0); local_int(I) < 8; local_word_add(I, 1)) {
         AX = 2;
         DX = 0x13a;
-        BX = (uint16_t)((lw(I) + 2) * 0x14);
+        BX = (uint16_t)((local_word(I) + 2) * 0x14);
         call_far_function_popping(surface_draw_horizontal_line, 5, 0x77, SURFACE_ARGS(SCREEN_SURFACE));
     }
     frame_leave();
 }
-
-static int is_ship(uint8_t type) { return type >= CARAVEL && type <= MAN_O_WAR; }
 
 /* Each of the nation's ships, and its other units at sea: the unit, its cargo (full holds
  * brighter), its type's name, where it is and where it is going (its trade route's or go-to's
@@ -54,81 +53,81 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
     PUSH(SI);
     uint16_t nation = frame_arg(0);
     CF(report_naval_title, nation);
-    slw(X, 2);
-    slw(Y, 0x2a);
-    slw(PAGED, 0);
-    slw(ROWS, 0);
-    for (slw(UNIT, 0); li(UNIT) < (int16_t)data_word(UNIT_COUNT); lw_add(UNIT, 1)) {
-        int16_t unit = li(UNIT);
+    set_local_word(X, 2);
+    set_local_word(Y, 0x2a);
+    set_local_word(PAGED, 0);
+    set_local_word(ROWS, 0);
+    for (set_local_word(UNIT, 0); local_int(UNIT) < (int16_t)data_word(UNIT_COUNT); local_word_add(UNIT, 1)) {
+        int16_t unit = local_int(UNIT);
         if ((data_byte(unit_field(unit, UNIT_NATION)) & 0xf) != (uint8_t)nation)
             continue;
-        if (!is_ship(data_byte(unit_field(unit, UNIT_TYPE))) &&
+        if (!is_ship_type(data_byte(unit_field(unit, UNIT_TYPE))) &&
             !CF(map_is_water, data_byte(unit_field(unit, UNIT_X)), data_byte(unit_field(unit, UNIT_Y))))
             continue;
-        int ship = is_ship(data_byte(unit_field(unit, UNIT_TYPE)));
+        int ship = is_ship_type(data_byte(unit_field(unit, UNIT_TYPE)));
         AX = (uint16_t)unit;
         DX = 0;
-        BX = ship ? lw(X) : (uint16_t)(lw(X) + 0x56);
-        call_far_function_popping(unit_draw, 3, 0x64, 0, lw(Y));
+        BX = ship ? local_word(X) : (uint16_t)(local_word(X) + 0x56);
+        call_far_function_popping(unit_draw, 3, 0x64, 0, local_word(Y));
         /* the cargo */
-        slw(TEXT_Y, lw(Y) + 3);
-        slw(COLUMN, lw(X) + 0x56);
-        slw(TILE_X, lw(X) + 0x56);
-        for (slw(HOLD, 0); li(HOLD) < data_byte(unit_field(li(UNIT), UNIT_CARGO_COUNT)); lw_add(HOLD, 1)) {
-            slw(CARGO, CF(unit_cargo_type, lw(UNIT), lw(HOLD)));
-            slw(AMOUNT, CF(unit_cargo_amount, lw(UNIT), lw(HOLD)));
-            slw(ICONS, li(AMOUNT) < 0x64 ? 0x27 : 0x17);
-            draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(lw(ICONS) + lw(CARGO)), li(TILE_X), li(TEXT_Y));
-            lw_add(TILE_X, 0xc);
+        set_local_word(TEXT_Y, local_word(Y) + 3);
+        set_local_word(COLUMN, local_word(X) + 0x56);
+        set_local_word(TILE_X, local_word(X) + 0x56);
+        for (set_local_word(HOLD, 0); local_int(HOLD) < data_byte(unit_field(local_int(UNIT), UNIT_CARGO_COUNT)); local_word_add(HOLD, 1)) {
+            set_local_word(CARGO, CF(unit_cargo_type, local_word(UNIT), local_word(HOLD)));
+            set_local_word(AMOUNT, CF(unit_cargo_amount, local_word(UNIT), local_word(HOLD)));
+            set_local_word(ICONS, local_int(AMOUNT) < 0x64 ? 0x27 : 0x17);
+            draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(local_word(ICONS) + local_word(CARGO)), local_int(TILE_X), local_int(TEXT_Y));
+            local_word_add(TILE_X, 0xc);
         }
         /* the type */
-        slw(TEXT_Y, lw(Y) + 6);
-        slw(COLUMN, lw(X) + 0x18);
-        unit = li(UNIT);
+        set_local_word(TEXT_Y, local_word(Y) + 6);
+        set_local_word(COLUMN, local_word(X) + 0x18);
+        unit = local_int(UNIT);
         uint8_t type = data_byte(unit_field(unit, UNIT_TYPE));
-        text_clear(lea(TEXT));
-        append_table_string(lea(TEXT), data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+        text_clear(local_address(TEXT));
+        append_table_string(local_address(TEXT), data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
         type = data_byte(unit_field(unit, UNIT_TYPE));
-        draw_tiny(lea(TEXT), is_ship(type) ? lw(COLUMN) : (uint16_t)(lw(COLUMN) + 0x56), lw(TEXT_Y), 0x61);
+        draw_tiny(local_address(TEXT), is_ship_type(type) ? local_word(COLUMN) : (uint16_t)(local_word(COLUMN) + 0x56), local_word(TEXT_Y), 0x61);
         /* where it is */
-        slw(TILE_X, data_byte(unit_field(unit, UNIT_X)));
-        slw(TILE_Y, data_byte(unit_field(unit, UNIT_Y)));
-        text_clear(lea(TEXT));
-        CF(text_append_tile_location, lea(TEXT), lw(TILE_X), lw(TILE_Y), data_byte(unit_field(unit, UNIT_NATION)) & 0xf, 0);
-        CF(tiny_text_draw_centered, lea(TEXT), SS, (uint16_t)(lw(X) + 0xa0), 0x50, lw(TEXT_Y), 0x61);
+        set_local_word(TILE_X, data_byte(unit_field(unit, UNIT_X)));
+        set_local_word(TILE_Y, data_byte(unit_field(unit, UNIT_Y)));
+        text_clear(local_address(TEXT));
+        CF(text_append_tile_location, local_address(TEXT), local_word(TILE_X), local_word(TILE_Y), data_byte(unit_field(unit, UNIT_NATION)) & 0xf, 0);
+        CF(tiny_text_draw_centered, local_address(TEXT), SS, (uint16_t)(local_word(X) + 0xa0), 0x50, local_word(TEXT_Y), 0x61);
         /* where it is going */
-        slw(COLUMN, lw(X) + 0xf0);
+        set_local_word(COLUMN, local_word(X) + 0xf0);
         uint8_t orders = data_byte(unit_field(unit, UNIT_ORDERS));
         int shown = 1;
         if (orders == ORDERS_GO_TO || orders == ORDERS_AI_GO_TO || orders == ORDERS_TRADE_ROUTE) {
-            slw(TILE_X, data_byte(unit_field(unit, UNIT_GOTO_X)));
-            slw(TILE_Y, data_byte(unit_field(unit, UNIT_GOTO_Y)));
-            text_clear(lea(TEXT));
-            CF(text_append_tile_location, lea(TEXT), lw(TILE_X), lw(TILE_Y), nation, 1);
-        } else if (!CF(map_is_inner_tile, lw(TILE_X), lw(TILE_Y))) {
-            text_clear(lea(TEXT));
-            uint8_t place = (uint8_t)(nation - lb(TILE_X));
+            set_local_word(TILE_X, data_byte(unit_field(unit, UNIT_GOTO_X)));
+            set_local_word(TILE_Y, data_byte(unit_field(unit, UNIT_GOTO_Y)));
+            text_clear(local_address(TEXT));
+            CF(text_append_tile_location, local_address(TEXT), local_word(TILE_X), local_word(TILE_Y), nation, 1);
+        } else if (!CF(map_is_inner_tile, local_word(TILE_X), local_word(TILE_Y))) {
+            text_clear(local_address(TEXT));
+            uint8_t place = (uint8_t)(nation - local_byte(TILE_X));
             if (place == 0x18 || place == 0x1c)
-                CF(crt_strcpy, lea(TEXT), (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME));
+                CF(crt_strcpy, local_address(TEXT), (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME));
             else if (place == 0xc || place == 0x10)
-                append_table_string(lea(TEXT), data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
+                append_table_string(local_address(TEXT), data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
         } else {
             shown = 0;
         }
         if (shown)
-            CF(tiny_text_draw_centered, lea(TEXT), SS, lw(COLUMN), 0x4c, lw(TEXT_Y), 0x61);
-        lw_add(Y, 0x14);
-        lw_add(ROWS, 1);
-        if (li(ROWS) < 7)
+            CF(tiny_text_draw_centered, local_address(TEXT), SS, local_word(COLUMN), 0x4c, local_word(TEXT_Y), 0x61);
+        local_word_add(Y, 0x14);
+        local_word_add(ROWS, 1);
+        if (local_int(ROWS) < 7)
             continue;
         report_finish();
         CF(report_naval_title, nation);
-        slw(X, 2);
-        slw(Y, 0x2a);
-        slw(ROWS, 0);
-        slw(PAGED, 1);
+        set_local_word(X, 2);
+        set_local_word(Y, 0x2a);
+        set_local_word(ROWS, 0);
+        set_local_word(PAGED, 1);
     }
-    if (lw(ROWS) || !lw(PAGED))
+    if (local_word(ROWS) || !local_word(PAGED))
         report_finish();
     SI = POP();
     frame_leave();

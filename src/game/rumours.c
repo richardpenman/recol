@@ -1,9 +1,6 @@
 /* The Lost City Rumours (overlay 18): what a unit finds entering one. */
 #include "natives.h"
 
-/* The far function's argument n changed in place (the caller's stack sees it). */
-static void set_frame_arg(int n, uint16_t value) { WW(SS, (uint16_t)(BP + 6 + 2 * n), value); }
-
 /* What a rumour turns out to be (LOSTCITY1 to LOSTCITY9 in GAME.TXT). */
 enum Rumour {
     RUMOUR_FOUNTAIN_OF_YOUTH = 1,   /* 8 colonists recruited in Europe */
@@ -20,9 +17,7 @@ enum Rumour {
 /* What digging the mounds finds (BURIAL1 to BURIAL3). */
 enum { MOUNDS_NOTHING = 1, MOUNDS_TRINKETS = 2, MOUNDS_TREASURE = 3 };
 
-static int16_t roll(int16_t low, int16_t high) { return (int16_t)CALLF(random_between, U16(low), U16(high)); }
 static int16_t unit_nation(int16_t unit) { return (int16_t)(unit_byte(unit, UNIT_NATION) & 0x0f); }
-static int16_t playing_nation(void) { return (int16_t)data_word(PLAYING_NATION); }
 static int met_selected_tribe(void)
 {
     return (CALLF(nation_relation, data_word(PLAYING_NATION), data_word(SELECTED_TRIBE_NATION)) & RELATION_MET) != 0;
@@ -72,7 +67,7 @@ static void explore_body(void)
 {
     enum { TEXT = 0x2a };
     uint16_t x = frame_arg(1), y = frame_arg(2);
-    uint16_t text = frame_local(TEXT);
+    uint16_t text = local_address(TEXT);
     int16_t answer = 1, redraw = 0, alarm = 0, gold = 0, de_soto = 0, treasure = 0, show = 0, tries = 0;
     int16_t tribe = -1;
     int16_t nation = playing_nation();
@@ -89,19 +84,19 @@ static void explore_body(void)
     CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
     int16_t result, luck, terrain;
     for (;;) {
-        result = roll(1, 9);
+        result = random_number(1, 9);
         if (++tries > 3)
             tries = 3;
         if (result < tries)
             result = tries;
-        luck = (int16_t)(roll(1, 100) + scout * 10);
+        luck = (int16_t)(random_number(1, 100) + scout * 10);
         terrain = (int16_t)CALLF(map_terrain_type, x, y);
-        if (result == RUMOUR_UNIT_LOST && roll(1, (int16_t)(scout + 1)) != 1) {
+        if (result == RUMOUR_UNIT_LOST && random_number(1, (int16_t)(scout + 1)) != 1) {
             if (de_soto)
                 continue;
             result = RUMOUR_NOTHING;
         }
-        if (result == RUMOUR_NATIVE_BURIAL_GROUND && roll(1, (int16_t)(scout + 1)) != 1) {
+        if (result == RUMOUR_NATIVE_BURIAL_GROUND && random_number(1, (int16_t)(scout + 1)) != 1) {
             if (de_soto)
                 continue;
             result = RUMOUR_NOTHING;
@@ -116,12 +111,12 @@ static void explore_body(void)
         if (result == RUMOUR_LOST_CITY) {
             int allowed = terrain == TERRAIN_MOUNTAINS || terrain == TERRAIN_HILLS ||
                           (terrain < TERRAIN_ARCTIC && (terrain & 7) == 1);
-            if (de_soto && roll(0, 2) == 0)
+            if (de_soto && random_number(0, 2) == 0)
                 allowed = 1;
             if (!allowed || data_byte(RUMOURS_EXPLORED) < 1 || data_byte(LOST_CITIES_FOUND) >= 7)
                 result = luck <= 10 ? RUMOUR_UNIT_LOST : luck < 25 ? RUMOUR_NATIVE_BURIAL_GROUND : RUMOUR_NOTHING;
             else {
-                treasure = (int16_t)(roll(1, 20) + (scout + 2) * 10);
+                treasure = (int16_t)(random_number(1, 20) + (scout + 2) * 10);
                 if (create_treasure((uint8_t)treasure) < 0)
                     goto end;
                 show = redraw = 1;
@@ -140,7 +135,7 @@ static void explore_body(void)
                 result = RUMOUR_NOTHING;
             else {
                 tribe = (int16_t)data_word(SELECTED_TRIBE);
-                alarm = (int16_t)(roll(1, 6) + 5 * (data_byte(DIFFICULTY) - scout + 1));
+                alarm = (int16_t)(random_number(1, 6) + 5 * (data_byte(DIFFICULTY) - scout + 1));
                 CALLF(message_set_table_string, 0, CALLF(nation_adjective, data_word(SELECTED_TRIBE_NATION)));
                 if (!met_selected_tribe()) {
                     tribe = -1;
@@ -149,13 +144,13 @@ static void explore_body(void)
             }
         }
         if (result == RUMOUR_TRINKETS) {
-            int16_t a = roll(1, 8), b = roll(1, 8), c = roll(1, 8);
+            int16_t a = random_number(1, 8), b = random_number(1, 8), c = random_number(1, 8);
             gold = (int16_t)((a + b + c) * 10);
             if (scout)
                 gold = (int16_t)((int16_t)((scout + 2) * gold) >> 1);
         }
         if (result == RUMOUR_GOLD) {
-            int16_t a = roll(1, 10), b = roll(1, 10), c = roll(1, 10), d = roll(1, 10);
+            int16_t a = random_number(1, 10), b = random_number(1, 10), c = random_number(1, 10), d = random_number(1, 10);
             gold = (int16_t)((a + b + c + d) * 2);
         }
         if (result == RUMOUR_COLONIST) {
@@ -166,7 +161,7 @@ static void explore_body(void)
             if (data_byte((uint16_t)(NATION_PEOPLE + nation)) <= 4 && data_byte((uint16_t)(NATION_COLONY_COUNTS + nation)) <= 2)
                 result = RUMOUR_NOTHING;
             if (unit_type_of((int16_t)frame_arg(0)) == PIONEER && data_byte((uint16_t)(NATION_PEOPLE + nation)) <= 8 &&
-                roll(1, 2) == 1)
+                random_number(1, 2) == 1)
                 result = RUMOUR_NOTHING;
             uint16_t flags = (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_FLAGS);
             if (!(data_byte(flags) & PLAYER_FLAG_MOUNDS_FOUND)) {
@@ -206,7 +201,7 @@ static void explore_body(void)
         /* the mounds dug: the natives' when a village is near (the nearer, the likelier) */
         tribe = -1;
         if ((int16_t)CALLF(village_find_nearest, x, y, 0xffff, 0xffff) >= 0 &&
-            roll(1, (int16_t)((data_word(NEAREST_DISTANCE) + 5) << (scout & 0xff))) <= 3)
+            random_number(1, (int16_t)((data_word(NEAREST_DISTANCE) + 5) << (scout & 0xff))) <= 3)
             tribe = (int16_t)(data_byte((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_NATION)) - 4);
         if (!met_selected_tribe())
             tribe = -1;
@@ -216,11 +211,11 @@ static void explore_body(void)
             gold = 0;
         } else if (luck < 50 || (tribe < 0 && luck < 65)) {
             kind = MOUNDS_TRINKETS;
-            int16_t a = roll(1, 8), b = roll(1, 8), c = roll(1, 8);
+            int16_t a = random_number(1, 8), b = random_number(1, 8), c = random_number(1, 8);
             gold = (int16_t)((a + b + c) * 10);
         } else {
             kind = MOUNDS_TREASURE;
-            treasure = (int16_t)((roll(1, 8) + (scout + 5) * 2) * 2);
+            treasure = (int16_t)((random_number(1, 8) + (scout + 5) * 2) * 2);
             if (create_treasure((uint8_t)treasure) < 0)
                 goto end;
             if (human && tribe < 0)
@@ -262,7 +257,7 @@ static void explore_body(void)
     }
     if (gold) {
         uint16_t field = (uint16_t)(EUROPEAN_NATIONS + playing_nation() * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_GOLD);
-        ai_set_data_long(field, ai_data_long(field) + gold);
+        set_data_long(field, data_long(field) + gold);
     }
 end:
     if (human && redraw) {
@@ -281,10 +276,10 @@ static int human_explores(void)
 
 LIFTED_FAR_CHECKED_WHEN(unit_explore_rumour, !human_explores()) /* void (int unit, int x, int y) */
 {
-    frame_open(0x3c, 0);
+    frame_enter_saving(0x3c, 0);
     PUSH(DI);
     PUSH(SI);
     explore_body();
-    return_void();
-    frame_close();
+    result_none();
+    frame_leave();
 }

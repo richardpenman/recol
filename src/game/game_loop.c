@@ -25,28 +25,28 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
     frame_enter(0x340);
     PUSH(DI);
     PUSH(SI);
-    slw(COUNT, 0);
-    slw(WAITED, 0);
-    slw(AT, frame_arg(0));
-    while (RB(DS, lw(AT))) {
-        slw(SPACE, call_far_function(crt_strchr, 2, lw(AT), ' '));
-        if (lw(SPACE))
-            WB(DS, lw(SPACE), 0);
-        if (li(COUNT) < CHAIN_ARGUMENTS) {
-            uint16_t word = (uint16_t)(lea(WORDS) + li(COUNT) * 0x50);
-            call_far_function(crt_strcpy, 2, word, lw(AT));
-            WW(SS, (uint16_t)(lea(ARGUMENTS) + 2 * li(COUNT)), word);
-            slw(COUNT, li(COUNT) + 1);
+    set_local_word(COUNT, 0);
+    set_local_word(WAITED, 0);
+    set_local_word(AT, frame_arg(0));
+    while (RB(DS, local_word(AT))) {
+        set_local_word(SPACE, call_far_function(crt_strchr, 2, local_word(AT), ' '));
+        if (local_word(SPACE))
+            WB(DS, local_word(SPACE), 0);
+        if (local_int(COUNT) < CHAIN_ARGUMENTS) {
+            uint16_t word = (uint16_t)(local_address(WORDS) + local_int(COUNT) * 0x50);
+            call_far_function(crt_strcpy, 2, word, local_word(AT));
+            WW(SS, (uint16_t)(local_address(ARGUMENTS) + 2 * local_int(COUNT)), word);
+            set_local_word(COUNT, local_int(COUNT) + 1);
         }
-        if (lw(SPACE))
-            WB(DS, lw(SPACE), ' ');
-        while (RB(DS, lw(AT)) && RB(DS, lw(AT)) != ' ')
-            slw(AT, lw(AT) + 1);
-        while (RB(DS, lw(AT)) == ' ')
-            slw(AT, lw(AT) + 1);
+        if (local_word(SPACE))
+            WB(DS, local_word(SPACE), ' ');
+        while (RB(DS, local_word(AT)) && RB(DS, local_word(AT)) != ' ')
+            set_local_word(AT, local_word(AT) + 1);
+        while (RB(DS, local_word(AT)) == ' ')
+            set_local_word(AT, local_word(AT) + 1);
     }
-    WW(SS, (uint16_t)(lea(ARGUMENTS) + 2 * li(COUNT)), 0);
-    if (li(COUNT) > 0) {
+    WW(SS, (uint16_t)(local_address(ARGUMENTS) + 2 * local_int(COUNT)), 0);
+    if (local_int(COUNT) > 0) {
         if (call_far_function(sound_driver_linked, 0)) {
             set_data_word(BACKGROUND_MUSIC_ON, 0);
             call_far_function(sound_driver_command, 1, SOUND_STOP);
@@ -62,8 +62,8 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
             for (;;) {
                 if (!call_far_function(sound_driver_command, 1, SOUND_PLAYING))
                     break;
-                int16_t waited = li(WAITED);
-                slw(WAITED, waited + 1);
+                int16_t waited = local_int(WAITED);
+                set_local_word(WAITED, waited + 1);
                 if (waited >= 30000)
                     break;
             }
@@ -74,7 +74,7 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
         /* The original calls RTLink's 175D:06B3 here, which puts back the PSP terminate address
          * RTLink saved at start-up. RTLink never runs in reCol, so there is nothing to put back
          * (docs/RTLINK.md, section 4). */
-        call_far_function(crt_execv, 2, lw(ARGUMENTS), lea(ARGUMENTS));
+        call_far_function(crt_execv, 2, local_word(ARGUMENTS), local_address(ARGUMENTS));
         call_far_function(crt_printf, 1, CHAIN_FAILED_TEXT);
         call_far_function(crt_exit, 1, 3);
     }
@@ -107,17 +107,17 @@ static void run_program(uint16_t program, uint16_t options, uint16_t option_l, u
 {
     enum { COMMAND = 0x114 };
     frame_enter(0x114);
-    call_far_function(crt_strcpy, 2, lea(COMMAND), program);
-    call_far_function(crt_strcat, 2, lea(COMMAND), options);
+    call_far_function(crt_strcpy, 2, local_address(COMMAND), program);
+    call_far_function(crt_strcat, 2, local_address(COMMAND), options);
     if (data_word(OPTION_L))
-        call_far_function(crt_strcat, 2, lea(COMMAND), option_l);
+        call_far_function(crt_strcat, 2, local_address(COMMAND), option_l);
     if (option_d && data_byte(DEMONSTRATION_MODE))
-        call_far_function(crt_strcat, 2, lea(COMMAND), option_d);
+        call_far_function(crt_strcat, 2, local_address(COMMAND), option_d);
     if (data_word(GAME_FOLDER_SET)) {
-        call_far_function(crt_strcat, 2, lea(COMMAND), option_p);
-        call_far_function(crt_strcat, 2, lea(COMMAND), GAME_FOLDER);
+        call_far_function(crt_strcat, 2, local_address(COMMAND), option_p);
+        call_far_function(crt_strcat, 2, local_address(COMMAND), GAME_FOLDER);
     }
-    call_far_function(program_chain, 1, lea(COMMAND));
+    call_far_function(program_chain, 1, local_address(COMMAND));
     frame_leave();
     result_none();
 }
@@ -163,8 +163,8 @@ static void hand_over_to_next_player(int16_t nation)
     CALLF(message_set_table_string, 0, CALLF(nation_original_adjective, U16(nation)));
     CALLF(message_show_with_advisor, MULTINEXT_SECTION, 2);
     show_nation(nation);
-    slw(COLONY, CALLF(colony_find_nearest, U16(map_width() >> 1), U16(map_height() >> 1), U16(nation), 0xffff));
-    if (li(COLONY) >= 0) {
+    set_local_word(COLONY, CALLF(colony_find_nearest, U16(map_width() >> 1), U16(map_height() >> 1), U16(nation), 0xffff));
+    if (local_int(COLONY) >= 0) {
         uint16_t record = data_word(SELECTED_COLONY_RECORD);
         set_data_word(CURSOR_X, data_byte(record));
         set_data_word(VIEW_CENTRE_X, data_byte(record));
@@ -181,8 +181,8 @@ static int16_t nations_turns(void)
 {
     enum { NATION = 0x14 };
     int16_t humans = 0;
-    for (slw(NATION, 0); data_word(DEMONSTRATION_RUNNING) && li(NATION) < 4; slw(NATION, li(NATION) + 1)) {
-        int16_t nation = li(NATION);
+    for (set_local_word(NATION, 0); data_word(DEMONSTRATION_RUNNING) && local_int(NATION) < 4; set_local_word(NATION, local_int(NATION) + 1)) {
+        int16_t nation = local_int(NATION);
         if (data_byte(GAME_LOADED) && (int16_t)data_word(PLAYER_NATION) > nation)
             continue;
         set_data_word(PLAYING_NATION, U16(nation));
@@ -190,7 +190,7 @@ static int16_t nations_turns(void)
             hand_over_to_next_player(nation);
         if (!data_byte(GAME_LOADED) && player_control(nation) != 2)
             CALLF0(nation_process_turn);
-        nation = li(NATION);
+        nation = local_int(NATION);
         if (player_control(nation) == 1) {
             if ((int16_t)data_word(VIEWING_NATION) == nation || data_word(REVEAL_MAP))
                 draw_status_panel();
@@ -225,14 +225,14 @@ static void demonstration_show(void)
         if ((int16_t)data_word(DEMONSTRATION_EVENT) < 25)
             do {
                 set_data_word(DEMONSTRATION_EVENT, (uint16_t)(data_word(DEMONSTRATION_EVENT) + 1));
-                slw(SHOWN, CALLF(first_event_show, data_word(DEMONSTRATION_EVENT)));
-            } while (lw(SHOWN) && (int16_t)data_word(DEMONSTRATION_EVENT) < 25);
+                set_local_word(SHOWN, CALLF(first_event_show, data_word(DEMONSTRATION_EVENT)));
+            } while (local_word(SHOWN) && (int16_t)data_word(DEMONSTRATION_EVENT) < 25);
     } else if (turn % 3 == 1) {
         int16_t y = (int16_t)CALLF(random_between, 2, U16(map_height() - 2));
         int16_t x = (int16_t)CALLF(random_between, 2, U16(map_width() - 2));
-        slw(COLONY, CALLF(colony_find_nearest, U16(x), U16(y), data_word(PLAYER_NATION), 0xffff));
-        if (li(COLONY) >= 0)
-            CALLF(colony_screen_run, lw(COLONY));
+        set_local_word(COLONY, CALLF(colony_find_nearest, U16(x), U16(y), data_word(PLAYER_NATION), 0xffff));
+        if (local_int(COLONY) >= 0)
+            CALLF(colony_screen_run, local_word(COLONY));
     } else {
         CALLF(europe_screen_run, data_word(PLAYER_NATION), 0xffff);
     }
@@ -245,7 +245,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     enum { PANEL_DRAWN = 2, ANSWER = 4, MOUSE_X_LOCAL = 8, MOUSE_Y_LOCAL = 0xa, CARGO = 0xe, NATION = 0x14 };
     frame_enter(0x16);
     PUSH(SI);
-    slw(PANEL_DRAWN, 0);
+    set_local_word(PANEL_DRAWN, 0);
     CALLF0(menu_bar_create);
     CALLF(turn_indicator_fill, 4);
     CALLF0(minimap_centre_on_view);
@@ -253,14 +253,14 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     CALLF0(screen_redraw_all);
     if (data_byte(GAME_LOADED)) {
         /* (the computer players' idea of the prices, from each nation's market) */
-        for (slw(NATION, 0); li(NATION) < 4; slw(NATION, li(NATION) + 1)) {
-            CALLF(european_nation_select, lw(NATION));
-            for (slw(CARGO, 0); li(CARGO) < 16; slw(CARGO, li(CARGO) + 1)) {
+        for (set_local_word(NATION, 0); local_int(NATION) < 4; set_local_word(NATION, local_int(NATION) + 1)) {
+            CALLF(european_nation_select, local_word(NATION));
+            for (set_local_word(CARGO, 0); local_int(CARGO) < 16; set_local_word(CARGO, local_int(CARGO) + 1)) {
                 int16_t value = (int16_t)(int8_t)data_byte((uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) +
-                                                                      EUROPEAN_NATION_PRICES + li(CARGO))) - 1;
+                                                                      EUROPEAN_NATION_PRICES + local_int(CARGO))) - 1;
                 if (value < 0)
                     value = 0;
-                set_data_byte((uint16_t)(AI_CARGO_VALUES + li(NATION) * 16 + li(CARGO)), (uint8_t)value);
+                set_data_byte((uint16_t)(AI_CARGO_VALUES + local_int(NATION) * 16 + local_int(CARGO)), (uint8_t)value);
             }
         }
     }
@@ -273,8 +273,8 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
         set_data_word(DEMONSTRATION_RUNNING, 0);
         set_data_word(REVEAL_MAP, 1);
         BX = GAME_WON_SECTION;
-        slw(ANSWER, CALLF0(message_show_game_text));
-        if (lw(ANSWER) == 2)        /* play on */
+        set_local_word(ANSWER, CALLF0(message_show_game_text));
+        if (local_word(ANSWER) == 2)        /* play on */
             set_data_word(DEMONSTRATION_RUNNING, 1);
         set_data_byte(HEADER_FLAGS, (uint8_t)(data_byte(HEADER_FLAGS) | 0x10));
         set_data_word(INDEPENDENCE_WON_PENDING, 0);
@@ -284,9 +284,9 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     while (!done) {
         if (!data_byte(GAME_LOADED))
             set_data_word(END_OF_TURN, 0);
-        if (!lw(PANEL_DRAWN)) {
+        if (!local_word(PANEL_DRAWN)) {
             draw_status_panel();
-            slw(PANEL_DRAWN, 1);
+            set_local_word(PANEL_DRAWN, 1);
         }
         if (!data_byte(GAME_LOADED)) {
             CALLF0(european_nations_rank);
@@ -297,7 +297,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
         }
         int16_t humans = nations_turns();
         if (data_word(WAIT_TIMES_OUT) && !data_byte(DEMONSTRATION_MODE) &&
-            call_far_function(mouse_state, 2, lea(MOUSE_X_LOCAL), lea(MOUSE_Y_LOCAL)))
+            call_far_function(mouse_state, 2, local_address(MOUSE_X_LOCAL), local_address(MOUSE_Y_LOCAL)))
             set_data_word(WAIT_TIMES_OUT, 0);
         if (humans == 0 && !data_word(WAIT_TIMES_OUT) && !data_byte(DEMONSTRATION_MODE)) {
             /* (all computer players: the player still has a turn) */

@@ -76,15 +76,15 @@ LIFTED_FAR(map_view_redraw_area) /* int (int x1, int y1, int x2, int y2, int res
     int16_t x1 = frame_int(0), y1 = frame_int(1), x2 = frame_int(2), y2 = frame_int(3);
     int16_t left = x2 > x1 ? x1 : x2, right = x2 < x1 ? x1 : x2;
     int16_t top = y2 > y1 ? y1 : y2, bottom = y2 < y1 ? y1 : y2;
-    slw(RIGHT, right);
-    slw(TOP, top);
-    slw(BOTTOM, bottom);
+    set_local_word(RIGHT, right);
+    set_local_word(TOP, top);
+    set_local_word(BOTTOM, bottom);
     int16_t view_left = (int16_t)data_word(VIEW_LEFT), view_top = (int16_t)data_word(VIEW_TOP);
     int16_t view_right = (int16_t)data_word(VIEW_RIGHT), view_bottom = (int16_t)data_word(VIEW_BOTTOM);
     int recentre = (left < view_left + 2 && view_left > 1) || (view_top + 2 > top && view_top > 1) ||
                    (view_right - 2 < right && map_width() - 2 > view_right) ||
                    (view_bottom - 2 < bottom && map_height() - 2 > view_bottom);
-    slw(RECENTRE, recentre);
+    set_local_word(RECENTRE, recentre);
     if (recentre)
         call_far_function(map_view_centre_on, 3, U16(x1), U16(y1), frame_arg(4));
     frame_leave();
@@ -113,8 +113,6 @@ LIFTED_FAR(map_cursor_move) /* void (int direction) */
 }
 
 /* ---- the status line about units ---- */
-
-static int status_shown(void) { return data_byte(STATUS_VISIBLE) != 0; }
 
 /* As status_show_now. Checked when no status line is shown (status_show waits for it). */
 LIFTED_FAR_CHECKED_WHEN(status_show_and_draw, !data_byte(STATUS_VISIBLE) || data_word(MOUSE_PREVIOUS_BUTTONS))
@@ -146,7 +144,7 @@ LIFTED_FAR_CHECKED_WHEN(status_show_label, !data_byte(STATUS_VISIBLE)) /* void (
  * black frame); with `show`, onto the screen. */
 LIFTED_FAR(top_line_redraw) /* void (int show) */
 {
-    if (status_shown()) {
+    if (status_visible()) {
         call_far_function(status_draw, 3, 0, 0, 0);
     } else {
         surface_outline(SCREEN_SURFACE, -1, -1, 0x140, 7, 0);

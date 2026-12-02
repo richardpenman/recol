@@ -13,7 +13,7 @@ LIFTED_FAR(selected_colony_population_limit) /* int (void) */
     case 3: limit = 12; break;
     default: limit = 0x20; break;
     }
-    slw(2, limit);
+    set_local_word(2, limit);
     frame_leave();
     result_word(limit);
 }

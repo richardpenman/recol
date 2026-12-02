@@ -2,6 +2,7 @@
  * into the data segment), rewritten in C. Strings and buffers live in the emulated memory. */
 #include "game.h"
 #include "lift.h"
+#include "helpers.h"
 
 #include <stdint.h>
 
@@ -296,16 +297,11 @@ LIFTED_FAR(crt_far_strlen) /* size_t _fstrlen(const char far *s) */
     AX = far_string_length(arg_far_pointer(0));
 }
 
-static void return_far_pointer(FarPointer pointer)
-{
-    return_long((uint32_t)pointer.segment << 16 | pointer.offset);
-}
-
 LIFTED_FAR(crt_far_strcpy) /* char far *_fstrcpy(char far *dst, const char far *src) */
 {
     FarPointer dst = arg_far_pointer(0), src = arg_far_pointer(2);
     move_bytes(dst, src, (uint16_t)(far_string_length(src) + 1), dst.offset);
-    return_far_pointer(dst);
+    return_far(dst);
 }
 
 LIFTED_FAR(crt_far_strcat) /* char far *_fstrcat(char far *dst, const char far *src) */
@@ -313,7 +309,7 @@ LIFTED_FAR(crt_far_strcat) /* char far *_fstrcat(char far *dst, const char far *
     FarPointer dst = arg_far_pointer(0), src = arg_far_pointer(2);
     FarPointer end = far_pointer_add(dst, far_string_length(dst));
     move_bytes(end, src, (uint16_t)(far_string_length(src) + 1), src.offset);
-    return_far_pointer(dst);
+    return_far(dst);
 }
 
 LIFTED_FAR(crt_far_strncpy) /* char far *_fstrncpy(char far *dst, const char far *src, size_t n) */
@@ -328,7 +324,7 @@ LIFTED_FAR(crt_far_strncpy) /* char far *_fstrncpy(char far *dst, const char far
     }
     for (; i < n; i++)
         set_far_byte(dst, i, 0);
-    return_far_pointer(dst);
+    return_far(dst);
 }
 
 LIFTED_FAR(crt_far_strchr) /* char far *_fstrchr(const char far *s, int c) */
@@ -338,10 +334,10 @@ LIFTED_FAR(crt_far_strchr) /* char far *_fstrchr(const char far *s, int c) */
     uint16_t length = (uint16_t)(far_string_length(s) + 1);
     for (uint16_t i = 0; i < length; i++)
         if (far_byte(s, i) == c) {
-            return_far_pointer(far_pointer_add(s, i));
+            return_far(far_pointer_add(s, i));
             return;
         }
-    return_far_pointer(far_pointer(0, 0));
+    return_far(far_pointer(0, 0));
 }
 
 LIFTED_FAR(crt_far_strrchr) /* char far *_fstrrchr(const char far *s, int c) */
@@ -350,10 +346,10 @@ LIFTED_FAR(crt_far_strrchr) /* char far *_fstrrchr(const char far *s, int c) */
     uint8_t c = (uint8_t)arg_far(2);
     for (uint16_t i = (uint16_t)(far_string_length(s) + 1); i--;)
         if (far_byte(s, i) == c) {
-            return_far_pointer(far_pointer_add(s, i));
+            return_far(far_pointer_add(s, i));
             return;
         }
-    return_far_pointer(far_pointer(0, 0));
+    return_far(far_pointer(0, 0));
 }
 
 LIFTED_FAR(crt_far_strupr) /* char far *_fstrupr(char far *s) */
@@ -361,7 +357,7 @@ LIFTED_FAR(crt_far_strupr) /* char far *_fstrupr(char far *s) */
     FarPointer s = arg_far_pointer(0);
     for (uint16_t i = 0; far_byte(s, i); i++)
         set_far_byte(s, i, to_upper(far_byte(s, i)));
-    return_far_pointer(s);
+    return_far(s);
 }
 
 /* ---- far memory (huge pointers: crossing the end of a segment goes on 64 KB further) ---- */
@@ -375,7 +371,7 @@ LIFTED_FAR(crt_far_memset) /* void far *_fmemset(void far *dst, int c, size_t n)
         uint32_t offset = (uint32_t)dst.offset + i;
         WB((uint16_t)(dst.segment + (offset >> 16) * 0x1000), (uint16_t)offset, c);
     }
-    return_far_pointer(dst);
+    return_far(dst);
 }
 
 LIFTED_FAR(crt_far_memcpy) /* void far *_fmemcpy(void far *dst, const void far *src, size_t n) */
@@ -401,7 +397,7 @@ LIFTED_FAR(crt_far_memcpy) /* void far *_fmemcpy(void far *dst, const void far *
         if (!d.offset)
             d.segment = (uint16_t)(d.segment + 0x1000);
     }
-    return_far_pointer(dst);
+    return_far(dst);
 }
 
 /* ---- numbers ---- */
@@ -516,8 +512,6 @@ LIFTED_FAR(crt_ltoa) /* char *ltoa(long value, char *buffer, int radix) */
 }
 
 /* ---- the compiler's 32-bit arithmetic helpers (they remove their arguments: retf 8) ---- */
-
-static uint32_t arg_long(int n) { return (uint32_t)arg_far(n + 1) << 16 | arg_far(n); }
 
 /* Signed division as the helper does it: on the magnitudes, which it writes back into its
  * arguments (the caller's stack sees them). A divisor of 0 is a division by zero (after the

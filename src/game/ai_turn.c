@@ -1,6 +1,6 @@
 /* The computer players' turns (overlay 13): each unit's, each colony's, and what is bought in
  * Europe. */
-#include "ai.h"
+#include "helpers.h"
 
 /* Sends the unit (AX) to x (BL), y (the stack) for the plan DL (UNIT_AI_PLAN). */
 LIFTED_NEAR_POPPING(unit_set_ai_goto, 2) /* void (int unit in AX, char plan in DL, char x in BL, int y) */
@@ -14,14 +14,6 @@ LIFTED_NEAR_POPPING(unit_set_ai_goto, 2) /* void (int unit in AX, char plan in D
 }
 
 static int turn_shown(int16_t nation);
-
-static int any_human_player(void)
-{
-    for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++)
-        if (is_human_player(nation))
-            return 1;
-    return 0;
-}
 
 /* A unit's turn: units going somewhere for the computer stop to think again when a foreign
  * nation is next to them; the plan (ai_unit_plan) may leave the unit's orders to be carried out.
@@ -82,7 +74,7 @@ LIFTED_FAR(ai_buy_unit) /* int (int purchase) */
     }
     int32_t price = (int16_t)data_word((uint16_t)(record + AI_PURCHASE_PRICE));
     uint16_t nation = data_word(SELECTED_EUROPEAN_NATION_RECORD);
-    if (price > ai_data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD))) {
+    if (price > data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD))) {
         AX = 0;
         return;
     }
@@ -98,8 +90,8 @@ LIFTED_FAR(ai_buy_unit) /* int (int purchase) */
     set_unit_byte(unit, UNIT_GOTO_Y, data_byte((uint16_t)(nation + EUROPEAN_NATION_LANDING_Y)));
     set_unit_byte(unit, UNIT_ORDERS, is_ship_type(unit_type_of(unit)) ? ORDERS_NONE : ORDERS_SENTRY);
     nation = data_word(SELECTED_EUROPEAN_NATION_RECORD);
-    ai_set_data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD),
-                     ai_data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD)) - price);
+    set_data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD),
+                     data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD)) - price);
     AX = 1;
 }
 

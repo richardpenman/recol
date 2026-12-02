@@ -4,11 +4,9 @@
 
 #include "game.h"
 #include "lift.h"
+#include "helpers.h"
 
 /* ---- helpers ---- */
-
-static inline uint16_t colony_record(void) { return data_word(SELECTED_COLONY_RECORD); }
-static inline uint8_t colony_byte(uint16_t field) { return data_byte((uint16_t)(colony_record() + field)); }
 
 /* A surface record as 4 stack arguments (height, width, pixels offset, segment). */
 #define SURFACE_ARGS(record) data_word(record), data_word((uint16_t)((record) + 2)), \
@@ -77,18 +75,5 @@ static inline uint16_t shown_selected_colonist(void)
 }
 
 static inline int has_building(int16_t building) { return call_far_function(current_colony_has_building, 1, (uint16_t)building) != 0; }
-
-/* Space on the emulated stack for a function's local variables that callees get pointers to. */
-static inline uint16_t stack_reserve(uint16_t bytes)
-{
-    SP = (uint16_t)(SP - bytes);
-    return SP;
-}
-
-/* What is under a part of the screen: the picture. */
-static inline void restore_background(int16_t x, int16_t y, int16_t width, int16_t height)
-{
-    call_far_function(screen_restore_background, 4, (uint16_t)x, (uint16_t)y, (uint16_t)width, (uint16_t)height);
-}
 
 #endif

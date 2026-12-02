@@ -6,40 +6,27 @@
  * against the original on the calls that cannot (a computer player's turn, prices that do not move
  * for the human player, no amount asked): check_unless_asking. */
 #include "europe_screen.h"
+#include "helpers.h"
 
 /* ---- helpers ---- */
 
-static uint16_t cargo_name(int16_t cargo) { return data_word((uint16_t)(CARGO_NAMES + 2 * cargo)); }
-static uint16_t unit_type_name_of(int16_t unit) { return data_word((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)); }
 static int8_t market_byte(int16_t cargo, uint16_t field)
 {
     return (int8_t)data_byte((uint16_t)(MARKET_RECORDS + cargo * MARKET_RECORD_SIZE + field));
 }
-static uint16_t nation_field(int16_t nation, uint16_t field) { return (uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + field); }
-static uint16_t price_address(int16_t cargo) { return (uint16_t)(europe_nation_record() + EUROPEAN_NATION_PRICES + cargo); }
-static uint16_t pressure_address(int16_t cargo) { return (uint16_t)(europe_nation_record() + EUROPEAN_NATION_PRICE_PRESSURE + 2 * cargo); }
-static uint32_t data_long(uint16_t offset) { return data_word(offset) | (uint32_t)data_word((uint16_t)(offset + 2)) << 16; }
-static void set_data_long(uint16_t offset, uint32_t value)
-{
-    set_data_word(offset, (uint16_t)value);
-    set_data_word((uint16_t)(offset + 2), (uint16_t)(value >> 16));
-}
-static void add_data_long(uint16_t offset, int32_t value) { set_data_long(offset, data_long(offset) + (uint32_t)value); }
+static uint16_t price_address(int16_t cargo) { return (uint16_t)(selected_nation_record() + EUROPEAN_NATION_PRICES + cargo); }
+static uint16_t pressure_address(int16_t cargo) { return (uint16_t)(selected_nation_record() + EUROPEAN_NATION_PRICE_PRESSURE + 2 * cargo); }
+static void add_data_long(uint16_t offset, int32_t value) { set_data_long(offset, data_unsigned_long(offset) + (uint32_t)value); }
 
 /* The selected nation is a human player's. */
-static int human_nation(void)
+static int europe_nation_is_human(void)
 {
     int16_t nation = europe_nation();
     return nation < EUROPEAN_NATION_COUNT && data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0;
 }
 
-static void set_message_number(uint16_t slot, int32_t number)
-{
-    call_far_function(message_set_number, 3, slot, (uint16_t)number, (uint16_t)((uint32_t)number >> 16));
-}
 static void set_message_table_string(uint16_t slot, uint16_t index) { call_far_function(message_set_table_string, 2, slot, index); }
 
-static int16_t buy_price(int16_t cargo) { return (int16_t)call_far_function(european_market_buy_price, 1, (uint16_t)cargo); }
 static int16_t sell_price(int16_t cargo) { return (int16_t)call_far_function(european_market_sell_price, 1, (uint16_t)cargo); }
 
 static void label(uint16_t number) { call_far_function(status_append_message_label, 1, number); }
@@ -65,8 +52,6 @@ static int16_t ask_amount(uint16_t section, int16_t amount)
     return number < amount ? number : amount;
 }
 
-/* The receipt's text, built in a buffer on the stack. */
-static void text_table_string(uint16_t text, uint16_t index) { call_far_function(text_append_table_string, 2, text, index); }
 static void text_space(uint16_t text) { call_far_function(text_append_space, 1, text); }
 static void text_colon(uint16_t text) { call_far_function(text_append_colon, 1, text); }
 static void text_number(uint16_t text, int16_t number) { call_far_function(text_append_number, 3, text, SS, (uint16_t)number); }
@@ -100,20 +85,6 @@ static void receipt_first_line(uint16_t text, uint16_t verb, int16_t amount, int
     call_far_function(europe_screen_receipt_next_line, 0);
 }
 
-/* Some functions show a message only in some cases: those calls that cannot are checked against
- * the original (when RECOL_VERIFY asks for the function), the others not. Returns 1 when the call
- * was made (and checked): the caller (a LIFTED_FAR_UNCHECKED body) returns at once. */
-static int check_unless_asking(const char *name, int *verify, RecompFn original, RecompFn replacement, int asks)
-{
-    if (*verify < 0)
-        *verify = lift_verifying(name);
-    if (!*verify || asks)
-        return 0;
-    lift_verify_call(name, original, replacement, 1);
-    SP = (uint16_t)(SP - 4);    /* (the replacement returned: the macro returns again) */
-    return 1;
-}
-
 /* ---- the prices ---- */
 
 LIFTED_FAR(european_market_lower_price) /* void (int cargo): the price one less, at least 0 */
@@ -131,7 +102,7 @@ LIFTED_FAR(european_market_lower_price) /* void (int cargo): the price one less,
 LIFTED_NEAR(european_market_volume_bias) /* int (int amount in AX) */
 {
     int16_t amount = (int16_t)AX;
-    int16_t bias = human_nation() ? (int16_t)(data_byte(DIFFICULTY) - 2) : -2;
+    int16_t bias = europe_nation_is_human() ? (int16_t)(data_byte(DIFFICULTY) - 2) : -2;
     int16_t product = (int16_t)((uint16_t)(bias << 4) * (uint16_t)amount);
     AX = (uint16_t)(product / 100);
     DX = (uint16_t)(product % 100);
@@ -159,11 +130,11 @@ LIFTED_FAR(european_market_record_purchase) /* void (int cargo, int amount) */
         uint16_t address = nation_field(nation, (uint16_t)(EUROPEAN_NATION_PRICE_PRESSURE + 2 * cargo));
         set_data_word(address, (uint16_t)(data_word(address) - trade_weight(cargo, amount)));
     }
-    uint16_t record = europe_nation_record();
+    uint16_t record = selected_nation_record();
     add_data_long((uint16_t)(record + EUROPEAN_NATION_TRADE_VOLUME + 4 * cargo), -(int32_t)amount);
     add_data_long((uint16_t)(record + EUROPEAN_NATION_MARKET_VOLUME + 4 * cargo), -(int32_t)amount);
     int16_t cost = (int16_t)((uint16_t)buy_price(cargo) * (uint16_t)amount);
-    add_data_long((uint16_t)(europe_nation_record() + EUROPEAN_NATION_TRADE_GOLD + 4 * cargo), -(int32_t)cost);
+    add_data_long((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TRADE_GOLD + 4 * cargo), -(int32_t)cost);
     AX = (uint16_t)cost;
 }
 
@@ -178,13 +149,13 @@ LIFTED_FAR(european_market_record_sale) /* void (int cargo, int amount) */
         uint16_t address = nation_field(nation, (uint16_t)(EUROPEAN_NATION_PRICE_PRESSURE + 2 * cargo));
         set_data_word(address, (uint16_t)(data_word(address) + added));
     }
-    uint16_t record = europe_nation_record();
+    uint16_t record = selected_nation_record();
     add_data_long((uint16_t)(record + EUROPEAN_NATION_TRADE_VOLUME + 4 * cargo), amount);
     add_data_long((uint16_t)(record + EUROPEAN_NATION_MARKET_VOLUME + 4 * cargo), amount);
     int16_t earned = (int16_t)((uint16_t)sell_price(cargo) * (uint16_t)amount);
-    int32_t kept = 100 - (int8_t)data_byte((uint16_t)(europe_nation_record() + EUROPEAN_NATION_TAX_RATE));
+    int32_t kept = 100 - (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE));
     int32_t gold = (int32_t)((uint32_t)(int32_t)earned * (uint32_t)kept) / 100;
-    add_data_long((uint16_t)(europe_nation_record() + EUROPEAN_NATION_TRADE_GOLD + 4 * cargo), gold);
+    add_data_long((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TRADE_GOLD + 4 * cargo), gold);
     return_long((uint32_t)gold);
 }
 
@@ -197,12 +168,12 @@ static int adjust_prices(int simulate)
 {
     int16_t set = (int16_t)arg_far(0), only = (int16_t)arg_far(1);
     int16_t nation = europe_nation();
-    int human = human_nation(), messages = 0;
+    int human = europe_nation_is_human(), messages = 0;
     int32_t total[16];
     for (int16_t cargo = 0; cargo < 16; cargo++) {
         total[cargo] = (int16_t)data_word((uint16_t)(MARKET_FOREIGN_VOLUME + 2 * cargo));
         for (int16_t other = 0; other < EUROPEAN_NATION_COUNT; other++) {
-            int32_t volume = (int32_t)data_long(nation_field(other, (uint16_t)(EUROPEAN_NATION_MARKET_VOLUME + 4 * cargo)));
+            int32_t volume = (int32_t)data_unsigned_long(nation_field(other, (uint16_t)(EUROPEAN_NATION_MARKET_VOLUME + 4 * cargo)));
             total[cargo] += volume < 0 ? 0 : volume;
         }
         if (!set && nation == 0) {
@@ -336,7 +307,7 @@ static void adjust_prices_checked(void)
 /* Whether the call would show a message: run on the data, then the data put back. */
 static int adjust_prices_asks(void)
 {
-    uint16_t record = europe_nation_record();
+    uint16_t record = selected_nation_record();
     uint8_t saved[0x30], foreign[0x20], selling[16];
     uint16_t selling_address = (uint16_t)(EUROPEAN_SELL_PRICES + europe_nation() * 16);
     for (int i = 0; i < 0x30; i++)
@@ -408,7 +379,7 @@ LIFTED_FAR(european_market_sell) /* int (int unit, int hold, int amount) */
 
 LIFTED_FAR(europe_screen_receipt_clear) /* void (void) */
 {
-    europe_restore_background(0, 8, 320, 0x50);
+    restore_background(0, 8, 320, 0x50);
     set_data_word(EUROPE_SCREEN_RECEIPT_Y, 12);
 }
 
@@ -490,7 +461,7 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
                 break;
             set_message_table_string(0, cargo_name(cargo));
             set_message_number(0, buy_price(cargo));
-            set_message_number(1, (int32_t)data_long((uint16_t)(europe_nation_record() + EUROPEAN_NATION_GOLD)));
+            set_message_number(1, (int32_t)data_unsigned_long((uint16_t)(selected_nation_record() + EUROPEAN_NATION_GOLD)));
             BX = NOT_ENOUGH_GOLD_SECTION;
             call_far_function(message_show_game_text, 0);
             break;
@@ -553,11 +524,11 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
                 break;
         }
         int16_t earned = (int16_t)call_far_function(european_market_sell, 3, (uint16_t)ship, (uint16_t)hold, (uint16_t)amount);
-        int8_t rate = (int8_t)data_byte((uint16_t)(europe_nation_record() + EUROPEAN_NATION_TAX_RATE));
+        int8_t rate = (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE));
         int16_t tax = (int16_t)((int32_t)((uint32_t)(int32_t)earned * (uint32_t)(int32_t)rate) / 100);
         int16_t net = (int16_t)(earned - tax);
         call_far_function(nation_add_gold, 3, (uint16_t)europe_nation(), (uint16_t)net, net < 0 ? 0xffff : 0);
-        uint16_t record = europe_nation_record();
+        uint16_t record = selected_nation_record();
         add_data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND), tax);
         add_data_long((uint16_t)(record + EUROPEAN_NATION_TRADE_INCOME), net);
         call_far_function(status_hide, 1, 1);
@@ -567,7 +538,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         status_number(earned);
         status_remove_last();
         status_text(EUROPE_FULL_STOP);
-        status_number((int8_t)data_byte((uint16_t)(europe_nation_record() + EUROPEAN_NATION_TAX_RATE)));
+        status_number((int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE)));
         status_remove_last();
         label(0x11);
         status_number(tax);
@@ -588,7 +559,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         call_far_function(europe_screen_receipt_next_line, 0);
         /* <rate>% Tax: ... */
         set_data_byte(text, 0);
-        text_number(text, (int8_t)data_byte((uint16_t)(europe_nation_record() + EUROPEAN_NATION_TAX_RATE)));
+        text_number(text, (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE)));
         text_table_string(text, data_word(LABEL_TAX));
         text_colon(text);
         receipt_draw_right(text, 0x96);
@@ -705,8 +676,8 @@ LIFTED_FAR_UNCHECKED(europe_screen_transfer_goods_amount) /* int (int from, int 
 static void offer_lift_boycott(void)
 {
     int16_t cargo = (int16_t)arg_far(0);
-    if (!human_nation()) {
-        set_data_word((uint16_t)(europe_nation_record() + EUROPEAN_NATION_BOYCOTTS), 0);
+    if (!europe_nation_is_human()) {
+        set_data_word((uint16_t)(selected_nation_record() + EUROPEAN_NATION_BOYCOTTS), 0);
         AX = 1;
         return;
     }
@@ -715,8 +686,8 @@ static void offer_lift_boycott(void)
     int16_t cost = (int16_t)((uint16_t)buy_price(cargo) * 500);
     set_message_number(0, cost);
     if (call_far_function(message_show_with_advisor, 2, LIFT_BOYCOTT_SECTION, 2) == 2) {
-        uint16_t record = europe_nation_record();
-        int32_t gold = (int32_t)data_long((uint16_t)(record + EUROPEAN_NATION_GOLD));
+        uint16_t record = selected_nation_record();
+        int32_t gold = (int32_t)data_unsigned_long((uint16_t)(record + EUROPEAN_NATION_GOLD));
         if (gold < cost) {
             set_message_number(0, gold);
             call_far_function(message_show_with_advisor, 2, LIFT_BOYCOTT_UNAFFORDABLE_SECTION, 2);
@@ -741,7 +712,7 @@ LIFTED_FAR_UNCHECKED(europe_offer_lift_boycott) /* int (int cargo) */
 {
     static const char name[] = "europe_offer_lift_boycott";
     static int verify = -1;
-    if (check_unless_asking(name, &verify, orig_europe_offer_lift_boycott, offer_lift_boycott_checked, human_nation()))
+    if (check_unless_asking(name, &verify, orig_europe_offer_lift_boycott, offer_lift_boycott_checked, europe_nation_is_human()))
         return;
     offer_lift_boycott();
 }
@@ -753,7 +724,7 @@ LIFTED_FAR_UNCHECKED(europe_offer_lift_boycott) /* int (int cargo) */
 static void change_tax_rate(int16_t *changed)
 {
     int16_t change = (int16_t)arg_far(1);
-    uint16_t rate = (uint16_t)(europe_nation_record() + EUROPEAN_NATION_TAX_RATE);
+    uint16_t rate = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE);
     if (change < 0) {
         uint8_t decrease = (uint8_t)-(uint8_t)change;
         if ((int8_t)decrease > (int8_t)data_byte(rate))
@@ -772,7 +743,7 @@ static void change_tax_rate(int16_t *changed)
 /* What change_tax_rate would make of the change (it writes only the rate). */
 static int16_t tax_rate_change(void)
 {
-    uint16_t rate = (uint16_t)(europe_nation_record() + EUROPEAN_NATION_TAX_RATE);
+    uint16_t rate = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE);
     uint8_t saved = data_byte(rate);
     uint16_t argument = arg_far(1);
     int16_t change;
@@ -787,17 +758,17 @@ static void tax_rate_body(void)
     uint16_t section = arg_far(0);
     int16_t change;
     change_tax_rate(&change);
-    if (change == 0 || !human_nation()) {
+    if (change == 0 || !europe_nation_is_human()) {
         return_nothing();
         return;
     }
     int16_t nation = europe_nation();
-    uint16_t record = europe_nation_record();
+    uint16_t record = selected_nation_record();
     int16_t best_colony[16], best_amount[16], volume[16];
     for (int16_t cargo = 0; cargo < 16; cargo++) {
         best_colony[cargo] = -1;
         best_amount[cargo] = 0;
-        int32_t traded = (int32_t)data_long((uint16_t)(record + EUROPEAN_NATION_TRADE_VOLUME + 4 * cargo));
+        int32_t traded = (int32_t)data_unsigned_long((uint16_t)(record + EUROPEAN_NATION_TRADE_VOLUME + 4 * cargo));
         if (traded < 0)
             traded = (int32_t)(0u - (uint32_t)traded);
         volume[cargo] = (int16_t)(traded / 100);
@@ -838,7 +809,7 @@ static void tax_rate_body(void)
         }
     }
     set_message_number(0, change > 0 ? change : (int16_t)-change);
-    set_message_number(1, (int8_t)data_byte((uint16_t)(europe_nation_record() + EUROPEAN_NATION_TAX_RATE)));
+    set_message_number(1, (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE)));
     if (chosen < 0 || change < 0 || (boycotts & (1u << (chosen & 31)))) {
         if (change < 0) {
             call_far_function(music_event_mood, 1, 2);
@@ -879,7 +850,7 @@ static void tax_rate_body(void)
         call_far_function(memory_free, 2, message.offset, message.segment);
         call_far_function(screen_redraw_all, 0);
         if (choice == 2) {
-            uint16_t rate = (uint16_t)(europe_nation_record() + EUROPEAN_NATION_TAX_RATE);
+            uint16_t rate = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE);
             set_data_byte(rate, (uint8_t)(data_byte(rate) - (uint8_t)change));
             uint16_t goods = (uint16_t)(colony_record + COLONY_GOODS + 2 * chosen);
             int16_t amount = (int16_t)data_word(goods);
@@ -894,7 +865,7 @@ static void tax_rate_body(void)
             AX = 0x56;
             call_far_function(sound_command, 0);
             call_far_function(message_show_with_advisor, 2, TEA_PARTY_SECTION, 1);
-            uint16_t boycott_address = (uint16_t)(europe_nation_record() + EUROPEAN_NATION_BOYCOTTS);
+            uint16_t boycott_address = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_BOYCOTTS);
             set_data_word(boycott_address, (uint16_t)(data_word(boycott_address) | (1u << (chosen & 31))));
         }
     }
@@ -915,7 +886,7 @@ LIFTED_FAR_UNCHECKED(nation_change_tax_rate) /* void (char *section, int change)
     if (verify < 0)
         verify = lift_verifying(name);
     if (verify && check_unless_asking(name, &verify, orig_nation_change_tax_rate, tax_rate_checked,
-                                      tax_rate_change() != 0 && human_nation()))
+                                      tax_rate_change() != 0 && europe_nation_is_human()))
         return;
     tax_rate_body();
 }

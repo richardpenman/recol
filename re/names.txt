@@ -743,7 +743,7 @@ ovl22_0000_0eac pedia_show_terrain
 ovl22_0000_1820 pedia_show_job
 ovl22_0000_1ba8 pedia_show_building
 ovl22_0000_1f28 pedia_show_father
-ovl22_0000_203c pedia_show_misc
+ovl22_0000_203c pedia_show_concept
 ovl22_0000_214a pedia_draw_index
 ovl22_0000_2322 pedia_fill_category
 ovl22_027e_0062 woodcut_show
