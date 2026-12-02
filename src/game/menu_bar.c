@@ -3,6 +3,7 @@
  * @PEDIA, a line of the section per entry; the entries' numbers are what the orders' code
  * (orders_menu.c) acts on. */
 #include "start.h"
+#include "helpers.h"
 
 enum {
     MENU_TEXT_FILE = 0x209d,        /* "menu": MENU.TXT */
@@ -67,7 +68,7 @@ LIFTED_FAR(menu_bar_create) /* int (void) */
             CF(form_add_option, menu_form().offset, menu_form().segment, item, text, DS, entry->id);
             if (item == MENU_CHEATS && entry->id == MENU_CHEAT_HOTKEY_OPTION) {
                 hotkey_option = far_pointer_result();
-                slw(HOTKEY_OPTION_SEGMENT, hotkey_option.segment);
+                set_local_word(HOTKEY_OPTION_SEGMENT, hotkey_option.segment);
             }
         }
         if (item == MENU_CHEATS) {
@@ -81,5 +82,5 @@ end:
     CF0(text_file_close);
     restore_si_di();
     frame_leave();
-    start_return_word(failed);
+    result_word(failed);
 }

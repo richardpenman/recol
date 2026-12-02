@@ -55,8 +55,6 @@ LIFTED_FAR(unit_combat_strength) /* int (int unit, int attacking) */
     result_word(U16(eighths));
 }
 
-static void defence_flag(uint16_t at, uint8_t bit) { set_data_byte(at, (uint8_t)(data_byte(at) | bit)); }
-
 static uint8_t terrain_defence(int16_t terrain)
 {
     return data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + TERRAIN_TYPE_DEFENCE));
@@ -85,19 +83,19 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
         uint16_t tribe = (uint16_t)(data_byte((uint16_t)(VILLAGES + village * VILLAGE_SIZE + VILLAGE_NATION)) - 4);
         if (data_byte((uint16_t)(TRIBES + tribe * TRIBE_SIZE + TRIBE_LEVEL)) >= 2) {
             bonus = 4;
-            defence_flag(COMBAT_DEFENCE_FLAGS, 0x10);
+            or_byte(COMBAT_DEFENCE_FLAGS, 0x10);
         }
         if (data_byte((uint16_t)(VILLAGES + village * VILLAGE_SIZE + VILLAGE_FLAGS)) & VILLAGE_FLAGS_CAPITAL) {
             bonus = (int16_t)(bonus << 1);
-            defence_flag(COMBAT_DEFENCE_FLAGS, 0x20);
+            or_byte(COMBAT_DEFENCE_FLAGS, 0x20);
         }
-        defence_flag(COMBAT_DEFENCE_FLAGS, 8);
+        or_byte(COMBAT_DEFENCE_FLAGS, 8);
     } else if ((int16_t)CALLF(map_colony_nation, U16(x), U16(y)) >= 0) {
         int16_t colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
         set_data_word(COMBAT_ANALYSIS_Y, U16(colony));      /* (the colony, for the analysis) */
         CALLF(colony_select, U16(colony));
         bonus = (int16_t)(bonus + ((int16_t)CALLF0(selected_colony_fortification_level) + 1) * 2);
-        defence_flag(COMBAT_DEFENCE_FLAGS, 0x40);
+        or_byte(COMBAT_DEFENCE_FLAGS, 0x40);
     } else {
         int16_t terrain = (int16_t)CALLF(map_terrain_type, U16(x), U16(y));
         int human_attacker = attacker_nation < 4 &&
@@ -106,7 +104,7 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
                                   (attacker_nation < 4 && !((data_byte(HEADER_FLAGS) & 1) && human_attacker));
         if (terrain_to_defender) {
             bonus = (int16_t)(bonus + terrain_defence(terrain));
-            defence_flag(COMBAT_DEFENCE_FLAGS, 0x80);
+            or_byte(COMBAT_DEFENCE_FLAGS, 0x80);
         } else {
             int to_attacker = 1;
             if (human_attacker) {
@@ -116,14 +114,14 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
                                    data_byte((uint16_t)(attacker_record + UNIT_Y))) >= 0) {
                     to_attacker = 0;
                     bonus = (int16_t)(bonus + terrain_defence(terrain));
-                    defence_flag(COMBAT_DEFENCE_FLAGS, 0x80);
+                    or_byte(COMBAT_DEFENCE_FLAGS, 0x80);
                 }
             } else if (data_byte((uint16_t)(record + UNIT_ORDERS)) == UNIT_ORDER_FORTIFIED) {
                 to_attacker = 0;
             }
             if (to_attacker) {
                 set_data_word(COMBAT_ATTACK_BONUS, terrain_defence(terrain));
-                defence_flag(COMBAT_ATTACK_FLAGS, 0x80);
+                or_byte(COMBAT_ATTACK_FLAGS, 0x80);
             }
         }
     }
@@ -131,7 +129,7 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
     if (data_byte((uint16_t)(record + UNIT_ORDERS)) == UNIT_ORDER_FORTIFIED && !(type >= CARAVEL && type <= MAN_O_WAR) &&
         bonus < 5) {
         bonus = (int16_t)(bonus + 2);
-        defence_flag((uint16_t)(COMBAT_DEFENCE_FLAGS + 1), 0x20);
+        or_byte((uint16_t)(COMBAT_DEFENCE_FLAGS + 1), 0x20);
     }
     result_word(U16((int16_t)(uint16_t)((bonus + 4) * strength) >> 2));
 }

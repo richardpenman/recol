@@ -87,14 +87,14 @@ LIFTED_FAR(xms_initialize) /* int (void) */
     set_data_byte(UPPER_FIRST_RECORDED, 0);
     if (data_word(XMS_AVAILABLE)) {
         call_far_function(xms_allocate_upper_block, 2, 1, 0);
-        slw(4, AX);
-        slw(2, DX);
+        set_local_word(4, AX);
+        set_local_word(2, DX);
         if (DX | AX) {
-            AX = lw(4);
-            ES = lw(2);
+            AX = local_word(4);
+            ES = local_word(2);
             AX = (uint16_t)(ES - 1);
             set_data_word(XMS_FIRST_UPPER_BLOCK, AX);
-            call_far_function(xms_free_upper_block, 2, lw(4), lw(2));
+            call_far_function(xms_free_upper_block, 2, local_word(4), local_word(2));
         }
     }
     AX = data_word(XMS_AVAILABLE);

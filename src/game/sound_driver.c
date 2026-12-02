@@ -33,19 +33,19 @@ LIFTED_FAR(sound_driver_load) /* int (char far *name) */
     PUSH(SI);
     PUSH(DI);
     AX = 0;
-    slw(BLOCK, 0);
+    set_local_word(BLOCK, 0);
     BX = 0xffff;
     AH = 0x48;
     cpu_int(0x21);
     if (!CF())
         goto free;
     BX = (uint16_t)(BX - 2);
-    slw(LARGEST, BX);
+    set_local_word(LARGEST, BX);
     AH = 0x48;
     cpu_int(0x21);
     if (CF())
         goto fail;
-    slw(BLOCK, AX);
+    set_local_word(BLOCK, AX);
     PUSH(AX);
     ES = (uint16_t)(AX - 1);
     for (int i = 0; i < 8; i++)
@@ -81,7 +81,7 @@ LIFTED_FAR(sound_driver_load) /* int (char far *name) */
     AX = (uint16_t)(((uint32_t)RW(ES, 0x2c) + 0xf) >> 4);
     BX = (uint16_t)(BX + AX - ES + 8);
     AX = ES;
-    if (BX > lw(LARGEST))
+    if (BX > local_word(LARGEST))
         goto free;
     AH = 0x4a;
     cpu_int(0x21);
@@ -90,7 +90,7 @@ LIFTED_FAR(sound_driver_load) /* int (char far *name) */
     AX = ES;
     goto done;
 free:
-    AX = lw(BLOCK);
+    AX = local_word(BLOCK);
     if (AX) {
         ES = AX;
         AH = 0x49;
@@ -234,22 +234,22 @@ LIFTED_FAR(sound_card_driver_letter) /* char (int card in AX) */
     PUSH(DI);
     PUSH(SI);
     DI = AX;
-    slb(LETTER, 'N');
+    set_local_byte(LETTER, 'N');
     DX = 0;
     SI = SOUND_CARDS;
-    CX = lw(UNSET);
+    CX = local_word(UNSET);
     while (SI < SOUND_CARDS_END) {
         AX = data_byte(SI);
         if (AX == DI) {
             DX = 0xffff;
             AL = data_byte((uint16_t)(SI + SOUND_CARD_LETTER));
-            slb(LETTER, AL);
+            set_local_byte(LETTER, AL);
         }
         SI = (uint16_t)(SI + SOUND_CARD_RECORD);
         if (DX)
             break;
     }
-    AL = (uint8_t)lb(LETTER);
+    AL = (uint8_t)local_signed_byte(LETTER);
     SI = POP();
     DI = POP();
     frame_leave();

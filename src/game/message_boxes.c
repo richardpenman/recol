@@ -3,6 +3,7 @@
  * block: the record, then an arena its elements and texts are taken from. */
 #include "game.h"
 #include "lift.h"
+#include "helpers.h"
 
 /* A message's record. */
 enum {
@@ -159,11 +160,6 @@ enum {
 };
 static FarPointer near_far_argument(int n) { return far_pointer(arg_near(n + 1), arg_near(n)); }
 static FarPointer arena_piece(FarPointer message, uint16_t size);
-static void set_data_long(uint16_t at, uint32_t v)
-{
-    set_data_word(at, (uint16_t)v);
-    set_data_word((uint16_t)(at + 2), (uint16_t)(v >> 16));
-}
 
 /* ---- elements ---- */
 
@@ -348,14 +344,6 @@ static FarPointer load_portrait_sheet(uint16_t name)
     return far_pointer_result();
 }
 
-static FarPointer load_into_arena(uint16_t name)
-{
-    AX = 0;
-    BX = name;
-    call_far_function(sprite_arena_load_sheet, 0);
-    return far_pointer_result();
-}
-
 /* The portrait whose sheet message_set_*_portrait named (and the king's animation, its name with
  * a letter added), its palette into the palette's scratch area, the palette set. The sprite
  * cycling is held meanwhile. */
@@ -391,7 +379,7 @@ LIFTED_NEAR_POPPING(message_load_portrait, 4) /* int (Message far *message) */
     if (far_pointer_is_null(sheet)) {
         call_far_function(sprite_arena_reset, 0);
         set_data_word(MESSAGE_PORTRAIT_IN_ARENA, 1);
-        sheet = load_into_arena(name);
+        sheet = load_sheet_into_arena(name);
     }
     set_far_pointer_at(portrait, PICTURE_SHEET, sheet);
     call_far_function(crt_far_memcpy, 5, SCRATCH_OFFSET, SCRATCH_SEGMENT, saved_palette, SS, SCRATCH_SIZE);
@@ -408,7 +396,7 @@ LIFTED_NEAR_POPPING(message_load_portrait, 4) /* int (Message far *message) */
                 call_far_function(sprite_arena_reset, 0);
             }
             if (data_word(MESSAGE_PORTRAIT_IN_ARENA))
-                set_far_pointer_at(animation, PICTURE_SHEET, load_into_arena(name));
+                set_far_pointer_at(animation, PICTURE_SHEET, load_sheet_into_arena(name));
         }
         call_far_function(palette_area_save, 1, 0);
         if (king && far_pointer_is_null(far_pointer_at(animation, PICTURE_SHEET))) {
@@ -1784,18 +1772,9 @@ enum {
 #define RUN_SURFACE_WORDS(record) data_word(record), data_word((uint16_t)((record) + 2)), \
     data_word((uint16_t)((record) + 4)), data_word((uint16_t)((record) + 6))
 
-static uint16_t run_local(uint16_t offset) { return RW(SS, (uint16_t)(BP - offset)); }
-static void set_run_local(uint16_t offset, uint16_t value) { WW(SS, (uint16_t)(BP - offset), value); }
-
 static void select_icon(FarPointer message, FarPointer icon)
 {
     call_far_function(message_select_icon, 4, message.offset, message.segment, icon.offset, icon.segment);
-}
-
-static uint32_t clock_now(void)
-{
-    uint16_t low = call_far_function(clock_ticks, 0);
-    return (uint32_t)DX << 16 | low;
 }
 
 /* The selected small icon's unit, if it has orders: they are cleared and it is selected again (1);
@@ -1849,7 +1828,7 @@ static int field_key(FarPointer message, uint16_t key)
             set_far_byte(value, 0, 0);
             set_far_byte(field, FIELD_FLAGS, (uint8_t)(far_byte(field, FIELD_FLAGS) & ~FIELD_FILLED));
         }
-        set_run_local(RUN_TYPED, (uint8_t)key);
+        set_local_word(RUN_TYPED, (uint8_t)key);
         if (call_far_function(crt_far_strlen, 2, value.offset, value.segment) < far_word(field, FIELD_LENGTH))
             call_far_function(crt_far_strcat, 4, value.offset, value.segment, (uint16_t)(BP - RUN_TYPED), SS);
         break;
@@ -2059,8 +2038,8 @@ void message_run_body(void)
     FarPointer portrait = far_pointer_at(message, MESSAGE_PORTRAIT);
     if (!far_pointer_is_null(portrait)) {
         /* (without a portrait the original reads whatever is in its frame there) */
-        set_run_local(RUN_ANIMATION, far_word(portrait, PICTURE_NEXT));
-        set_run_local(RUN_ANIMATION - 2, far_word(portrait, PICTURE_NEXT + 2));
+        set_local_word(RUN_ANIMATION, far_word(portrait, PICTURE_NEXT));
+        set_local_word(RUN_ANIMATION - 2, far_word(portrait, PICTURE_NEXT + 2));
     }
     if (call_near_function_popping(message_layout, 2, message.offset, message.segment))
         goto end;
@@ -2076,7 +2055,7 @@ void message_run_body(void)
         AX = 0xfff8;
         DX = 0xffff;
         BX = SCREEN_SURFACE;
-        set_run_local(RUN_SAVED_AREA,
+        set_local_word(RUN_SAVED_AREA,
                       call_far_function_popping(surface_save_area, 4, far_word(message, MESSAGE_SCREEN_HEIGHT),
                                                 far_word(message, MESSAGE_SCREEN_WIDTH),
                                                 far_word(message, MESSAGE_SCREEN_Y),
@@ -2115,7 +2094,7 @@ void message_run_body(void)
                     running = element_key(message, key, &changed);
             }
         }
-        FarPointer animation = far_pointer(run_local(RUN_ANIMATION - 2), run_local(RUN_ANIMATION));
+        FarPointer animation = far_pointer(local_word(RUN_ANIMATION - 2), local_word(RUN_ANIMATION));
         if (data_word(MESSAGE_KING_SHOWN) && !far_pointer_is_null(animation) &&
             (int32_t)clock_now() >= (int32_t)((uint32_t)data_word(MESSAGE_KING_ANIMATION_TIME + 2) << 16 |
                                               data_word(MESSAGE_KING_ANIMATION_TIME)) &&
@@ -2178,7 +2157,7 @@ void message_run_body(void)
             set_far_word(message, MESSAGE_RESULT, far_word(icon, ICON_VALUE));
     }
     if (!(far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_UNSAVED)) {
-        AX = run_local(RUN_SAVED_AREA);
+        AX = local_word(RUN_SAVED_AREA);
         DX = 0xffff;
         BX = SCREEN_SURFACE;
         call_far_function_popping(surface_restore_area, 4, far_word(message, MESSAGE_SCREEN_HEIGHT),

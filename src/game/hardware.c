@@ -70,12 +70,12 @@ static void measure_speed_body(void)
         total = (uint16_t)(total + (uint16_t)(start - end));
     }
     set_data_word(RETRACE_TICKS, (uint16_t)(total >> 5));
-    call_far_function_popping(palette_read_vga, 2, lea(PALETTE), SS);
+    call_far_function_popping(palette_read_vga, 2, local_address(PALETTE), SS);
     int16_t step = 0x40, count = 0x80, fits = 0;
     for (int16_t tries = 0; (step > 2 || fits == 0) && tries < 0x40; tries++) {
         AX = 0;
         DX = U16(count);
-        uint16_t ticks = call_far_function_popping(palette_write_timed, 2, lea(PALETTE), SS);
+        uint16_t ticks = call_far_function_popping(palette_write_timed, 2, local_address(PALETTE), SS);
         if (data_word(RETRACE_TICKS) >= ticks) {
             count = (int16_t)(count + step > 0x100 ? 0x100 : count + step);
             fits = 1;
@@ -138,10 +138,10 @@ static void draw_number_body(void)
                            (int16_t)data_word(VIEW_TILE_PIXELS_COPY));
     int16_t py = (int16_t)(((int16_t)data_word(VIEW_MARGIN_Y) - (int16_t)data_word(VIEW_TOP) + y) *
                                (int16_t)data_word(VIEW_TILE_PIXELS) + 8);
-    slb(TEXT, 0);
-    CALLF(text_append_number, lea(TEXT), SS, number);
+    set_local_byte(TEXT, 0);
+    CALLF(text_append_number, local_address(TEXT), SS, number);
     AX = 0;
-    int16_t width = (int16_t)(call_far_function_popping(font_text_width, 4, lea(TEXT), SS, data_word(TINY_FONT),
+    int16_t width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(TEXT), SS, data_word(TINY_FONT),
                                                         data_word(TINY_FONT + 2)) + 1);
     int zoom = (int16_t)data_word(VIEW_ZOOM);
     px = (int16_t)(px + (7 >> zoom));
@@ -159,7 +159,7 @@ static void draw_number_body(void)
     AX = U16(px);
     DX = U16(py);
     BX = MAP_NUMBER_SURFACE;
-    call_far_function_popping(font_draw_text, 5, 0, lea(TEXT), SS, data_word(TINY_FONT), data_word(TINY_FONT + 2));
+    call_far_function_popping(font_draw_text, 5, 0, local_address(TEXT), SS, data_word(TINY_FONT), data_word(TINY_FONT + 2));
 }
 
 LIFTED_FAR(map_tile_draw_number) /* void (int x, int y, int number, int colour) */
@@ -181,8 +181,8 @@ LIFTED_FAR_POPPING(palette_load, 4) /* int (char *name in BX; char far *palette)
     int16_t failed = 1;
     BX = READ_BINARY_MODE;
     uint16_t file = call_far_function_popping(game_file_open, 2, name, DS);
-    if (file && CALLF(crt_fread, lea(BUFFER), 0x300, 1, file)) {
-        CALLF(crt_far_memcpy, frame_arg(0), frame_arg(1), lea(BUFFER), SS, 0x300);
+    if (file && CALLF(crt_fread, local_address(BUFFER), 0x300, 1, file)) {
+        CALLF(crt_far_memcpy, frame_arg(0), frame_arg(1), local_address(BUFFER), SS, 0x300);
         failed = 0;
     }
     if (file)
@@ -220,14 +220,14 @@ static void fade_out_body(void)
     FarPointer palette = far_pointer(frame_arg(1), frame_arg(0));
     set_data_word(TIMER_TICKS + 2, 0);
     set_data_word(TIMER_TICKS, 0);
-    CALLF(palette_scale_down, palette.offset, palette.segment, lea(STEP), SS, 3);
+    CALLF(palette_scale_down, palette.offset, palette.segment, local_address(STEP), SS, 3);
     int changed;
     do {
         changed = 0;
         CALLF0(timer_ticks);
-        int32_t until = (int32_t)((uint32_t)DX << 16 | AX) + (int16_t)lw(TICKS);
+        int32_t until = (int32_t)((uint32_t)DX << 16 | AX) + (int16_t)local_word(TICKS);
         for (uint16_t i = 0; i < 0x300; i++) {
-            uint8_t value = far_byte(palette, i), step = RB(SS, (uint16_t)(lea(STEP) + i));
+            uint8_t value = far_byte(palette, i), step = RB(SS, (uint16_t)(local_address(STEP) + i));
             value = value >= step ? (uint8_t)(value - step) : 0;
             set_far_byte(palette, i, value);
             if (value)
@@ -290,27 +290,27 @@ LIFTED_FAR(sound_shutdown) /* void (void) */
 static void sound_initialize_body(uint16_t letter, uint16_t settings, uint16_t name)
 {
     enum { NAME = 0x50, PATH = 0xa0, SETTINGS = 0xa2 };
-    CALLF(crt_strcpy, lea(NAME), name);
-    for (uint16_t at = lea(NAME); RB(SS, at); at++) {
-        slw(SETTINGS, settings);
+    CALLF(crt_strcpy, local_address(NAME), name);
+    for (uint16_t at = local_address(NAME); RB(SS, at); at++) {
+        set_local_word(SETTINGS, settings);
         if (RB(SS, at) == '#')
             WB(SS, at, (uint8_t)letter);
     }
     if (data_word(SOUND_DRIVER_PATH_GIVEN))
-        CALLF(crt_strcpy, lea(PATH), lea(NAME));
+        CALLF(crt_strcpy, local_address(PATH), local_address(NAME));
     else
-        CALLF(game_file_path, lea(PATH), SS, lea(NAME), SS);
+        CALLF(game_file_path, local_address(PATH), SS, local_address(NAME), SS);
     CALLF0(sound_shutdown);
-    uint16_t driver = CALLF(sound_driver_load, lea(PATH), SS);
+    uint16_t driver = CALLF(sound_driver_load, local_address(PATH), SS);
     set_data_word(SOUND_DRIVER_SEGMENT, driver);
     if (driver) {
         SI = frame_arg(0);      /* (the registers as the original has them: the driver sees them) */
         CALLF(sound_driver_link, driver);
         if (CALLF(sound_driver_init, settings, frame_arg(5), frame_arg(4), frame_arg(3), frame_arg(2), frame_arg(1),
                   frame_arg(0))) {
-            slw(SETTINGS, settings);
+            set_local_word(SETTINGS, settings);
             DI = frame_arg(1);
-            while (CALLF(sound_driver_init, lw(SETTINGS), frame_arg(5), frame_arg(4), frame_arg(3), frame_arg(2),
+            while (CALLF(sound_driver_init, local_word(SETTINGS), frame_arg(5), frame_arg(4), frame_arg(3), frame_arg(2),
                          frame_arg(1), frame_arg(0)))
                 ;
         }

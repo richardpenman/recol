@@ -8,6 +8,7 @@
  * file functions are checked against the originals, the verification replaying the original's
  * DOS calls for the replacement. */
 #include "start.h"
+#include "helpers.h"
 
 /* The blocks of the data segment saved after the header, in order; a block of records has its
  * count's word (`count`, the size then per record; none saved when 0). */
@@ -103,7 +104,7 @@ LIFTED_FAR(save_file_name) /* char *(char *name, int slot) */
     call_far_function_popping(text_append_zero_padded_number, 2, name, DS);
     CF(crt_strcat, name, SAVE_FILE_SUFFIX);
     frame_leave();
-    start_return_word(AX);
+    result_word(AX);
 }
 
 /* ---- the file ---- */
@@ -122,8 +123,8 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
         AX = stream;
         BX = SAVE_FILE_SIGNATURE;
         CF0(file_write_string);
-        slw(VERSION, data_word(SAVE_VERSION));
-        if (!CF(crt_fwrite, lea(VERSION), 2, 1, stream))
+        set_local_word(VERSION, data_word(SAVE_VERSION));
+        if (!CF(crt_fwrite, local_address(VERSION), 2, 1, stream))
             goto close;
         for (int i = 0; i < (int)(sizeof SAVED_BLOCKS / sizeof SAVED_BLOCKS[0]); i++)
             if ((!SAVED_BLOCKS[i].count || data_word(SAVED_BLOCKS[i].count)) &&
@@ -138,7 +139,7 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
                 goto close;
         CF(random_reseed, data_word(GAME_RANDOM_SEED));
         /* four bytes of the frame that nothing sets (game_load_file skips them) */
-        if (!far_block(file_write_far_block, stream, far_pointer(SS, lea(SPARE)), 4) ||
+        if (!far_block(file_write_far_block, stream, far_pointer(SS, local_address(SPARE)), 4) ||
             !far_block(file_write_far_block, stream, data_pointer(WORLD_RANDOM_SEED), 4) ||
             !far_block(file_write_far_block, stream, data_pointer(RUMOUR_SEED), 2) ||
             !far_block(file_write_far_block, stream, far_pointer(TRADE_ROUTES_SEGMENT, 0), TRADE_ROUTES_SIZE))
@@ -151,7 +152,7 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
     }
     restore_si_di();
     frame_leave();
-    start_return_word(status);
+    result_word(status);
 }
 
 /* The checks game_load_file and save_file_read_header make before reading the game: the
@@ -186,14 +187,14 @@ LIFTED_FAR(save_file_read_header) /* int (char *name, char *header, char *player
     uint16_t status = data_word(MAP_LARGE) ? LOAD_NO_MEMORY : LOAD_FAILED;
     uint16_t stream = CF(crt_fopen, frame_arg(0), FILE_MODE_READ);
     if (stream) {
-        int checked = check_save_file(stream, lea(SIGNATURE), lea(VERSION), lea(SIZE));
+        int checked = check_save_file(stream, local_address(SIGNATURE), local_address(VERSION), local_address(SIZE));
         if (checked > 0)
             status = (uint16_t)checked;
         if (checked)
             goto close;
-        int32_t tiles = (int32_t)li(SIZE - 2) * li(SIZE);
-        slw(TILES, (uint16_t)tiles);
-        slw(TILES - 2, (uint16_t)(tiles >> 16));
+        int32_t tiles = (int32_t)local_int(SIZE - 2) * local_int(SIZE);
+        set_local_word(TILES, (uint16_t)tiles);
+        set_local_word(TILES - 2, (uint16_t)(tiles >> 16));
         uint32_t allocated = data_word(MAP_LAYER_BYTES) | (uint32_t)data_word(MAP_LAYER_BYTES + 2) << 16;
         if (allocated && allocated != (uint32_t)tiles) {
             status = LOAD_WRONG_SIZE;
@@ -209,7 +210,7 @@ LIFTED_FAR(save_file_read_header) /* int (char *name, char *header, char *player
     }
     restore_si_di();
     frame_leave();
-    start_return_word(status);
+    result_word(status);
 }
 
 /* Loads the game saved in the file named: LOAD_OK, or why not (the messages of game_load_dialog).
@@ -222,39 +223,39 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
         SPARE = 0x62, STREAM = 0x64,
     };
     frame_enter(0x64);
-    slw(STATUS, LOAD_FAILED);
-    slw(STREAM, 0);
-    slw(ALLOCATED, 0);
+    set_local_word(STATUS, LOAD_FAILED);
+    set_local_word(STREAM, 0);
+    set_local_word(ALLOCATED, 0);
     if (data_word(MAP_LARGE))
-        slw(STATUS, LOAD_NO_MEMORY);
-    slw(STREAM, CF(crt_fopen, frame_arg(0), FILE_MODE_READ_2));
-    uint16_t stream = lw(STREAM);
+        set_local_word(STATUS, LOAD_NO_MEMORY);
+    set_local_word(STREAM, CF(crt_fopen, frame_arg(0), FILE_MODE_READ_2));
+    uint16_t stream = local_word(STREAM);
     if (!stream)
         goto end;
-    int checked = check_save_file(stream, lea(SIGNATURE), lea(VERSION), lea(SIZE));
+    int checked = check_save_file(stream, local_address(SIGNATURE), local_address(VERSION), local_address(SIZE));
     if (checked > 0)
-        slw(STATUS, checked);
+        set_local_word(STATUS, checked);
     if (checked)
         goto end;
-    int32_t tiles = (int32_t)li(SIZE - 2) * li(SIZE);
-    slw(TILES, (uint16_t)tiles);
-    slw(TILES - 2, (uint16_t)(tiles >> 16));
+    int32_t tiles = (int32_t)local_int(SIZE - 2) * local_int(SIZE);
+    set_local_word(TILES, (uint16_t)tiles);
+    set_local_word(TILES - 2, (uint16_t)(tiles >> 16));
     if (data_word(MAP_LAYER_BYTES) | data_word(MAP_LAYER_BYTES + 2)) {
         if (data_word(MAP_LAYER_BYTES) != (uint16_t)tiles || data_word(MAP_LAYER_BYTES + 2) != (uint16_t)(tiles >> 16)) {
-            slw(STATUS, LOAD_WRONG_SIZE);
+            set_local_word(STATUS, LOAD_WRONG_SIZE);
             goto end;
         }
     } else {
         /* no map yet: one of the file's size */
-        CF(crt_memcpy, MAP_WIDTH, lea(SIZE), 4);
+        CF(crt_memcpy, MAP_WIDTH, local_address(SIZE), 4);
         AX = 0;
         if (CF0(map_allocate_layers)) {
-            slw(STATUS, LOAD_FAILED);
+            set_local_word(STATUS, LOAD_FAILED);
             goto end;
         }
-        slw(ALLOCATED, 1);
+        set_local_word(ALLOCATED, 1);
     }
-    CF(crt_memcpy, MAP_WIDTH, lea(SIZE), 4);
+    CF(crt_memcpy, MAP_WIDTH, local_address(SIZE), 4);
     for (int i = 1; i < (int)(sizeof SAVED_BLOCKS / sizeof SAVED_BLOCKS[0]); i++)     /* (the size: read) */
         if ((!SAVED_BLOCKS[i].count || data_word(SAVED_BLOCKS[i].count)) &&
             !CF(crt_fread, SAVED_BLOCKS[i].address, block_size(i), 1, stream))
@@ -266,7 +267,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
     for (int i = 0; i < 4; i++)
         if (!far_block(file_read_far_block, stream, data_pointer(SAVED_GRIDS[i].address), SAVED_GRIDS[i].size))
             goto end;
-    if (!far_block(file_read_far_block, stream, far_pointer(SS, lea(SPARE)), 4) ||
+    if (!far_block(file_read_far_block, stream, far_pointer(SS, local_address(SPARE)), 4) ||
         !far_block(file_read_far_block, stream, data_pointer(WORLD_RANDOM_SEED), 4) ||
         !far_block(file_read_far_block, stream, data_pointer(RUMOUR_SEED), 2) ||
         !far_block(file_read_far_block, stream, far_pointer(TRADE_ROUTES_SEGMENT, 0), TRADE_ROUTES_SIZE))
@@ -290,20 +291,20 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
     if (data_word(CURRENT_FORM) | data_word(CURRENT_FORM + 2))
         CF(form_item_set_hidden, data_word(CURRENT_FORM), data_word(CURRENT_FORM + 2), 6,
            !(data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE));
-    slw(STATUS, LOAD_OK);
+    set_local_word(STATUS, LOAD_OK);
 end:
-    if (lw(STREAM))
-        CF(crt_fclose, lw(STREAM));
-    if (lw(ALLOCATED) && lw(STATUS)) {
+    if (local_word(STREAM))
+        CF(crt_fclose, local_word(STREAM));
+    if (local_word(ALLOCATED) && local_word(STATUS)) {
         free_memory(data_far_pointer(MAP_TERRAIN_LAYER));
         free_memory(data_far_pointer(MAP_FLAGS_LAYER));
         free_memory(data_far_pointer(MAP_OCCUPATION_LAYER));
         set_data_word(MAP_LAYER_BYTES + 2, 0);
         set_data_word(MAP_LAYER_BYTES, 0);
     }
-    uint16_t status = lw(STATUS);
+    uint16_t status = local_word(STATUS);
     frame_leave();
-    start_return_word(status);
+    result_word(status);
 }
 
 /* ---- the slots ---- */
@@ -313,10 +314,10 @@ LIFTED_FAR(game_save_slot) /* int (int slot) */
 {
     enum { NAME = 0x50 };
     frame_enter(0x50);
-    CF(save_file_name, lea(NAME), frame_arg(0));
-    uint16_t status = CF(game_save_file, lea(NAME));
+    CF(save_file_name, local_address(NAME), frame_arg(0));
+    uint16_t status = CF(game_save_file, local_address(NAME));
     frame_leave();
-    start_return_word(status);
+    result_word(status);
 }
 
 /* The message listing the slots (a GAME.TXT section, `count` slots), each "Conquistador Walter
@@ -331,35 +332,35 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
     };
     frame_enter(0x276);
     PUSH(SI);
-    slw(ATTEMPTS, 0);
-    slw(MESSAGE_SEGMENT, 0);
-    slw(MESSAGE, 0);
+    set_local_word(ATTEMPTS, 0);
+    set_local_word(MESSAGE_SEGMENT, 0);
+    set_local_word(MESSAGE, 0);
     CF(message_set_font, data_word(TINY_FONT), data_word(TINY_FONT + 2), data_word(MESSAGE_ARENA_SIZE));
-    uint16_t text = lea(TEXT), name = lea(NAME);
+    uint16_t text = local_address(TEXT), name = local_address(NAME);
     for (;;) {
-        slw(TOO_WIDE, 0);
+        set_local_word(TOO_WIDE, 0);
         FarPointer message = load_message(GAME_TEXT_FILE, frame_arg(0));
         set_local_far(MESSAGE, MESSAGE_SEGMENT, message);
         if (far_pointer_is_null(message))
             break;
         set_far_byte(message, 0xa, far_byte(message, 0xa) | 1);
-        for (slw(SLOT, 0); !lw(TOO_WIDE) && li(SLOT) < (int16_t)frame_arg(1); lw_add(SLOT, 1)) {
-            uint16_t slot = lw(SLOT);
+        for (set_local_word(SLOT, 0); !local_word(TOO_WIDE) && local_int(SLOT) < (int16_t)frame_arg(1); local_word_add(SLOT, 1)) {
+            uint16_t slot = local_word(SLOT);
             CF(save_file_name, name, slot);
-            if (CF(save_file_read_header, name, lea(HEADER_READ), lea(PLAYERS_READ)) == 0) {
+            if (CF(save_file_read_header, name, local_address(HEADER_READ), local_address(PLAYERS_READ)) == 0) {
                 set_data_byte(U(SAVE_SLOT_FILLED + slot), 1);
                 /* the first human player's */
-                slw(NATION, -1);
-                for (slw(I, 0); li(NATION) < 0 && li(I) < 4; lw_add(I, 1))
-                    if (!lb(U(PLAYERS_READ - lw(I) * PLAYER_SIZE - PLAYER_CONTROL)))
-                        slw(NATION, lw(I));
-                if (li(NATION) < 0)
-                    slw(NATION, 0);
-                uint16_t nation = lw(NATION);
+                set_local_word(NATION, -1);
+                for (set_local_word(I, 0); local_int(NATION) < 0 && local_int(I) < 4; local_word_add(I, 1))
+                    if (!local_byte(U(PLAYERS_READ - local_word(I) * PLAYER_SIZE - PLAYER_CONTROL)))
+                        set_local_word(NATION, local_word(I));
+                if (local_int(NATION) < 0)
+                    set_local_word(NATION, 0);
+                uint16_t nation = local_word(NATION);
                 text_clear(text);
-                append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * lb(U(HEADER_READ - (DIFFICULTY - GAME_HEADER))))));
+                append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * local_byte(U(HEADER_READ - (DIFFICULTY - GAME_HEADER))))));
                 append_space(text);
-                CF(crt_strcpy, name, lea(U(PLAYERS_READ - nation * PLAYER_SIZE)));
+                CF(crt_strcpy, name, local_address(U(PLAYERS_READ - nation * PLAYER_SIZE)));
                 while (CF(crt_strlen, name) && text_width_in(name, TINY_FONT, 0) > 100)
                     WB(SS, U(name + CF(crt_strlen, name) - 1), 0);
                 CF(crt_strcat, text, name);
@@ -368,24 +369,24 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
                 append_space(text);
                 append_table_string(text, data_word(U(NATIONALITY_NAMES + 2 * nation)));
                 CF(text_append_comma, text);
-                append_far_table_string(text, data_word(U(SEASON_NAMES + 2 * lw(U(HEADER_READ - (SEASON - GAME_HEADER))))));
+                append_far_table_string(text, data_word(U(SEASON_NAMES + 2 * local_word(U(HEADER_READ - (SEASON - GAME_HEADER))))));
                 append_space(text);
-                append_number(text, lw(U(HEADER_READ - (YEAR - GAME_HEADER))));
+                append_number(text, local_word(U(HEADER_READ - (YEAR - GAME_HEADER))));
             } else {
                 CF(crt_strcpy, text, SAVE_SLOT_EMPTY);
                 set_data_byte(U(SAVE_SLOT_FILLED + slot), 0);
             }
             CF(message_add_element, message.offset, message.segment, text, SS, U(slot + 1));
             if (text_width_in(text, MESSAGE_FONT, 1) > 0x130)
-                slw(TOO_WIDE, 1);
+                set_local_word(TOO_WIDE, 1);
         }
-        if (lw(TOO_WIDE)) {
+        if (local_word(TOO_WIDE)) {
             free_memory(message);
-            slw(MESSAGE_SEGMENT, 0);
-            slw(MESSAGE, 0);
+            set_local_word(MESSAGE_SEGMENT, 0);
+            set_local_word(MESSAGE, 0);
         }
-        lw_add(ATTEMPTS, 1);
-        if (!lw(TOO_WIDE) || li(ATTEMPTS) > 1)
+        local_word_add(ATTEMPTS, 1);
+        if (!local_word(TOO_WIDE) || local_int(ATTEMPTS) > 1)
             break;
     }
     CF(message_set_font, data_word(LARGE_FONT), data_word(LARGE_FONT + 2), data_word(MESSAGE_ARENA_SIZE));
@@ -405,24 +406,24 @@ LIFTED_FAR_UNCHECKED(game_save_dialog) /* void (void) */
     FarPointer message = far_pointer_result();
     set_local_far(MESSAGE, MESSAGE_SEGMENT, message);
     if (!far_pointer_is_null(message)) {
-        slw(SLOT, run_message(message) - 1);
-        if (li(SLOT) >= 0) {
+        set_local_word(SLOT, run_message(message) - 1);
+        if (local_int(SLOT) >= 0) {
             free_memory(message);
-            slw(MESSAGE_SEGMENT, 0);
-            slw(MESSAGE, 0);
-            uint16_t text = lea(TEXT);
-            CF(save_file_name, text, lw(SLOT));
-            slw(STATUS, CF(game_save_file, text));
+            set_local_word(MESSAGE_SEGMENT, 0);
+            set_local_word(MESSAGE, 0);
+            uint16_t text = local_address(TEXT);
+            CF(save_file_name, text, local_word(SLOT));
+            set_local_word(STATUS, CF(game_save_file, text));
             CF(crt_far_strcpy, MESSAGE_STRINGS, DS, text, SS);
             uint16_t section;
-            if (lw(STATUS) == SAVE_OK) {
-                slw(NATION, -1);
-                for (slw(I, 0); li(NATION) < 0 && li(I) < 4; lw_add(I, 1))
-                    if (!data_byte(U(PLAYERS + lw(I) * PLAYER_SIZE + PLAYER_CONTROL)))
-                        slw(NATION, lw(I));
-                if (li(NATION) < 0)
-                    slw(NATION, 0);
-                uint16_t nation = lw(NATION);
+            if (local_word(STATUS) == SAVE_OK) {
+                set_local_word(NATION, -1);
+                for (set_local_word(I, 0); local_int(NATION) < 0 && local_int(I) < 4; local_word_add(I, 1))
+                    if (!data_byte(U(PLAYERS + local_word(I) * PLAYER_SIZE + PLAYER_CONTROL)))
+                        set_local_word(NATION, local_word(I));
+                if (local_int(NATION) < 0)
+                    set_local_word(NATION, 0);
+                uint16_t nation = local_word(NATION);
                 text_clear(text);
                 append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * data_byte(DIFFICULTY))));
                 append_space(text);
@@ -439,7 +440,7 @@ LIFTED_FAR_UNCHECKED(game_save_dialog) /* void (void) */
                 CF(text_append_close_parenthesis, text);
                 CF(message_set_string, 1, text, SS);
                 section = SAVE_GOOD_SECTION;
-            } else if (lw(STATUS) == SAVE_NO_MEMORY) {
+            } else if (local_word(STATUS) == SAVE_NO_MEMORY) {
                 section = SAVE_MEMORY_SECTION;
             } else {
                 section = SAVE_ERROR_SECTION;
@@ -451,7 +452,7 @@ LIFTED_FAR_UNCHECKED(game_save_dialog) /* void (void) */
     if (!far_pointer_is_null(message))
         free_memory(message);
     frame_leave();
-    start_return_void();
+    result_none();
 }
 
 /* Loads the game of the slot the player chooses (an empty slot: nothing): 0 when loaded, 2 when
@@ -461,24 +462,24 @@ LIFTED_FAR_UNCHECKED(game_load_dialog) /* int (void) */
 {
     enum { NAME = 0x50, SLOT = 0x52, RESULT = 0x54, MESSAGE_SEGMENT = 0x56, MESSAGE = 0x58, STATUS = 0x5a };
     frame_enter(0x5a);
-    slw(RESULT, 1);
+    set_local_word(RESULT, 1);
     CF(save_slots_message_create, LOAD_GAME_SECTION, LOAD_SLOTS);
     FarPointer message = far_pointer_result();
     set_local_far(MESSAGE, MESSAGE_SEGMENT, message);
     if (!far_pointer_is_null(message)) {
-        slw(SLOT, run_message(message) - 1);
-        if (li(SLOT) >= 0 && data_byte(U(SAVE_SLOT_FILLED + lw(SLOT)))) {
+        set_local_word(SLOT, run_message(message) - 1);
+        if (local_int(SLOT) >= 0 && data_byte(U(SAVE_SLOT_FILLED + local_word(SLOT)))) {
             free_memory(message);
-            slw(MESSAGE_SEGMENT, 0);
-            slw(MESSAGE, 0);
-            uint16_t name = lea(NAME);
-            CF(save_file_name, name, lw(SLOT));
-            slw(STATUS, CF(game_load_file, name));
+            set_local_word(MESSAGE_SEGMENT, 0);
+            set_local_word(MESSAGE, 0);
+            uint16_t name = local_address(NAME);
+            CF(save_file_name, name, local_word(SLOT));
+            set_local_word(STATUS, CF(game_load_file, name));
             CF(crt_far_strcpy, MESSAGE_STRINGS, DS, name, SS);
-            switch (lw(STATUS)) {
+            switch (local_word(STATUS)) {
             case LOAD_OK:
                 show_message(GAME_TEXT_FILE, LOAD_GOOD_SECTION);
-                slw(RESULT, 0);
+                set_local_word(RESULT, 0);
                 break;
             case LOAD_NOT_A_SAVE: show_message(GAME_TEXT_FILE, LOAD_NOT_SECTION); break;
             case LOAD_OLD_VERSION: show_message(GAME_TEXT_FILE, LOAD_OLD_SECTION); break;
@@ -486,7 +487,7 @@ LIFTED_FAR_UNCHECKED(game_load_dialog) /* int (void) */
             case LOAD_NO_MEMORY: show_message(GAME_TEXT_FILE, LOAD_MEMORY_SECTION); break;
             default:
                 show_message(GAME_TEXT_FILE, LOAD_ERROR_SECTION);
-                slw(RESULT, 2);
+                set_local_word(RESULT, 2);
                 break;
             }
         }
@@ -494,9 +495,9 @@ LIFTED_FAR_UNCHECKED(game_load_dialog) /* int (void) */
     message = local_far(MESSAGE, MESSAGE_SEGMENT);
     if (!far_pointer_is_null(message))
         free_memory(message);
-    uint16_t result = lw(RESULT);
+    uint16_t result = local_word(RESULT);
     frame_leave();
-    start_return_word(result);
+    result_word(result);
 }
 
 /* ---- a list of files ---- */
@@ -514,79 +515,79 @@ LIFTED_FAR_UNCHECKED(file_choose_dialog) /* int (char *file, char *section, char
     frame_enter(0xc4);
     save_si_di();
     uint16_t pattern = frame_arg(2);
-    slw(CHOICE, -1);
-    slw(MESSAGE_SEGMENT, 0);
-    slw(MESSAGE, 0);
-    slw(PAGE, 0);
-    slw(REPEAT, 0);
+    set_local_word(CHOICE, -1);
+    set_local_word(MESSAGE_SEGMENT, 0);
+    set_local_word(MESSAGE, 0);
+    set_local_word(PAGE, 0);
+    set_local_word(REPEAT, 0);
     /* the files */
     int16_t files = 0;
-    if (!CF(crt_dos_findfirst, pattern, 0, lea(FOUND)))
+    if (!CF(crt_dos_findfirst, pattern, 0, local_address(FOUND)))
         do
             files++;
-        while (!CF(crt_dos_findnext, lea(FOUND)));
+        while (!CF(crt_dos_findnext, local_address(FOUND)));
     if (files) {
-        slw(PAGES, (files + 9) / 10);
+        set_local_word(PAGES, (files + 9) / 10);
         do {
-            slw(REPEAT, -1);
-            slw(COUNT, 0);
-            int16_t first = (int16_t)(li(PAGE) * PER_PAGE);
-            slw(LAST, first + 9);
+            set_local_word(REPEAT, -1);
+            set_local_word(COUNT, 0);
+            int16_t first = (int16_t)(local_int(PAGE) * PER_PAGE);
+            set_local_word(LAST, first + 9);
             int16_t count = 0;
-            if (!CF(crt_dos_findfirst, pattern, 0, lea(FOUND))) {
-                slw(FIRST, first);
+            if (!CF(crt_dos_findfirst, pattern, 0, local_address(FOUND))) {
+                set_local_word(FIRST, first);
                 int16_t index = -1;
                 do {
                     index++;
-                    if (first <= index && index <= li(LAST)) {
-                        CF(crt_strcpy, U(lea(NAMES) + count * NAME_SIZE), lea(FOUND_NAME));
+                    if (first <= index && index <= local_int(LAST)) {
+                        CF(crt_strcpy, U(local_address(NAMES) + count * NAME_SIZE), local_address(FOUND_NAME));
                         count++;
                     }
-                } while (!CF(crt_dos_findnext, lea(FOUND)) && count < PER_PAGE);
+                } while (!CF(crt_dos_findnext, local_address(FOUND)) && count < PER_PAGE);
             }
             if (!count) {
-                slw(REPEAT, 0);
+                set_local_word(REPEAT, 0);
                 break;
             }
             FarPointer message = load_message(frame_arg(0), frame_arg(1));
-            slw(MESSAGE_SEGMENT, message.segment);
+            set_local_word(MESSAGE_SEGMENT, message.segment);
             if (far_pointer_is_null(message)) {
-                slw(MESSAGE, message.offset);
+                set_local_word(MESSAGE, message.offset);
                 goto end;
             }
-            if (lw(PAGE))
+            if (local_word(PAGE))
                 CF(message_add_element, message.offset, message.segment, FILE_LIST_PREVIOUS, DS, PREVIOUS);
             if (count > 0) {
-                slw(COUNT, count);
-                slw(MESSAGE, message.offset);
-                slw(REPEAT, lea(NAMES));
-                slw(LAST, 0);
+                set_local_word(COUNT, count);
+                set_local_word(MESSAGE, message.offset);
+                set_local_word(REPEAT, local_address(NAMES));
+                set_local_word(LAST, 0);
                 for (int16_t i = 0; i < count; i++)
-                    CF(message_add_element, message.offset, message.segment, U(lea(NAMES) + i * NAME_SIZE), SS, U(i + 1));
+                    CF(message_add_element, message.offset, message.segment, U(local_address(NAMES) + i * NAME_SIZE), SS, U(i + 1));
             }
-            if (li(PAGES) - 1 > li(PAGE))
+            if (local_int(PAGES) - 1 > local_int(PAGE))
                 CF(message_add_element, message.offset, message.segment, FILE_LIST_NEXT, DS, NEXT);
-            slw(REPEAT, 0);
-            slw(CHOICE, run_message(message) - 1);
-            if (li(CHOICE) == PREVIOUS - 1) {
-                lw_add(PAGE, -1);
-                slw(REPEAT, 1);
-            } else if (li(CHOICE) == NEXT - 1) {
-                lw_add(PAGE, 1);
-                slw(REPEAT, 1);
+            set_local_word(REPEAT, 0);
+            set_local_word(CHOICE, run_message(message) - 1);
+            if (local_int(CHOICE) == PREVIOUS - 1) {
+                local_word_add(PAGE, -1);
+                set_local_word(REPEAT, 1);
+            } else if (local_int(CHOICE) == NEXT - 1) {
+                local_word_add(PAGE, 1);
+                set_local_word(REPEAT, 1);
             }
             free_memory(message);
-            slw(MESSAGE_SEGMENT, 0);
-            slw(MESSAGE, 0);
-        } while (lw(REPEAT));
-        if (li(CHOICE) >= 0)
-            CF(crt_strcpy, frame_arg(3), U(lea(NAMES) + li(CHOICE) * NAME_SIZE));
+            set_local_word(MESSAGE_SEGMENT, 0);
+            set_local_word(MESSAGE, 0);
+        } while (local_word(REPEAT));
+        if (local_int(CHOICE) >= 0)
+            CF(crt_strcpy, frame_arg(3), U(local_address(NAMES) + local_int(CHOICE) * NAME_SIZE));
     }
 end:
-    if (lw(MESSAGE_SEGMENT) | lw(MESSAGE))
+    if (local_word(MESSAGE_SEGMENT) | local_word(MESSAGE))
         free_memory(local_far(MESSAGE, MESSAGE_SEGMENT));
-    uint16_t choice = lw(CHOICE);
+    uint16_t choice = local_word(CHOICE);
     restore_si_di();
     frame_leave();
-    start_return_word(choice);
+    result_word(choice);
 }

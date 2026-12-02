@@ -17,6 +17,7 @@
 #include <stdio.h>
 
 #include "sound_c_driver.h"
+#include "helpers.h"
 
 /* ---- the loaded driver ---- */
 
@@ -777,12 +778,6 @@ static void channel_bend(void)
     frequency = (uint16_t)(frequency + (int8_t)cur_b(CH_BEND));
     opl_write(8, low_reg, (uint8_t)frequency);
     opl_write(8, high_reg, (uint8_t)((db((uint16_t)(OPL_SHADOW + high_reg)) & 0x20) | (frequency >> 8)));
-}
-
-/* 20ba: a drum note's digitized sound. */
-static uint16_t drum_sound(uint8_t note)
-{
-    return note < 0x25 ? 4 : note < 0x2a ? 3 : note < 0x32 ? 2 : note < 0x37 ? 1 : 0;
 }
 
 /* 2183: the voice keyed off. */

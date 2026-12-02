@@ -642,13 +642,6 @@ static void notes_clear(void)
     }
     AX = 0xffff;
 }
-static void digitized_stop(void)
-{
-    uint16_t ds = DS;
-    DS = c_driver_segment;
-    AX = digi_stop_all();
-    DS = ds;
-}
 static void channels_clear(void)
 {
     uint16_t busy = dw(M->busy);
@@ -657,7 +650,7 @@ static void channels_clear(void)
         channel_off(n);
     notes_clear();
     if (!M->gm)
-        digitized_stop();
+        driver_digi_stop_all();
     set_dw(M->busy, busy);
 }
 static void music_clear(void)
@@ -679,7 +672,7 @@ static void effects_clear(void)
     channel_off(7);
     channel_off(8);
     if (M->gm) {
-        digitized_stop();
+        driver_digi_stop_all();
         set_dw(M->busy, 0);
     } else {
         channel_off(9);
@@ -696,7 +689,7 @@ static void music_reset(void)
         set_dw(M->callback, 0);
         channels_clear();
         controllers_reset_all();
-        digitized_stop();
+        driver_digi_stop_all();
         return;
     }
     channels_clear();
@@ -1801,7 +1794,7 @@ static void command_effects_clear(void)
         return;
     }
     controllers_reset_all();
-    digitized_stop();
+    driver_digi_stop_all();
 }
 
 /* 2c08 (G 2cac): 0x25: while a countdown runs and music plays, its procedure set (to go on with
@@ -1893,9 +1886,6 @@ static void command_random(void)
     channel_start(4, tracks[3]);
 }
 
-static void command_all_end(void) { all_end(); }
-static void command_music_end(void) { music_end(); }
-static void command_effects_end(void) { effects_end(); }
 static void command_playing(void) { channels_playing(); }
 
 /* RSOUND.COL: the tables of its commands' plain handlers (tools: their disassembly). */
@@ -1973,8 +1963,8 @@ static const Program roland_programs[] = {
 };
 
 static const Handler roland_handlers[] = {
-    {0x2aef, command_reset}, {0x08a8, command_all_end}, {0x0661, command_music_clear}, {0x0864, command_music_end},
-    {0x06b8, command_effects_clear}, {0x08ab, command_effects_end}, {0x039d, music_pause}, {0x03f9, music_resume},
+    {0x2aef, command_reset}, {0x08a8, all_end}, {0x0661, command_music_clear}, {0x0864, music_end},
+    {0x06b8, command_effects_clear}, {0x08ab, effects_end}, {0x039d, music_pause}, {0x03f9, music_resume},
     {0x0451, command_playing}, {0x2c08, command_25}, {0x2ec8, command_8026}, {0x2f1f, command_34},
     {0x308e, command_8023}, {0x30c8, command_8021}, {0x30fe, command_8022}, {0x3134, command_8020},
     {0x3236, command_random}, {0, NULL},
@@ -2051,8 +2041,8 @@ static const Program gm_programs[] = {
 };
 
 static const Handler gm_handlers[] = {
-    {0x2a12, command_reset}, {0x190f, command_all_end}, {0x167a, command_music_clear}, {0x18cf, command_music_end},
-    {0x166a, command_effects_clear}, {0x1912, command_effects_end}, {0x13a7, music_pause}, {0x1403, music_resume},
+    {0x2a12, command_reset}, {0x190f, all_end}, {0x167a, command_music_clear}, {0x18cf, music_end},
+    {0x166a, command_effects_clear}, {0x1912, effects_end}, {0x13a7, music_pause}, {0x1403, music_resume},
     {0x145b, command_playing}, {0x2cac, command_25}, {0x2d66, command_8026}, {0x2dbc, command_34},
     {0x2f32, command_39}, {0x300e, command_random}, {0, NULL},
 };

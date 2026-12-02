@@ -5,6 +5,7 @@
  * program_main never comes back while the game runs: LIFTED_FAR_UNCHECKED. The others are checked
  * (config_load with its DOS file calls replayed). */
 #include "reports.h"
+#include "helpers.h"
 
 /* ---- the command line ---- */
 
@@ -126,23 +127,23 @@ LIFTED_FAR_UNCHECKED(program_main) /* void (int argc, char **argv) */
     enum { CURSOR = 2, ARGUMENT = 4, ZERO = 6, THREE = 8 };
     frame_enter(8);
     uint16_t argc = frame_arg(0), argv = frame_arg(1);
-    slw(THREE, 3);  /* (never read) */
+    set_local_word(THREE, 3);  /* (never read) */
     set_data_word(XMS_DISABLED, 1);
     CF0(stack_clear_unused);
     CF0(madspack_init_methods);
-    slw(ZERO, 0);
+    set_local_word(ZERO, 0);
     set_data_word(UNKNOWN_081C, 0);
-    slw(CURSOR, CF(crt_getenv, ENVIRONMENT_NAME));
-    if (!CF(crt_stricmp, lw(CURSOR), ENVIRONMENT_MULTI))
+    set_local_word(CURSOR, CF(crt_getenv, ENVIRONMENT_NAME));
+    if (!CF(crt_stricmp, local_word(CURSOR), ENVIRONMENT_MULTI))
         set_data_word(MULTI_ENVIRONMENT, 1);
     /* (the original first calls a lone retf in this overlay: nothing) */
     CF0(config_load);
-    for (slw(ARGUMENT, 1); li(ARGUMENT) < (int16_t)argc; lw_add(ARGUMENT, 1)) {
-        uint16_t argument = data_word(U(argv + 2 * lw(ARGUMENT)));
+    for (set_local_word(ARGUMENT, 1); local_int(ARGUMENT) < (int16_t)argc; local_word_add(ARGUMENT, 1)) {
+        uint16_t argument = data_word(U(argv + 2 * local_word(ARGUMENT)));
         if (!CF(crt_strchr, OPTION_PREFIXES, U((int8_t)data_byte(argument))))
             continue;
-        for (slw(CURSOR, argument); data_byte(lw(CURSOR)); lw_add(CURSOR, 1))
-            CF(command_line_option, lea(CURSOR), data_word(argv));
+        for (set_local_word(CURSOR, argument); data_byte(local_word(CURSOR)); local_word_add(CURSOR, 1))
+            CF(command_line_option, local_address(CURSOR), data_word(argv));
     }
     CF(crt_strcpy, MAP_FILE_NAME, PROGRAM_MAP_NAME);
     CF0(program_run);

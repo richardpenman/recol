@@ -4,6 +4,7 @@
 #include "game.h"
 #include "hd.h"
 #include "lift.h"
+#include "helpers.h"
 
 enum {
     SPRITE_LOAD_DESTINATION = 0x23f6,   /* far pointer: where sprite_sheet_load puts the next sheet
@@ -28,20 +29,13 @@ enum {
     MADSPACK_RECORD_ENTRY_SIZE = 0x2c,  /* long: the current entry's size */
 };
 
-static uint32_t data_long(uint16_t at) { return data_word(at) | (uint32_t)data_word((uint16_t)(at + 2)) << 16; }
-static void set_data_long(uint16_t at, uint32_t v)
-{
-    set_data_word(at, (uint16_t)v);
-    set_data_word((uint16_t)(at + 2), (uint16_t)(v >> 16));
-}
-
 /* The arena emptied (the sheets in it forgotten). */
 LIFTED_FAR(sprite_arena_reset) /* void (void) */
 {
     set_data_word(SPRITE_ARENA_COUNT, 0);
-    set_data_long(SPRITE_ARENA_NEXT, data_long(SPRITE_ARENA));
+    set_data_long(SPRITE_ARENA_NEXT, data_unsigned_long(SPRITE_ARENA));
     set_data_long(SPRITE_ARENA_FREE, SPRITE_ARENA_SIZE);
-    return_long(data_long(SPRITE_ARENA));   /* (left in DX:AX) */
+    return_long(data_unsigned_long(SPRITE_ARENA));   /* (left in DX:AX) */
 }
 
 /* Allocates the arena: 0, or 1 when there is no memory. */
@@ -64,8 +58,8 @@ LIFTED_FAR(sprite_arena_create) /* int (void) */
  * (otherwise sprite_sheet_load gives it a block of its own): the sheet. */
 LIFTED_FAR(sprite_arena_load_sheet) /* SpriteSheet far *(int flags in AX, char *name in BX) */
 {
-    set_data_long(SPRITE_LOAD_DESTINATION, data_long(SPRITE_ARENA_NEXT));
-    set_data_long(SPRITE_LOAD_ROOM, data_long(SPRITE_ARENA_FREE));
+    set_data_long(SPRITE_LOAD_DESTINATION, data_unsigned_long(SPRITE_ARENA_NEXT));
+    set_data_long(SPRITE_LOAD_ROOM, data_unsigned_long(SPRITE_ARENA_FREE));
     CX = data_word(SPRITE_ARENA_FREE);      /* (as the original leaves them for the loader) */
     DX = data_word(SPRITE_ARENA_FREE + 2);
     SP = (uint16_t)(SP - 8);    /* (the original's frame: the loader's DOS calls see stack addresses) */
@@ -73,7 +67,7 @@ LIFTED_FAR(sprite_arena_load_sheet) /* SpriteSheet far *(int flags in AX, char *
     SP = (uint16_t)(SP + 8);
     uint32_t sheet = AX | (uint32_t)DX << 16;
     if (sheet) {
-        uint32_t size = data_long(SPRITE_LOAD_SIZE), free = data_long(SPRITE_ARENA_FREE);
+        uint32_t size = data_unsigned_long(SPRITE_LOAD_SIZE), free = data_unsigned_long(SPRITE_ARENA_FREE);
         int16_t size_high = (int16_t)(size >> 16), free_high = (int16_t)(free >> 16);
         if (size_high < free_high || (size_high == free_high && (uint16_t)size <= (uint16_t)free)) {
             set_data_word(SPRITE_ARENA_COUNT, (uint16_t)(data_word(SPRITE_ARENA_COUNT) + 1));
@@ -105,8 +99,8 @@ LIFTED_FAR(sprite_arena_reload) /* int (void) */
     call_far_function(sprite_arena_reset, 0);
     if (!load_into_arena(PHYS0_SHEET_NAME, PHYS0_SPRITES))
         goto done;
-    if (!data_long(PHYS0_SPRITES_FIRST))
-        set_data_long(PHYS0_SPRITES_FIRST, data_long(PHYS0_SPRITES));
+    if (!data_unsigned_long(PHYS0_SPRITES_FIRST))
+        set_data_long(PHYS0_SPRITES_FIRST, data_unsigned_long(PHYS0_SPRITES));
     if (!load_into_arena(ICONS_SHEET_NAME, ICON_SPRITES) || !load_into_arena(BUILDING_SHEET_NAME, BUILDING_SPRITES))
         goto done;
     if ((int16_t)data_word(SPRITE_ARENA_COUNT) < SPRITE_ARENA_SHEETS) {
@@ -182,11 +176,6 @@ enum {
     SHEET_SPRITE_RECORD = 16, SHEET_SPRITES = 0x42, SHEET_SPRITE_SIZE = 12,
 };
 
-static uint16_t sheet_local(uint16_t offset) { return RW(SS, (uint16_t)(BP - offset)); }
-static uint32_t sheet_local_long(uint16_t offset)
-{
-    return sheet_local(offset) | (uint32_t)sheet_local((uint16_t)(offset - 2)) << 16;
-}
 /* madspack_read of `size` bytes from the sheet's file into the buffer: whether read. */
 static int sheet_read(uint32_t size, FarPointer to)
 {
@@ -198,7 +187,7 @@ static int sheet_read(uint32_t size, FarPointer to)
 
 static void sprite_sheet_load_body(void)
 {
-    uint16_t load_flags = sheet_local(SHEET_LOAD_FLAGS), name_argument = sheet_local(SHEET_LOAD_FLAGS + 2);
+    uint16_t load_flags = local_word(SHEET_LOAD_FLAGS), name_argument = local_word(SHEET_LOAD_FLAGS + 2);
     FarPointer index = far_pointer(0, 0), sheet = far_pointer(0, 0), result = far_pointer(0, 0);
     set_data_word(MEMORY_ALLOCATION_KIND, 0xd);
     WW(SS, (uint16_t)(BP - SHEET_RECORD), 0);
@@ -223,16 +212,16 @@ static void sprite_sheet_load_body(void)
     set_data_word(SPRITE_LOAD_ERROR, 0xfffe);
     if (!sheet_read(SHEET_HEADER_SIZE, far_pointer(SS, (uint16_t)(BP - SHEET_HEADER))))
         goto done;
-    int16_t count = (int16_t)sheet_local(SHEET_COUNT);
+    int16_t count = (int16_t)local_word(SHEET_COUNT);
     int16_t index_size = (int16_t)(count << 4);
     int32_t sheet_size = (int16_t)(count * 12 + SHEET_SPRITES);
     uint16_t sprites_size = (uint16_t)sheet_size;
     int pixels_too = !(load_flags & SHEET_LOAD_KEEP_PACKED) && RB(SS, (uint16_t)(BP - SHEET_PACKED)) == 0;
     int32_t total = sheet_size;
     if (pixels_too)
-        total = (int32_t)((uint32_t)total + sheet_local_long(SHEET_PIXELS_SIZE));
+        total = (int32_t)((uint32_t)total + local_long(SHEET_PIXELS_SIZE));
     if ((data_word(SPRITE_LOAD_DESTINATION) | data_word(SPRITE_LOAD_DESTINATION + 2)) &&
-        total <= (int32_t)data_long(SPRITE_LOAD_ROOM))
+        total <= (int32_t)data_unsigned_long(SPRITE_LOAD_ROOM))
         sheet = data_far_pointer(SPRITE_LOAD_DESTINATION);
     set_data_long(SPRITE_LOAD_SIZE, (uint32_t)total);
     if (far_pointer_is_null(sheet)) {
@@ -260,14 +249,14 @@ static void sprite_sheet_load_body(void)
         set_data_word(SPRITE_LOAD_ERROR, 0xfffe);
         goto done;
     }
-    if (sheet_local(SHEET_HEADER - 0xc) == 0) {
+    if (local_word(SHEET_HEADER - 0xc) == 0) {
         AX = 0xfff9;
         DX = 2;
         BX = 0xd;
         call_far_function_popping(error_report, 4, 0, 0, 0, 0);
         goto done;
     }
-    uint16_t entry = sheet_local(SHEET_RECORD_NEXT);
+    uint16_t entry = local_word(SHEET_RECORD_NEXT);
     /* (the palette entry's size: kept in the frame) */
     WW(SS, (uint16_t)(BP - 0x204), RW(SS, (uint16_t)(BP + entry * 10 - 0x1ba)));
     WW(SS, (uint16_t)(BP - 0x202), RW(SS, (uint16_t)(BP + entry * 10 - 0x1b8)));
@@ -276,21 +265,21 @@ static void sprite_sheet_load_body(void)
             goto done;
     } else {
         uint16_t position = (uint16_t)(BP - SHEET_POSITION);
-        call_far_function(crt_fgetpos, 2, sheet_local(SHEET_RECORD_FILE), position);
-        uint16_t skipped = sheet_local(SHEET_RECORD_NEXT);
+        call_far_function(crt_fgetpos, 2, local_word(SHEET_RECORD_FILE), position);
+        uint16_t skipped = local_word(SHEET_RECORD_NEXT);
         WW(SS, (uint16_t)(BP - SHEET_RECORD_NEXT), (uint16_t)(skipped + 1));
         uint32_t at = (RW(SS, (uint16_t)(BP + skipped * 10 - 0x1b6)) | (uint32_t)RW(SS, (uint16_t)(BP + skipped * 10 - 0x1b4)) << 16) +
                       (RW(SS, position) | (uint32_t)RW(SS, (uint16_t)(position + 2)) << 16);
-        call_far_function(crt_fseek, 4, sheet_local(SHEET_RECORD_FILE), (uint16_t)at, (uint16_t)(at >> 16), 0);
+        call_far_function(crt_fseek, 4, local_word(SHEET_RECORD_FILE), (uint16_t)at, (uint16_t)(at >> 16), 0);
     }
     set_far_byte(sheet, 0x2c, RB(SS, (uint16_t)(BP - SHEET_PACKED)));
-    set_far_word(sheet, 0, sheet_local(SHEET_DRAW_MODE) != 0 && (int16_t)sheet_local(SHEET_FLAGS_WORD) < 4 ? 1 : 0);
-    set_far_word(sheet, 2, sheet_local(SHEET_FLAGS_WORD));
-    set_far_word(sheet, 4, sheet_local(SHEET_COUNT));
-    set_far_word(sheet, 0x28, sheet_local(SHEET_LONG));
-    set_far_word(sheet, 0x2a, sheet_local(SHEET_LONG - 2));
+    set_far_word(sheet, 0, local_word(SHEET_DRAW_MODE) != 0 && (int16_t)local_word(SHEET_FLAGS_WORD) < 4 ? 1 : 0);
+    set_far_word(sheet, 2, local_word(SHEET_FLAGS_WORD));
+    set_far_word(sheet, 4, local_word(SHEET_COUNT));
+    set_far_word(sheet, 0x28, local_word(SHEET_LONG));
+    set_far_word(sheet, 0x2a, local_word(SHEET_LONG - 2));
     for (int i = 0; i < 16; i++)
-        set_far_word(sheet, (uint16_t)(8 + 2 * i), sheet_local((uint16_t)(SHEET_WORDS - 2 * i)));
+        set_far_word(sheet, (uint16_t)(8 + 2 * i), local_word((uint16_t)(SHEET_WORDS - 2 * i)));
     call_far_function_popping(far_pointer_normalize, 2, (uint16_t)(sprites_size + sheet.offset), sheet.segment);
     FarPointer pixels = far_pointer_result(), next = pixels;
     for (int16_t i = 0; (int16_t)far_word(sheet, 4) > i; i++) {
@@ -310,12 +299,12 @@ static void sprite_sheet_load_body(void)
             set_far_word(sheet, (uint16_t)(sprite + 2), 0);
         }
     }
-    if (pixels_too && !sheet_read(sheet_local_long(SHEET_PIXELS_SIZE), pixels))
+    if (pixels_too && !sheet_read(local_long(SHEET_PIXELS_SIZE), pixels))
         goto done;
     result = sheet;
     hd_sheet_loaded(LIN(sheet.segment, sheet.offset), (const char *)&mem[LIN(SS, short_name)]);
 done:
-    if (sheet_local(SHEET_RECORD))
+    if (local_word(SHEET_RECORD))
         call_far_function_popping(madspack_close, 2, (uint16_t)(BP - SHEET_RECORD), SS);
     if (!far_pointer_is_null(index))
         call_far_function_popping(memory_free, 2, index.offset, index.segment);

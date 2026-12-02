@@ -1,9 +1,8 @@
 /* The computer players' colonies (overlay 14, and overlay 03's choice of exports): what the
  * selected colony builds, sells and wants, and the roads between colonies. */
-#include "ai.h"
+#include "helpers.h"
 
-static uint16_t selected(void) { return data_word(SELECTED_COLONY_RECORD); }
-static uint16_t colony_goods(uint16_t cargo) { return data_word((uint16_t)(selected() + COLONY_GOODS + cargo * 2)); }
+static uint16_t colony_goods(uint16_t cargo) { return data_word((uint16_t)(selected_colony() + COLONY_GOODS + cargo * 2)); }
 static uint16_t production(uint16_t cargo) { return data_word((uint16_t)(PRODUCTION + cargo * 2)); }
 
 /* What the custom house of a computer player's colony sells: neither food, lumber, horses, tools
@@ -27,14 +26,14 @@ static uint16_t try_to_build(int16_t building)
     if (building >= 0 && !CALLF(current_colony_has_building, U16(building))) {
         result = 0;
         if (CALLF(selected_colony_can_build, U16(building)))
-            set_data_byte((uint16_t)(selected() + COLONY_PRODUCING), (uint8_t)building);
+            set_data_byte((uint16_t)(selected_colony() + COLONY_PRODUCING), (uint8_t)building);
         else if (try_to_build((int8_t)data_byte((uint16_t)(BUILDINGS + building * BUILDING_SIZE +
                                                           BUILDING_PREVIOUS_LEVEL))))
             result = 1;
     }
     if (!result)
-        set_data_byte((uint16_t)(selected() + COLONY_FLAGS),
-                      data_byte((uint16_t)(selected() + COLONY_FLAGS)) & (uint8_t)~COLONY_FLAG_CHOOSE_PRODUCTION);
+        set_data_byte((uint16_t)(selected_colony() + COLONY_FLAGS),
+                      data_byte((uint16_t)(selected_colony() + COLONY_FLAGS)) & (uint8_t)~COLONY_FLAG_CHOOSE_PRODUCTION);
     return result;
 }
 
@@ -64,8 +63,8 @@ LIFTED_FAR(ai_colony_needs_better_factory) /* int (int chain) */
  * longer blinking. */
 LIFTED_FAR(selected_colony_unit_production_code) /* char (int unit type) */
 {
-    set_data_byte((uint16_t)(selected() + COLONY_FLAGS),
-                  data_byte((uint16_t)(selected() + COLONY_FLAGS)) & (uint8_t)~COLONY_FLAG_CHOOSE_PRODUCTION);
+    set_data_byte((uint16_t)(selected_colony() + COLONY_FLAGS),
+                  data_byte((uint16_t)(selected_colony() + COLONY_FLAGS)) & (uint8_t)~COLONY_FLAG_CHOOSE_PRODUCTION);
     return_byte((uint8_t)(arg_far(0) + 0x1f));
 }
 
@@ -79,7 +78,7 @@ LIFTED_FAR(selected_colony_set_wanted_cargo) /* void (int cargo, int wanted) */
         set_arg_far(1, 0);
     if (production(cargo) != 0)
         set_arg_far(1, 0);
-    uint16_t wanted = (uint16_t)(selected() + COLONY_AI_WANTED_CARGO);
+    uint16_t wanted = (uint16_t)(selected_colony() + COLONY_AI_WANTED_CARGO);
     if (arg_far(1))
         set_data_byte(wanted, (uint8_t)cargo);
     else if (data_byte(wanted) == (uint8_t)cargo)
@@ -93,10 +92,10 @@ LIFTED_FAR(selected_colony_set_wanted_cargo) /* void (int cargo, int wanted) */
  * when a road was built. The search goes on from where the last path stopped. */
 LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
 {
-    uint16_t record = selected();
+    uint16_t record = selected_colony();
     int16_t x = data_byte((uint16_t)(record + COLONY_X)), y = data_byte((uint16_t)(record + COLONY_Y));
     int16_t region = (int16_t)CALLF(map_land_region, U16(x), U16(y));
-    int16_t nation = data_byte((uint16_t)(selected() + COLONY_NATION));
+    int16_t nation = data_byte((uint16_t)(selected_colony() + COLONY_NATION));
     uint8_t count = data_byte((uint16_t)(REGION_COLONY_COUNTS + nation * 16 + region));
     AX = 0;
     if (count < 2)
@@ -150,7 +149,7 @@ LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
             continue;
         uint16_t type = CALLF(map_terrain_type, U16(x), U16(y));
         uint8_t cost = (uint8_t)(data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + 4)) + 2);
-        if ((int8_t)cost > (int8_t)data_byte((uint16_t)(selected() + COLONY_UNKNOWN_8C))) {
+        if ((int8_t)cost > (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_UNKNOWN_8C))) {
             AX = 0;
             return;
         }

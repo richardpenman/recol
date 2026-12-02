@@ -4,6 +4,7 @@
  * string table indices in tables of the data segment. buildings_init then links the levels of the
  * buildings (house, shop, factory) and sets what Europe sells. */
 #include "start.h"
+#include "helpers.h"
 
 
 /* ---- the text file ---- */
@@ -60,7 +61,7 @@ LIFTED_FAR(names_read_terrain_type) /* void (int type) */
     read_terrain_type(frame_arg(0));
     restore_si_di();
     frame_leave();
-    start_return_void();
+    result_none();
 }
 
 /* ---- NAMES.TXT ---- */
@@ -181,7 +182,7 @@ static void names_load_body(void)
             if (value > best)
                 best = value;
         }
-        slw(BEST, best);
+        set_local_word(BEST, best);
         set_data_byte(U(TERRAIN_TYPES + type * TERRAIN_TYPE_SIZE + TERRAIN_TYPE_BEST_YIELD), (uint8_t)best);
     }
     /* the unit types */
@@ -202,11 +203,11 @@ static void names_load_body(void)
     for (int i = 0; i < 13; i++) {
         read_line();
         set_data_word(U(ORDER_NAMES + 2 * i), read_field_name());
-        slw(POINTER, read_field());
-        slw(POINTER_SEGMENT, DS);
-        while (data_byte(lw(POINTER)) && data_byte(lw(POINTER)) == ' ')
-            lw_add(POINTER, 1);
-        set_data_byte(U(ORDER_LETTERS + i), data_byte(lw(POINTER)));
+        set_local_word(POINTER, read_field());
+        set_local_word(POINTER_SEGMENT, DS);
+        while (data_byte(local_word(POINTER)) && data_byte(local_word(POINTER)) == ' ')
+            local_word_add(POINTER, 1);
+        set_data_byte(U(ORDER_LETTERS + i), data_byte(local_word(POINTER)));
     }
     open_section(0, NAMES_ACTIONS_SECTION);
     read_line_names(VILLAGE_ACTION_LABELS, 10);
@@ -266,9 +267,9 @@ static void names_load_body(void)
     /* PEDIA.TXT: the concepts, their number first */
     open_section(PEDIA_TEXT_FILE_2, PEDIA_MISCELLANEOUS_SECTION);
     read_line();
-    set_data_word(PEDIA_MISC_COUNT, CF(crt_atoi, TEXT_FILE_LINE));
-    for (int16_t i = 0; i < (int16_t)data_word(PEDIA_MISC_COUNT); i++)
-        set_data_word(U(PEDIA_MISC_NAMES + 2 * i), read_line_name());
+    set_data_word(PEDIA_CONCEPT_COUNT, CF(crt_atoi, TEXT_FILE_LINE));
+    for (int16_t i = 0; i < (int16_t)data_word(PEDIA_CONCEPT_COUNT); i++)
+        set_data_word(U(PEDIA_CONCEPT_NAMES + 2 * i), read_line_name());
     restore_si_di();
     frame_leave();
 }
@@ -276,7 +277,7 @@ static void names_load_body(void)
 LIFTED_FAR(names_load) /* void (void) */
 {
     names_load_body();
-    start_return_void();
+    result_none();
 }
 
 /* ---- the buildings and the purchases ---- */
@@ -302,7 +303,7 @@ static void set_building_levels(void)
 LIFTED_FAR_POPPING(building_set_levels, 4) /* void (int building in AX, int previous in DX, BL, int family, int next) */
 {
     set_building_levels();
-    start_return_void();
+    result_none();
 }
 
 /* What Europe sells: purchase n (argument) is a unit type (DX) at a price (BX), with two bytes
@@ -323,7 +324,7 @@ static void set_purchase(void)
 LIFTED_FAR_POPPING(cargo_set_attributes, 6) /* void (AL, int unit_type in DX, int price in BX, int n, int a, int b) */
 {
     set_purchase();
-    start_return_void();
+    result_none();
 }
 
 static void init_buildings(void)
@@ -368,5 +369,5 @@ static void init_buildings(void)
 LIFTED_FAR(buildings_init) /* void (void) */
 {
     init_buildings();
-    start_return_void();
+    result_none();
 }

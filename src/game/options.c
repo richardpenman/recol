@@ -47,7 +47,7 @@ LIFTED_FAR_UNCHECKED(game_options_dialog) /* void (void) */
     set_data_word(PALETTE_CYCLING, cycling);
     if (!cycling)
         call_far_function_popping(palette_set, 2, 0xfc00, 0xa000);
-    orders_return_void();
+    result_none();
 }
 
 /* COLONYOPTIONS: a box per colony report (COLONY_REPORT_OPTIONS: the bit set when it is off), in
@@ -64,7 +64,7 @@ LIFTED_FAR_UNCHECKED(colony_report_options_dialog) /* void (void) */
     for (unsigned i = 0; i < 10; i++)
         if (!check_box((uint16_t)(i + 1)))
             set_data_word(COLONY_REPORT_OPTIONS, data_word(COLONY_REPORT_OPTIONS) | COLONY_REPORT_BITS[i]);
-    orders_return_void();
+    result_none();
 }
 
 /* SOUNDOPTIONS: the background music, the event music and the sound effects (kept in the header:
@@ -90,7 +90,7 @@ LIFTED_FAR_UNCHECKED(sound_options_dialog) /* void (void) */
     set_data_byte(HEADER_TUTORIAL_SHOWN_3, saved);
     if (!data_word(EVENT_MUSIC_ON) || !data_word(BACKGROUND_MUSIC_ON) || !effects)
         CALLF(sound_driver_command, 1);
-    orders_return_void();
+    result_none();
 }
 
 /* The menu's line of a music track (PICKMUSIC: 1-8 the tracks 0x20-0x27, 9-12 the tracks 0x39, 0x38,
@@ -104,7 +104,7 @@ static const uint8_t MUSIC_TRACKS[] = {0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26,
  * (PICKINDEPENDENCE), military (PICKMILITARY) and Indian (PICKINDIAN) tunes in second menus). */
 LIFTED_FAR_UNCHECKED(music_pick_dialog) /* void (void) */
 {
-    orders_frame_open(8, 0);
+    frame_enter_saving(8, 0);
     uint16_t line = 0, track = 0;
     uint16_t playing = (uint16_t)(data_word(MUSIC_TRACK) - 0x20);
     if (playing < sizeof MUSIC_LINES)
@@ -141,14 +141,14 @@ LIFTED_FAR_UNCHECKED(music_pick_dialog) /* void (void) */
             sound_effect(track);
         }
     }
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }
 
 /* The cheat menu's debug flags (DEBUG.TXT's OPTIONS): DEBUG_FLAGS' 7 bits. */
 LIFTED_FAR_UNCHECKED(debug_flags_dialog) /* void (void) */
 {
-    orders_frame_open(2, 0);
+    frame_enter_saving(2, 0);
     CALLF0(message_clear_flags);
     for (uint16_t bit = 0; bit < 7; bit++)
         set_check_box((uint16_t)(bit + 1), (uint16_t)((1 << bit) & data_word(DEBUG_FLAGS)));
@@ -160,15 +160,15 @@ LIFTED_FAR_UNCHECKED(debug_flags_dialog) /* void (void) */
     for (uint16_t bit = 0; bit < 7; bit++)
         if (check_box((uint16_t)(bit + 1)))
             set_data_word(DEBUG_FLAGS, (uint16_t)(data_word(DEBUG_FLAGS) | 1 << bit));
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }
 
 /* The view centred on the colony whose name the player types (FINDCITY; the view mode), if the
  * viewing nation has seen it (or the whole map is shown); otherwise NOCITY. */
 LIFTED_FAR_UNCHECKED(colony_find_by_name) /* void (void) */
 {
-    orders_frame_open(4, 0);
+    frame_enter_saving(4, 0);
     int16_t found = -1;
     AX = FIND_CITY_SECTION;
     BX = GAME_TEXT_FILE;
@@ -194,8 +194,8 @@ LIFTED_FAR_UNCHECKED(colony_find_by_name) /* void (void) */
             show_game_text(NO_CITY_SECTION);
         }
     }
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }
 
 /* The version and its date in the messages' strings 0 and 1. */
@@ -203,7 +203,7 @@ LIFTED_FAR(message_set_version_strings) /* void (void) */
 {
     CALLF(message_set_string, 0, VERSION_STRING, DS);
     CALLF(message_set_string, 1, VERSION_DATE_STRING, DS);
-    orders_return_void();
+    result_none();
 }
 
 /* The first landfall: its event, then the name of the player's new country asked (LANDHO, the
@@ -221,7 +221,7 @@ LIFTED_FAR_UNCHECKED(landfall_ask_country_name) /* void (void) */
           MESSAGE_INPUT_TEXT);
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL)
         show_with_advisor(TUTORIAL2_SECTION, 0);
-    orders_return_void();
+    result_none();
 }
 
 /* The cheat menu's test: the unit and colony counts (DEBUG.TXT's TEST); the header's flags 1, 2
@@ -236,7 +236,7 @@ LIFTED_FAR_UNCHECKED(debug_test_routine) /* void (void) */
     BX = DEBUG_FILE;
     DX = 0;
     CALLF0(message_show);
-    orders_return_void();
+    result_none();
 }
 
 /* The cheat menu's memory display (DEBUG.TXT's MEMORY): the largest free block, the menu bar's
@@ -260,21 +260,21 @@ LIFTED_FAR_UNCHECKED(debug_show_memory) /* void (void) */
     BX = DEBUG_FILE_3;
     DX = 0;
     CALLF0(message_show);
-    orders_return_void();
+    result_none();
 }
 
 /* The cheat menu's colony sites: each tile of the view shows its visibility layer's low 4 bits
  * (the computer players' value of a colony there), until a key or click. */
 LIFTED_FAR_UNCHECKED(debug_show_colony_sites) /* void (void) */
 {
-    orders_frame_open(4, 0);
+    frame_enter_saving(4, 0);
     for (int16_t x = S16(data_word(VIEW_LEFT)); x <= S16(data_word(VIEW_RIGHT)); x++)
         for (int16_t y = S16(data_word(VIEW_TOP)); y <= S16(data_word(VIEW_BOTTOM)); y++)
             CALLF(map_tile_draw_number, U16(x), U16(y), CALLF(map_visibility, U16(x), U16(y)) & 0x0f, 0x0f);
     CALLF0(wait_for_key_or_click);
     CALLF(map_view_redraw, 1);
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }
 
 /* The cheat menu's strategy: the viewing nation's 64 computer goals (AI_GOALS: x, y, the kind and a
@@ -282,7 +282,7 @@ LIFTED_FAR_UNCHECKED(debug_show_colony_sites) /* void (void) */
  * the nation's value of it and the region's flags in binary. */
 LIFTED_FAR_UNCHECKED(debug_show_strategy) /* void (void) */
 {
-    orders_frame_open(0x54, 1);
+    frame_enter_saving(0x54, 1);
     int16_t nation = S16(data_word(VIEWING_NATION));
     for (int16_t i = 0; i < 64; i++) {
         uint16_t goal = (uint16_t)(AI_GOALS + (nation * 64 + i) * 4);
@@ -292,7 +292,7 @@ LIFTED_FAR_UNCHECKED(debug_show_strategy) /* void (void) */
     }
     CALLF0(wait_for_key_or_click);
     CALLF(map_view_redraw, 1);
-    uint16_t text = orders_local(0x50);
+    uint16_t text = local_address(0x50);
     for (int16_t region = 1; region < 15; region++) {
         WB(SS, text, 0);
         CALLF(text_append_number, text, SS, U16(region));
@@ -312,15 +312,15 @@ LIFTED_FAR_UNCHECKED(debug_show_strategy) /* void (void) */
     call_far_function_popping(screen_show_rectangle, 3, 200, 320, 0);
     CALLF0(wait_for_key_or_click);
     CALLF(map_view_redraw, 1);
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }
 
 /* The hidden terrain (the cheat menu): the view drawn three times more with VIEW_HIDDEN_TERRAIN 1 to
  * 3, dissolving into each, then after a key or click back (H: dissolving back step by step). */
 LIFTED_FAR_UNCHECKED(map_view_show_hidden_terrain) /* void (void) */
 {
-    orders_frame_open(6, 0);
+    frame_enter_saving(6, 0);
     for (uint16_t step = 0; step <= 3; step++) {
         set_data_word(VIEW_HIDDEN_TERRAIN, step);
         AX = data_word(REVEAL_MAP) ? 0xffff : data_word(VIEWING_NATION);
@@ -342,6 +342,6 @@ LIFTED_FAR_UNCHECKED(map_view_show_hidden_terrain) /* void (void) */
         }
     }
     CALLF(map_view_redraw, 1);
-    orders_frame_close();
-    orders_return_void();
+    frame_leave();
+    result_none();
 }

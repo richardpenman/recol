@@ -17,6 +17,7 @@
 #include "hd.h"
 #include "lift.h"
 #include "platform/platform.h"
+#include "helpers.h"
 
 enum {
     HANDLE_SCREEN = 0x10,
@@ -94,18 +95,6 @@ uint8_t *host_surface_pixels(uint16_t handle, int32_t *stride, int *origin_x, in
     *origin_x = W.views[depth].origin_x;
     *origin_y = W.views[depth].origin_y;
     return ((handle & 8) ? W.background : W.screen) + (size_t)*origin_y * W.width + *origin_x;
-}
-
-static void read_record(uint16_t record, uint16_t words[4])
-{
-    for (int i = 0; i < 4; i++)
-        words[i] = data_word((uint16_t)(record + 2 * i));
-}
-
-static void write_record(uint16_t record, const uint16_t words[4])
-{
-    for (int i = 0; i < 4; i++)
-        set_data_word((uint16_t)(record + 2 * i), words[i]);
 }
 
 static void write_host_record(uint16_t record, int width, int height, uint16_t handle)
@@ -315,8 +304,6 @@ int wide_mouse_origin(int *x, int *y, int *width, int *height)
  * (a message, a woodcut) or for the display (a dissolve) are not checked against the original
  * (lift.h). */
 static void extend_panel_background(void);
-
-static uint16_t surface_word(uint16_t surface, int i) { return data_word((uint16_t)(surface + 2 * i)); }
 
 /* Tiles the background pattern (as behind the panel) over a rectangle of the (whole) screen
  * surface, from the pattern's origin at (origin_x, 0). */

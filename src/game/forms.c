@@ -4,6 +4,7 @@
  * text marks its hotkey (the letter after it; "~F~1" style marks a function key). */
 #include "game.h"
 #include "lift.h"
+#include "helpers.h"
 
 /* The form's record. */
 enum {
@@ -79,11 +80,6 @@ enum {
     MENU_COLOR_1C = MENU_COLORS + 0x1c,
 };
 
-static FarPointer far_argument(int n) { return arg_far_pointer(n); }
-/* The arguments of a far function whose SP was `entry` at its start. */
-static uint16_t arg_far_at(uint16_t entry, int n) { return RW(SS, (uint16_t)(entry + 4 + 2 * n)); }
-static void set_arg_far_at(uint16_t entry, int n, uint16_t v) { WW(SS, (uint16_t)(entry + 4 + 2 * n), v); }
-
 /* The font's height (its first byte), 6 counted as 5. */
 static uint16_t font_height(FarPointer font)
 {
@@ -108,8 +104,8 @@ static void text_style_init(FarPointer style, FarPointer font, uint16_t color0, 
 
 LIFTED_FAR(form_text_style_init) /* Font far *(TextStyle far *style, Font far *font, int colours[4]) */
 {
-    FarPointer font = far_argument(2);
-    text_style_init(far_argument(0), font, arg_far(4), arg_far(5), arg_far(6), arg_far(7));
+    FarPointer font = arg_far_pointer(2);
+    text_style_init(arg_far_pointer(0), font, arg_far(4), arg_far(5), arg_far(6), arg_far(7));
     return_far(font);
 }
 
@@ -154,7 +150,7 @@ static uint16_t text_width(FarPointer style, FarPointer text)
 
 LIFTED_FAR(form_text_width) /* int (TextStyle far *style, char far *text) */
 {
-    text_width(far_argument(0), far_argument(2));
+    text_width(arg_far_pointer(0), arg_far_pointer(2));
 }
 
 /* The style's colour (a word of it) as the font's text and shadow colour. */
@@ -173,7 +169,7 @@ static void set_font_color(FarPointer style, uint16_t index)
 LIFTED_FAR(form_draw_text) /* int (TextStyle far *style, char far *text, int x, int y, int plain) */
 {
     enum { ARG_X = 4, ARG_Y = 5, STYLE_NORMAL = 2, STYLE_HOTKEY = 6, STYLE_PLAIN = 4 };
-    FarPointer style = far_argument(0), text = far_argument(2);
+    FarPointer style = arg_far_pointer(0), text = arg_far_pointer(2);
     FarPointer font = far_pointer_at(style, STYLE_FONT);
     uint16_t entry = SP;
     if (arg_far(6)) {
@@ -219,7 +215,7 @@ LIFTED_FAR(form_draw_text) /* int (TextStyle far *style, char far *text, int x, 
 LIFTED_FAR(form_item_dropdown_rectangle) /* int (MenuItem far *item, int *x, int *y, int *width, int *height,
                                             int *inner_x, int *inner_y) */
 {
-    FarPointer item = far_argument(0);
+    FarPointer item = arg_far_pointer(0);
     uint16_t x_at = arg_far(2), y_at = arg_far(3);
     FarPointer form = far_pointer_at(item, ITEM_FORM);
     set_data_word(x_at, far_word(item, ITEM_X));
@@ -294,14 +290,14 @@ static uint16_t text_hotkey(FarPointer text)
 
 LIFTED_FAR(form_text_hotkey) /* int (char far *text) */
 {
-    AX = text_hotkey(far_argument(0));
+    AX = text_hotkey(arg_far_pointer(0));
 }
 
 /* A new form (the bar) with room for `size` bytes of items, options and texts. */
 LIFTED_FAR(form_create) /* Form far *(int size, Font far *font) */
 {
     int16_t size = (int16_t)arg_far(0);
-    FarPointer font = far_argument(1);
+    FarPointer font = arg_far_pointer(1);
     int32_t block_size = (int16_t)(size + FORM_SIZE);     /* (a 16-bit sum) */
     AX = (uint16_t)block_size;
     DX = (uint16_t)((uint32_t)block_size >> 16);
@@ -349,7 +345,7 @@ static FarPointer find_item(FarPointer form, uint16_t id)
 
 LIFTED_FAR(form_find_item) /* MenuItem far *(Form far *form, int id) */
 {
-    return_far(find_item(far_argument(0), arg_far(2)));
+    return_far(find_item(arg_far_pointer(0), arg_far(2)));
 }
 
 static FarPointer find_option(FarPointer form, uint16_t id)
@@ -365,7 +361,7 @@ static FarPointer find_option(FarPointer form, uint16_t id)
 
 LIFTED_FAR(form_find_option) /* MenuOption far *(Form far *form, int id) */
 {
-    return_far(find_option(far_argument(0), arg_far(2)));
+    return_far(find_option(arg_far_pointer(0), arg_far(2)));
 }
 
 static void set_flag(FarPointer at, uint8_t flag, int on)
@@ -419,11 +415,11 @@ static void follow_shown_items(FarPointer form, FarPointer item)
 /* (These leave the item or option found in DX:AX.) */
 LIFTED_FAR(form_item_set_hidden) /* void (Form far *form, int id, int hidden) */
 {
-    FarPointer item = find_item(far_argument(0), arg_far(2));
+    FarPointer item = find_item(arg_far_pointer(0), arg_far(2));
     if (!far_pointer_is_null(item))
         set_flag(far_pointer_add(item, ITEM_FLAGS), ITEM_HIDDEN, arg_far(3));
     if (wide_enabled())
-        place_following_items(far_argument(0));
+        place_following_items(arg_far_pointer(0));
     AX = item.offset;
     DX = item.segment;
 }
@@ -431,7 +427,7 @@ LIFTED_FAR(form_item_set_hidden) /* void (Form far *form, int id, int hidden) */
 /* (An option not found: the byte at 0000:0000 is changed, as in the original.) */
 LIFTED_FAR(form_option_set_disabled) /* void (Form far *form, int id, int disabled) */
 {
-    FarPointer option = find_option(far_argument(0), arg_far(2));
+    FarPointer option = find_option(arg_far_pointer(0), arg_far(2));
     set_flag(option, OPTION_DISABLED, arg_far(3));
     AX = option.offset;
     DX = option.segment;
@@ -439,7 +435,7 @@ LIFTED_FAR(form_option_set_disabled) /* void (Form far *form, int id, int disabl
 
 LIFTED_FAR(form_option_set_hidden) /* void (Form far *form, int id, int hidden) */
 {
-    FarPointer option = find_option(far_argument(0), arg_far(2));
+    FarPointer option = find_option(arg_far_pointer(0), arg_far(2));
     set_flag(option, OPTION_HIDDEN, arg_far(3));
     AX = option.offset;
     DX = option.segment;
@@ -457,12 +453,12 @@ static void clear_option_flag(FarPointer form, uint8_t flag)
 
 LIFTED_FAR(form_enable_all_options) /* void (Form far *form) */
 {
-    clear_option_flag(far_argument(0), OPTION_DISABLED);
+    clear_option_flag(arg_far_pointer(0), OPTION_DISABLED);
 }
 
 LIFTED_FAR(form_show_all_options) /* void (Form far *form) */
 {
-    clear_option_flag(far_argument(0), OPTION_HIDDEN);
+    clear_option_flag(arg_far_pointer(0), OPTION_HIDDEN);
 }
 
 /* A copy of the text in the form's arena. */
@@ -487,7 +483,7 @@ static FarPointer arena_piece(FarPointer form, uint16_t size)
 /* A menu added to the bar, after the others (at the right edge when `right`). */
 LIFTED_FAR(form_add_item) /* MenuItem far *(Form far *form, char far *text, int id, int right) */
 {
-    FarPointer form = far_argument(0), text = far_argument(2);
+    FarPointer form = arg_far_pointer(0), text = arg_far_pointer(2);
     uint16_t id = arg_far(4), right = arg_far(5);
     uint16_t x = 0;
     FarPointer last = far_pointer(0, 0);
@@ -528,7 +524,7 @@ LIFTED_FAR(form_add_item) /* MenuItem far *(Form far *form, char far *text, int 
  * An empty text is a separator, disabled. */
 LIFTED_FAR(form_add_option) /* MenuOption far *(Form far *form, int item_id, char far *text, int id) */
 {
-    FarPointer form = far_argument(0), text = far_argument(3);
+    FarPointer form = arg_far_pointer(0), text = arg_far_pointer(3);
     uint16_t id = arg_far(5);
     FarPointer item = find_item(form, arg_far(2));
     if (far_pointer_is_null(item)) {
@@ -565,7 +561,7 @@ LIFTED_FAR(form_add_option) /* MenuOption far *(Form far *form, int item_id, cha
  * one on its own background, a separator as a line, a disabled one plain). */
 LIFTED_FAR(form_item_draw_dropdown) /* void (MenuItem far *item, MenuOption far *highlighted) */
 {
-    FarPointer item = far_argument(0), highlighted = far_argument(2);
+    FarPointer item = arg_far_pointer(0), highlighted = arg_far_pointer(2);
     FarPointer form = far_pointer_at(item, ITEM_FORM);
     uint16_t entry = SP;
     uint16_t frame = (uint16_t)(entry - 2);     /* the original's BP: the rectangle is there */
@@ -633,7 +629,7 @@ LIFTED_FAR(form_item_draw_dropdown) /* void (MenuItem far *item, MenuOption far 
 LIFTED_FAR_UNCHECKED_POPPING(form_check_click, 4) /* int (int pull_down in AX, Form far *form) */
 {
     uint16_t pull_down = AX;
-    FarPointer form = far_argument(0);
+    FarPointer form = arg_far_pointer(0);
     uint16_t found = 0;
     set_far_word(form, FORM_RESULT, 0);
     if (data_word(MOUSE_PRESSED) &&
@@ -659,7 +655,7 @@ LIFTED_FAR_UNCHECKED_POPPING(form_check_click, 4) /* int (int pull_down in AX, F
 LIFTED_FAR_UNCHECKED_POPPING(form_check_menu_hotkey, 4) /* int (int key in AX, Form far *form) */
 {
     uint16_t key = AX;
-    FarPointer form = far_argument(0);
+    FarPointer form = arg_far_pointer(0);
     uint16_t found = 0;
     set_far_word(form, FORM_RESULT, 0);
     uint16_t letter = call_far_function(key_alt_to_letter, 0);
@@ -681,7 +677,7 @@ LIFTED_FAR_UNCHECKED_POPPING(form_check_menu_hotkey, 4) /* int (int key in AX, F
 LIFTED_FAR_POPPING(form_check_option_hotkey, 4) /* int (int key in AX, Form far *form) */
 {
     uint16_t key = AX;
-    FarPointer form = far_argument(0);
+    FarPointer form = arg_far_pointer(0);
     uint16_t id = 0;
     set_far_word(form, FORM_RESULT, 0);
     for (FarPointer item = far_pointer_at(form, FORM_FIRST_ITEM); !far_pointer_is_null(item);
@@ -746,7 +742,6 @@ static uint16_t style_font_height(FarPointer form, uint16_t style)
     return call_near_function(form_font_height, 2, far_word(form, (uint16_t)(style + STYLE_FONT)),
                               far_word(form, (uint16_t)(style + STYLE_FONT + 2)));
 }
-static int alt_down(void) { return RB(0x40, 0x17) & 8; }
 static int option_usable(FarPointer option)
 {
     return !(far_byte(option, OPTION_FLAGS) & (OPTION_DISABLED | OPTION_HIDDEN)) &&

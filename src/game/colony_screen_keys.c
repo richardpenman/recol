@@ -6,6 +6,7 @@
 #include "game.h"
 #include "lift.h"
 #include "colony_screen.h"
+#include "helpers.h"
 
 enum {
     KEY_ENTER = 0x0d, KEY_TAB = 0x09, KEY_ESCAPE = 0x1b,
@@ -14,11 +15,6 @@ enum {
     KEY_END = 0x14f, KEY_DOWN = 0x150, KEY_PAGE_DOWN = 0x151,
     CHEAT_MODE_FLAGS = 0x5383, CHEAT_MODE = 0x20,   /* HEADER_FLAGS' high byte */
 };
-
-static uint16_t wrap(int16_t index, int16_t count)
-{
-    return call_far_function(wrap_index, 2, (uint16_t)index, (uint16_t)count);
-}
 
 static uint16_t selected_ship_unit(void)
 {
@@ -38,7 +34,7 @@ static void show_pedia(void)
     case FOCUS_LAND: {
         uint16_t x = data_word(COLONY_SCREEN_LAND_CURSOR_X), y = data_word(COLONY_SCREEN_LAND_CURSOR_Y);
         if (data_byte((uint16_t)(SELECTED_COLONY_TILE_REACH + 5 * x + y)) != REACH_OUT_OF_REACH) {
-            uint16_t record = colony_record();
+            uint16_t record = selected_colony();
             int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + x - 2);
             int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + y - 2);
             uint16_t type = call_far_function(map_terrain_type, 2, (uint16_t)map_x, (uint16_t)map_y);
@@ -84,7 +80,7 @@ static void show_report(uint16_t key)
     uint16_t colony = data_word(SELECTED_COLONY);
     for (uint16_t k = KEY_F2; k < KEY_F10; k++)
         if (key == k)
-            call_far_function(reports[k - KEY_F2], 1, colony_byte(COLONY_NATION));
+            call_far_function(reports[k - KEY_F2], 1, selected_colony_byte(COLONY_NATION));
     if (key == KEY_F10) {
         if (data_byte(CHEAT_MODE_FLAGS) & CHEAT_MODE)
             call_far_function(game_end_show_score, 0);
@@ -98,7 +94,7 @@ static void show_report(uint16_t key)
 /* The cheat mode's keys. */
 static void cheat_key(uint16_t key)
 {
-    uint16_t record = colony_record();
+    uint16_t record = selected_colony();
     switch (key) {
     case 't': case 'T': {
         int16_t colonist = (int8_t)data_byte((uint16_t)(record + COLONY_POPULATION));
@@ -139,13 +135,13 @@ static void cheat_key(uint16_t key)
     }
     case '!':
         for (int16_t i = 0; i < 6; i++)
-            set_data_byte((uint16_t)(colony_record() + COLONY_BUILDINGS + i), 0xff);
+            set_data_byte((uint16_t)(selected_colony() + COLONY_BUILDINGS + i), 0xff);
         call_far_function(selected_colony_set_building, 2, WAREHOUSE_EXPANSION, 0);
         call_far_function(selected_colony_set_building, 2, CAPITOL_EXPANSION, 0);
         call_far_function(selected_colony_set_building, 2, TOWN_HALL_3, 0);
         call_far_function(selected_colony_set_building, 2, TOWN_HALL_2, 0);
         call_far_function(selected_colony_set_building, 2, CAPITOL, 0);
-        record = colony_record();
+        record = selected_colony();
         set_data_byte((uint16_t)(record + COLONY_STORAGE_LEVEL), (uint8_t)(data_byte((uint16_t)(record + COLONY_STORAGE_LEVEL)) + 1));
         set_data_byte((uint16_t)(record + COLONY_UNKNOWN_96), (uint8_t)(data_byte((uint16_t)(record + COLONY_UNKNOWN_96)) + 1));
         call_far_function(colony_screen_place_buildings, 0);
@@ -163,7 +159,7 @@ static void panel_key(uint16_t key)
 {
     switch (data_word(COLONY_SCREEN_FOCUS)) {
     case FOCUS_POPULATION: {
-        int16_t count = (int16_t)((int8_t)colony_byte(COLONY_POPULATION) + data_word(SELECTED_COLONY_TILE_COLONISTS));
+        int16_t count = (int16_t)((int8_t)selected_colony_byte(COLONY_POPULATION) + data_word(SELECTED_COLONY_TILE_COLONISTS));
         if (key == KEY_ENTER) {
             call_far_function(colony_screen_colonist_job_menu, 1, 0);
         } else if (key == KEY_LEFT || key == KEY_RIGHT) {

@@ -3,10 +3,6 @@
  * threatens a village most and the price of the village's land. */
 #include "natives.h"
 
-static inline int16_t village_alarm(int16_t village, int16_t nation)
-{
-    return (int16_t)data_word((uint16_t)(village_record(village) + VILLAGE_ALARM + 2 * nation));
-}
 static inline void set_village_alarm(int16_t village, int16_t nation, int16_t alarm)
 {
     set_data_word((uint16_t)(village_record(village) + VILLAGE_ALARM + 2 * nation), (uint16_t)alarm);
@@ -47,21 +43,21 @@ static void tribe_burn_missions_body(void)
             set_village_byte(village, VILLAGE_MISSION, 0xff);
         }
     if (burned) {
-        set_message_string(0, CALLF(nation_people_name, U16(tribe + 4)));
-        set_message_string(1, CALLF(nation_adjective, U16(nation)));
-        if (human_nation(nation))
+        set_table_string(0, CALLF(nation_people_name, U16(tribe + 4)));
+        set_table_string(1, CALLF(nation_adjective, U16(nation)));
+        if (is_human_european(nation))
             show_with_advisor(INDIAN_BURN_SECTION, 1);
     }
-    return_void();
+    result_none();
 }
 
-LIFTED_FAR_CHECKED_WHEN(tribe_burn_missions, !human_nation((int16_t)arg_far(1)) ||
+LIFTED_FAR_CHECKED_WHEN(tribe_burn_missions, !is_human_european((int16_t)arg_far(1)) ||
                                                  !tribe_has_mission_of((int16_t)arg_far(0), (int16_t)arg_far(1)))
 /* (int tribe, int nation) */
 {
-    frame_open(4, 0);
+    frame_enter_saving(4, 0);
     tribe_burn_missions_body();
-    frame_close();
+    frame_leave();
 }
 
 /* The tribe goes to war with the nation: a human player is told (the GAME.TXT section given, if
@@ -70,8 +66,8 @@ static void tribe_declare_war_body(void)
 {
     uint16_t section = frame_arg(0);
     int16_t tribe = (int16_t)frame_arg(1), nation = (int16_t)frame_arg(2);
-    if (human_nation(nation) && section) {
-        set_message_string(0, CALLF(nation_people_name, U16(tribe + 4)));
+    if (is_human_european(nation) && section) {
+        set_table_string(0, CALLF(nation_people_name, U16(tribe + 4)));
         AX = section;
         BX = GAME_TEXT_FILE;
         DX = 0;
@@ -79,14 +75,14 @@ static void tribe_declare_war_body(void)
     }
     CALLF(nations_remove_relation_flags, U16(tribe + 4), U16(nation), RELATION_PEACE);
     CALLF(tribe_burn_missions, U16(tribe), U16(nation));
-    return_void();
+    result_none();
 }
 
-LIFTED_FAR_CHECKED_WHEN(tribe_declare_war, !human_nation((int16_t)arg_far(2))) /* (section, int tribe, int nation) */
+LIFTED_FAR_CHECKED_WHEN(tribe_declare_war, !is_human_european((int16_t)arg_far(2))) /* (section, int tribe, int nation) */
 {
-    frame_open(0, 0);
+    frame_enter_saving(0, 0);
     tribe_declare_war_body();
-    frame_close();
+    frame_leave();
 }
 
 /* Raises (or lowers) the tribe's alarm towards the nation by delta: France's and Pocahontas'
@@ -116,18 +112,18 @@ static void tribe_change_alarm_body(void)
             CALLF(nations_remove_relation_flags, U16(tribe + 4), U16(nation), TRIBE_RELATION_FRIENDLY);
     }
     if (alarm >= 100 && (CALLF(nation_relation, U16(tribe + 4), U16(nation)) & RELATION_PEACE)) {
-        int16_t odds = human_nation(nation) ? data_byte(DIFFICULTY) : 1;
+        int16_t odds = is_human_european(nation) ? data_byte(DIFFICULTY) : 1;
         if ((int16_t)random_number(0, 10) <= odds + 1)
             CALLF(tribe_burn_missions, U16(tribe), U16(nation));
-        return_void();
+        result_none();
         return;
     }
     if (old / -5 == (alarm > 99 ? 99 : alarm) / -5) {
-        return_void();
+        result_none();
         return;
     }
-    set_message_string(0, CALLF(nation_adjective, U16(nation)));
-    set_message_string(1, CALLF(nation_adjective, U16(tribe + 4)));
+    set_table_string(0, CALLF(nation_adjective, U16(nation)));
+    set_table_string(1, CALLF(nation_adjective, U16(tribe + 4)));
     if (delta < 0) {
         for (int16_t village = 0; village < (int16_t)data_word(VILLAGE_COUNT); village++) {
             if (village_byte(village, VILLAGE_NATION) != (uint8_t)(tribe + 4))
@@ -141,13 +137,13 @@ static void tribe_change_alarm_body(void)
             }
         }
     }
-    return_void();
+    result_none();
 }
 
 /* (checked unless the alarm may reach 100 for a human player whose missions could burn) */
 static int alarm_change_quiet(int16_t tribe, int16_t nation, int16_t delta)
 {
-    return !human_nation(nation) || (int16_t)(data_word(tribe_alarm_word(tribe, nation)) + delta) < 100 ||
+    return !is_human_european(nation) || (int16_t)(data_word(tribe_alarm_word(tribe, nation)) + delta) < 100 ||
            !tribe_has_mission_of(tribe, nation);
 }
 
@@ -155,9 +151,9 @@ LIFTED_FAR_CHECKED_WHEN(tribe_change_alarm, alarm_change_quiet((int16_t)arg_far(
                                                                (int16_t)arg_far(2)))
 /* (int tribe, int nation, int delta) */
 {
-    frame_open(0x64, 1);
+    frame_enter_saving(0x64, 1);
     tribe_change_alarm_body();
-    frame_close();
+    frame_leave();
 }
 
 /* The village at x, y, or -1. */
@@ -169,14 +165,14 @@ static void village_at_body(void)
         for (int16_t village = 0; found < 0 && village < (int16_t)data_word(VILLAGE_COUNT); village++)
             if (village_byte(village, VILLAGE_X) == (uint8_t)x && village_byte(village, VILLAGE_Y) == (uint8_t)y)
                 found = village;
-    return_word((uint16_t)found);
+    result_word_keeping_void((uint16_t)found);
 }
 
 LIFTED_FAR(village_at) /* int (int x, int y) */
 {
-    frame_open(4, 0);
+    frame_enter_saving(4, 0);
     village_at_body();
-    frame_close();
+    frame_leave();
 }
 
 /* The village nearest to x, y (the last of those as near), of the nation and in the land region
@@ -202,14 +198,14 @@ static void village_find_nearest_body(void)
     set_data_word(NEAREST_DISTANCE, (uint16_t)best);
     if (nearest >= 0)
         CALLF(village_select, U16(nearest));
-    return_word((uint16_t)nearest);
+    result_word_keeping_void((uint16_t)nearest);
 }
 
 LIFTED_FAR(village_find_nearest) /* int (int x, int y, int nation, int region) */
 {
-    frame_open(0xa, 0);
+    frame_enter_saving(0xa, 0);
     village_find_nearest_body();
-    frame_close();
+    frame_leave();
 }
 
 /* The European nation whose colony (within 6 tiles) threatens the village most, or -1; the
@@ -246,7 +242,7 @@ static void village_most_threatening_nation_body(void)
         if (nation >= EUROPEAN_NATION_COUNT)
             continue;
         int16_t sum = 0;
-        for (; unit >= 0; unit = ai_next_on_tile(unit)) {
+        for (; unit >= 0; unit = next_unit_on_tile(unit)) {
             uint8_t type = unit_type_of(unit);
             if (!is_ship_type(type) && unit_type_byte(type, UNIT_TYPE_ATTACK) > 1)
                 sum = (int16_t)(sum + unit_type_byte(type, UNIT_TYPE_ATTACK));
@@ -270,7 +266,7 @@ static void village_most_threatening_nation_body(void)
         int16_t colony_region = (int16_t)CALLF(map_land_region, data_byte((uint16_t)(record + COLONY_X)),
                                                data_byte((uint16_t)(record + COLONY_Y)));
         int16_t bonus = 0, weight = 1, divisor = 1;
-        if (human_nation(nation)) {
+        if (is_human_european(nation)) {
             bonus = data_byte(DIFFICULTY);
             switch (bonus) {
             case 0: weight = 1; divisor = 2; break;
@@ -321,14 +317,14 @@ static void village_most_threatening_nation_body(void)
     }
     if (threat_pointer)
         set_data_word(threat_pointer, (uint16_t)best);
-    return_word((uint16_t)result);
+    result_word_keeping_void((uint16_t)result);
 }
 
 LIFTED_FAR(village_most_threatening_nation) /* int (int village, int *threat) */
 {
-    frame_open(0x48, 1);
+    frame_enter_saving(0x48, 1);
     village_most_threatening_nation_body();
-    frame_close();
+    frame_leave();
 }
 
 /* What the village's tribe asks for the land at x, y from the nation: more near the village and
@@ -345,7 +341,7 @@ static void village_land_price_body(void)
                                       selected_village_byte(VILLAGE_Y));
     int16_t price, factor;
     int16_t level = selected_tribe_byte(TRIBE_LEVEL), sales = selected_tribe_byte(TRIBE_LAND_SALES);
-    if (human_nation(nation)) {
+    if (is_human_european(nation)) {
         price = (int16_t)((data_byte(DIFFICULTY) + 3) * 2 + level + sales - distance);
         factor = 65;
     } else {
@@ -359,7 +355,7 @@ static void village_land_price_body(void)
     if (price < 1)
         price = 1;
     price = (int16_t)(factor * price);
-    if (human_nation(nation)) {
+    if (is_human_european(nation)) {
         int16_t alarm = (int16_t)CALLF(tribe_alarm, data_word(SELECTED_TRIBE), data_word(PLAYING_NATION));
         price = (int16_t)(((int16_t)CALLF(percent_quarter, U16(alarm)) + 1) * price);
     }
@@ -367,12 +363,12 @@ static void village_land_price_body(void)
         price = (int16_t)(price + (price >> 1));
     if (CALLF(nation_has_founding_father, U16(nation), PETER_MINUIT))
         price = 0;
-    return_word((uint16_t)(price >> 1));
+    result_word_keeping_void((uint16_t)(price >> 1));
 }
 
 LIFTED_FAR(village_land_price) /* int (int village, int nation, int x, int y) */
 {
-    frame_open(6, 0);
+    frame_enter_saving(6, 0);
     village_land_price_body();
-    frame_close();
+    frame_leave();
 }

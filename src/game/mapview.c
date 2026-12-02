@@ -9,6 +9,7 @@
 #include "hd.h"
 #include "lift.h"
 #include "platform/platform.h"
+#include "helpers.h"
 
 enum {
     SELECTED_UNIT = HEADER_UNIT_INDEX,  /* word: the unit selected (with orders to give) */
@@ -58,9 +59,6 @@ enum {
     UNIT_DRAW_FOREIGN = 0x20,       /* another nation's than the viewing nation's */
 };
 
-static int16_t word_at(uint16_t offset) { return (int16_t)data_word(offset); }
-static void set_word(uint16_t offset, int16_t value) { set_data_word(offset, (uint16_t)value); }
-
 /* The functions called may have set these: a function without a result. */
 static void finish_void(void)
 {
@@ -69,11 +67,8 @@ static void finish_void(void)
     return_nothing();
 }
 
-/* A surface record (4 words: passed by value). */
-static uint16_t surface_word(uint16_t surface, int i) { return data_word((uint16_t)(surface + 2 * i)); }
-
 /* The nation the map is drawn for: the viewing nation, or -1 (all seen) in REVEAL_MAP. */
-static int16_t nation_drawn_for(void) { return word_at(REVEAL_MAP) ? -1 : word_at(VIEWING_NATION); }
+static int16_t nation_drawn_for(void) { return data_int(REVEAL_MAP) ? -1 : data_int(VIEWING_NATION); }
 
 /* The visibility layer's bit for the viewing nation (map_visibility), a byte. */
 static uint8_t viewing_nation_visibility_bit(void)
@@ -93,11 +88,11 @@ static uint8_t visibility_at(int16_t x, int16_t y)
  * pixels lower). */
 static int16_t tile_pixel_x(int16_t x)
 {
-    return (int16_t)((x - word_at(VIEW_LEFT) + word_at(VIEW_MARGIN_X)) * word_at(VIEW_TILE_PIXELS_COPY));
+    return (int16_t)((x - data_int(VIEW_LEFT) + data_int(VIEW_MARGIN_X)) * data_int(VIEW_TILE_PIXELS_COPY));
 }
 static int16_t tile_pixel_y(int16_t y)
 {
-    return (int16_t)((y - word_at(VIEW_TOP) + word_at(VIEW_MARGIN_Y)) * word_at(VIEW_TILE_PIXELS));
+    return (int16_t)((y - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * data_int(VIEW_TILE_PIXELS));
 }
 
 /* Tiles: the edges (inclusive) of a rectangle, or its position and size. */
@@ -117,29 +112,29 @@ static TileRect tile_rect(int16_t x, int16_t y, int16_t width, int16_t height)
 /* map_view_clip: to the tiles in view. */
 static void clip_rect(TileRect *rect)
 {
-    if (rect->left < word_at(VIEW_LEFT))
-        rect->left = word_at(VIEW_LEFT);
-    if (rect->top < word_at(VIEW_TOP))
-        rect->top = word_at(VIEW_TOP);
-    if (rect->right > word_at(VIEW_RIGHT))
-        rect->right = word_at(VIEW_RIGHT);
-    if (rect->bottom > word_at(VIEW_BOTTOM))
-        rect->bottom = word_at(VIEW_BOTTOM);
+    if (rect->left < data_int(VIEW_LEFT))
+        rect->left = data_int(VIEW_LEFT);
+    if (rect->top < data_int(VIEW_TOP))
+        rect->top = data_int(VIEW_TOP);
+    if (rect->right > data_int(VIEW_RIGHT))
+        rect->right = data_int(VIEW_RIGHT);
+    if (rect->bottom > data_int(VIEW_BOTTOM))
+        rect->bottom = data_int(VIEW_BOTTOM);
 }
 
 /* map_view_clip_area: to the tiles in view, the size 0 or more. */
 static void clip_area(TileArea *area)
 {
     int16_t right = (int16_t)(area->x + area->width - 1), bottom = (int16_t)(area->y + area->height - 1);
-    if (right > word_at(VIEW_RIGHT))
-        right = word_at(VIEW_RIGHT);
-    if (area->x < word_at(VIEW_LEFT))
-        area->x = word_at(VIEW_LEFT);
+    if (right > data_int(VIEW_RIGHT))
+        right = data_int(VIEW_RIGHT);
+    if (area->x < data_int(VIEW_LEFT))
+        area->x = data_int(VIEW_LEFT);
     int16_t width = (int16_t)(right - area->x + 1);
-    if (bottom > word_at(VIEW_BOTTOM))
-        bottom = word_at(VIEW_BOTTOM);
-    if (area->y < word_at(VIEW_TOP))
-        area->y = word_at(VIEW_TOP);
+    if (bottom > data_int(VIEW_BOTTOM))
+        bottom = data_int(VIEW_BOTTOM);
+    if (area->y < data_int(VIEW_TOP))
+        area->y = data_int(VIEW_TOP);
     int16_t height = (int16_t)(bottom - area->y + 1);
     area->width = width < 0 ? 0 : width;
     area->height = height < 0 ? 0 : height;
@@ -152,7 +147,7 @@ static int contains(const TileRect *rect, int16_t x, int16_t y)
 
 static TileArea whole_view(void)
 {
-    TileArea view = {word_at(VIEW_LEFT), word_at(VIEW_TOP), word_at(VIEW_WIDTH), word_at(VIEW_HEIGHT)};
+    TileArea view = {data_int(VIEW_LEFT), data_int(VIEW_TOP), data_int(VIEW_WIDTH), data_int(VIEW_HEIGHT)};
     return view;
 }
 
@@ -164,13 +159,13 @@ static void draw_villages(TileRect *rect)
 {
     uint8_t seen = viewing_nation_visibility_bit();
     clip_rect(rect);
-    int16_t count = word_at(VILLAGE_COUNT);
+    int16_t count = data_int(VILLAGE_COUNT);
     for (int16_t i = 0; i < count; i++) {
         uint16_t village = (uint16_t)(VILLAGES + i * VILLAGE_SIZE);
         int16_t x = data_byte((uint16_t)(village + VILLAGE_X)), y = data_byte((uint16_t)(village + VILLAGE_Y));
         if (!contains(rect, x, y))
             continue;
-        if (!(visibility_at(x, y) & seen) && !word_at(REVEAL_MAP))
+        if (!(visibility_at(x, y) & seen) && !data_int(REVEAL_MAP))
             continue;
         AX = (uint16_t)i;
         DX = (uint16_t)tile_pixel_x(x);
@@ -187,7 +182,7 @@ static void draw_colonies(TileRect *rect)
 {
     uint8_t seen = viewing_nation_visibility_bit();
     clip_rect(rect);
-    int16_t count = word_at(COLONY_COUNT);
+    int16_t count = data_int(COLONY_COUNT);
     for (int16_t i = 0; i < count; i++) {
         uint16_t colony = (uint16_t)(COLONIES + i * COLONY_SIZE);
         int16_t x = data_byte((uint16_t)(colony + COLONY_X)), y = data_byte((uint16_t)(colony + COLONY_Y));
@@ -195,11 +190,11 @@ static void draw_colonies(TileRect *rect)
             continue;
         if (!call_far_function(colony_known_to_nation, 2, (uint16_t)i, data_word(VIEWING_NATION)))
             continue;
-        if (!(visibility_at(x, y) & seen) && !word_at(REVEAL_MAP))
+        if (!(visibility_at(x, y) & seen) && !data_int(REVEAL_MAP))
             continue;
         /* (the resizable screen's finer zoom: from 10-pixel tiles, zoom.c) */
-        uint16_t labelled = (zoom_is_fine() ? zoom_colonies_named() : word_at(VIEW_ZOOM) == 0) &&
-                            !word_at(COLONY_SCREEN_OPEN);
+        uint16_t labelled = (zoom_is_fine() ? zoom_colonies_named() : data_int(VIEW_ZOOM) == 0) &&
+                            !data_int(COLONY_SCREEN_OPEN);
         AX = (uint16_t)i;
         DX = (uint16_t)tile_pixel_x(x);
         BX = (uint16_t)tile_pixel_y(y);
@@ -208,9 +203,6 @@ static void draw_colonies(TileRect *rect)
                                   surface_word(BACKGROUND_SURFACE, 2), surface_word(BACKGROUND_SURFACE, 3));
     }
 }
-
-static uint16_t unit_record(int16_t unit) { return (uint16_t)(UNITS + unit * UNIT_SIZE); }
-static uint8_t unit_byte(int16_t unit, uint16_t field) { return data_byte((uint16_t)(unit_record(unit) + field)); }
 
 /* map_view_draw_unit: a unit on the screen surface; as the selected unit (`selected`) only with
  * `shown` (it blinks), otherwise not in a colony (the colony is drawn instead). */
@@ -235,8 +227,8 @@ static void draw_unit(int16_t unit, int selected, int shown)
  * off) as any unit. */
 static void draw_selected_unit(int shown)
 {
-    int16_t unit = word_at(SELECTED_UNIT);
-    if (word_at(SELECTED_UNIT_BLINKS)) {
+    int16_t unit = data_int(SELECTED_UNIT);
+    if (data_int(SELECTED_UNIT_BLINKS)) {
         draw_unit(unit, 1, 0);
         if (shown)
             draw_unit(unit, 1, 1);
@@ -249,9 +241,9 @@ static void draw_selected_unit(int shown)
  * else going on): it blinks. */
 static int selected_unit_waits_for_orders(void)
 {
-    if (word_at(VIEW_MODE) || word_at(WAIT_TIMES_OUT) || data_byte(QUIT_REQUESTED))
+    if (data_int(VIEW_MODE) || data_int(WAIT_TIMES_OUT) || data_byte(QUIT_REQUESTED))
         return 0;
-    int16_t selected = word_at(SELECTED_UNIT);
+    int16_t selected = data_int(SELECTED_UNIT);
     uint8_t nation = unit_byte(selected, UNIT_NATION) & 0xf;
     if (nation >= EUROPEAN_NATION_COUNT)
         return 0;
@@ -266,7 +258,7 @@ static int selected_unit_waits_for_orders(void)
 static void draw_unit_or_selected(int16_t unit)
 {
     if (selected_unit_waits_for_orders()) {
-        int16_t selected = word_at(SELECTED_UNIT);
+        int16_t selected = data_int(SELECTED_UNIT);
         if (unit_byte(selected, UNIT_X) == unit_byte(unit, UNIT_X) &&
             unit_byte(selected, UNIT_Y) == unit_byte(unit, UNIT_Y)) {
             draw_selected_unit(1);
@@ -283,7 +275,7 @@ static void draw_units(TileRect rect)
 {
     clip_rect(&rect);
     uint8_t seen = viewing_nation_visibility_bit();
-    int16_t count = word_at(UNIT_COUNT);
+    int16_t count = data_int(UNIT_COUNT);
     for (int16_t i = 0; i < count; i++) {
         uint16_t record = unit_record(i);
         if ((int16_t)data_word((uint16_t)(record + UNIT_PREVIOUS_ON_TILE)) >= 0)
@@ -296,7 +288,7 @@ static void draw_units(TileRect rect)
             visible = visibility_at(x, y) & seen;
         else
             visible = unit_byte(i, UNIT_NATION) & (uint8_t)nation_visibility_bit(data_byte(VIEWING_NATION));
-        if (visible || word_at(REVEAL_MAP))
+        if (visible || data_int(REVEAL_MAP))
             draw_unit_or_selected(i);
     }
 }
@@ -308,14 +300,14 @@ static void draw_units(TileRect rect)
 static void copy_background_area(TileArea area)
 {
     int16_t y = tile_pixel_y(area.y), x = tile_pixel_x(area.x);
-    int16_t width = (int16_t)(area.width * word_at(VIEW_TILE_PIXELS_COPY));
+    int16_t width = (int16_t)(area.width * data_int(VIEW_TILE_PIXELS_COPY));
     /* (the resizable screen: the view's last column of tiles may be partly shown, the panel
      * beyond it) */
-    if (wide_map_mode() && x + width > word_at(VIEW_PIXEL_WIDTH))
-        width = (int16_t)(word_at(VIEW_PIXEL_WIDTH) - x);
+    if (wide_map_mode() && x + width > data_int(VIEW_PIXEL_WIDTH))
+        width = (int16_t)(data_int(VIEW_PIXEL_WIDTH) - x);
     AX = BX = (uint16_t)x;
     DX = (uint16_t)y;
-    call_far_function_popping(surface_blit, 11, (uint16_t)(area.height * word_at(VIEW_TILE_PIXELS)),
+    call_far_function_popping(surface_blit, 11, (uint16_t)(area.height * data_int(VIEW_TILE_PIXELS)),
                               (uint16_t)width, (uint16_t)(y + VIEW_SCREEN_TOP),
                               surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
                               surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3),
@@ -369,13 +361,13 @@ static uint8_t sample_center(int terrain, uint16_t index)
 
 static void minimap_centre(void)
 {
-    int16_t left = (int16_t)(word_at(VIEW_CENTRE_X) - MINIMAP_WIDTH / 2);
-    set_word(MINIMAP_TOP, (int16_t)(word_at(VIEW_CENTRE_Y) - MINIMAP_HEIGHT / 2));
+    int16_t left = (int16_t)(data_int(VIEW_CENTRE_X) - MINIMAP_WIDTH / 2);
+    set_word(MINIMAP_TOP, (int16_t)(data_int(VIEW_CENTRE_Y) - MINIMAP_HEIGHT / 2));
     set_word(MINIMAP_LEFT, left);
     set_word(MINIMAP_LEFT, (int16_t)call_far_function(clamp, 3, (uint16_t)left, 1,
-                                                      (uint16_t)(word_at(MAP_WIDTH) - MINIMAP_WIDTH - 1)));
+                                                      (uint16_t)(data_int(MAP_WIDTH) - MINIMAP_WIDTH - 1)));
     set_word(MINIMAP_TOP, (int16_t)call_far_function(clamp, 3, data_word(MINIMAP_TOP), 1,
-                                                     (uint16_t)(word_at(MAP_HEIGHT) - MINIMAP_HEIGHT - 1)));
+                                                     (uint16_t)(data_int(MAP_HEIGHT) - MINIMAP_HEIGHT - 1)));
 }
 
 static FarPointer layer_pointer(RecompFn function, int16_t x, int16_t y)
@@ -395,11 +387,11 @@ static uint8_t minimap_tile_color(int16_t x, int16_t y, uint8_t terrain, uint8_t
         AX = (uint16_t)x;
         DX = (uint16_t)y;
         int16_t unit = (int16_t)call_far_function(unit_stack_at, 0);
-        if (unit >= 0 && ((unit_byte(unit, UNIT_NATION) & nation_visibility_bit(nation)) || word_at(REVEAL_MAP))) {
+        if (unit >= 0 && ((unit_byte(unit, UNIT_NATION) & nation_visibility_bit(nation)) || data_int(REVEAL_MAP))) {
             color = data_byte((uint16_t)(NATION_COLORS + (occupation >> 4)));
             /* a privateer alone on its tile does not show its flag */
             if (unit_byte(unit, UNIT_TYPE) == PRIVATEER && (unit_byte(unit, UNIT_NATION) & 0xf) != (uint8_t)nation &&
-                !word_at(REVEAL_MAP) && (int16_t)data_word((uint16_t)(unit_record(unit) + UNIT_NEXT_ON_TILE)) < 0)
+                !data_int(REVEAL_MAP) && (int16_t)data_word((uint16_t)(unit_record(unit) + UNIT_NEXT_ON_TILE)) < 0)
                 color = MINIMAP_PRIVATEER_COLOR;
         }
     }
@@ -423,14 +415,14 @@ static void minimap_draw_tiles(int16_t x, int16_t y, int16_t width, int16_t heig
     FarPointer visibility = layer_pointer(map_visibility_pointer, x, y);
     FarPointer occupation = layer_pointer(map_occupation_pointer, x, y);
     Surface screen = surface_record(DS, SCREEN_SURFACE);
-    int16_t screen_x = (int16_t)(x - word_at(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
-    int16_t screen_y = (int16_t)(y - word_at(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
-    AX = (uint16_t)(x - word_at(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
-    DX = (uint16_t)(y - word_at(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
+    int16_t screen_x = (int16_t)(x - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
+    int16_t screen_y = (int16_t)(y - data_int(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
+    AX = (uint16_t)(x - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
+    DX = (uint16_t)(y - data_int(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
     BX = SCREEN_SURFACE;
     uint16_t pixel_offset = call_far_function(surface_pixel_address, 0);
     FarPointer pixel = far_pointer(DX, pixel_offset);
-    uint16_t map_stride = (uint16_t)(word_at(MAP_WIDTH) - width);
+    uint16_t map_stride = (uint16_t)(data_int(MAP_WIDTH) - width);
     uint16_t screen_stride = (uint16_t)(data_word((uint16_t)(SCREEN_SURFACE + 2)) - width);
     for (int16_t row = 0; row < height; row++) {
         for (int16_t column = 0; column < width; column++) {
@@ -464,15 +456,15 @@ static void minimap_draw_tiles(int16_t x, int16_t y, int16_t width, int16_t heig
 /* The outline of the tiles in view on the minimap. */
 static void minimap_draw_view_outline(void)
 {
-    int16_t left = word_at(MINIMAP_LEFT), top = word_at(MINIMAP_TOP);
+    int16_t left = data_int(MINIMAP_LEFT), top = data_int(MINIMAP_TOP);
     int16_t bottom = (int16_t)(top + MINIMAP_HEIGHT - 1);
-    if (bottom > word_at(VIEW_BOTTOM))
-        bottom = word_at(VIEW_BOTTOM);
+    if (bottom > data_int(VIEW_BOTTOM))
+        bottom = data_int(VIEW_BOTTOM);
     int16_t right = (int16_t)(left + MINIMAP_WIDTH - 1);
-    if (right > word_at(VIEW_RIGHT))
-        right = word_at(VIEW_RIGHT);
-    int16_t view_left = left < word_at(VIEW_LEFT) ? word_at(VIEW_LEFT) : left;
-    int16_t view_top = top < word_at(VIEW_TOP) ? word_at(VIEW_TOP) : top;
+    if (right > data_int(VIEW_RIGHT))
+        right = data_int(VIEW_RIGHT);
+    int16_t view_left = left < data_int(VIEW_LEFT) ? data_int(VIEW_LEFT) : left;
+    int16_t view_top = top < data_int(VIEW_TOP) ? data_int(VIEW_TOP) : top;
     AX = (uint16_t)(view_left - left + MINIMAP_SCREEN_X_NOW);
     DX = (uint16_t)(view_top - top + MINIMAP_SCREEN_Y);
     BX = (uint16_t)(right - left + MINIMAP_SCREEN_X_NOW);
@@ -486,7 +478,7 @@ static void minimap_draw_view_outline(void)
 static void minimap_redraw_tiles(TileArea *area, int show, int16_t nation, int hidden)
 {
     minimap_centre();
-    int16_t minimap_left = word_at(MINIMAP_LEFT), minimap_top = word_at(MINIMAP_TOP);
+    int16_t minimap_left = data_int(MINIMAP_LEFT), minimap_top = data_int(MINIMAP_TOP);
     int16_t top = area->y < minimap_top ? minimap_top : area->y;
     int16_t bottom = (int16_t)(area->y + area->height - 1);
     if (bottom > minimap_top + MINIMAP_HEIGHT - 1)
@@ -504,8 +496,8 @@ static void minimap_redraw_tiles(TileArea *area, int show, int16_t nation, int h
     minimap_draw_tiles(left, top, area->width, area->height, nation, hidden);
     minimap_draw_view_outline();
     if (show) {
-        int16_t y = (int16_t)(top - word_at(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
-        AX = BX = (uint16_t)(left - word_at(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
+        int16_t y = (int16_t)(top - data_int(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
+        AX = BX = (uint16_t)(left - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
         DX = (uint16_t)y;
         call_far_function_popping(screen_show_rectangle, 3, (uint16_t)area->height, (uint16_t)area->width,
                                   (uint16_t)y);
@@ -514,7 +506,7 @@ static void minimap_redraw_tiles(TileArea *area, int show, int16_t nation, int h
 
 static void minimap_draw_all(int16_t nation)
 {
-    minimap_draw_tiles(word_at(MINIMAP_LEFT), word_at(MINIMAP_TOP), MINIMAP_WIDTH, MINIMAP_HEIGHT, nation, 0);
+    minimap_draw_tiles(data_int(MINIMAP_LEFT), data_int(MINIMAP_TOP), MINIMAP_WIDTH, MINIMAP_HEIGHT, nation, 0);
 }
 
 /* minimap_redraw: the panel, the frame, the tiles and the view outline; if `show` on the
@@ -561,7 +553,7 @@ static void draw_view(int16_t nation)
     call_far_function(map_view_layout, 0);
     /* (in the resizable screen's map mode the margins show the sea beyond the map's edges,
      * terrain.c) */
-    if ((word_at(VIEW_MARGIN_X) || word_at(VIEW_MARGIN_Y)) && !terrain_beyond_map_shown()) {
+    if ((data_int(VIEW_MARGIN_X) || data_int(VIEW_MARGIN_Y)) && !terrain_beyond_map_shown()) {
         uint16_t pattern = data_word(BACKGROUND_PATTERN);
         if (pattern) {
             call_far_function(surface_blit_tiled, 14, surface_word(BACKGROUND_SURFACE, 0),
@@ -592,9 +584,9 @@ static void draw_area(TileArea *area, int show)
     DX = (uint16_t)area->y;
     BX = (uint16_t)area->width;
     call_far_function_popping(map_view_draw_terrain, 2, (uint16_t)nation_drawn_for(), (uint16_t)area->height);
-    TileRect view = tile_rect(word_at(VIEW_LEFT), word_at(VIEW_TOP), word_at(VIEW_WIDTH), word_at(VIEW_HEIGHT));
+    TileRect view = tile_rect(data_int(VIEW_LEFT), data_int(VIEW_TOP), data_int(VIEW_WIDTH), data_int(VIEW_HEIGHT));
     draw_villages(&view);
-    view = tile_rect(word_at(VIEW_LEFT), word_at(VIEW_TOP), word_at(VIEW_WIDTH), word_at(VIEW_HEIGHT));
+    view = tile_rect(data_int(VIEW_LEFT), data_int(VIEW_TOP), data_int(VIEW_WIDTH), data_int(VIEW_HEIGHT));
     draw_colonies(&view);
     copy_background_area(*area);
     draw_units(tile_rect(area->x, area->y, area->width, area->height));
@@ -624,15 +616,15 @@ static void redraw(int show)
     copy_background();
     view = whole_view();
     draw_units(tile_rect(view.x, view.y, view.width, view.height));
-    if (word_at(VIEW_ZOOM) == 3) {
+    if (data_int(VIEW_ZOOM) == 3) {
         /* the name in a buffer on the stack, where the original had it */
         uint16_t saved_sp = SP;
         uint16_t name = (uint16_t)(SP - 2 - 0x50);
         SP = name;
         far_string_copy(far_pointer(SS, name),
-                        data_pointer((uint16_t)(PLAYERS + word_at(VIEWING_NATION) * PLAYER_SIZE + PLAYER_COUNTRY_NAME)));
+                        data_pointer((uint16_t)(PLAYERS + data_int(VIEWING_NATION) * PLAYER_SIZE + PLAYER_COUNTRY_NAME)));
         int16_t font_height = far_byte(data_far_pointer(TINY_FONT), 0);
-        int16_t y = (int16_t)(((int16_t)(word_at(VIEW_MARGIN_Y) * word_at(VIEW_TILE_PIXELS)) + font_height) >> 1);
+        int16_t y = (int16_t)(((int16_t)(data_int(VIEW_MARGIN_Y) * data_int(VIEW_TILE_PIXELS)) + font_height) >> 1);
         call_far_function(tiny_text_draw_centered, 6, name, SS, 0, data_word(VIEW_PIXEL_WIDTH),
                           (uint16_t)(y + VIEW_SCREEN_TOP), 15);
         SP = saved_sp;
@@ -768,7 +760,7 @@ LIFTED_FAR(map_view_redraw_selected_unit) /* void (int shown) */
         finish_void();
         return;
     }
-    int16_t unit = word_at(SELECTED_UNIT);
+    int16_t unit = data_int(SELECTED_UNIT);
     TileArea area = {unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 1, 1};
     clip_area(&area);
     copy_background_area(area);

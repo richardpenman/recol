@@ -2,7 +2,7 @@
  * and one of 16 local goals (AI_LOCAL_GOALS), 4-byte records {x, y, kind, priority} kept in
  * descending order of priority (kind -1: an empty place); and a list of 16 candidates
  * (AI_CANDIDATES: {key, priority, two bytes}, key -1: empty) also by priority. */
-#include "ai.h"
+#include "helpers.h"
 
 enum { GOAL_COUNT = 64, LOCAL_GOAL_COUNT = 16, CANDIDATE_COUNT = 16 };
 

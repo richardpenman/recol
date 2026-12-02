@@ -24,12 +24,12 @@ static void set_key_at(const Sorted *sorted, uint16_t index, uint16_t key)
 static void sort_body(const Sorted *sorted)
 {
     enum { COUNT = 0x12, POSITION = 0x10 };
-    int16_t last = (int16_t)(lw(COUNT) - 1);
-    slw(POSITION, 0);
+    int16_t last = (int16_t)(local_word(COUNT) - 1);
+    set_local_word(POSITION, 0);
     for (;;) {
-        int16_t i = (int16_t)lw(POSITION);
+        int16_t i = (int16_t)local_word(POSITION);
         while (i < last && key_at(sorted, (uint16_t)(i + 1)) >= key_at(sorted, (uint16_t)i))
-            slw(POSITION, ++i);
+            set_local_word(POSITION, ++i);
         if (i >= last)
             return;
         /* the key at i + 1 taken out, those after it moved down */

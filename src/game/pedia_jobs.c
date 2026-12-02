@@ -6,13 +6,12 @@
  * the building it needs first ("Prerequisite: Stockade"). They wait for a key or a click: not
  * checked. */
 #include "pedia.h"
+#include "helpers.h"
 
 static FarPointer building_sheet(void) { return data_far_pointer(BUILDING_SPRITES); }
 static int16_t building_width(int16_t building) { return sheet_sprite_word(building_sheet(), (int16_t)(building + 1), 0); }
 static int16_t building_height(int16_t building) { return sheet_sprite_word(building_sheet(), (int16_t)(building + 1), 2); }
 static uint16_t building_name(int16_t building) { return data_word((uint16_t)(BUILDINGS + building * BUILDING_SIZE + BUILDING_NAME)); }
-static uint16_t pedia_job_name(int16_t job) { return data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_NAME)); }
-static uint16_t pedia_expert_name(int16_t job) { return data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_EXPERT_NAME)); }
 
 /* A building's picture (BUILDING.SS sprite building + 1) with its top left at (x, y). */
 static void draw_building(int16_t building, int16_t x, int16_t y)
@@ -40,7 +39,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_job) /* void (int job) */
     int16_t job = (int16_t)RW(SS, (uint16_t)(BP + 6));
     uint16_t text = (uint16_t)(BP - 0x54);
     int16_t y = pedia_draw_title();
-    pedia_heading_open(text, pedia_job_name(job));
+    pedia_heading_open(text, job_name_index(job));
     y = (int16_t)(y + pedia_heading_close(text, 3, y) + 2 + 1);
     int16_t building = (int16_t)call_far_function(job_building, 1, (uint16_t)job);
     if (building < 0)
@@ -55,7 +54,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_job) /* void (int job) */
         icon = 0x43;
     draw_icon_sprite(icon, x, (int16_t)(offset + y));
     text_clear(text);
-    text_table_string(text, pedia_expert_name(job));
+    text_table_string(text, job_expert_name(job));
     x = (int16_t)(x + 0xe);
     x = (int16_t)tiny_text_colored(text, x, (int16_t)(offset + y + 6), highlight_colour());
     x = (int16_t)(x + 0x18);
@@ -95,8 +94,8 @@ LIFTED_FAR_UNCHECKED(pedia_show_job) /* void (int job) */
         tiny_text_colored(text, goods_x, (int16_t)(offset + first_y + 6), highlight_colour());
     }
     y = (int16_t)(y + (in_building ? 4 : 0x14));
-    pedia_show_page(text, PEDIA_SECTION_JOB, (uint16_t)job, y, pedia_job_name(job));
-    pedia_frame_leave();
+    pedia_show_page(text, PEDIA_SECTION_JOB, (uint16_t)job, y, job_name_index(job));
+    frame_leave();
 }
 
 LIFTED_FAR_UNCHECKED(pedia_show_building) /* void (int building) */
@@ -135,7 +134,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_building) /* void (int building) */
     if (job >= 0) {
         draw_icon_sprite((int16_t)(job + 0x52), right, text_y);
         text_clear(text);
-        text_table_string(text, pedia_expert_name(job));
+        text_table_string(text, job_expert_name(job));
         right = (int16_t)(right + 0xe);
         right = (int16_t)(tiny_text_colored(text, right, (int16_t)(text_y + 6), highlight_colour()) + 0x18);
         int16_t cargo = made_cargo(job), icon = (int16_t)(job + 0x17);
@@ -162,5 +161,5 @@ LIFTED_FAR_UNCHECKED(pedia_show_building) /* void (int building) */
         y = (int16_t)(y + 0x14);
     }
     pedia_show_page(text, PEDIA_SECTION_BUILDING, (uint16_t)building, y, building_name(building));
-    pedia_frame_leave();
+    frame_leave();
 }

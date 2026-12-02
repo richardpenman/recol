@@ -104,15 +104,9 @@ LIFTED_FAR(status_set_area) /* void (int x, int y, int width, int height) */
 
 #include "frame.h"
 
-static int status_visible(void) { return data_byte(STATUS_VISIBLE) != 0; }
 static int32_t status_hide_time(void)
 {
     return (int32_t)(data_word(STATUS_HIDE_TIME) | (uint32_t)data_word(STATUS_HIDE_TIME + 2) << 16);
-}
-static int32_t clock_now(void)
-{
-    uint16_t low = call_far_function(clock_ticks, 0);
-    return (int32_t)(low | (uint32_t)DX << 16);
 }
 static void show_status_area(void)
 {
@@ -156,11 +150,11 @@ LIFTED_FAR_CHECKED_WHEN(status_wait, !data_byte(STATUS_VISIBLE) || data_word(MOU
     if (status_visible() && !data_word(MOUSE_PREVIOUS_BUTTONS)) {
         int32_t now = clock_now();
         int32_t until = now + 30 > status_hide_time() ? status_hide_time() : now;
-        slw(4, (uint16_t)until);
-        slw(2, (uint16_t)(until >> 16));
+        set_local_word(4, (uint16_t)until);
+        set_local_word(2, (uint16_t)(until >> 16));
         for (;;) {
             IRQ_POLL();
-            if (call_far_function(key_available, 0) || call_far_function(mouse_state, 2, lea(8), lea(6)))
+            if (call_far_function(key_available, 0) || call_far_function(mouse_state, 2, local_address(8), local_address(6)))
                 break;
             if (clock_now() >= until)
                 break;
@@ -196,9 +190,9 @@ LIFTED_FAR_CHECKED_WHEN(status_hide, !data_byte(STATUS_VISIBLE)) /* void (int re
 LIFTED_FAR(status_append_gold) /* char far *(long gold) */
 {
     frame_enter(0x14);
-    slb(0x14, 0);
-    call_far_function(text_append_gold, 4, lea(0x14), SS, frame_arg(0), frame_arg(1));
-    call_far_function(status_append, 2, lea(0x14), SS);
+    set_local_byte(0x14, 0);
+    call_far_function(text_append_gold, 4, local_address(0x14), SS, frame_arg(0), frame_arg(1));
+    call_far_function(status_append, 2, local_address(0x14), SS);
     uint32_t text = AX | (uint32_t)DX << 16;
     frame_leave();
     result_none();
@@ -215,14 +209,14 @@ LIFTED_FAR(status_draw) /* void (int show, char far *text) */
         int16_t x = (int16_t)data_word(STATUS_AREA_X), y = (int16_t)data_word(STATUS_AREA_Y);
         surface_outline(SCREEN_SURFACE, (int16_t)(x - 1), (int16_t)(y - 1), (int16_t)(x + data_word(STATUS_AREA_WIDTH)),
                         (int16_t)(y + data_word(STATUS_AREA_HEIGHT)), 0);
-        call_far_function(status_kind_position, 3, data_byte(STATUS_KIND), lea(TEXT_COLOUR), lea(BACKGROUND_COLOUR));
-        clear_status_area((uint8_t)lw(BACKGROUND_COLOUR));
+        call_far_function(status_kind_position, 3, data_byte(STATUS_KIND), local_address(TEXT_COLOUR), local_address(BACKGROUND_COLOUR));
+        clear_status_area((uint8_t)local_word(BACKGROUND_COLOUR));
         if (status_visible())
-            far_string_copy(far_pointer(SS, lea(TEXT)), data_pointer(STATUS_TEXT));
+            far_string_copy(far_pointer(SS, local_address(TEXT)), data_pointer(STATUS_TEXT));
         else
-            far_string_copy(far_pointer(SS, lea(TEXT)), far_pointer(frame_arg(2), frame_arg(1)));
-        call_far_function(tiny_text_draw_centered, 6, lea(TEXT), SS, data_word(STATUS_AREA_X),
-                          data_word(STATUS_AREA_WIDTH), (uint16_t)(data_word(STATUS_AREA_Y) + 1), lw(TEXT_COLOUR));
+            far_string_copy(far_pointer(SS, local_address(TEXT)), far_pointer(frame_arg(2), frame_arg(1)));
+        call_far_function(tiny_text_draw_centered, 6, local_address(TEXT), SS, data_word(STATUS_AREA_X),
+                          data_word(STATUS_AREA_WIDTH), (uint16_t)(data_word(STATUS_AREA_Y) + 1), local_word(TEXT_COLOUR));
         if (frame_arg(0))
             show_status_area();
     }

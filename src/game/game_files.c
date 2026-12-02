@@ -61,8 +61,8 @@ LIFTED_FAR_POPPING(game_file_open, 4) /* FILE *(char far *name, char *mode in BX
     frame_enter(0x50);
     PUSH(BX);
     PUSH(SI);
-    call_far_function(game_file_path, 4, lea(PATH), SS, name.offset, name.segment);
-    uint16_t file = call_far_function(crt_fopen, 2, lea(PATH), mode);
+    call_far_function(game_file_path, 4, local_address(PATH), SS, name.offset, name.segment);
+    uint16_t file = call_far_function(crt_fopen, 2, local_address(PATH), mode);
     SI = POP();
     frame_leave();
     result_word(file);

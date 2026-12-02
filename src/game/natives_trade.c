@@ -140,7 +140,7 @@ static void selected_village_compute_trade_values_body(void)
         if (level >= 2) {
             uint8_t villages = data_byte((uint16_t)(TRIBE_VILLAGE_COUNTS + data_word(SELECTED_TRIBE)));
             int16_t divisor = villages ? villages : 1;
-            set_supply(SILVER, (int16_t)((int16_t)data_word((uint16_t)(selected_tribe() + TRIBE_SILVER)) / divisor));
+            set_supply(SILVER, (int16_t)((int16_t)data_word((uint16_t)(selected_tribe_record() + TRIBE_SILVER)) / divisor));
             int16_t silver = (int16_t)(hills << 2);
             if (level > 2)
                 silver = (int16_t)(silver << 1);
@@ -165,7 +165,7 @@ static void selected_village_compute_trade_values_body(void)
     set_demand(TRADE_GOODS, (int16_t)((lvl + 2) * (people + 3) + 8));
     set_demand(TOOLS, (int16_t)SHL16((uint16_t)(lvl * people), (uint8_t)((uint8_t)(plains >> 1) + 1)));
     set_demand(MUSKETS, (int16_t)((7 - (int8_t)selected_tribe_byte(TRIBE_MUSKETS) - lvl) * 4));
-    set_supply(HORSES, (int16_t)((int16_t)data_word((uint16_t)(selected_tribe() + TRIBE_HORSES)) /
+    set_supply(HORSES, (int16_t)((int16_t)data_word((uint16_t)(selected_tribe_record() + TRIBE_HORSES)) /
                                  (int16_t)((data_byte((uint16_t)(TRIBE_VILLAGE_COUNTS + data_word(SELECTED_TRIBE))) >> 1) + 1)));
     set_demand(HORSES, (int16_t)((9 - (int8_t)selected_tribe_byte(TRIBE_HORSE_HERDS) - lvl) * 4));
     set_supply(MUSKETS, 0);
@@ -181,10 +181,10 @@ static void selected_village_compute_trade_values_body(void)
     }
     uint16_t text = 0;
     if (data_byte(DEBUG_FLAGS) & 4)
-        text = frame_local(0x54);
+        text = local_address(0x54);
     for (int cargo = 0; cargo < CARGO_COUNT; cargo++) {
         int16_t had = supply(cargo), wanted = demand(cargo);
-        int16_t traded = (int16_t)data_word((uint16_t)(selected_tribe() + TRIBE_GOODS_TRADED + cargo * 2));
+        int16_t traded = (int16_t)data_word((uint16_t)(selected_tribe_record() + TRIBE_GOODS_TRADED + cargo * 2));
         if (traded > 0)
             set_demand(cargo, (int16_t)((int16_t)(-50 - traded) / 100 * 2 + wanted));
         else if (traded < 0)
@@ -210,14 +210,14 @@ static void selected_village_compute_trade_values_body(void)
         CALLF(screen_show_rectangle, 0xc8, 0x140, 0);
         CALLF0(key_read);
     }
-    return_void();
+    result_none();
 }
 
 LIFTED_FAR_CHECKED_WHEN(selected_village_compute_trade_values, !(data_byte(DEBUG_FLAGS) & 4)) /* (void) */
 {
-    frame_open(0xa4, 2);
+    frame_enter_saving(0xa4, 2);
     selected_village_compute_trade_values_body();
-    frame_close();
+    frame_leave();
 }
 
 /* ---- trading ---- */
@@ -238,26 +238,14 @@ enum {
     LABEL_SHIP_HOLD = 0x2e0e,
 };
 
-static int16_t alarm_of(int16_t nation) { return (int16_t)CALLF(tribe_alarm, data_word(SELECTED_TRIBE), U16(nation)); }
-static void change_alarm(int16_t nation, int16_t change)
-{
-    CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(nation), U16(change), 0);
-}
-static uint16_t cargo_name(int16_t cargo) { return data_word((uint16_t)(CARGO_NAMES + cargo * 2)); }
-static int32_t gold(int16_t nation) { return ai_data_long((uint16_t)(nation_record(nation) + EUROPEAN_NATION_GOLD)); }
-static void set_gold(int16_t nation, int32_t value)
-{
-    ai_set_data_long((uint16_t)(nation_record(nation) + EUROPEAN_NATION_GOLD), value);
-}
 static void sort_keys(uint16_t values, uint16_t keys)
 {
     AX = 16;
     call_far_function_popping(sort_keys_with_bytes, 4, values, DS, keys, SS);
 }
-static uint16_t village_alarm_field(int16_t nation) { return (uint16_t)(selected_village() + VILLAGE_ALARM + nation * 2); }
 static void calm_village(int16_t nation, int16_t amount, int16_t hold)
 {
-    uint16_t field = village_alarm_field(nation);
+    uint16_t field = selected_village_alarm_field(nation);
     int16_t alarm = (int16_t)(data_word(field) - amount);
     set_data_word(field, (uint16_t)(alarm < 0 ? 0 : alarm));
     if (hold == 100)
@@ -279,7 +267,7 @@ static void clear_last_traded_demand(void)
 static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_nation)
 {
     int16_t cargo = -1, buying = 1, hold = 0, amount = 0, choice = 0, haggles = 0;
-    int human = nation >= 0 && human_nation(nation);
+    int human = nation >= 0 && is_human_european(nation);
     if (human && random_number(0, 3) == 0) {
         CALLF(music_set_next_mood, 5);
         if (data_word(SELECTED_TRIBE) == 0)
@@ -289,8 +277,8 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
     }
     if (!is_ship_type(unit_type_of(unit)))
         set_unit_byte(unit, UNIT_AI_CARRIES, 0);
-    uint16_t sell_keys = frame_local(0x96), buy_keys = frame_local(0x7a), text = frame_local(0x56);
-    uint16_t section = frame_local(0xbe);
+    uint16_t sell_keys = local_address(0x96), buy_keys = local_address(0x7a), text = local_address(0x56);
+    uint16_t section = local_address(0xbe);
     for (int i = 0; i < 16; i++) {
         WB(SS, (uint16_t)(buy_keys + i), (uint8_t)i);
         WB(SS, (uint16_t)(sell_keys + i), (uint8_t)i);
@@ -347,16 +335,16 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
         if (human) {
             if ((int8_t)selected_village_byte(VILLAGE_LAST_SOLD) == cargo ||
                 (int8_t)selected_village_byte(VILLAGE_LAST_BOUGHT) == cargo || demand(cargo) == 0) {
-                set_message_string(0, cargo_name(cargo));
+                set_table_string(0, cargo_name(cargo));
                 clear_last_traded_demand();
                 sort_keys(VILLAGE_CARGO_DEMAND, buy_keys);
                 for (int i = 0; i < 3; i++)
-                    set_message_string((uint16_t)(1 + i), cargo_name((int8_t)RB(SS, (uint16_t)(buy_keys + 15 - i))));
+                    set_table_string((uint16_t)(1 + i), cargo_name((int8_t)RB(SS, (uint16_t)(buy_keys + 15 - i))));
                 show_with_leader(BAD_CARGO_SECTION);
                 goto done;
             }
             if ((int8_t)selected_village_byte(VILLAGE_HAGGLED_CARGO) == cargo) {
-                set_message_string(0, cargo_name(cargo));
+                set_table_string(0, cargo_name(cargo));
                 show_with_leader(BAD_HAGGLE_1_SECTION);
                 goto done;
             }
@@ -393,16 +381,16 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
             eagerness = 3;
         int16_t goodwill = (int16_t)(random_number(0, 1) + (eager_base >> 2));
         int16_t most = (int16_t)((demand(cargo) + 1) * 4 + price);
-        set_message_string(0, data_word((uint16_t)(PRICE_WORDS + eagerness * 2)));
-        set_message_string(1, cargo_name(cargo));
+        set_table_string(0, data_word((uint16_t)(PRICE_WORDS + eagerness * 2)));
+        set_table_string(1, cargo_name(cargo));
         haggles = 0;
         for (int i = 0; i < 7; i++)
             WB(SS, (uint16_t)(section + i), (uint8_t)"TRADE0"[i]);
         int again;
         do {
             again = 0;
-            ai_set_data_long(MESSAGE_NUMBERS, price);
-            ai_set_data_long(MESSAGE_NUMBERS + 4, most);
+            set_data_long(MESSAGE_NUMBERS, price);
+            set_data_long(MESSAGE_NUMBERS + 4, most);
             WB(SS, (uint16_t)(section + 5), (uint8_t)('0' + haggles));
             if (human)
                 choice = show_with_leader(section);
@@ -415,14 +403,14 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
             case 1:
                 /* sold */
                 CALLF(unit_unload_hold, U16(unit), U16(hold));
-                set_gold(nation, gold(nation) + price);
+                set_gold_of_nation(nation, gold_of_nation(nation) + price);
                 {
-                    uint16_t traded = (uint16_t)(selected_tribe() + TRIBE_GOODS_TRADED + cargo * 2);
+                    uint16_t traded = (uint16_t)(selected_tribe_record() + TRIBE_GOODS_TRADED + cargo * 2);
                     set_data_word(traded, (uint16_t)(data_word(traded) + data_word(HOLD_AMOUNT)));
                 }
                 set_selected_village_byte(VILLAGE_HAGGLED_CARGO, 0xff);
                 if (goodwill > 0) {
-                    change_alarm(nation, (int16_t)-(goodwill * 2));
+                    change_selected_tribe_alarm(nation, (int16_t)-(goodwill * 2));
                     calm_village(nation, (int16_t)data_word(HOLD_AMOUNT), (int16_t)data_word(HOLD_AMOUNT));
                 }
                 /* (the original compares the unit, not the cargo, with muskets and horses) */
@@ -434,7 +422,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                         set_selected_tribe_byte(TRIBE_MUSKETS, (uint8_t)(selected_tribe_byte(TRIBE_MUSKETS) + 1));
                 }
                 if (cargo == HORSES) {
-                    uint16_t horses = (uint16_t)(selected_tribe() + TRIBE_HORSES);
+                    uint16_t horses = (uint16_t)(selected_tribe_record() + TRIBE_HORSES);
                     set_data_word(horses, (uint16_t)(data_word(horses) + (amount >> 2)));
                     if (amount >= 25)
                         set_selected_tribe_byte(TRIBE_HORSE_HERDS, (uint8_t)(selected_tribe_byte(TRIBE_HORSE_HERDS) + 1));
@@ -458,7 +446,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                     break;
                 }
                 set_selected_village_byte(VILLAGE_HAGGLED_CARGO, (uint8_t)cargo);
-                change_alarm(nation, (int16_t)((mistrust >> 1) + 1));
+                change_selected_tribe_alarm(nation, (int16_t)((mistrust >> 1) + 1));
                 if (CALLF(nation_relation, U16(nation), U16(tribe_nation)) & RELATION_PEACE)
                     show_with_leader(BAD_HAGGLE_0_SECTION);
                 buying = 0;
@@ -474,13 +462,13 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                 set_selected_village_byte(VILLAGE_LAST_SOLD, unit != MUSKETS && unit != HORSES ? (uint8_t)cargo : 0xff);
                 if (goodwill >= 0) {
                     goodwill++;
-                    change_alarm(nation, (int16_t)-(goodwill * 4));
+                    change_selected_tribe_alarm(nation, (int16_t)-(goodwill * 4));
                     calm_village(nation, (int16_t)(data_word(HOLD_AMOUNT) * 2), (int16_t)data_word(HOLD_AMOUNT));
                 }
                 if (cargo == MUSKETS)
                     set_selected_tribe_byte(TRIBE_MUSKETS, (uint8_t)(selected_tribe_byte(TRIBE_MUSKETS) + 1));
                 if (cargo == HORSES) {
-                    uint16_t horses = (uint16_t)(selected_tribe() + TRIBE_HORSES);
+                    uint16_t horses = (uint16_t)(selected_tribe_record() + TRIBE_HORSES);
                     set_data_word(horses, (uint16_t)(data_word(horses) + ((int16_t)data_word(HOLD_AMOUNT) >> 2)));
                     set_selected_tribe_byte(TRIBE_HORSE_HERDS, (uint8_t)(selected_tribe_byte(TRIBE_HORSE_HERDS) + 1));
                 }
@@ -501,9 +489,9 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
     {
         int16_t first = (int8_t)RB(SS, (uint16_t)(buy_keys + 15)), second = (int8_t)RB(SS, (uint16_t)(buy_keys + 14));
         if (first != cargo && second != cargo) {
-            set_message_string(0, cargo_name(first));
-            set_message_string(1, cargo_name(second));
-            set_message_string(2, cargo_name((int8_t)RB(SS, (uint16_t)(buy_keys + 13))));
+            set_table_string(0, cargo_name(first));
+            set_table_string(1, cargo_name(second));
+            set_table_string(2, cargo_name((int8_t)RB(SS, (uint16_t)(buy_keys + 13))));
             if (human)
                 show_with_leader(BRING_SECTION);
         }
@@ -523,7 +511,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
             cargo = (int8_t)RB(SS, (uint16_t)(sell_keys + 15 - i));
             if (cargo == MUSKETS || cargo == FOOD || cargo == TOOLS || cargo == TRADE_GOODS)
                 continue;
-            set_message_string((uint16_t)offered, cargo_name(cargo));
+            set_table_string((uint16_t)offered, cargo_name(cargo));
             options[offered++] = (int16_t)(15 - i);
         }
         if (human)
@@ -562,10 +550,10 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
         price = (int16_t)(price + (data_byte(DIFFICULTY) + luck) * 10);
         if (price < 50)
             price = 50;
-        set_message_string(0, cargo_name(cargo));
-        ai_set_data_long(MESSAGE_NUMBERS + 8, (int16_t)data_word(HOLD_AMOUNT));
-        CALLF(message_set_number, 3, (uint16_t)gold(nation), (uint16_t)((uint32_t)gold(nation) >> 16));
-        set_message_string(1, data_word(is_ship_type(unit_type_of(unit)) ? LABEL_SHIP_HOLD : LABEL_WAGON_TRAIN_HOLD));
+        set_table_string(0, cargo_name(cargo));
+        set_data_long(MESSAGE_NUMBERS + 8, (int16_t)data_word(HOLD_AMOUNT));
+        CALLF(message_set_number, 3, (uint16_t)gold_of_nation(nation), (uint16_t)((uint32_t)gold_of_nation(nation) >> 16));
+        set_table_string(1, data_word(is_ship_type(unit_type_of(unit)) ? LABEL_SHIP_HOLD : LABEL_WAGON_TRAIN_HOLD));
         for (int i = 0; i < 5; i++)
             WB(SS, (uint16_t)(section + i), (uint8_t)"BUY0"[i]);
         haggles = 0;
@@ -578,28 +566,28 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
             int16_t step = (int16_t)(price >> 2);
             if (step < 1)
                 step = 1;
-            ai_set_data_long(MESSAGE_NUMBERS, price);
-            ai_set_data_long(MESSAGE_NUMBERS + 4, least);
+            set_data_long(MESSAGE_NUMBERS, price);
+            set_data_long(MESSAGE_NUMBERS + 4, least);
             WB(SS, (uint16_t)(section + 3), (uint8_t)('0' + haggles));
             choice = 1;
             if (human)
                 choice = show_with_leader(section);
             if (choice == 1) {
-                if (gold(nation) >= price) {
-                    set_gold(nation, gold(nation) - price);
+                if (gold_of_nation(nation) >= price) {
+                    set_gold_of_nation(nation, gold_of_nation(nation) - price);
                     set_selected_village_byte(VILLAGE_LAST_BOUGHT, (uint8_t)cargo);
                     if (cargo == RUM)
                         set_selected_village_byte(VILLAGE_LAST_BOUGHT, 0xff);
-                    uint16_t traded = (uint16_t)(selected_tribe() + TRIBE_GOODS_TRADED + cargo * 2);
+                    uint16_t traded = (uint16_t)(selected_tribe_record() + TRIBE_GOODS_TRADED + cargo * 2);
                     set_data_word(traded, (uint16_t)(data_word(traded) - data_word(HOLD_AMOUNT)));
                     CALLF(unit_load_cargo, U16(unit), U16(cargo), data_word(HOLD_AMOUNT));
                     int16_t goodwill = random_number(0, (int16_t)(price / 25 + 1));
-                    change_alarm(nation, (int16_t)-goodwill);
+                    change_selected_tribe_alarm(nation, (int16_t)-goodwill);
                 } else {
-                    ai_set_data_long(MESSAGE_NUMBERS, gold(nation));
+                    set_data_long(MESSAGE_NUMBERS, gold_of_nation(nation));
                     if (human)
                         show_with_leader(NOT_ENOUGH_SECTION);
-                    change_alarm(nation, 1);
+                    change_selected_tribe_alarm(nation, 1);
                 }
             } else if (choice == 2) {
                 int16_t patience = random_number(0, (int16_t)(supply(key) / 25 + 8));
@@ -608,13 +596,13 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                     if (price < 10)
                         price = 10;
                     if (random_number(1, (int16_t)(8 - data_byte(DIFFICULTY))) == 1)
-                        change_alarm(nation, 1);
+                        change_selected_tribe_alarm(nation, 1);
                     if (CALLF(nation_relation, U16(nation), U16(tribe_nation)) & RELATION_PEACE) {
                         haggles = 1;
                         again = 1;
                     }
                 } else {
-                    change_alarm(nation, 2);
+                    change_selected_tribe_alarm(nation, 2);
                     if (CALLF(nation_relation, U16(nation), U16(tribe_nation)) & RELATION_PEACE) {
                         set_selected_village_byte(VILLAGE_HAGGLED_CARGO, 0xfe);
                         show_with_leader(BAD_HAGGLE_2_SECTION);
@@ -625,7 +613,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
     }
 done:
     {
-        uint16_t field = village_alarm_field(nation);
+        uint16_t field = selected_village_alarm_field(nation);
         if ((int16_t)data_word(field) < 0)
             set_data_word(field, 0);
     }
@@ -636,13 +624,13 @@ finish:
 static void unit_trade_with_village_body(void)
 {
     trade((int16_t)frame_arg(0), (int16_t)frame_arg(1), (int16_t)frame_arg(2), (int16_t)frame_arg(3));
-    return_void();
+    result_none();
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_trade_with_village, !human_nation((int16_t)arg_far(2)))
+LIFTED_FAR_CHECKED_WHEN(unit_trade_with_village, !is_human_european((int16_t)arg_far(2)))
 /* (int unit, int village, int nation, int tribe_nation) */
 {
-    frame_open(0xd8, 2);
+    frame_enter_saving(0xd8, 2);
     unit_trade_with_village_body();
-    frame_close();
+    frame_leave();
 }

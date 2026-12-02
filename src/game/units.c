@@ -3,8 +3,9 @@
  * their arguments in registers (AX, DX). */
 #include "game.h"
 #include "lift.h"
+#include "helpers.h"
 
-static uint16_t unit_field(int16_t unit, uint16_t field)
+static uint16_t unit_field_word(int16_t unit, uint16_t field)
 {
     return data_word((uint16_t)(UNITS + unit * UNIT_SIZE + field));
 }
@@ -12,7 +13,7 @@ static uint16_t unit_field(int16_t unit, uint16_t field)
 static int16_t first_on_tile(int16_t unit)
 {
     if (unit >= 0)
-        for (int16_t previous; (previous = (int16_t)unit_field(unit, UNIT_PREVIOUS_ON_TILE)) >= 0;)
+        for (int16_t previous; (previous = (int16_t)unit_field_word(unit, UNIT_PREVIOUS_ON_TILE)) >= 0;)
             unit = previous;
     return unit;
 }
@@ -26,7 +27,7 @@ LIFTED_FAR(unit_last_on_tile) /* int (int unit in AX) */
 {
     int16_t unit = (int16_t)AX;
     if (unit >= 0)
-        for (int16_t next; (next = (int16_t)unit_field(unit, UNIT_NEXT_ON_TILE)) >= 0;)
+        for (int16_t next; (next = (int16_t)unit_field_word(unit, UNIT_NEXT_ON_TILE)) >= 0;)
             unit = next;
     AX = (uint16_t)unit;
 }
@@ -34,7 +35,7 @@ LIFTED_FAR(unit_last_on_tile) /* int (int unit in AX) */
 LIFTED_FAR(unit_next_on_tile) /* int (int unit in AX): the next unit, or -1 */
 {
     int16_t unit = (int16_t)AX;
-    AX = unit >= 0 ? unit_field(unit, UNIT_NEXT_ON_TILE) : (uint16_t)unit;
+    AX = unit >= 0 ? unit_field_word(unit, UNIT_NEXT_ON_TILE) : (uint16_t)unit;
 }
 
 LIFTED_FAR(unit_stack_at) /* int (int x in AX, int y in DX): the first unit on the tile, or -1 */
@@ -86,8 +87,6 @@ LIFTED_FAR(unit_use_up_moves) /* void (int unit) */
     set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_MOVES_USED), moves);
     return_byte(moves);
 }
-
-static uint16_t unit_record(int16_t unit) { return (uint16_t)(UNITS + unit * UNIT_SIZE); }
 
 /* Takes the unit off its tile: out of the tile's list (the map's flag cleared if it was the
  * only one), its position set to (-1, -1). */
@@ -182,7 +181,7 @@ LIFTED_FAR(unit_put_on_tile) /* void (int unit in AX, int x in DX, int y in BX) 
 
 static int16_t next_on_tile(int16_t unit)
 {
-    return unit >= 0 ? (int16_t)unit_field(unit, UNIT_NEXT_ON_TILE) : unit;
+    return unit >= 0 ? (int16_t)unit_field_word(unit, UNIT_NEXT_ON_TILE) : unit;
 }
 
 LIFTED_FAR(unit_nth_on_tile) /* int (int unit in AX, int n in DX): of the unit's tile, or -1 */
@@ -197,7 +196,7 @@ LIFTED_FAR(unit_nth_on_tile) /* int (int unit in AX, int n in DX): of the unit's
 LIFTED_FAR(unit_place_on_tile) /* int (int unit in AX): its place in the tile's list, from 0 */
 {
     int16_t place = -1;
-    for (int16_t unit = (int16_t)AX; unit >= 0; unit = (int16_t)unit_field(unit, UNIT_PREVIOUS_ON_TILE))
+    for (int16_t unit = (int16_t)AX; unit >= 0; unit = (int16_t)unit_field_word(unit, UNIT_PREVIOUS_ON_TILE))
         place++;
     AX = (uint16_t)place;
 }
@@ -232,12 +231,6 @@ LIFTED_FAR(unit_reveal_surroundings) /* void (int unit in AX) */
     return_nothing();
 }
 
-static int is_human_player(int nation)
-{
-    return nation < EUROPEAN_NATION_COUNT &&
-           data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0;
-}
-
 /* Creates a unit at the end of the table and puts it on the tile; returns its index, or -1 when
  * the table is full (a message for the human player). */
 LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
@@ -245,13 +238,13 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
     int type = (uint8_t)arg_far(0), nation = (int16_t)arg_far(1);
     int16_t x = (int16_t)arg_far(2), y = (int16_t)arg_far(3);
     int16_t unit_count = (int16_t)data_word(UNIT_COUNT);
-    if (!is_human_player(nation) && unit_count >= MAXIMUM_UNIT_COUNT - 8) {
+    if (!is_human_european(nation) && unit_count >= MAXIMUM_UNIT_COUNT - 8) {
         AX = 0xffff;
         return;
     }
     if (unit_count >= MAXIMUM_UNIT_COUNT ||
         (nation < EUROPEAN_NATION_COUNT && data_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation)) > 200)) {
-        if (is_human_player(nation)) {
+        if (is_human_european(nation)) {
             BX = 0x1f3;     /* "TOOMANYUNITS" in GAME.TXT */
             call_far_function(message_show_game_text, 0);
         }
@@ -299,13 +292,6 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
     AX = (uint16_t)unit;
 }
 
-static uint8_t unit_type_field(int type, uint16_t field)
-{
-    return data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + field));
-}
-
-static int is_ship(int type) { return type >= CARAVEL && type <= MAN_O_WAR; }
-
 static int is_soldier(int type)
 {
     return type == SOLDIER || type == DRAGOON || (type >= REGULAR && type <= CONTINENTAL_ARMY);
@@ -321,7 +307,7 @@ LIFTED_FAR(unit_stack_total) /* int (int unit, int what) */
         int type = data_byte((uint16_t)(record + UNIT_TYPE));
         switch (what) {
         case STACK_VALUE:
-            total = (int16_t)(total + unit_type_field(type, UNIT_TYPE_COST));
+            total = (int16_t)(total + unit_type_byte(type, UNIT_TYPE_COST));
             break;
         case STACK_UNITS:
             total++;
@@ -341,23 +327,23 @@ LIFTED_FAR(unit_stack_total) /* int (int unit, int what) */
                               (type >= REGULAR && type <= CONTINENTAL_ARMY));
             break;
         case STACK_ARMED_LAND_UNITS:
-            total = (int16_t)(total + (!is_ship(type) && unit_type_field(type, UNIT_TYPE_ATTACK) > 1));
+            total = (int16_t)(total + (!is_ship_type(type) && unit_type_byte(type, UNIT_TYPE_ATTACK) > 1));
             break;
         case STACK_ATTACK_STRENGTH:
-            if (is_water(data_byte((uint16_t)(record + UNIT_X)), data_byte((uint16_t)(record + UNIT_Y))) == is_ship(type))
+            if (is_water(data_byte((uint16_t)(record + UNIT_X)), data_byte((uint16_t)(record + UNIT_Y))) == is_ship_type(type))
                 total = (int16_t)(total + call_far_function(unit_combat_strength, 2, (uint16_t)unit, 1));
             break;
         case STACK_ARTILLERY:
             total = (int16_t)(total + (type == ARTILLERY));
             break;
         case STACK_CARGO_HOLDS:
-            if (is_ship(type))
-                total = (int16_t)(total + unit_type_field(type, UNIT_TYPE_CARGO));
+            if (is_ship_type(type))
+                total = (int16_t)(total + unit_type_byte(type, UNIT_TYPE_CARGO));
             break;
         case STACK_LARGEST_HOLDS:
-            if (is_ship(type) && !(data_byte((uint16_t)(record + UNIT_STATUS)) & UNIT_STATUS_DAMAGED) &&
-                unit_type_field(type, UNIT_TYPE_CARGO) > total)
-                total = unit_type_field(type, UNIT_TYPE_CARGO);
+            if (is_ship_type(type) && !(data_byte((uint16_t)(record + UNIT_STATUS)) & UNIT_STATUS_DAMAGED) &&
+                unit_type_byte(type, UNIT_TYPE_CARGO) > total)
+                total = unit_type_byte(type, UNIT_TYPE_CARGO);
             break;
         }
     }
@@ -439,7 +425,7 @@ LIFTED_FAR(unit_load_cargo) /* int (int unit, int cargo, int amount) */
         return;
     }
     int type = data_byte((uint16_t)(record + UNIT_TYPE));
-    if (unit_type_field(type, UNIT_TYPE_CARGO) > holds) {
+    if (unit_type_byte(type, UNIT_TYPE_CARGO) > holds) {
         set_cargo_type_of(record, holds, cargo);
         set_data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + holds), (uint8_t)remaining);
         set_data_byte((uint16_t)(record + UNIT_CARGO_COUNT), (uint8_t)(holds + 1));
@@ -476,7 +462,7 @@ LIFTED_FAR(unit_cargo_room) /* int (int unit, int cargo, int *room_amount) */
     int cargo = (int16_t)arg_far(1);
     uint16_t room_amount = arg_far(2);
     int holds = data_byte((uint16_t)(record + UNIT_CARGO_COUNT));
-    int16_t free_holds = (int16_t)(unit_type_field(data_byte((uint16_t)(record + UNIT_TYPE)), UNIT_TYPE_CARGO) - holds);
+    int16_t free_holds = (int16_t)(unit_type_byte(data_byte((uint16_t)(record + UNIT_TYPE)), UNIT_TYPE_CARGO) - holds);
     set_data_word(room_amount, (uint16_t)(free_holds * 100));
     if (free_holds == 0)
         for (int hold = 0; hold < holds; hold++) {
@@ -596,7 +582,7 @@ LIFTED_FAR(unit_stack_has_ship) /* int (int unit) */
 {
     int found = 0;
     for (int16_t unit = first_on_tile((int16_t)arg_far(0)); unit >= 0 && !found; unit = next_on_tile(unit))
-        found = is_ship(data_byte((uint16_t)(unit_record(unit) + UNIT_TYPE)));
+        found = is_ship_type(data_byte((uint16_t)(unit_record(unit) + UNIT_TYPE)));
     AX = (uint16_t)found;
 }
 
@@ -635,11 +621,6 @@ LIFTED_FAR(unit_can_move) /* int (int unit in AX) */
 
 /* ---- more on the tile's lists ---- */
 
-static uint8_t unit_byte(int16_t unit, uint16_t field) { return data_byte((uint16_t)(unit_record(unit) + field)); }
-static int unit_type_of(int16_t unit) { return unit_byte(unit, UNIT_TYPE); }
-static int unit_nation_of(int16_t unit) { return unit_byte(unit, UNIT_NATION) & 0x0f; }
-static int carries_cargo(int16_t unit) { return unit_type_field(unit_type_of(unit), UNIT_TYPE_CARGO) != 0; }
-
 /* A European unit in Europe: at x = EUROPE_POSITION + nation (compared as bytes). */
 static int in_europe(int16_t unit)
 {
@@ -651,19 +632,12 @@ static void move_unit_to(int16_t unit, int16_t x, int16_t y)
     call_far_function(unit_move_to, 3, (uint16_t)unit, (uint16_t)x, (uint16_t)y);
 }
 
-static int16_t stack_at(int16_t x, int16_t y)
-{
-    AX = (uint16_t)x;
-    DX = (uint16_t)y;
-    return (int16_t)call_far_function(unit_stack_at, 0);
-}
-
 /* The n-th unit (from 0) of the unit's tile that carries no cargo, or -1. */
 LIFTED_FAR(unit_nth_non_carrier_on_tile) /* int (int unit in AX, int n in DX) */
 {
     int16_t n = (int16_t)DX, index = -1, found = -1;
     for (int16_t unit = first_on_tile((int16_t)AX); unit >= 0 && found < 0; unit = next_on_tile(unit))
-        if (!carries_cargo(unit) && ++index == n)
+        if (!has_cargo_holds(unit) && ++index == n)
             found = unit;
     AX = (uint16_t)found;
 }
@@ -743,7 +717,7 @@ LIFTED_FAR(unit_stack_sort) /* void (int unit, int military) */
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
     for (int16_t each = first_on_tile(unit), next; each >= 0; each = next) {
         next = next_on_tile(each);
-        if (carries_cargo(each)) {
+        if (has_cargo_holds(each)) {
             last = each;
             move_unit_to(each, ASIDE_SORTING, ASIDE_SORTING);
         }
@@ -763,7 +737,7 @@ LIFTED_FAR(unit_stack_sort) /* void (int unit, int military) */
         for (int16_t each = first, next; each >= 0; each = next) {
             next = next_on_tile(each);
             int type = unit_type_of(each);
-            int key = unit_type_field(type, UNIT_TYPE_TRANSPORT_SIZE);
+            int key = unit_type_byte(type, UNIT_TYPE_TRANSPORT_SIZE);
             if (arg_far(1)) {
                 if (type == SCOUT || type == DRAGOON || type == CONTINENTAL_CAVALRY)
                     key = 2;
@@ -900,7 +874,7 @@ LIFTED_FAR(unit_lift_from_map) /* void (int unit) */
     return_nothing();
     if (unit < 0)
         return;
-    if (is_ship(unit_type_of(unit)))
+    if (is_ship_type(unit_type_of(unit)))
         call_far_function(ship_lift_with_passengers, 1, (uint16_t)unit);
     else
         move_unit_to(unit, ASIDE_LIFTED, ASIDE_LIFTED);
@@ -919,7 +893,7 @@ LIFTED_FAR(unit_stack_lift_ships) /* int (int unit) */
     do {
         lifted = 0;
         for (int16_t each = stack_at(x, y); each >= 0 && !lifted;) {
-            if (is_ship(unit_type_of(each))) {
+            if (is_ship_type(unit_type_of(each))) {
                 ship = each;
                 call_far_function(ship_lift_with_passengers, 1, (uint16_t)each);
                 lifted = 1;
@@ -958,7 +932,7 @@ LIFTED_FAR(ship_lift_with_passengers) /* int (int ship) */
         }
     }
     if (has_room)
-        room = (int16_t)(unit_type_field(unit_type_of(ship), UNIT_TYPE_CARGO) - unit_byte(ship, UNIT_CARGO_COUNT));
+        room = (int16_t)(unit_type_byte(unit_type_of(ship), UNIT_TYPE_CARGO) - unit_byte(ship, UNIT_CARGO_COUNT));
     int16_t unit = first_on_tile(ship);
     if (unit == ship)
         unit = next_on_tile(ship);
@@ -973,7 +947,7 @@ LIFTED_FAR(ship_lift_with_passengers) /* int (int ship) */
         }
         if (check_water && call_far_function(map_is_water, 2, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)))
             boards = 1;
-        int16_t size = unit_type_field(unit_type_of(unit), UNIT_TYPE_TRANSPORT_SIZE);
+        int16_t size = unit_type_byte(unit_type_of(unit), UNIT_TYPE_TRANSPORT_SIZE);
         if (size <= room && boards) {
             room = (int16_t)(room - size);
             set_data_byte((uint16_t)(unit_record(unit) + UNIT_ORDERS), ORDERS_SENTRY);
