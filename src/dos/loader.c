@@ -115,7 +115,7 @@ int machine_load(const char *exe_name)
         return -1;
     }
 #ifdef RECOMP_EXE_SIZE
-    if (size != RECOMP_EXE_SIZE) {
+    if (!machine_plain_program && size != RECOMP_EXE_SIZE) {
         fprintf(stderr, "recol: %s is not the version this build was made from (%lu bytes, expected %lu)\n",
                 exe_name, (unsigned long)size, (unsigned long)RECOMP_EXE_SIZE);
         free(d);
@@ -137,6 +137,17 @@ int machine_load(const char *exe_name)
     for (unsigned i = 0; i < nrel; i++) {
         const uint8_t *r = d + relofs + 4 * i;
         relocate(base + rd16(r + 2) * 16u + rd16(r));
+    }
+    if (machine_plain_program) {
+        /* another of the game's DOS programs (OPENING.EXE, CLOSING.EXE), for comparison with its
+         * C (RECOL_DOS_PROGRAM, game_main.c): no overlays, its header's entry point and stack */
+        entry_seg = (uint16_t)(LOAD_SEG + rd16(d + 0x16));
+        entry_off = rd16(d + 0x14);
+        stack_seg = (uint16_t)(LOAD_SEG + rd16(d + 0x0E));
+        stack_ptr = rd16(d + 0x10);
+        overlay_count = 0;
+        free(d);
+        return 0;
     }
     /* The header's entry point (110D:071D) is .RTLink's start-up, which sets up its overlay
      * manager; it is not needed (the overlays are placed here), so the program starts at the

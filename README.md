@@ -47,6 +47,17 @@ program's own code, recompiled to C:
   containers, `.PIK` pictures, `.SS` sprite sets, `.FF` fonts and the palette, in C
   (`src/engine`) and Python; `build/recol-viewer` shows every picture and sprite set.
 
+**The opening and the ending** are the game's two other programs, `OPENING.EXE` (the
+MicroProse logo, then the voyage to the New World with the credits, before the menu) and
+`CLOSING.EXE` (the celebration after the war of independence is won). reCol plays them in C,
+reverse-engineered from the programs (`src/game/opening.c`, `closing.c`, on the MADS library they
+share with the game, `src/game/cinematics.c`), in every build: the opening at the start, as
+`COLONIZE.BAT` runs it (`opening -g`, then the game with `-o`), the ending when the game runs
+`closing -gok`, and the opening again after a demonstration (`src/dos/programs.c`: the game's
+chaining through DOS's EXEC runs the next program in place of the last). A key or a click skips
+them, as in the originals; `RECOL_OPENING=0` starts the game without the opening.
+`tests/verify_opening.py GAME` compares them with the originals, interpreted, screen by screen.
+
 Ongoing: making the code readable. `re/names.txt` gives the functions identified so far
 descriptive names, which the generated C uses (about 370: the C run-time library, text building
 and drawing, the text files, messages, the map, units, colonies, buildings, nations and tribes,
@@ -116,7 +127,7 @@ also go into the Colonization folder itself. The game writes its saves and setti
 does. Keys and mouse are the original's; F11 or Alt+Enter toggles fullscreen. The first build
 of the recompiled one takes several minutes (the generated code is large); later ones compile only what changed.
 
-Options (environment variables): `RECOL_MUSIC=adlib|sb16|roland|gm|midi|none` (default AdLib:
+Options (environment variables): `RECOL_OPENING=0` (no opening animation), `RECOL_MUSIC=adlib|sb16|roland|gm|midi|none` (default AdLib:
 the music through the emulated OPL2; `sb16` the Sound Blaster 16's OPL3 driver, `PSOUND.COL`,
 whose second half the emulated OPL2 does not play; `roland`, `gm` the MIDI drivers and `midi`
 CONFIG.COL's own card, silent for now: no MIDI synthesizer),

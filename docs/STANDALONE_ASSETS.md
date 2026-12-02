@@ -19,7 +19,7 @@ Counts are from the DOS version (GOG's), 3.0 of 7 February 1995.
 | [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (12 used) | about 200 KB of text | placeholders (`text/`): keys, rules' numbers, no sentences |
 | [Map](#the-map-of-america-mp) (`AMER2.MP`) | 1 | 1 map | not yet (`map/AMER2.MP.hex`) |
 | [Music and sound](#music-and-sound) | 5 (+ GOG's CD music) | the music, about 30 effects | not yet (forms defined in docs/ASSETS.md) |
-| [Programs](#programs) | `VICEROY.EXE`, `OPENING.EXE`, `CLOSING.EXE` | the code | in progress (step 5) |
+| [Programs](#programs) | `VICEROY.EXE`, `OPENING.EXE`, `CLOSING.EXE` | the code | C (the opening and the ending too) |
 
 `make custom-template GAME=...` exports every picture and sprite as an indexed PNG in the custom
 folder's layout (`tools/export_custom.py`), as a starting point and to see what each one is.
@@ -133,9 +133,14 @@ derivable rather than an asset.
 
 - `VICEROY.EXE`: the game. Step 5 rewrites it all as C; 569 of about 1,250 functions are C now.
 - `OPENING.EXE` (the opening animation) and `CLOSING.EXE` (the ending): separate programs the
-  game starts. reCol does not run them today (the game goes straight to the menu, and the
-  ending is skipped); a standalone build needs both written anew, with the assets above marked
-  as theirs.
+  game starts, now C in every build (`src/game/opening.c`, `closing.c`, on `cinematics.c`; see
+  [STANDALONE.md](STANDALONE.md)), so neither file is needed. What they read: `OPENING.TXT`
+  (@CREDITS, @OPENING: the animations' frames and places, @MESSAGES), `PATH.DAT` (the ship's
+  course over the panorama), `CLOSING.TXT` (@CLOSING), `FONTINTR.FF`, the pictures and sprites
+  above (`OPENING`, `OPENBORD`, `CLOS-BKG`; `MPSLOGO`, `MPSNAME`, `OPEN*`, `CLOS-*`), `CONFIG.COL`
+  and the sound driver (the opening's music is the driver's command 0x34, the ending's 0x3d). Their
+  single entries (`play_opening`, `play_ending`) are where videos could take their place for a
+  player without the files.
 - Not needed: `MAPEDIT.EXE`, `INSTALL.EXE` and its files, `MPSCOPY.EXE`, `PKUNZJR.COM`, the
   `.BAT` files, `INSTALL.GIF`.
 

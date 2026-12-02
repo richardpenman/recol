@@ -699,6 +699,17 @@ int machine_run(void)
         machine_seed = atol(getenv("RECOL_SEED")) & 0x7FFF;
     if (getenv("RECOL_TRACE_AFTER"))   /* start the call trace after this many ms */
         trace_after = machine_ms() + (uint32_t)atoi(getenv("RECOL_TRACE_AFTER"));
+    if (machine_plain_program)
+        machine_enter_program();
+    /* the opening (OPENING.EXE in C), then the game; or the game at once (src/dos/programs.c) */
+    machine_programs_start();
+    return 0;
+}
+
+/* The program machine_load loaded, from its entry point: the C run-time's start-up, then its
+ * main. Does not return (the program ends with exit, or chains to another: programs.c). */
+void machine_enter_program(void)
+{
     memset(&cpu, 0, sizeof cpu);
     cpu.ds = cpu.es = PSP_SEG;
     uint16_t entry_seg, entry_off;
@@ -718,15 +729,18 @@ int machine_run(void)
 #elif defined(RECOL_INDEPENDENT)
     /* No recompiled code: the program's own code in the interpreter, with the replacements of
      * src/game at their addresses. */
-    lift_table_resolve();
+    if (machine_plain_program)
+        cpu_interpret_only = 1;
+    else
+        lift_table_resolve();
     interp_run(entry_seg, entry_off);
 #else
-    cpu_interpret_only = getenv("RECOL_INTERPRET") != NULL;
+    cpu_interpret_only = getenv("RECOL_INTERPRET") != NULL || machine_plain_program;
     if (cpu_interpret_only)   /* everything through the interpreter, the replacements too */
         interp_run(entry_seg, entry_off);
     else
         RECOMP_ENTRY();
 #endif
     fprintf(stderr, "recol: the program returned from its entry point\n");
-    return 0;
+    machine_exit(0);
 }

@@ -1,5 +1,5 @@
 """Smoke test of the browser build: serve build/web, give the page the game's files (as the
-folder picker would), start it, screenshot the main menu, then the difficulty screen.  Usage: web_smoke.py GAME_DIR OUT.png"""
+folder picker would), start it, skip the opening (Escape twice), screenshot the main menu, then the difficulty screen.  Usage: web_smoke.py GAME_DIR OUT.png"""
 import functools, http.server, os, sys, threading
 from playwright.sync_api import sync_playwright
 
@@ -23,6 +23,10 @@ with sync_playwright() as p:
     page.set_input_files('#folder', game)  # the folder picker, as a player uses it
     page.wait_for_selector('#canvas', state='visible', timeout=60000)
     page.on('console', lambda m: print('console:', m.text[:200]))
+    page.locator('#canvas').focus()
+    for _ in range(2):                    # the opening skipped: the logo, then the voyage
+        page.wait_for_timeout(4000)
+        page.keyboard.press('Escape')
     page.wait_for_timeout(12000)          # the title, then the main menu
     page.locator('#canvas').screenshot(path=out)
     page.locator('#canvas').focus()

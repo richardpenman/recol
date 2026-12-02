@@ -395,13 +395,17 @@ static void dos_int21_run(void)
         uint16_t n = CX, o = DX;
         size_t got = 0;
         long pos0 = ftell(files[BX]);
-        /* read in pieces: the buffer may cross a 64K boundary of the segment's offsets */
+        /* read in pieces. A buffer that goes past the end of its segment goes on in the memory
+         * after it, as DOS (DOSBox's too) writes it: OPENING.EXE's loader reads the rest of a large
+         * picture's item (OPENING.PIK) to offset F000 */
         uint8_t buf[4096];
+        uint32_t linear = (uint32_t)DS * 16 + o;
         while (got < n) {
             size_t want = n - got < sizeof buf ? n - got : sizeof buf;
             size_t r = fread(buf, 1, want, files[BX]);
             for (size_t i = 0; i < r; i++)
-                WB(DS, (uint16_t)(o + got + i), buf[i]);
+                if (linear + got + i < MEM_SIZE)
+                    mem[linear + got + i] = buf[i];
             got += r;
             if (r < want) break;
         }
@@ -504,9 +508,31 @@ static void dos_int21_run(void)
         break;
     }
     case 0x4B:
-        /* Load overlay (AL=3): the sound drivers (*SOUND.COL), run by the interpreter.
+        /* Load overlay (AL=3): the sound drivers (*SOUND.COL), run by the interpreter. One of the
+         * game's programs, loaded (AL=3: the Microsoft C library's execv loads the next program
+         * over the current one and jumps to it, its command line put in the PSP) or run (AL=0):
+         * VICEROY.EXE chaining to OPENING.EXE or CLOSING.EXE, the program in its place as DOS
+         * would run it (programs.c: OPENING.EXE and CLOSING.EXE in C; does not return). The
          * EXEC of other programs is not supported. */
         dos_name(DS, DX, name, sizeof name);
+        if (AL == 0 || AL == 3) {
+            char command[160];
+            uint16_t tail_off = 0x80, tail_seg = PSP_SEG;
+            if (AL == 0) {
+                tail_off = RW(ES, (uint16_t)(BX + 2));
+                tail_seg = RW(ES, (uint16_t)(BX + 4));
+            }
+            size_t n = (size_t)snprintf(command, sizeof command, "%s ", name);
+            uint8_t length = RB(tail_seg, tail_off);
+            for (uint16_t i = 0; i < length && n + 1 < sizeof command; i++) {
+                char c = (char)RB(tail_seg, (uint16_t)(tail_off + 1 + i));
+                if (c == '\r')
+                    break;
+                command[n++] = c;
+            }
+            command[n] = 0;
+            machine_chain(command);     /* (returns if it is not one of the game's programs) */
+        }
         if (AL == 3 && !getenv("RECOL_NO_SOUND_DRIVER")) {
             int err = load_overlay(name, RW(ES, BX), RW(ES, (uint16_t)(BX + 2)));
 #ifdef RECOL_STANDALONE
@@ -565,6 +591,13 @@ static void dos_int21_run(void)
         set_cf(0);
         break;
     case 0x59: AX = 0; BH = 0; BL = 0; CH = 0; break;
+    case 0x52:
+        /* the list of lists (OPENING.EXE's and CLOSING.EXE's memory library walks the MCBs from
+         * its word before ES:BX, the first MCB): only that word */
+        ES = 0x0060;
+        BX = 0x0010;
+        WW(ES, (uint16_t)(BX - 2), PSP_SEG - 1);
+        break;
     default:
         fprintf(stderr, "recol: unimplemented DOS function %02x (ax=%04x)\n", ah, AX);
         fail(1);
@@ -727,6 +760,15 @@ void dos_int21(void)
     dos_int21_run();
 }
 
+static char command_line[128];
+static int command_line_set;
+
+void dos_set_command_line(const char *tail)
+{
+    snprintf(command_line, sizeof command_line, "%s", tail ? tail : "");
+    command_line_set = 1;
+}
+
 void dos_init(void)
 {
     verbose = getenv("RECOL_TRACE_DOS") != NULL;
@@ -737,9 +779,10 @@ void dos_init(void)
     WW(PSP_SEG, 0x2C, ENV_SEG);
     WB(PSP_SEG, 0x80, 0);
     WB(PSP_SEG, 0x81, 0x0D);
-    /* The command line's tail (" -k -m:map": the game's options, program_main), for tests. */
-    const char *tail = getenv("RECOL_COMMAND_LINE");
-    if (tail) {
+    /* The command line's tail (" -k -m:map": the game's options, program_main): the one the
+     * program chained to was given (programs.c), else RECOL_COMMAND_LINE's, for tests. */
+    const char *tail = command_line_set ? command_line : getenv("RECOL_COMMAND_LINE");
+    if (tail && *tail) {
         size_t n = strlen(tail) < 126 ? strlen(tail) : 126;
         WB(PSP_SEG, 0x80, (uint8_t)(n + 1));
         WB(PSP_SEG, 0x81, ' ');
