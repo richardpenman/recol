@@ -1,0 +1,12 @@
+# CYCLE.DAT, made by tools/pack_palette.py (CC0): the colour cycles the game turns.
+# A word, the number of cycles; then 8 records: colours, position (0), first colour, clock
+# ticks between steps. The water, colours 120-127.
+01 00
+08 00 78 14
+00 00 00 00
+00 00 00 00
+00 00 00 00
+00 00 00 00
+00 00 00 00
+00 00 00 00
+00 00 00 00

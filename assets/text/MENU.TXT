@@ -46,22 +46,22 @@
   ~GOR16
   ~TMENU ORDERS 17
   ~RMENU ORDERS 18
-  ~sMENU ORDERS 19 ~p ~a ~c ~e ~ 
+  OR19 (~s~p~a~c~e~ )
   ~OMENU ORDERS 20
-  ~sMENU ORDERS 21 ~h ~i ~f ~t ~- ~D
+  OR21 (~s~h~i~f~t~-~D)
 
 @REPORTS
 ~RRE1
-  ~FMENU REPORTS 2 ~1
-  ~FMENU REPORTS 3 ~2
-  ~FMENU REPORTS 4 ~3
-  ~FRE5 ~4
-  ~FMENU REPORTS 6 ~5
-  ~FMENU REPORTS 7 ~6
-  ~FRE8 ~7
-  ~FMENU REPORTS 9 ~8
-  ~FRE10 ~9
-  ~FMENU REPORTS 11 ~1 ~0
+  MENU REPORTS 2 (~F~1)
+  MENU REPORTS 3 (~F~2)
+  MENU REPORTS 4 (~F~3)
+  RE5 (~F~4)
+  MENU REPORTS 6 (~F~5)
+  RE7 (~F~6)
+  RE8 (~F~7)
+  MENU REPORTS 9 (~F~8)
+  RE10 (~F~9)
+  MENU REPORTS 11 (~F~1~0)
 
 
 @TRADE
@@ -72,17 +72,17 @@
 
 @CUP
 ~CCU1
-  ~FMENU CUP 2 ~0 ~1
-  ~FMENU CUP 3 ~0 ~2
-  ~FMENU CUP 4 ~0 ~4
-  ~FMENU CUP 5 ~0 ~5
-  ~FMENU CUP 6 ~0 ~6
-  ~FMENU CUP 7 ~0 ~7
+  CU2 (~F~0~1)
+  MENU CUP 3 (~F~0~2)
+  CU4 (~F~0~4)
+  MENU CUP 5 (~F~0~5)
+  MENU CUP 6 (~F~0~6)
+  MENU CUP 7 (~F~0~7)
   MENU CUP 8
   MENU CUP 9
-  ~FMENU CUP 10 ~0 ~8
-  ~FMENU CUP 11 ~0 ~9
-  ~FMENU CUP 12 ~0 ~1 ~0
+  MENU CUP 10 (~F~0~8)
+  MENU CUP 11 (~F~0~9)
+  CU12 (~F~0~1~0)
 
 @PEDIA
 ~CMENU PEDIA 1

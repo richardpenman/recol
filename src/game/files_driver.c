@@ -105,9 +105,21 @@ static int list_entry(const char *list, unsigned code, char *file, size_t size, 
     return found;
 }
 
+/* The commands found to have no file, music's and effects': without music of its own the game asks
+ * for another piece at each "is a piece playing?" (many times a second), so each is looked for
+ * once (and traced once). */
+static uint8_t missing[2][512];
+
+static uint8_t *missing_flag(const char *kind, unsigned code)
+{
+    return &missing[kind[0] == 'e'][(code & 0xff) | (code & 0x8000 ? 0x100 : 0)];
+}
+
 /* The file of a piece of music or an effect (kind "music" or "effects"), through the layers. */
 static int find_sound(const char *kind, unsigned code, char *path, size_t size, int *loop)
 {
+    if (*missing_flag(kind, code))
+        return -1;
     const char *dirs[4];
     int layers = plat_layer_dirs(dirs);
     for (int i = 0; i < layers; i++) {
@@ -128,6 +140,7 @@ static int find_sound(const char *kind, unsigned code, char *path, size_t size, 
                 return 1;
         }
     }
+    *missing_flag(kind, code) = 1;
     return 0;
 }
 
@@ -141,8 +154,10 @@ static void music_play(unsigned code)
         piece = 1;
     set_cw(MUSIC_PIECE, piece);
     stream_piece = 0;
-    if (!find_sound("music", code, path, sizeof path, &loop)) {
-        tracef("music %04x: no file", code, "");
+    int found = find_sound("music", code, path, sizeof path, &loop);
+    if (found <= 0) {
+        if (found == 0)
+            tracef("music %04x: no file", code, "");
         return;
     }
     int ok = plat_stream_play(MUSIC_STREAM, path, loop, MUSIC_VOLUME);
@@ -155,8 +170,10 @@ static void effect_play(unsigned code)
 {
     char path[1400];
     int loop = 0;
-    if (!find_sound("effects", code, path, sizeof path, &loop)) {
-        tracef("effect %02x: no file", code, "");
+    int found = find_sound("effects", code, path, sizeof path, &loop);
+    if (found <= 0) {
+        if (found == 0)
+            tracef("effect %02x: no file", code, "");
         return;
     }
     /* a free stream, else the one started longest ago */

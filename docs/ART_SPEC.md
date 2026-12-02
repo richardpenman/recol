@@ -85,7 +85,8 @@ Without the API, any image tool works the same way: make the sheet as the job's 
   (`OPENING` 960x132, `COLONY` 320x72); sprites from 2x2 to 320x200. The game shows 320x200
   pixels at 4:3, so pixels are a little taller than wide: keep circles a little flat if it matters.
 - **Palette**: the game draws in 256 colours. Sprites are quantised to the 152 colours every
-  screen shares (palette 0-151 and 252-255, without 0 and 253); pictures may add up to 100 of
+  screen shares (palette 0-151 and 252-255, without 0, 253 and the water's 120-127, which cycle);
+  pictures may add up to 100 of
   their own (152-251, `--own-colours`). So: limited, muted palettes with a few strong accents, flat
   areas rather than smooth gradients (they band), strong value contrast. Never pure magenta
   (`#FF00FF`) in the art (it is the background), and no pure black areas in map art (colour 0 is

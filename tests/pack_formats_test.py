@@ -46,6 +46,33 @@ class PackFormats(unittest.TestCase):
             self.assertEqual(tuple(data[3 * i:3 * i + 3]), packlib.to6(colours[i]))
             self.assertEqual(data[768 + i], flags[i])
 
+    def test_palette_cycles(self):
+        """The pack's palette and cycles are what tools/pack_palette.py makes; CYCLE.DAT is the
+        game's 34 bytes, its cycles the water's colours only, which no sprite or picture of the
+        pack uses but the sea tiles."""
+        import pack_palette
+        self.assertEqual(pack_palette.main(['check']), 0)
+        data = made('CYCLE.DAT', self.tmp.name)
+        self.assertEqual(len(data), 34)
+        self.assertEqual(data, pack_palette.cycle_bytes())
+        cycled = set()
+        for k in range(data[0]):
+            count, first = data[2 + 4 * k], data[4 + 4 * k]
+            cycled |= set(range(first, first + count))
+        self.assertEqual(cycled, set(packlib.CYCLED))
+        for name in ('ICONS', 'PHYS0', 'BUILDING'):
+            for f in sorted(os.listdir(packlib.pack_path('sprites', name))):
+                used = set(Image.open(packlib.pack_path('sprites', name, f)).tobytes())
+                self.assertFalse(used & cycled, '%s/%s uses the cycled colours' % (name, f))
+        water = set(Image.open(packlib.pack_path('sprites', 'TERRAIN', '010.png')).tobytes())
+        self.assertTrue(water <= cycled, 'the sea tile is in the cycled colours')
+
+    def test_sounds(self):
+        """The pack's sound effects are what tools/make_sounds.py makes."""
+        r = subprocess.run([sys.executable, os.path.join(REPO, 'tools', 'make_sounds.py'), 'check'],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_picture(self):
         p = Pik(made('OPENMENU.PIK', self.tmp.name))
         self.assertEqual((p.width, p.height), (320, 200))

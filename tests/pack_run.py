@@ -17,8 +17,9 @@ start the game).
 
 The sound is recorded (RECOL_WAV) and the music and effects files the files' driver plays listed
 (src/game/files_driver.c, RECOL_TRACE_MUSIC): with FreeCol's files (build/freecol, found next to
-the program; RECOL_FREECOL=none runs without them) the new game must play music, and the
-recording must not be silent."""
+the program; RECOL_FREECOL=none runs without them) the new game must play music; with the files'
+driver loaded (the pack has effects) the active unit is fortified and an effect must play (0x58),
+and the recording must not be silent."""
 import argparse
 import array
 import os
@@ -43,6 +44,10 @@ def script(cycles, america=False):
         for turn in range(cycles):
             lines += keys('Return', 'space', 'space', 'space', 'Return', wait=1) + ['shot turn%02d\n' % turn]
         lines.append('quit\n')
+    else:
+        # the active unit fortified: a sound effect (0x58, the pack's own file: FreeCol has none)
+        at = lines.index('shot colony\n') + 1
+        lines[at:at] = ['wait 2\n', 'key f\n', 'wait 3\n']
     out, waits = [], 0
     names = ['title', 'difficulty', 'nation', 'name', 'nation2', 'advantage']
     if america:
@@ -55,6 +60,17 @@ def script(cycles, america=False):
             waits += 1
     out.insert(len(out) - 1, 'shot end\n')
     return out
+
+
+def freecol_present(binary):
+    """Whether the program finds FreeCol's files (RECOL_FREECOL, else freecol/ next to it, one
+    folder up or in the current folder: docs/ASSETS.md)."""
+    where = os.environ.get('RECOL_FREECOL')
+    if where == 'none':
+        return False
+    here = os.path.dirname(os.path.abspath(binary))
+    folders = [where] if where else [os.path.join(d, 'freecol') for d in (here, os.path.dirname(here), os.getcwd())]
+    return any(os.path.exists(os.path.join(f, 'CREDITS.txt')) for f in folders)
 
 
 def keys(*names, wait=1.5):
@@ -164,7 +180,10 @@ def main():
             print('  ' + line)
         ok = code in (0, 108) and not missing and bool(saves)
         if driver:
-            ok = ok and any(p.startswith('music') for p in pieces) and loud > 0
+            # the pack's effects (the fortified unit's) play; FreeCol's files add the music
+            ok = ok and loud > 0 and (a.america or any(p.startswith('effect') for p in pieces))
+            if freecol_present(a.binary):
+                ok = ok and any(p.startswith('music') for p in pieces)
         all_shots = [shots]
         if not a.no_save_load:
             first, second = save_load_scripts()

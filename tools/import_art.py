@@ -112,9 +112,9 @@ def palette(pack):
 
 def allowed_indices(kind, own=False):
     """Sprites: the colours every screen shares (0-151 and 252-255, but not colour 0, the map's
-    see-through one, nor 253, the transparent one). Pictures: those, and their own (152-251) when
+    see-through one, nor 253, the transparent one, nor the water's cycled 120-127). Pictures: those, and their own (152-251) when
     they have own colours, else the pack palette's."""
-    shared = [i for i in packlib.SHARED if i not in (packlib.MASK, packlib.TRANSPARENT)]
+    shared = [i for i in packlib.SHARED if i not in (packlib.MASK, packlib.TRANSPARENT) and i not in packlib.CYCLED]
     return shared if kind == 'sprite' else shared + packlib.FREE
 
 

@@ -191,14 +191,17 @@ against its original:
 
 ## What it does not do
 
-- **Without Colonization: FreeCol's music, few effects, no opening or ending.** The pack has no
-  music or effects of its own yet: the files' driver plays FreeCol's when they are next to the
-  program (the downloads have them), which have pieces for all the game's music but sounds for
-  only some of its effects (combat, ships sunk, wagon trains, colonies; the others are silent),
-  and the game is silent without them (docs/ASSETS.md). The pack's texts, fonts and palette are
-  placeholders. "Start a Game in AMERICA" plays on FreeCol's map of America, converted
-  (`make freecol-assets`: `map/AMER2.MP` in FreeCol's files); the pack has no map of its own, so
-  without FreeCol's files it cannot start such a game (docs/ASSETS.md).
+- **Without Colonization: FreeCol's music, synthesized effects, no opening or ending.** The pack
+  has no music of its own but for two short pieces (a mission, a colonist trained): the files'
+  driver plays FreeCol's when they are next to the program (the downloads have them), and
+  without them the game has no music (docs/ASSETS.md). The effects are the pack's own,
+  synthesized by `tools/make_sounds.py` (shots, cannon, hooves, cries, hammers, bells, ...);
+  FreeCol's replace the few it has (combat, ships sunk, wagon trains, colonies). The pack's
+  texts (but the messages) and art are placeholders; its fonts are made from free fonts, its
+  palette and its water's colour cycle are its own (`tools/pack_palette.py`). "Start a Game in
+  AMERICA" plays on FreeCol's map of America, converted (`make freecol-assets`: `map/AMER2.MP` in
+  FreeCol's files); the pack has no map of its own, so without FreeCol's files it cannot start
+  such a game (docs/ASSETS.md).
 
 - **No MIDI synthesizer.** With `RSOUND.COL` and `GSOUND.COL` the music leaves the emulated
   MPU-401 as MIDI bytes, which go nowhere (`src/dos/midi.c`), in every build; and the emulated
@@ -222,8 +225,10 @@ against its original:
 - **Untested addresses.** A call by address to anything without C (a mid-function entry the
   original reaches by a computed jump, a procedure only some path stores) ends the program with
   its address. The scripted games run so far (`tests/verify_lifted.py` with `RECOL_BINARY`, 3 turns;
-  `tests/standalone_compare.py`) found none, but they do not reach every path (Europe, combat,
-  diplomacy, independence, loading a saved game and the web build are not yet tried).
+  `tests/standalone_compare.py`; with the pack alone `tests/pack_run.py` and `tests/pack_paths.py`:
+  a new game, Europe, saving and loading, independence and the war, diplomacy, the player's own
+  saved games) found none, but they do not reach every path (most of combat and the web build are
+  not yet tried without Colonization).
 - `RECOL_VERIFY`, `RECOL_ORIGINAL`, `RECOL_INTERPRET`, `RECOL_LEARN` and `RECOL_BUILTIN_DATA` have no
   effect (there is no original); `RUN_ORIGINAL` and `orig_NAME` end the program with the name.
 
@@ -233,6 +238,7 @@ against its original:
 make standalone build/recol-independent
 make freecol-assets                         # FreeCol's music and sounds in build/freecol
 python3 tests/pack_run.py [CYCLES]          # no Colonization: the pack (and FreeCol's files; RECOL_FREECOL=none: without)
+python3 tests/pack_paths.py [--saves GAME_DIR]  # the same: independence, loading a saved game, diplomacy
 python3 tests/standalone_compare.py GAME_DIR [CYCLES]
 python3 tests/verify_sound_driver.py GAME_DIR [CYCLES] [adlib|pas|roland|gm ...]
 ```

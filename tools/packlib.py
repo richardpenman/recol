@@ -11,6 +11,7 @@ TRANSPARENT = 0xFD          # a sprite's transparent colour (the game's)
 MASK = 0                    # colour 0: where the map draws a neighbour's or the water's tile behind
 SHARED = list(range(0, 152)) + list(range(252, 256))   # the colours every screen shares
 FREE = list(range(152, 252))    # the colours a picture with its own palette may set
+CYCLED = list(range(120, 128))  # the colours CYCLE.DAT turns (the water: tools/pack_palette.py)
 
 
 def pack_path(*parts):
@@ -95,5 +96,6 @@ class Nearest:
 
 
 def art_indices():
-    """Colours ordinary art may use: all but the map's mask colour and the transparent one."""
-    return [i for i in range(256) if i not in (MASK, TRANSPARENT)]
+    """Colours ordinary art may use: all but the map's mask colour, the transparent one and the
+    cycled ones (which only the water uses)."""
+    return [i for i in range(256) if i not in (MASK, TRANSPARENT) and i not in CYCLED]

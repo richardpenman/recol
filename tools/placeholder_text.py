@@ -10,7 +10,8 @@ keep only what the program needs to find its way through them, never the origina
 - the shape of each section: its lines, blank lines and indentation, so menus and choices keep
   their number of entries;
 - the control codes in a line: the substitutions (%STRING0, %NUMBER1, ...), highlighting ({ }),
-  centring (^), and a menu entry's key (~ and its letter);
+  centring (^), and a menu entry's key (~ and its letter; a key spelt out, "~s~p~a~c~e~ ", kept
+  whole);
 - in the rules' tables (NAMES.TXT and the like): the numbers and the one-letter codes, which are
   the game's rules (facts), with names written here (tools/art_catalog.py's lists) or "Name n".
 
@@ -25,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import art_catalog  # noqa: E402
 
 FILES = ['NAMES.TXT', 'LABELS.TXT', 'MENU.TXT', 'PEDIA.TXT', 'COLONY.TXT', 'TRIBE.TXT',
-         'WOODCUT.TXT', 'OPENING.TXT', 'CLOSING.TXT']
+         'WOODCUT.TXT', 'OPENING.TXT', 'CLOSING.TXT', 'DEBUG.TXT']
 TOKEN = re.compile(r'%[A-Z]+[0-9]*|\$[A-Z]*[0-9]*|[{}^]|_+|~.')
 NUMBER = re.compile(r'^\s*[-+]?[0-9]+\s*$|^\s*-\s*$|^\s*[A-Z]\s*$')
 
@@ -109,11 +110,21 @@ def convert(name, text):
         body = '%s %s %d' % (stem, section, n)
         if len(body) > room:
             body = '%s%d' % (section[:2], n)
-        if key:
+        run = re.search(r'(?:~.){2,}', line)
+        if run:
+            # a key spelt out ("~s~p~a~c~e~ bar": the key is the character after the last '~', here
+            # a space): the run kept whole and not last on the line, whose end the game trims
+            tokens = [t for t in tokens if t not in TOKEN.findall(run.group(0))]
+            avail = len(line.rstrip()) - len(lead) - len(run.group(0)) - 3
+            if len(body) > avail:
+                body = '%s%d' % (section[:2], n)
+            body = body[:max(1, avail)] + ' (' + run.group(0) + ')'
+        elif key:
             tokens = [t for t in tokens if t != key]
             body = key + body
             room += 2
-        body = body[:max(1, room)]
+        if not run:
+            body = body[:max(1, room)]
         tokens = [t for t in tokens if t not in ('^',) or not lead]
         out.append(lead.replace('{', '') + placeholder(body, tokens))
     return '\n'.join(out).rstrip('\n') + '\n'

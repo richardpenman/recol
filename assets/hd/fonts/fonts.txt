@@ -11,4 +11,4 @@ font FONTSMAL tom-thumb/tom-thumb.bdf pixel 6
 font FONTKING tom-thumb/tom-thumb.bdf pixel 7
 font FONT-NP pixel-operator/PixelOperator8-Bold.ttf pixel 8
 font FONTINTR pixel-operator/PixelOperator8.ttf pixel 9
-handwriting pinyon-script/PinyonScript-Regular.ttf vector cap_height 11 x_height 6 weight 0.30 baseline 14 sprite_height 22 ink #38200c
+handwriting pinyon-script/PinyonScript-Regular.ttf vector cap_height 11 x_height 6 weight 0.30 baseline 14 sprite_height 22 ink #402414

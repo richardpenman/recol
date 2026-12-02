@@ -9,7 +9,9 @@ formats when the game opens them (`pack_open` in `src/platform/custom.c`).
 
 Today the pack's pictures and most sprites are **placeholders** (flat shapes, labels, colours by
 category: `tools/make_placeholders.py`), its texts other than the messages are placeholders that
-keep only what the program needs (`tools/placeholder_text.py`), and its palette is a placeholder.
+keep only what the program needs (`tools/placeholder_text.py`). Its palette and colour cycles are
+the pack's own, designed for the roles the game's code gives each range of colours
+(`tools/pack_palette.py`, Colours below).
 The messages (`GAME.TXT`) are written afresh and built into the program (below: The messages). Its
 **fonts** and the Declaration's **handwriting** are real: made from free fonts by
 `tools/make_font.py` (Fonts, below). The art is to be replaced by new art following
@@ -118,6 +120,35 @@ the map draws a neighbour's terrain or the water behind a tile: only the edge an
 `tools/import_art.py` therefore draws sprites with the shared colours only, and lets a picture
 take up to 100 colours of its own (`--own-colours`).
 
+The palette (`palette/VICEROY.gpl`) and its colour cycles (`palette/CYCLE.DAT.hex`) are made by
+`tools/pack_palette.py` (`check`: whether they are what it makes; `show FILE.png`: the colours).
+The game's code picks many colours by number (text, frames, buttons, the nations' colours, the
+reports), so each range keeps the role the code gives it, with colours of the pack's own: ramps
+from light to dark between end points chosen for reCol, mixed in linear light.
+
+| Colours | Role (where the code uses them) |
+| --- | --- |
+| 0 | black: outlines, the map's see-through colour |
+| 1-7, 8-15 | the basic colours, dark and bright partners 8 apart (the code takes 8 off a nation's colour for a sentried unit's flag letter, a village's threat bar, a mission's cross): 12 England red, 9 France blue, 14 Spain yellow, 13 the Dutch orange; 10 and 14 mark choices, 12 warnings, 15 white the plain text and the minimap's frame |
+| 16-47 | 32 greys (34: the status panel's background) |
+| 48-63 | 16 blues (48 and 57: the buttons' bevel; 57, 61: labels) |
+| 64-71, 72-79, 80-87, 88-95 | greens (68: the default text), olives, oranges, leather tans (93: the woodcuts' captions) |
+| 96-103, 104-111, 112-119 | creams to ochre (97: the reports' text), parchment, reds (119: the reports' rules) |
+| 120-127 | the water: the only colours `CYCLE.DAT` turns, so the importer and the placeholders keep all other art out of them |
+| 128-138 | woods (128: the large font's shadow; 134, 138: frames, the Colonizopedia's panel) |
+| 139-143 | skin tones |
+| 144-151 | golds (145, 146: the reports' headers; 149: highlighted text) |
+| 152-251 | a picture's own colours (flags 0); the pack's are ten ramps for its pictures |
+| 252-255 | 252 dark ink (the Declaration), 253 transparent (shown only as the new game's text shadow), 254 light parchment, 255 white |
+
+The land map of the colony screen is dithered within the ramps (16-47 as one of 32, 48-63 of 16,
+the others of 8: `src/game/screen_effects.c`), so each ramp runs one way, light to dark.
+
+`CYCLE.DAT` has one cycle: the eight colours of the water, 120-127, one blue whose brightness
+rises and falls once over the eight, turned one step every 20 ticks of the game's clock (a third
+of a second). The sea tiles (`TERRAIN` 10 and 11) lay them out in diagonal bands that repeat every
+8 pixels, so the swell runs across the map; the high seas mix in a dark blue of the shared ramp.
+
 ### Fonts
 
 The five fonts are pixel fonts redrawn from free fonts by `tools/make_font.py`, at the originals'
@@ -200,7 +231,9 @@ So one `custom/sound/music/24.ogg` replaces the treasure's music and nothing els
 `custom/sound/music.txt` replaces FreeCol's whole table. A piece plays once (the game starts the
 next one of the mood when it ends, as with the original's drivers) unless its line says `loop`;
 up to five effects play together. No file for a command: silence (the game moves on to another
-piece). `RECOL_TRACE_MUSIC=1` prints each command and the file it plays.
+piece; a command found without a file is not looked for again in the run, since without music the
+game asks for a new piece many times a second). `RECOL_TRACE_MUSIC=1` prints each command and the
+file it plays.
 
 The game's pieces (src/game/screen_effects.c's `music_piece_track` and `music_update`: the game
 picks a piece of the mood at random when one ends; the events' pieces from `music_play_track`
@@ -219,8 +252,42 @@ and `sound_command`'s callers):
 | 8024-8026 | short pieces: a mission founded, a colonist trained, ... |
 | 40-5D | the sound effects (combat 40-4D, a wagon train 52, a colony founded or a building finished 54, a ship lost 57, ...) |
 
-The pack has none of its own yet; its forms are the same (the design: music in Ogg Vorbis, 44.1
-kHz stereo; effects 16-bit mono WAV at 22,050 Hz or Ogg).
+The pack's own (`assets/sound/`, CC0) are made by `tools/make_sounds.py` from noise and sine
+waves (no recordings): an effect for each command 40-5D (`sound/effects/NN.wav`, 8-bit mono at
+11,025 Hz) and the short pieces 8024 and 8025 (`sound/music/8024.wav`, `8025.wav`, 16-bit mono),
+about 600 KB in all. `tools/make_sounds.py` writes them, `check` compares them with what it makes
+(the same bytes on every run: fixed seeds, no dates), `list` prints the table below. The pack has
+no other music: without FreeCol's files the game plays no piece but these two.
+
+| command | the game plays it for | the pack's sound |
+| --- | --- | --- |
+| 40 | muskets: a fight of soldiers or colonists, its victory in the open | two musket shots |
+| 41 | a fight where a side is stronger than a soldier | a ragged volley |
+| 42 | a fight with artillery or a ship | a cannon shot |
+| 43 | the victory of a ship or artillery | a cannon shot and an explosion |
+| 44 | a ship's raid won (never played: only natives raid) | a broadside |
+| 45 | the natives' raid on a colony won | war cries and drums |
+| 46, 47, 5D | not played by the game | a bugle call; sabres clashing; a small bell |
+| 48 | a village's brave lost in a fight | a shot and a falling shout |
+| 49 | a victory over a colony's or village's defender | a volley and timbers breaking |
+| 4A | a colony or village destroyed, or a colony taken | a crash and a blaze |
+| 4B | a colony captured by the natives, a ship damaged in a raid | timbers breaking and a short cheer |
+| 4C | a fight of horsemen (dragoons, scouts, cavalry) | galloping hooves and a sabre clash |
+| 4D | a ship damaged (ship against ship, a raid) | a cannon shot and splintering wood |
+| 4E, 4F | braves, armed braves attack (a raid takes gold, goods) | war cries; and a musket shot |
+| 50, 51 | mounted braves, mounted warriors attack | hooves and war cries; and a shot |
+| 52 | a wagon train reaches a colony | a creaking wheel, hooves, a rumble |
+| 53 | a colony or building burned by the natives, a mission lost | a bell tolling twice |
+| 54 | a colony founded, a building finished, a ship repaired | three hammer blows |
+| 55 | a chief has a scout killed | fast war drums and a cry |
+| 56 | a tea party | three splashes |
+| 57 | a ship sunk | a crash, groaning timbers, bubbles |
+| 58 | a unit fortifies; muskets bought in Europe | a drum roll |
+| 59, 5A | the ending's fireworks, the hat thrown in the air | a whistle, a bang and sparks; a crowd cheering |
+| 5B | a raid that finds nothing | three drum beats |
+| 5C | horses bought in Europe | a whinny and hooves |
+| 8024 | a mission founded, a missionary blessed or at work | an organ hymn (four chords) |
+| 8025 | a colonist trained at a school | a fife and drum tune |
 
 ### FreeCol's music and sounds
 
@@ -260,7 +327,9 @@ FreeCol has 13 pieces and a few short sounds for the game's 39 pieces, so some p
 | effects 40, 41, 4C; 42; 43; 44 | FreeCol's attack sounds: dragoon; artillery; bombard; naval |
 | effects 4D, 57; 52; 54 | a ship sunk; loading; a colony |
 
-The other effects and 8025, 8026 have no file (silent).
+The driver looks for each command through the layers in turn, so FreeCol's files give the
+effects above and 8024, and the pack the other effects and 8025; 8026 (the opening's credits)
+has no file (silent).
 
 ### FreeCol's map of America
 
@@ -351,28 +420,31 @@ custom one from; `tools/game_text.py check` runs the same checks.
 | Tool | What |
 | --- | --- |
 | `tools/pack_layout.py GAME_DIR` | `assets/layout.txt` from an install (sizes, counts, header fields) |
-| `tools/make_placeholders.py` | the placeholders (palette, pictures, sprites); keeps imported art and the fonts |
+| `tools/pack_palette.py` | the palette and its colour cycles (`palette/`); `check`, `show` |
+| `tools/make_placeholders.py` | the placeholders (pictures, sprites; the palette through `pack_palette.py`); keeps imported art and the fonts |
 | `tools/make_font.py` | the fonts (`fonts/NAME.txt` to `fonts/NAME.png`), the Declaration's handwriting, the HD font notes |
-| `tools/placeholder_text.py GAME_DIR` | the placeholder texts (`assets/text/`, all but `GAME.TXT`) |
+| `tools/placeholder_text.py GAME_DIR` | the placeholder texts (`assets/text/`, all but `GAME.TXT`); a menu entry's key spelt out (`~s~p~a~c~e~ `: space; `~F~0~7`: Shift-F7) is kept whole, as the game reads the key from the character after the last `~` |
 | `tools/game_text.py` | the built-in `GAME.TXT`: `dump` it as a file, `check` it against a player's |
 | `tools/art_catalog.py` | what each picture and sprite is for (used by the others) |
 | `tools/art_spec.py` | `assets/art_spec.json` and `.csv` (docs/ART_SPEC.md) |
 | `tools/generate_art.py` | optional: the spec's images and videos with the Gemini API |
 | `tools/import_art.py` | generated images and clips into the pack |
 | `tools/fetch_freecol.py` | FreeCol's music and sounds into `build/freecol` (`make freecol-assets`) |
+| `tools/make_sounds.py` | the pack's sound effects and two short pieces, synthesized (`assets/sound/`); `check`, `list` |
 | `tools/art_preview.py` | contact sheets, the map and the colony screen put together from the pack (`--hd N`: with the HD art) |
 | `tools/make_hd_demo.py` | demonstration HD art (docs/HD.md) |
 | `tests/pack_run.py` | the standalone build with no Colonization: menus, a new game, screenshots |
+| `tests/pack_paths.py` | the same on the paths `pack_run.py` does not take: independence and the war, loading a saved game (its own, the player's with `--saves`), diplomacy |
 | `tests/pack_formats_test.py`, `tests/import_art_test.py` | the conversions and the importer |
 | `tests/game_text_test.py` | the built-in `GAME.TXT`: its limits, how it is served, against the original |
 
 ## What is still missing
 
 - Real art (docs/ART_SPEC.md), texts other than the messages (the placeholders show `PEDIA KEY
-  n` and the like), a designed palette (the placeholder's colours
-  are arbitrary, so some screens' text colours are odd), colour cycling.
+  n` and the like).
 - The pack's own `AMER2.MP` (FreeCol's, converted, plays when FreeCol's files are there; without
   them "Start a Game in AMERICA" cannot start: below), `PATH.DAT`, `ERRORS.DB` and
   `MODULES.DB` (only read on errors), `COLONY.TXT`'s real colony names.
-- The pack's own music and effects (FreeCol's play when they are there; without them the game is
-  silent), the opening and ending videos and their playback.
+- The pack's own music (FreeCol's plays when it is there; without it the game has only the
+  pack's two short pieces and its synthesized effects), recorded effects in place of the
+  synthesized ones, the opening and ending videos and their playback.

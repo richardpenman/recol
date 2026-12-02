@@ -6,7 +6,7 @@ one colour per category (terrain by type, goods by kind, nations by their colour
 game can be played without the original. Nothing is read from the original artwork: only the
 sizes and counts of assets/layout.txt and the descriptions of tools/art_catalog.py.
 
-  assets/palette/VICEROY.gpl      the placeholder palette (designed here)
+  assets/palette/VICEROY.gpl      the palette and its cycles (tools/pack_palette.py)
   assets/pictures/NAME.png        each picture (indexed, the pack palette)
   assets/sprites/NAME/nnn.png     each sprite (indexed, colour 253 transparent)
   assets/fonts/NAME.png           each font without a recipe (fonts/NAME.txt: tools/make_font.py)
@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageDraw  # noqa: E402
 
 import art_catalog  # noqa: E402
+import pack_palette  # noqa: E402
 import packlib  # noqa: E402
 from placeholder_glyphs import GLYPHS_3X5, GLYPHS_5X7  # noqa: E402
 
@@ -33,32 +34,8 @@ MASKC = (0, 0, 0)           # drawn as colour 0 (the map's see-through colour)
 # ---- the palette ----
 
 def make_palette():
-    """256 colours: 0 black (the mask), 1-15 the 16 classic PC colours, 16-31 greys, 32-151 15 hues in
-    8 shades, 152-251 10 earthy and extra ramps in 10 shades (the colours a picture may replace with
-    its own), 252-255 dark brown, the transparent colour, parchment, white. Flags as the game's
-    palette has them: 5 for the shared colours (0-151, 252-255), 0 for the free ones."""
-    ega = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0, 170), (170, 85, 0),
-           (170, 170, 170), (85, 85, 85), (85, 85, 255), (85, 255, 85), (85, 255, 255), (255, 85, 85),
-           (255, 85, 255), (255, 255, 85), (255, 255, 255)]
-    colours = list(ega)
-    colours += [(int(i * 255 / 15),) * 3 for i in range(16)]
-    hues = [0, 25, 50, 75, 110, 140, 170, 185, 200, 220, 240, 270, 310, 30, 35]
-    sats = [0.75] * 13 + [0.55, 0.35]
-    for h, s in zip(hues, sats):
-        for k in range(8):
-            v = 0.18 + 0.82 * (k + 1) / 8
-            l_s = s if k < 6 else s * (0.7 if k == 6 else 0.45)
-            colours.append(tuple(int(c * 255) for c in colorsys.hsv_to_rgb(h / 360, l_s, v)))
-    earth = [(30, 0.6), (20, 0.5), (45, 0.45), (90, 0.45), (200, 0.55), (210, 0.25), (345, 0.55), (48, 0.8),
-             (28, 0.35), (60, 0.12)]
-    for h, s in earth:
-        for k in range(10):
-            v = 0.12 + 0.88 * (k + 1) / 10
-            colours.append(tuple(int(c * 255) for c in colorsys.hsv_to_rgb(h / 360, s, v)))
-    colours += [(60, 35, 15), (255, 0, 255), (240, 225, 180), (255, 255, 255)]
-    assert len(colours) == 256
-    flags = [5 if i < 152 or i >= 252 else 0 for i in range(256)]
-    return colours, flags
+    """The pack's palette (tools/pack_palette.py: each range in the role the game's code gives it)."""
+    return pack_palette.make_palette()
 
 
 # ---- drawing ----
@@ -548,6 +525,8 @@ def make_sprite(entry, out_path):
     else:
         d.rectangle([0, 0, w - 1, h - 1], outline=(255, 255, 255))
     mask = entry['category'] == 'mask'
+    if name == 'TERRAIN' and i >= 10:
+        return water_tile(w, h, i == 11, out_path)
     if name == 'BDARK':
         px = im.load()
         for y in range(h):
@@ -555,6 +534,20 @@ def make_sprite(entry, out_path):
                 if px[x, y] != KEY:
                     px[x, y] = shade(px[x, y], 0.55)
     return to_indexed(im, out_path, transparent=True, mask=mask)
+
+
+def water_tile(w, h, deep, out_path):
+    """The sea in the cycled colours (pack_palette.WATER), laid out in diagonal bands that the
+    cycle moves across the map (the bands repeat every 8 pixels, so the tiles join); the high seas
+    darker: every other pixel a dark blue of the shared ramp."""
+    water = pack_palette.WATER
+    out = bytearray(w * h)
+    for y in range(h):
+        for x in range(w):
+            band = (x + 2 * y + (1 if noise(11, x, y) < 40 else 0)) % len(water)
+            out[y * w + x] = 57 if deep and (x + y) % 2 else water.start + band
+    packlib.save_indexed(out_path, w, h, out, PALETTE, packlib.TRANSPARENT)
+    return True
 
 
 def to_indexed(im, out_path, transparent, mask=False, colours=None, nearest=None):
@@ -705,14 +698,8 @@ def main():
         path = packlib.pack_path(rel)
         return args.force or not os.path.exists(path) or rel in made
 
-    if 'palette' in only and may_write('palette/VICEROY.gpl'):
-        colours, flags = make_palette()
-        os.makedirs(packlib.pack_path('palette'), exist_ok=True)
-        packlib.write_gpl(packlib.pack_path('palette', 'VICEROY.gpl'), colours, flags, 'reCol placeholder',
-                          ['The pack\'s palette (VICEROY.PAL): 256 colours, R G B in 8 bits, then the game\'s flags',
-                           '(5: shared by every screen; 0: a picture with its own palette may set it). Colour 0 is',
-                           'the map\'s see-through colour, 253 the sprites\' transparent one. Placeholder: CC0.'])
-        made.add('palette/VICEROY.gpl')
+    if 'palette' in only:
+        pack_palette.main(['write'])
     PALETTE, _ = packlib.pack_palette()
     NEAREST = packlib.Nearest(PALETTE, packlib.art_indices())
     counts = {}

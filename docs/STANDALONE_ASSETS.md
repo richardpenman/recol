@@ -2,7 +2,7 @@
 
 To run without the player's Colonization, every file below that the game uses needs a
 replacement made for reCol. The standalone build does run without it now, on the free asset pack
-(`assets/`, docs/ASSETS.md), whose pictures, sprites, fonts, palette and texts are placeholders
+(`assets/`, docs/ASSETS.md), whose pictures, sprites and texts are placeholders
 until the real ones are made (docs/ART_SPEC.md for the art). This lists the files, by kind, with
 what each is for.
 
@@ -15,10 +15,10 @@ Counts are from the DOS version (GOG's), 3.0 of 7 February 1995.
 | [Pictures](#pictures-pik) (`.PIK`) | 35 | 35 full screens | placeholders: `pictures/NAME.png` |
 | [Sprites](#sprites-ss) (`.SS`) | 206 | about 1,500 | placeholders: `sprites/NAME/nnn.png` (the opening's and ending's: video) |
 | [Fonts](#fonts-ff) (`.FF`) | 5 | 5 fonts | made from free fonts (`fonts/NAME.png`, `tools/make_font.py`); the Declaration's handwriting too |
-| [Palette](#palette-and-colour-cycling) (`VICEROY.PAL`, `CYCLE.DAT`) | 2 | 1 palette, its cycles | a placeholder palette (`palette/VICEROY.gpl`); no cycles |
-| [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (12 used) | about 200 KB of text | `GAME.TXT` written afresh and built in (`src/platform/game_text.c`); the others placeholders (`text/`): keys, rules' numbers, no sentences |
+| [Palette](#palette-and-colour-cycling) (`VICEROY.PAL`, `CYCLE.DAT`) | 2 | 1 palette, its cycles | **done**: the pack's own palette and water cycle (`palette/VICEROY.gpl`, `palette/CYCLE.DAT.hex`, `tools/pack_palette.py`) |
+| [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (13 used) | about 200 KB of text | `GAME.TXT` written afresh and built in (`src/platform/game_text.c`); the others placeholders (`text/`): keys, rules' numbers, no sentences |
 | [Map](#the-map-of-america-mp) (`AMER2.MP`) | 1 | 1 map | FreeCol's map, converted at build time (`make freecol-assets`; GPL v2, not in the repository) |
-| [Music and sound](#music-and-sound) | 5 (+ GOG's CD music) | the music, about 30 effects | FreeCol's music and some effects, downloaded at build time (`make freecol-assets`; CC BY 4.0 and GPL v2, not in the repository); the pack's own: not yet |
+| [Music and sound](#music-and-sound) | 5 (+ GOG's CD music) | the music, about 30 effects | FreeCol's music and some effects, downloaded at build time (`make freecol-assets`; CC BY 4.0 and GPL v2, not in the repository); the pack's own: every effect and two short pieces, synthesized (`tools/make_sounds.py`, CC0), no other music |
 | [Programs](#programs) | `VICEROY.EXE`, `OPENING.EXE`, `CLOSING.EXE` | the code | C: all 1,334 functions, and the opening and the ending |
 
 `make custom-template GAME=...` exports every picture and sprite as an indexed PNG in the custom
@@ -94,6 +94,11 @@ the sources and their licences in `assets/fonts/source/CREDITS.txt`).
   drawn to this palette can keep it; a new palette means redrawing everything that uses it.
 - `CYCLE.DAT`: the colour ranges rotated for animated water and fire.
 
+Both are replaced in the pack by `tools/pack_palette.py`: a palette of reCol's own that keeps each
+range in the role the game's code gives it (the basic colours and the nations', the ramps the
+code's text, frames and buttons take their colours from, the water, the pictures' own colours),
+and one cycle, the water's eight colours (docs/ASSETS.md, Colours).
+
 ## Texts and rules (`.TXT`)
 
 The texts are the game's words; several also hold its rules, which are facts that can be written
@@ -108,7 +113,8 @@ afresh (numbers, names of real places and people), while the prose needs rewriti
 | `MENU.TXT` | 2 KB | the menu bar |
 | `COLONY.TXT`, `TRIBE.TXT`, `WOODCUT.TXT`, `OPENING.TXT`, `CLOSING.TXT` | 6 KB | colony names, tribe texts, woodcut captions, the opening's and ending's texts |
 | `MAPEDIT.TXT`, `MAPMENU.TXT` | 6 KB | the map editor's (not needed) |
-| `README.TXT`, `CONFIG.TXT`, `DEBUG.TXT`, `MEMORY*.TXT`, `AUTOEXEC.TXT` | | documentation of the release (not needed) |
+| `DEBUG.TXT` | 4 KB | the cheat menu's dialogs (Reveal Map, Set Human Player, Create Unit, ...): without it they answer nothing; a placeholder in the pack |
+| `README.TXT`, `CONFIG.TXT`, `MEMORY*.TXT`, `AUTOEXEC.TXT` | | documentation of the release (not needed) |
 
 Also read: `ERRORS.DB`, `MODULES.DB` (error messages for the program's own failures).
 
@@ -129,7 +135,10 @@ derivable rather than an asset.
 
 Without Colonization, FreeCol's music and sounds play (`make freecol-assets`, downloaded at build
 time; docs/ASSETS.md), through a sound driver in C that plays files (`src/game/files_driver.c`).
-What the original has:
+The pack has its own sound effects, one for each of the game's 30 effect commands, and the two
+short pieces 8024 and 8025, synthesized from noise and sine waves by `tools/make_sounds.py`
+(8-bit WAV at 11,025 Hz, about 600 KB in all, CC0); FreeCol's come first where it has one. The
+pack has no other music. What the original has:
 
 - `ASOUND.COL` (AdLib), `GSOUND.COL` (General MIDI), `RSOUND.COL` (Roland), `PSOUND.COL` (Sound
   Blaster 16 / Pro Audio Spectrum OPL3): the sound drivers, each a DOS program holding the music in its own format. reCol runs
