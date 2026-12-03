@@ -65,7 +65,7 @@ LIFTED_NEAR(error_database_line) /* int (char *file in AX, int number in DX, cha
         int read = 1;
         for (int16_t i = 1; i <= number; i++)
             if ((data_byte((uint16_t)(stream + 6)) & FILE_FLAG_EOF) ||
-                !call_far_function(crt_fgets, 3, local_address(LINE), 0x24, stream)) {
+                !c_crt_fgets(local_address(LINE), 0x24, stream)) {
                 read = 0;
                 break;
             }
@@ -74,7 +74,7 @@ LIFTED_NEAR(error_database_line) /* int (char *file in AX, int number in DX, cha
             c_crt_strcpy(buffer, local_address(LINE));
             failed = 0;
         }
-        call_far_function(crt_fclose, 1, stream);
+        c_crt_fclose(stream);
     }
     SI = POP();
     frame_leave();
@@ -94,7 +94,7 @@ LIFTED_FAR(error_print_file) /* void (char *file in BX) */
     if (stream) {
         for (;;) {
             if ((data_byte((uint16_t)(stream + 6)) & FILE_FLAG_EOF) ||
-                !call_far_function(crt_fgets, 3, local_address(LINE), 0x4f, stream))
+                !c_crt_fgets(local_address(LINE), 0x4f, stream))
                 break;
             cut_control_characters(local_address(LINE));
             if (c_crt_strncmp(local_address(LINE), ERROR_WARNING_END, 3) == 0)
@@ -102,7 +102,7 @@ LIFTED_FAR(error_print_file) /* void (char *file in BX) */
             AX = 1;
             call_far_function_popping(console_write_line, 2, local_address(LINE), SS);
         }
-        call_far_function(crt_fclose, 1, stream);
+        c_crt_fclose(stream);
     }
     SI = POP();
     frame_leave();

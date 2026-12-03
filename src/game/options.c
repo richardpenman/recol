@@ -248,7 +248,7 @@ LIFTED_FAR_UNCHECKED(debug_show_memory) /* void (void) */
     FarPointer form = data_far_pointer(CURRENT_FORM);
     set_data_word(MESSAGE_NUMBERS + 4, far_word(form, 0x4a));
     set_data_word(MESSAGE_NUMBERS + 6, far_word(form, 0x4c));
-    set_data_word(MESSAGE_NUMBERS + 8, CALLF0(crt_memmax));
+    set_data_word(MESSAGE_NUMBERS + 8, c_crt_memmax());
     set_data_word(MESSAGE_NUMBERS + 10, 0);
     int16_t unused = S16(c_stack_measure_unused());
     set_data_word(MESSAGE_NUMBERS + 12, U16(unused));

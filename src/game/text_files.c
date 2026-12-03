@@ -27,7 +27,7 @@ static int data_strings_equal(uint16_t a, uint16_t b)
  * trimmed; 0 at the end of the file. */
 static uint16_t read_raw_line(void)
 {
-    if (!call_far_function(crt_fgets, 3, TEXT_FILE_LINE, TEXT_FILE_LINE_SIZE, data_word(TEXT_FILE)))
+    if (!c_crt_fgets(TEXT_FILE_LINE, TEXT_FILE_LINE_SIZE, data_word(TEXT_FILE)))
         return 0;
     call_far_function_popping(string_cut_at_newline, 2, TEXT_FILE_LINE, DS);
     call_far_function_popping(string_trim, 2, TEXT_FILE_LINE, DS);
@@ -38,7 +38,7 @@ LIFTED_FAR(text_file_close) /* void (void) */
 {
     uint16_t file = data_word(TEXT_FILE);
     if (file) {
-        call_far_function(crt_fclose, 1, file);
+        c_crt_fclose(file);
         set_data_word(TEXT_FILE, 0);
     }
 }
@@ -74,7 +74,7 @@ LIFTED_FAR(text_file_open_section) /* int (char *file, char *section) */
     }
     if (section) {
         do {
-            if (!call_far_function(crt_fgets, 3, TEXT_FILE_LINE, TEXT_FILE_LINE_SIZE, data_word(TEXT_FILE))) {
+            if (!c_crt_fgets(TEXT_FILE_LINE, TEXT_FILE_LINE_SIZE, data_word(TEXT_FILE))) {
                 if (!one_more_try)
                     goto done;
                 one_more_try = 0;

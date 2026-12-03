@@ -6,6 +6,7 @@
 #include "lift.h"
 #include "dos/machine.h"
 #include "helpers.h"
+#include "native.h"
 
 #include <stdint.h>
 
@@ -176,9 +177,10 @@ static uint16_t io_close(uint16_t handle)
     return 0;
 }
 
-LIFTED_FAR(crt_close) /* int close(int handle) */
+/* (the results: words, -1 (0xffff) for an error; the buffers and names: near pointers) */
+NATIVE_FAR uint16_t crt_close_native(uint16_t handle)
 {
-    AX = io_close(arg_far(0));
+    return io_close(handle);
 }
 
 static uint32_t io_long_fail(uint16_t error)
@@ -228,9 +230,9 @@ static uint32_t io_seek(uint16_t handle, uint32_t offset, uint16_t origin)
     return position;
 }
 
-LIFTED_FAR(crt_lseek) /* long lseek(int handle, long offset, int origin) */
+NATIVE_FAR uint32_t crt_lseek_native(uint16_t handle, uint32_t offset, uint16_t origin)
 {
-    return_long(io_seek(arg_far(0), (uint32_t)arg_far(2) << 16 | arg_far(1), arg_far(3)));
+    return io_seek(handle, offset, origin);
 }
 
 /* DOS's read (3fh) into DS:buffer. */
@@ -312,11 +314,12 @@ static uint16_t io_read(uint16_t handle, uint16_t buffer, uint16_t count, uint16
     return (uint16_t)(out - buffer);
 }
 
-LIFTED_FAR(crt_read) /* int read(int handle, void *buffer, unsigned count) */
+NATIVE_FAR uint16_t crt_read_native(uint16_t handle, uint16_t buffer, uint16_t count)
 {
     uint16_t entry = enter();
-    AX = io_read(arg_far_at(entry, 0), arg_far_at(entry, 1), arg_far_at(entry, 2), entry);
+    uint16_t result = io_read(handle, buffer, count, entry);
     leave(entry);
+    return result;
 }
 
 /* DOS's write (40h) from DS:buffer. */
@@ -503,20 +506,18 @@ LIFTED_NEAR(crt_write_flush)
     DI = DX;
 }
 
-LIFTED_FAR(crt_write) /* int write(int handle, const void *buffer, unsigned count) */
+NATIVE_FAR uint16_t crt_write_native(uint16_t handle, uint16_t buffer, uint16_t count)
 {
     uint16_t entry = SP;
-    uint16_t handle = arg_far(0), buffer = arg_far(1), count = arg_far(2);
     enter();
-    AX = io_write(handle, buffer, count, entry);
+    uint16_t result = io_write(handle, buffer, count, entry);
     leave(entry);
+    return result;
 }
 
 /* _dos_read / _dos_write (handle, far buffer, count, unsigned *done): 0 or the DOS error. */
-static void dos_transfer(uint8_t function)
+static uint16_t dos_transfer(uint8_t function, uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done)
 {
-    uint16_t handle = arg_far(0), count = arg_far(3), done = arg_far(4);
-    FarPointer buffer = arg_far_pointer(1);
     io_hook();
     uint16_t ds = DS;
     AH = function;
@@ -529,21 +530,28 @@ static void dos_transfer(uint8_t function)
     if (failed) {
         uint16_t error = AX;
         set_errno_from_dos(error);
-        AX = error & 0xFF;
-        return;
+        return error & 0xFF;
     }
     set_data_word(done, AX);
-    AX = 0;
+    return 0;
 }
 
-LIFTED_FAR(crt_dos_read) { dos_transfer(0x3F); }
-LIFTED_FAR(crt_dos_write) { dos_transfer(0x40); }
+/* _dos_read / _dos_write (done: a near pointer to the count transferred) */
+NATIVE_FAR uint16_t crt_dos_read_native(uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done)
+{
+    return dos_transfer(0x3F, handle, buffer, count, done);
+}
 
-LIFTED_FAR(crt_remove) /* int remove(const char *name) */
+NATIVE_FAR uint16_t crt_dos_write_native(uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done)
+{
+    return dos_transfer(0x40, handle, buffer, count, done);
+}
+
+NATIVE_FAR uint16_t crt_remove_native(uint16_t name)
 {
     AH = 0x41;
-    DX = arg_far(0);
-    AX = dos_call() ? io_fail(AX) : 0;
+    DX = name;
+    return dos_call() ? io_fail(AX) : 0;
 }
 
 /* _dos_findfirst / _dos_findnext: through the caller's find_t as the DTA, the DTA restored after. */
@@ -576,14 +584,16 @@ static void dos_find(uint8_t function, uint16_t name, uint16_t attributes, uint1
     }
 }
 
-LIFTED_FAR(crt_dos_findfirst) /* unsigned _dos_findfirst(const char *name, unsigned attributes, struct find_t *find) */
+NATIVE_FAR uint16_t crt_dos_findfirst_native(uint16_t name, uint16_t attributes, uint16_t find)
 {
-    dos_find(0x4E, arg_far(0), arg_far(1), arg_far(2));
+    dos_find(0x4E, name, attributes, find);
+    return AX;
 }
 
-LIFTED_FAR(crt_dos_findnext) /* unsigned _dos_findnext(struct find_t *find) */
+NATIVE_FAR uint16_t crt_dos_findnext_native(uint16_t find)
 {
-    dos_find(0x4F, 0, 0, arg_far(0));
+    dos_find(0x4F, 0, 0, find);
+    return AX;
 }
 
 /* ---- the near heap ---- */
@@ -884,7 +894,8 @@ LIFTED_NEAR(crt_heap_room_to_grow)
 /* _memmax: the largest block malloc could give, the heap's free blocks joined first (a search
  * for 0xfffe bytes, which fails), or the room left above the heap's end (with the free block
  * before it) if larger. */
-LIFTED_FAR(crt_memmax) /* size_t _memmax(void) */
+/* (the registers left as the original leaves them) */
+NATIVE_FAR uint16_t crt_memmax_native(void)
 {
     uint16_t si = SI, di = DI, last_free;
     heap_search(NEAR_HEAP, 0xFFFE, &last_free);
@@ -918,7 +929,7 @@ LIFTED_FAR(crt_memmax) /* size_t _memmax(void) */
     DX = total;
     SI = si;
     DI = di;
-    AX = result;
+    return result;
 }
 
 static uint16_t heap_allocate(uint16_t size)
@@ -951,18 +962,18 @@ static void heap_free(uint16_t block)
         set_data_word(NEAR_HEAP + 8, header);
 }
 
-LIFTED_FAR(crt_nmalloc) /* void *_nmalloc(size_t size) */
+NATIVE_FAR uint16_t crt_nmalloc_native(uint16_t size)
 {
     uint16_t si = SI, di = DI;
-    AX = heap_allocate(arg_far(0));
+    uint16_t block = heap_allocate(size);
     SI = si;
     DI = di;
+    return block;
 }
 
-LIFTED_FAR(crt_nfree) /* void _nfree(void *block) */
+NATIVE_FAR void crt_nfree_native(uint16_t block)
 {
-    heap_free(arg_far(0));
-    return_nothing();
+    heap_free(block);
 }
 
 /* ---- streams ----
@@ -987,15 +998,16 @@ static void stream_get_buffer(uint16_t stream)
     set_stream_word(stream, FILE_COUNT, 0);
 }
 
-LIFTED_NEAR(crt_getbuf) /* void _getbuf(FILE *stream) */
+/* Returns the stream's buffer pointer (_getbuf is void; the original leaves it in AX). */
+NATIVE_NEAR uint16_t crt_getbuf_native(uint16_t stream)
 {
-    uint16_t stream = arg_near(0), entry = enter();
+    uint16_t entry = enter();
     uint16_t si = SI, di = DI;
     stream_get_buffer(stream);
     SI = si;
     DI = di;
     leave(entry);
-    AX = stream_word(stream, FILE_PTR);
+    return stream_word(stream, FILE_PTR);
 }
 
 static void stream_free_buffer(uint16_t stream)
@@ -1010,10 +1022,9 @@ static void stream_free_buffer(uint16_t stream)
     }
 }
 
-LIFTED_NEAR(crt_freebuf) /* void _freebuf(FILE *stream) */
+NATIVE_NEAR void crt_freebuf_native(uint16_t stream)
 {
-    stream_free_buffer(arg_near(0));
-    return_nothing();
+    stream_free_buffer(stream);
 }
 
 /* _filbuf: the buffer filled from the file; its first character, or -1 (EOF or error). */
@@ -1048,11 +1059,12 @@ static uint16_t stream_fill(uint16_t stream, uint16_t entry)
     return data_byte(p);
 }
 
-LIFTED_FAR(crt_filbuf) /* int _filbuf(FILE *stream) */
+NATIVE_FAR uint16_t crt_filbuf_native(uint16_t stream)
 {
     uint16_t entry = enter();
-    AX = stream_fill(arg_far_at(entry, 0), entry);
+    uint16_t result = stream_fill(stream, entry);
     leave(entry);
+    return result;
 }
 
 /* _flsbuf: the buffer written out and the character (its argument, on the stack) put in it;
@@ -1120,11 +1132,14 @@ static uint16_t stream_flush_put_value(uint16_t c, uint16_t stream, uint16_t ent
     return stream_flush_put(stream, entry);
 }
 
-LIFTED_FAR(crt_flsbuf) /* int _flsbuf(int c, FILE *stream) */
+/* (stream_flush_put reads c in the call's frame) */
+NATIVE_FAR uint16_t crt_flsbuf_native(uint16_t c, uint16_t stream)
 {
+    (void)c;
     uint16_t entry = enter();
-    AX = stream_flush_put(arg_far_at(entry, 1), entry);
+    uint16_t result = stream_flush_put(stream, entry);
     leave(entry);
+    return result;
 }
 
 static uint16_t stream_flush(uint16_t stream, uint16_t entry);
@@ -1143,11 +1158,12 @@ static uint16_t flush_all(uint16_t count_them, uint16_t entry)
     return count_them == 1 ? count : result;
 }
 
-LIFTED_NEAR_POPPING(crt_flush_all, 2) /* int _flsall(int count_them) */
+NATIVE_NEAR_POPPING() uint16_t crt_flush_all_native(uint16_t count_them)
 {
-    uint16_t count_them = arg_near(0), entry = enter();
-    AX = flush_all(count_them, (uint16_t)(entry - 2));   /* (as a far entry: the return address is 2 bytes) */
+    uint16_t entry = enter();
+    uint16_t result = flush_all(count_them, (uint16_t)(entry - 2));   /* (as a far entry: the return address is 2 bytes) */
     leave(entry);
+    return result;
 }
 
 /* fflush: 0, or -1 if the buffer could not be written. */
@@ -1174,11 +1190,12 @@ static uint16_t stream_flush(uint16_t stream, uint16_t entry)
     return result;
 }
 
-LIFTED_FAR(crt_fflush) /* int fflush(FILE *stream) */
+NATIVE_FAR uint16_t crt_fflush_native(uint16_t stream)
 {
     uint16_t entry = enter();
-    AX = stream_flush(arg_far_at(entry, 0), entry);
+    uint16_t result = stream_flush(stream, entry);
     leave(entry);
+    return result;
 }
 
 /* _stbuf: a temporary buffer for stdout, stderr or stdprn during printf; 1 if given. */
@@ -1212,14 +1229,15 @@ static uint16_t stream_temp_buffer(uint16_t stream)
     return 1;
 }
 
-LIFTED_NEAR(crt_stbuf) /* int _stbuf(FILE *stream) */
+NATIVE_NEAR uint16_t crt_stbuf_native(uint16_t stream)
 {
-    uint16_t stream = arg_near(0), entry = enter();
+    uint16_t entry = enter();
     uint16_t si = SI, di = DI;
-    AX = stream_temp_buffer(stream);
+    uint16_t result = stream_temp_buffer(stream);
     SI = si;
     DI = di;
     leave(entry);
+    return result;
 }
 
 /* _ftbuf: the temporary buffer written out and, if `release`, given back. */
@@ -1237,12 +1255,11 @@ static void stream_end_temp_buffer(uint16_t release, uint16_t stream, uint16_t e
     }
 }
 
-LIFTED_NEAR(crt_ftbuf) /* void _ftbuf(int release, FILE *stream) */
+NATIVE_NEAR void crt_ftbuf_native(uint16_t release, uint16_t stream)
 {
-    uint16_t release = arg_near(0), stream = arg_near(1), entry = enter();
+    uint16_t entry = enter();
     stream_end_temp_buffer(release, stream, (uint16_t)(entry - 2));
     leave(entry);
-    return_nothing();
 }
 
 static uint16_t get_stream(void)
@@ -1259,9 +1276,10 @@ static uint16_t get_stream(void)
     return 0;
 }
 
-LIFTED_FAR(crt_getstream) /* FILE *_getstream(void): a free FILE record, cleared */
+/* A free FILE record, cleared. */
+NATIVE_FAR uint16_t crt_getstream_native(void)
 {
-    AX = get_stream();
+    return get_stream();
 }
 
 /* ---- sopen ----
@@ -1424,12 +1442,14 @@ opened:
     return BX;
 }
 
-LIFTED_FAR(crt_sopen) /* int sopen(const char *name, int oflag, int shflag, int pmode) */
+/* (file_open_shared reads the arguments in the call's frame) */
+NATIVE_FAR uint16_t crt_sopen_native(uint16_t name, uint16_t oflag, uint16_t shflag, uint16_t pmode)
 {
+    (void)name, (void)oflag, (void)shflag, (void)pmode;
     uint16_t entry = enter();
     uint16_t result = file_open_shared(entry);
     leave(entry);
-    AX = result;
+    return result;
 }
 
 /* _openfile: the stream opened on the file (sopen) with the mode string's flags; 0 on failure.
@@ -1458,7 +1478,7 @@ static uint16_t stream_open(uint16_t name, uint16_t *mode, uint16_t share, uint1
             more = 0;
         }
     }
-    int16_t handle = (int16_t)call_far_function(crt_sopen, 4, name, open_flags, share, 0x1A4);
+    int16_t handle = (int16_t)c_crt_sopen(name, open_flags, share, 0x1A4);
     if (handle < 0)
         return 0;
     set_data_word(OPEN_STREAM_COUNT, (uint16_t)(data_word(OPEN_STREAM_COUNT) + 1));
@@ -1473,14 +1493,14 @@ static uint16_t stream_open(uint16_t name, uint16_t *mode, uint16_t share, uint1
     return stream;
 }
 
-LIFTED_FAR(crt_openfile) /* FILE *_openfile(const char *name, const char *mode, int share, FILE *stream) */
+/* (the mode pointer moved on in its argument, in the call's frame, as the original) */
+NATIVE_FAR uint16_t crt_openfile_native(uint16_t name, uint16_t mode, uint16_t share, uint16_t stream)
 {
     uint16_t entry = enter();
-    uint16_t mode = arg_far_at(entry, 1);
-    uint16_t result = stream_open(arg_far_at(entry, 0), &mode, arg_far_at(entry, 2), arg_far_at(entry, 3));
+    uint16_t result = stream_open(name, &mode, share, stream);
     set_arg_far_at(entry, 1, mode);
     leave(entry);
-    AX = result;
+    return result;
 }
 
 static uint16_t stream_share_open(uint16_t name, uint16_t mode, uint16_t share)
@@ -1491,23 +1511,25 @@ static uint16_t stream_share_open(uint16_t name, uint16_t mode, uint16_t share)
     return stream_open(name, &mode, share, stream);
 }
 
-LIFTED_FAR(crt_fsopen) /* FILE *_fsopen(const char *name, const char *mode, int share) */
+NATIVE_FAR uint16_t crt_fsopen_native(uint16_t name, uint16_t mode, uint16_t share)
 {
     uint16_t entry = enter();
-    AX = stream_share_open(arg_far_at(entry, 0), arg_far_at(entry, 1), arg_far_at(entry, 2));
+    uint16_t stream = stream_share_open(name, mode, share);
     leave(entry);
+    return stream;
 }
 
-LIFTED_FAR(crt_fopen) /* FILE *fopen(const char *name, const char *mode) */
+NATIVE_FAR uint16_t crt_fopen_native(uint16_t name, uint16_t mode)
 {
     uint16_t entry = enter();
-    AX = stream_share_open(arg_far_at(entry, 0), arg_far_at(entry, 1), 0);
+    uint16_t stream = stream_share_open(name, mode, 0);
     leave(entry);
+    return stream;
 }
 
-LIFTED_FAR(crt_fclose) /* int fclose(FILE *stream) */
+NATIVE_FAR uint16_t crt_fclose_native(uint16_t stream)
 {
-    uint16_t entry = enter(), stream = arg_far_at(entry, 0);
+    uint16_t entry = enter();
     uint16_t result = 0xFFFF;
     uint8_t flags = stream_flags(stream);
     /* the original's frame: the name of a temporary file is built in it */
@@ -1544,19 +1566,17 @@ LIFTED_FAR(crt_fclose) /* int fclose(FILE *stream) */
     }
     set_stream_flags(stream, 0);
     leave(entry);
-    AX = result;
+    return result;
 }
 
 /* fread: from the buffer, whole buffers straight from the file, the rest through _filbuf. */
-LIFTED_FAR(crt_fread) /* size_t fread(void *buffer, size_t size, size_t count, FILE *stream) */
+NATIVE_FAR uint16_t crt_fread_native(uint16_t buffer, uint16_t size, uint16_t count, uint16_t stream)
 {
     uint16_t entry = enter();
-    uint16_t buffer = arg_far_at(entry, 0), size = arg_far_at(entry, 1), count = arg_far_at(entry, 2), stream = arg_far_at(entry, 3);
     uint16_t total = (uint16_t)(size * count), left = total;
     if (!total) {
         leave(entry);
-        AX = 0;
-        return;
+        return 0;
     }
     uint16_t chunk = stream_buffered(stream) ? extra_buffer_size(stream) : 0x200;
     while (left) {
@@ -1591,19 +1611,17 @@ LIFTED_FAR(crt_fread) /* size_t fread(void *buffer, size_t size, size_t count, F
         }
     }
     leave(entry);
-    AX = left ? (uint16_t)((uint16_t)(total - left) / size) : count;
+    return left ? (uint16_t)((uint16_t)(total - left) / size) : count;
 }
 
 /* fwrite: into the buffer, whole buffers straight to the file, the rest through _flsbuf. */
-LIFTED_FAR(crt_fwrite) /* size_t fwrite(const void *buffer, size_t size, size_t count, FILE *stream) */
+NATIVE_FAR uint16_t crt_fwrite_native(uint16_t buffer, uint16_t size, uint16_t count, uint16_t stream)
 {
     uint16_t entry = enter();
-    uint16_t buffer = arg_far_at(entry, 0), size = arg_far_at(entry, 1), count = arg_far_at(entry, 2), stream = arg_far_at(entry, 3);
     uint16_t total = (uint16_t)(size * count), left = total;
     if (!total) {
         leave(entry);
-        AX = 0;
-        return;
+        return 0;
     }
     uint16_t chunk = stream_buffered(stream) ? extra_buffer_size(stream) : 0x200;
     while (left) {
@@ -1643,7 +1661,7 @@ LIFTED_FAR(crt_fwrite) /* size_t fwrite(const void *buffer, size_t size, size_t 
         }
     }
     leave(entry);
-    AX = left ? (uint16_t)((uint16_t)(total - left) / size) : count;
+    return left ? (uint16_t)((uint16_t)(total - left) / size) : count;
 }
 
 static uint16_t stream_get(uint16_t stream, uint16_t entry)
@@ -1657,11 +1675,12 @@ static uint16_t stream_get(uint16_t stream, uint16_t entry)
     return data_byte(p);
 }
 
-LIFTED_FAR(crt_getc) /* int getc(FILE *stream) */
+NATIVE_FAR uint16_t crt_getc_native(uint16_t stream)
 {
     uint16_t entry = enter();
-    AX = stream_get(arg_far_at(entry, 0), entry);
+    uint16_t c = stream_get(stream, entry);
     leave(entry);
+    return c;
 }
 
 static uint16_t stream_put(uint16_t c, uint16_t stream, uint16_t entry)
@@ -1676,25 +1695,25 @@ static uint16_t stream_put(uint16_t c, uint16_t stream, uint16_t entry)
     return (uint8_t)c;
 }
 
-LIFTED_FAR(crt_putc) /* int putc(int c, FILE *stream) */
+NATIVE_FAR uint16_t crt_putc_native(uint16_t c, uint16_t stream)
 {
     uint16_t entry = enter();
-    AX = stream_put(arg_far_at(entry, 0), arg_far_at(entry, 1), entry);
+    uint16_t result = stream_put(c, stream, entry);
     leave(entry);
+    return result;
 }
 
-LIFTED_FAR(crt_putchar) /* int putchar(int c) */
+NATIVE_FAR uint16_t crt_putchar_native(uint16_t c)
 {
     uint16_t entry = enter();
-    AX = stream_put(arg_far_at(entry, 0), STDOUT, entry);
+    uint16_t result = stream_put(c, STDOUT, entry);
     leave(entry);
+    return result;
 }
 
-LIFTED_FAR(crt_fgets) /* char *fgets(char *buffer, int n, FILE *stream) */
+NATIVE_FAR uint16_t crt_fgets_native(uint16_t buffer, int16_t n, uint16_t stream)
 {
     uint16_t entry = enter();
-    uint16_t buffer = arg_far_at(entry, 0), stream = arg_far_at(entry, 2);
-    int16_t n = (int16_t)arg_far_at(entry, 1);
     uint16_t result = 0;
     if (n > 0) {
         uint16_t left = (uint16_t)(n - 1), out = buffer;
@@ -1735,7 +1754,7 @@ LIFTED_FAR(crt_fgets) /* char *fgets(char *buffer, int n, FILE *stream) */
             set_data_byte(out, 0);
     }
     leave(entry);
-    AX = result;
+    return result;
 }
 
 /* ftell: the file's position less what is still in the buffer (in text mode counting the
@@ -1789,11 +1808,12 @@ static uint32_t stream_tell(uint16_t stream)
     return position + offset;
 }
 
-LIFTED_FAR(crt_ftell) /* long ftell(FILE *stream) */
+NATIVE_FAR uint32_t crt_ftell_native(uint16_t stream)
 {
     uint16_t entry = enter();
-    return_long(stream_tell(arg_far_at(entry, 0)));
+    uint32_t position = stream_tell(stream);
     leave(entry);
+    return position;
 }
 
 /* fseek; `arguments` (nonzero): the stack pointer at the entry of an fseek whose arguments are
@@ -1821,34 +1841,37 @@ static uint16_t stream_seek(uint16_t stream, uint32_t offset, uint16_t origin, u
     return io_seek(stream_handle(stream), offset, origin) == 0xFFFFFFFFu ? 0xFFFF : 0;
 }
 
-LIFTED_FAR(crt_fseek) /* int fseek(FILE *stream, long offset, int origin) */
+NATIVE_FAR uint16_t crt_fseek_native(uint16_t stream, uint32_t offset, uint16_t origin)
 {
     uint16_t entry = enter();
-    AX = stream_seek(arg_far_at(entry, 0), (uint32_t)arg_far_at(entry, 2) << 16 | arg_far_at(entry, 1), arg_far_at(entry, 3), entry, 1);
+    uint16_t result = stream_seek(stream, offset, origin, entry, 1);
     leave(entry);
+    return result;
 }
 
-LIFTED_FAR(crt_fsetpos) /* int fsetpos(FILE *stream, const fpos_t *position) */
+NATIVE_FAR uint16_t crt_fsetpos_native(uint16_t stream, uint16_t position)
 {
-    uint16_t entry = enter(), position = arg_far_at(entry, 1);
-    AX = stream_seek(arg_far_at(entry, 0), (uint32_t)data_word((uint16_t)(position + 2)) << 16 | data_word(position), 0,
-                     (uint16_t)(entry - 2 - 8 - 4), 0);
+    uint16_t entry = enter();
+    uint16_t result = stream_seek(stream, (uint32_t)data_word((uint16_t)(position + 2)) << 16 | data_word(position), 0,
+                                  (uint16_t)(entry - 2 - 8 - 4), 0);
     leave(entry);
+    return result;
 }
 
-LIFTED_FAR(crt_fgetpos) /* int fgetpos(FILE *stream, fpos_t *position) */
+NATIVE_FAR uint16_t crt_fgetpos_native(uint16_t stream, uint16_t position)
 {
-    uint16_t entry = enter(), position = arg_far_at(entry, 1);
-    uint32_t value = stream_tell(arg_far_at(entry, 0));
+    uint16_t entry = enter();
+    uint32_t value = stream_tell(stream);
     leave(entry);
     set_data_word(position, (uint16_t)value);
     set_data_word((uint16_t)(position + 2), (uint16_t)(value >> 16));
-    AX = value == 0xFFFFFFFFu ? 0xFFFF : 0;
+    return value == 0xFFFFFFFFu ? 0xFFFF : 0;
 }
 
-LIFTED_FAR(crt_rewind) /* void rewind(FILE *stream) */
+/* Returns the position's low word (rewind is void; the original leaves it in AX). */
+NATIVE_FAR uint16_t crt_rewind_native(uint16_t stream)
 {
-    uint16_t entry = enter(), stream = arg_far_at(entry, 0);
+    uint16_t entry = enter();
     uint16_t handle = stream_handle(stream);
     stream_flush(stream, (uint16_t)(entry - 12));
     set_handle_flags(handle, handle_flags(handle) & (uint8_t)~HANDLE_EOF);
@@ -1857,7 +1880,7 @@ LIFTED_FAR(crt_rewind) /* void rewind(FILE *stream) */
         set_stream_flags(stream, stream_flags(stream) & (uint8_t)~(STREAM_READ | STREAM_WRITE));
     uint32_t position = io_seek(handle, 0, 0);
     leave(entry);
-    AX = (uint16_t)position;
+    return (uint16_t)position;
 }
 
 /* setvbuf; with `update_arguments` its buffer and size arguments are updated as the original's. */
@@ -1898,26 +1921,28 @@ static uint16_t stream_set_buffer(uint16_t stream, uint16_t buffer, uint16_t mod
     return 0;
 }
 
-LIFTED_FAR(crt_setvbuf) /* int setvbuf(FILE *stream, char *buffer, int mode, size_t size) */
+NATIVE_FAR uint16_t crt_setvbuf_native(uint16_t stream, uint16_t buffer, uint16_t mode, uint16_t size)
 {
     uint16_t entry = enter();
     uint16_t si = SI, di = DI;
-    AX = stream_set_buffer(arg_far_at(entry, 0), arg_far_at(entry, 1), arg_far_at(entry, 2), arg_far_at(entry, 3), entry, 1);
+    uint16_t result = stream_set_buffer(stream, buffer, mode, size, entry, 1);
     SI = si;
     DI = di;
     leave(entry);
+    return result;
 }
 
-LIFTED_FAR(crt_setbuf) /* void setbuf(FILE *stream, char *buffer) */
+/* Returns what the original leaves in AX (setbuf is void). */
+NATIVE_FAR uint16_t crt_setbuf_native(uint16_t stream, uint16_t buffer)
 {
     uint16_t entry = enter();
-    uint16_t stream = arg_far_at(entry, 0), buffer = arg_far_at(entry, 1);
     uint16_t si = SI, di = DI;
-    AX = buffer ? stream_set_buffer(stream, buffer, 0, 0x200, (uint16_t)(entry - 14), 0)
-                : stream_set_buffer(stream, 0, 4, 0, (uint16_t)(entry - 14), 0);
+    uint16_t result = buffer ? stream_set_buffer(stream, buffer, 0, 0x200, (uint16_t)(entry - 14), 0)
+                             : stream_set_buffer(stream, 0, 4, 0, (uint16_t)(entry - 14), 0);
     SI = si;
     DI = di;
     leave(entry);
+    return result;
 }
 
 /* ---- printf ----
@@ -2306,7 +2331,7 @@ LIFTED_NEAR(crt_output_put_char)
         return;
     }
     uint16_t es = ES, cx = CX, dx = DX;
-    call_far_function(crt_flsbuf, 2, AX, stream);
+    c_crt_flsbuf(AX, stream);
     DX = dx;
     CX = cx;
     ES = es;
@@ -2473,7 +2498,7 @@ LIFTED_NEAR(crt_malloc_or_exit)
     uint16_t bx = BX, es = ES, error = CX, size = AX;
     uint16_t growth = data_word(BLOCK_SIZE);
     set_data_word(BLOCK_SIZE, 0x400);
-    AX = call_far_function(crt_nmalloc, 1, size);
+    AX = c_crt_nmalloc(size);
     set_data_word(BLOCK_SIZE, growth);
     CX = error;
     DX = DS;
@@ -2533,17 +2558,18 @@ LIFTED_FAR(crt_chkstk)
     WW(SS, (uint16_t)(SP + 2), segment);
 }
 
-LIFTED_FAR(crt_stackavail) /* size_t stackavail(void) */
+/* (CX:DX: the return address, as the original leaves them) */
+NATIVE_FAR uint16_t crt_stackavail_native(void)
 {
     uint16_t top = (uint16_t)(SP + 4), limit = data_word(STACK_BOTTOM);
     CX = RW(SS, SP);
     DX = RW(SS, (uint16_t)(SP + 2));
-    AX = limit < top ? (uint16_t)(top - limit) : 0;
+    return limit < top ? (uint16_t)(top - limit) : 0;
 }
 
-LIFTED_FAR(crt_filelength) /* long filelength(int handle) */
+NATIVE_FAR uint32_t crt_filelength_native(uint16_t handle)
 {
-    uint16_t entry = enter(), handle = arg_far_at(entry, 0);
+    uint16_t entry = enter();
     uint32_t result;
     if ((int16_t)handle < 0 || (int16_t)handle >= (int16_t)data_word(HANDLE_COUNT)) {
         set_data_word(CRT_ERRNO, EBADF);
@@ -2559,19 +2585,20 @@ LIFTED_FAR(crt_filelength) /* long filelength(int handle) */
         }
     }
     leave(entry);
-    return_long(result);
+    return result;
 }
 
-LIFTED_FAR(crt_flushall) /* int flushall(void): the streams flushed, their count */
+/* The streams flushed: their count. */
+NATIVE_FAR uint16_t crt_flushall_native(void)
 {
     uint16_t entry = enter();
-    AX = flush_all(1, (uint16_t)(entry - 4 - 2));
+    uint16_t count = flush_all(1, (uint16_t)(entry - 4 - 2));
     leave(entry);
+    return count;
 }
 
-LIFTED_FAR(crt_access) /* int access(const char *name, int mode) */
+NATIVE_FAR uint16_t crt_access_native(uint16_t name, uint16_t mode)
 {
-    uint16_t name = arg_far(0), mode = arg_far(1);
     DX = name;
     AX = 0x4300;
     int failed = dos_call();
@@ -2579,5 +2606,5 @@ LIFTED_FAR(crt_access) /* int access(const char *name, int mode) */
         AX = 0x0D00;   /* EACCES: read-only */
         failed = 1;
     }
-    AX = failed ? io_fail(AX) : 0;
+    return failed ? io_fail(AX) : 0;
 }

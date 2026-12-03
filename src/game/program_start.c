@@ -105,13 +105,13 @@ LIFTED_FAR(command_line_option) /* void (char **cursor, char *program) */
  * the sound card's driver letter. */
 LIFTED_FAR(config_load) /* void (void) */
 {
-    uint16_t file = CF(crt_fopen, CONFIG_FILE_NAME, CONFIG_READ_MODE);
+    uint16_t file = c_crt_fopen(CONFIG_FILE_NAME, CONFIG_READ_MODE);
     if (file)
         for (int i = 0; i < SOUND_CONFIG_WORDS; i++)
-            if (!CF(crt_fread, U(SOUND_CONFIG + 2 * i), 2, 1, file))
+            if (!c_crt_fread(U(SOUND_CONFIG + 2 * i), 2, 1, file))
                 break;
     if (file)
-        CF(crt_fclose, file);
+        c_crt_fclose(file);
     set_data_byte(SOUND_DRIVER_LETTER, c_sound_card_driver_letter(data_word(SOUND_CONFIG_CARD)));
 }
 

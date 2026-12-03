@@ -558,12 +558,12 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
     uint16_t text = local_address(TEXT);
 #define FIELD(record, field) U(local_address(RECORDS) + (record) * HALL_RECORD_SIZE + (field))
     set_local_word(READ, 0);
-    set_local_word(FILE, CF(crt_fopen, HALL_OF_FAME_FILE, HALL_OF_FAME_READ_MODE));
+    set_local_word(FILE, c_crt_fopen(HALL_OF_FAME_FILE, HALL_OF_FAME_READ_MODE));
     if (AX) {
         set_local_word(READ, 1);
-        if (!CF(crt_fread, local_address(RECORDS), 0xd2, 1, AX))
+        if (!c_crt_fread(local_address(RECORDS), 0xd2, 1, AX))
             set_local_word(READ, 0);
-        CF(crt_fclose, local_word(FILE));
+        c_crt_fclose(local_word(FILE));
         set_local_word(FILE, 0);
     }
     for (set_local_word(I, 0); local_int(I) < 6; local_word_add(I, 1)) {
@@ -690,12 +690,12 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
     show_whole_screen();
     CF0(keyboard_flush);
     CF0(wait_for_key_or_click);
-    set_local_word(FILE, CF(crt_fopen, HALL_OF_FAME_FILE_2, HALL_OF_FAME_WRITE_MODE));
+    set_local_word(FILE, c_crt_fopen(HALL_OF_FAME_FILE_2, HALL_OF_FAME_WRITE_MODE));
     if (AX)
-        CF(crt_fwrite, local_address(RECORDS), 0xd2, 1, AX);
+        c_crt_fwrite(local_address(RECORDS), 0xd2, 1, AX);
 close:
     if (local_word(FILE))
-        CF(crt_fclose, local_word(FILE));
+        c_crt_fclose(local_word(FILE));
 #undef FIELD
     SI = POP();
     DI = POP();

@@ -86,7 +86,7 @@ LIFTED_FAR_UNCHECKED(crt_spawn_search_path) /* int (char *path, char **argv, cha
         !(data_byte(path) && data_byte((uint16_t)(path + 1)) == ':')) {
         uint16_t from = c_crt_getenv(SPAWN_PATH_NAME);
         if (from) {
-            uint16_t to = CALLF(crt_nmalloc, BUFFER_SIZE);
+            uint16_t to = c_crt_nmalloc(BUFFER_SIZE);
             set_local_word(BUFFER, to);
             if (to) {
                 for (;;) {
@@ -114,7 +114,7 @@ LIFTED_FAR_UNCHECKED(crt_spawn_search_path) /* int (char *path, char **argv, cha
         }
     }
     if (local_word(BUFFER))
-        CALLF(crt_nfree, local_word(BUFFER));
+        c_crt_nfree(local_word(BUFFER));
     AX = 0xffff;
     SI = POP();
     DI = POP();
@@ -145,7 +145,7 @@ LIFTED_FAR_UNCHECKED(crt_spawn_try_extensions) /* int (char *path, char **argv, 
         set_local_word(RESULT, CALLF(crt_spawn_file, path, argv, envp, kind));
         AX = local_word(RESULT);
     } else {
-        uint16_t copy = CALLF(crt_nmalloc, (uint16_t)(c_crt_strlen(path) + 5));
+        uint16_t copy = c_crt_nmalloc((uint16_t)(c_crt_strlen(path) + 5));
         if (!copy) {
             AX = 0xffff;
         } else {
@@ -154,12 +154,12 @@ LIFTED_FAR_UNCHECKED(crt_spawn_try_extensions) /* int (char *path, char **argv, 
             set_local_word(RESULT, 0xffff);
             for (set_local_word(INDEX, 2); local_int(INDEX) >= 0; set_local_word(INDEX, local_int(INDEX) - 1)) {
                 c_crt_strcpy(local_word(END), data_word((uint16_t)(SPAWN_EXTENSIONS + 2 * local_word(INDEX))));
-                if (CALLF(crt_access, copy, 0) != 0xffff) {
+                if (c_crt_access(copy, 0) != 0xffff) {
                     set_local_word(RESULT, CALLF(crt_spawn_file, copy, argv, envp, local_word(INDEX)));
                     break;
                 }
             }
-            CALLF(crt_nfree, copy);
+            c_crt_nfree(copy);
             AX = local_word(RESULT);
         }
     }
@@ -197,19 +197,18 @@ LIFTED_FAR_UNCHECKED(crt_spawn_file) /* int (char *path, char **argv, char **env
     set_local_word(HANDLE, CALLF(crt_sopen, file, 0x8000, 0x20));
     if (local_word(HANDLE) == 0xffff)
         goto free_fail;
-    if (CALLF(crt_read, local_word(HANDLE), local_address(HEADER), 0x18) == 0xffff) {
-        CALLF(crt_close, local_word(HANDLE));
+    if (c_crt_read(local_word(HANDLE), local_address(HEADER), 0x18) == 0xffff) {
+        c_crt_close(local_word(HANDLE));
         if (local_word(ALLOCATED))
-            CALLF(crt_nfree, local_word(ALLOCATED));
+            c_crt_nfree(local_word(ALLOCATED));
         spawn_fail(ENOEXEC, 0xb);
         goto fail;
     }
-    CALLF(crt_lseek, local_word(HANDLE), 0, 0, 2);
-    int32_t size = (int32_t)((uint32_t)DX << 16 | AX);
+    int32_t size = (int32_t)c_crt_lseek(local_word(HANDLE), 0, 2);
     uint32_t paragraphs = (uint32_t)((size + 0xf) >> 4);
     set_local_word(PARAGRAPHS, (uint16_t)paragraphs);
     set_local_word(PARAGRAPHS - 2, (uint16_t)(paragraphs >> 16));
-    CALLF(crt_close, local_word(HANDLE));
+    c_crt_close(local_word(HANDLE));
     if (local_word(HEADER) == 0x4d5a || local_word(HEADER) == 0x5a4d)
         set_local_word(IS_COM, local_int(IS_COM) - 1);
     if (kind) {
@@ -226,7 +225,7 @@ LIFTED_FAR_UNCHECKED(crt_spawn_file) /* int (char *path, char **argv, char **env
     }
 free_fail:
     if (local_word(ALLOCATED))
-        CALLF(crt_nfree, local_word(ALLOCATED));
+        c_crt_nfree(local_word(ALLOCATED));
 fail:
     AX = 0xffff;
     SI = POP();
@@ -281,7 +280,7 @@ LIFTED_FAR(crt_spawn_build_blocks) /* int (char **argv, char **envp, char **allo
     {
         uint16_t growth = data_word(SPAWN_BLOCK_SIZE);
         set_data_word(SPAWN_BLOCK_SIZE, 0x10);
-        uint16_t block = CALLF(crt_nmalloc, (uint16_t)(local_word(SIZE) + 0xf));
+        uint16_t block = c_crt_nmalloc((uint16_t)(local_word(SIZE) + 0xf));
         if (!block) {
             spawn_fail(ENOMEM, 8);
             set_data_word(SPAWN_BLOCK_SIZE, growth);
@@ -333,7 +332,7 @@ LIFTED_FAR(crt_spawn_build_blocks) /* int (char **argv, char **envp, char **allo
             set_local_word(LENGTH, c_crt_strlen(data_word(local_word(AT))));
             if ((uint16_t)(local_word(LENGTH) + length) > 0x7d) {
                 spawn_fail(E2BIG, 0xa);
-                CALLF(crt_nfree, data_word(allocated));
+                c_crt_nfree(data_word(allocated));
                 AX = 0xffff;
                 goto out;
             }

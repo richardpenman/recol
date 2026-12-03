@@ -85,6 +85,11 @@ LIFTED_FAR(clamp) /* int16_t clamp_native(int16_t low, int16_t value, int16_t hi
     native_result_word((uint16_t)clamp_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2)));
 }
 
+LIFTED_FAR(crt_access) /* uint16_t crt_access_native(uint16_t name, uint16_t mode) */
+{
+    native_result_word(crt_access_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
 LIFTED_FAR(crt_atoi) /* int16_t crt_atoi_native(uint16_t s) */
 {
     native_result_word((uint16_t)crt_atoi_native((uint16_t)arg_far(0)));
@@ -93,6 +98,31 @@ LIFTED_FAR(crt_atoi) /* int16_t crt_atoi_native(uint16_t s) */
 LIFTED_FAR(crt_atol) /* int32_t crt_atol_native(uint16_t s) */
 {
     native_result_long((uint32_t)crt_atol_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_close) /* uint16_t crt_close_native(uint16_t handle) */
+{
+    native_result_word(crt_close_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_dos_findfirst) /* uint16_t crt_dos_findfirst_native(uint16_t name, uint16_t attributes, uint16_t find) */
+{
+    native_result_word(crt_dos_findfirst_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_dos_findnext) /* uint16_t crt_dos_findnext_native(uint16_t find) */
+{
+    native_result_word(crt_dos_findnext_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_dos_read) /* uint16_t crt_dos_read_native(uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done) */
+{
+    native_result_word(crt_dos_read_native((uint16_t)arg_far(0), far_pointer(arg_far(2), arg_far(1)), (uint16_t)arg_far(3), (uint16_t)arg_far(4)));
+}
+
+LIFTED_FAR(crt_dos_write) /* uint16_t crt_dos_write_native(uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done) */
+{
+    native_result_word(crt_dos_write_native((uint16_t)arg_far(0), far_pointer(arg_far(2), arg_far(1)), (uint16_t)arg_far(3), (uint16_t)arg_far(4)));
 }
 
 LIFTED_FAR(crt_far_memcpy) /* FarPointer crt_far_memcpy_native(FarPointer dst, FarPointer src, uint16_t n) */
@@ -155,9 +185,116 @@ LIFTED_FAR(crt_far_strupr) /* FarPointer crt_far_strupr_native(FarPointer s) */
     native_result_far(crt_far_strupr_native(far_pointer(arg_far(1), arg_far(0))));
 }
 
+LIFTED_FAR(crt_fclose) /* uint16_t crt_fclose_native(uint16_t stream) */
+{
+    native_result_word(crt_fclose_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_fflush) /* uint16_t crt_fflush_native(uint16_t stream) */
+{
+    native_result_word(crt_fflush_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_fgetpos) /* uint16_t crt_fgetpos_native(uint16_t stream, uint16_t position) */
+{
+    native_result_word(crt_fgetpos_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_fgets) /* uint16_t crt_fgets_native(uint16_t buffer, int16_t n, uint16_t stream) */
+{
+    native_result_word(crt_fgets_native((uint16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_filbuf) /* uint16_t crt_filbuf_native(uint16_t stream) */
+{
+    native_result_word(crt_filbuf_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_filelength) /* uint32_t crt_filelength_native(uint16_t handle) */
+{
+    native_result_long(crt_filelength_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_flsbuf) /* uint16_t crt_flsbuf_native(uint16_t c, uint16_t stream) */
+{
+    native_result_word(crt_flsbuf_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_NEAR_POPPING(crt_flush_all, 2) /* uint16_t crt_flush_all_native(uint16_t count_them) */
+{
+    native_result_word(crt_flush_all_native((uint16_t)arg_near(0)));
+}
+
+LIFTED_FAR(crt_flushall) /* uint16_t crt_flushall_native(void) */
+{
+    native_result_word(crt_flushall_native());
+}
+
+LIFTED_FAR(crt_fopen) /* uint16_t crt_fopen_native(uint16_t name, uint16_t mode) */
+{
+    native_result_word(crt_fopen_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_fread) /* uint16_t crt_fread_native(uint16_t buffer, uint16_t size, uint16_t count, uint16_t stream) */
+{
+    native_result_word(crt_fread_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
+LIFTED_NEAR(crt_freebuf) /* void crt_freebuf_native(uint16_t stream) */
+{
+    crt_freebuf_native((uint16_t)arg_near(0));
+    native_result_void();
+}
+
+LIFTED_FAR(crt_fseek) /* uint16_t crt_fseek_native(uint16_t stream, uint32_t offset, uint16_t origin) */
+{
+    native_result_word(crt_fseek_native((uint16_t)arg_far(0), (uint32_t)((uint32_t)arg_far(1) | (uint32_t)arg_far(2) << 16), (uint16_t)arg_far(3)));
+}
+
+LIFTED_FAR(crt_fsetpos) /* uint16_t crt_fsetpos_native(uint16_t stream, uint16_t position) */
+{
+    native_result_word(crt_fsetpos_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_fsopen) /* uint16_t crt_fsopen_native(uint16_t name, uint16_t mode, uint16_t share) */
+{
+    native_result_word(crt_fsopen_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_NEAR(crt_ftbuf) /* void crt_ftbuf_native(uint16_t release, uint16_t stream) */
+{
+    crt_ftbuf_native((uint16_t)arg_near(0), (uint16_t)arg_near(1));
+    native_result_void();
+}
+
+LIFTED_FAR(crt_ftell) /* uint32_t crt_ftell_native(uint16_t stream) */
+{
+    native_result_long(crt_ftell_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_fwrite) /* uint16_t crt_fwrite_native(uint16_t buffer, uint16_t size, uint16_t count, uint16_t stream) */
+{
+    native_result_word(crt_fwrite_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
+LIFTED_NEAR(crt_getbuf) /* uint16_t crt_getbuf_native(uint16_t stream) */
+{
+    native_result_word(crt_getbuf_native((uint16_t)arg_near(0)));
+}
+
+LIFTED_FAR(crt_getc) /* uint16_t crt_getc_native(uint16_t stream) */
+{
+    native_result_word(crt_getc_native((uint16_t)arg_far(0)));
+}
+
 LIFTED_FAR(crt_getenv) /* uint16_t crt_getenv_native(uint16_t name) */
 {
     native_result_word(crt_getenv_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_getstream) /* uint16_t crt_getstream_native(void) */
+{
+    native_result_word(crt_getstream_native());
 }
 
 LIFTED_FAR(crt_itoa) /* uint16_t crt_itoa_native(uint16_t value, uint16_t buffer, uint16_t radix) */
@@ -185,6 +322,11 @@ LIFTED_FAR_POPPING(crt_long_multiply, 8) /* int32_t crt_long_multiply_native(int
     native_result_long((uint32_t)crt_long_multiply_native((int32_t)((uint32_t)arg_far(0) | (uint32_t)arg_far(1) << 16), (int32_t)((uint32_t)arg_far(2) | (uint32_t)arg_far(3) << 16)));
 }
 
+LIFTED_FAR(crt_lseek) /* uint32_t crt_lseek_native(uint16_t handle, uint32_t offset, uint16_t origin) */
+{
+    native_result_long(crt_lseek_native((uint16_t)arg_far(0), (uint32_t)((uint32_t)arg_far(1) | (uint32_t)arg_far(2) << 16), (uint16_t)arg_far(3)));
+}
+
 LIFTED_FAR(crt_ltoa) /* uint16_t crt_ltoa_native(uint32_t value, uint16_t buffer, uint16_t radix) */
 {
     native_result_word(crt_ltoa_native((uint32_t)((uint32_t)arg_far(0) | (uint32_t)arg_far(1) << 16), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
@@ -195,9 +337,40 @@ LIFTED_FAR(crt_memcpy) /* uint16_t crt_memcpy_native(uint16_t dst, uint16_t src,
     native_result_word(crt_memcpy_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
 }
 
+LIFTED_FAR(crt_memmax) /* uint16_t crt_memmax_native(void) */
+{
+    native_result_word(crt_memmax_native());
+}
+
 LIFTED_FAR(crt_memset) /* uint16_t crt_memset_native(uint16_t dst, uint16_t c, uint16_t n) */
 {
     native_result_word(crt_memset_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_nfree) /* void crt_nfree_native(uint16_t block) */
+{
+    crt_nfree_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(crt_nmalloc) /* uint16_t crt_nmalloc_native(uint16_t size) */
+{
+    native_result_word(crt_nmalloc_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_openfile) /* uint16_t crt_openfile_native(uint16_t name, uint16_t mode, uint16_t share, uint16_t stream) */
+{
+    native_result_word(crt_openfile_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
+LIFTED_FAR(crt_putc) /* uint16_t crt_putc_native(uint16_t c, uint16_t stream) */
+{
+    native_result_word(crt_putc_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_putchar) /* uint16_t crt_putchar_native(uint16_t c) */
+{
+    native_result_word(crt_putchar_native((uint16_t)arg_far(0)));
 }
 
 LIFTED_FAR(crt_rand) /* int16_t crt_rand_native(void) */
@@ -205,9 +378,49 @@ LIFTED_FAR(crt_rand) /* int16_t crt_rand_native(void) */
     native_result_word((uint16_t)crt_rand_native());
 }
 
+LIFTED_FAR(crt_read) /* uint16_t crt_read_native(uint16_t handle, uint16_t buffer, uint16_t count) */
+{
+    native_result_word(crt_read_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_remove) /* uint16_t crt_remove_native(uint16_t name) */
+{
+    native_result_word(crt_remove_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_rewind) /* uint16_t crt_rewind_native(uint16_t stream) */
+{
+    native_result_word(crt_rewind_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_setbuf) /* uint16_t crt_setbuf_native(uint16_t stream, uint16_t buffer) */
+{
+    native_result_word(crt_setbuf_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_setvbuf) /* uint16_t crt_setvbuf_native(uint16_t stream, uint16_t buffer, uint16_t mode, uint16_t size) */
+{
+    native_result_word(crt_setvbuf_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
+LIFTED_FAR(crt_sopen) /* uint16_t crt_sopen_native(uint16_t name, uint16_t oflag, uint16_t shflag, uint16_t pmode) */
+{
+    native_result_word(crt_sopen_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
 LIFTED_FAR(crt_srand) /* uint16_t crt_srand_native(uint16_t seed) */
 {
     native_result_word(crt_srand_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_stackavail) /* uint16_t crt_stackavail_native(void) */
+{
+    native_result_word(crt_stackavail_native());
+}
+
+LIFTED_NEAR(crt_stbuf) /* uint16_t crt_stbuf_native(uint16_t stream) */
+{
+    native_result_word(crt_stbuf_native((uint16_t)arg_near(0)));
 }
 
 LIFTED_FAR(crt_strcat) /* uint16_t crt_strcat_native(uint16_t dst, uint16_t src) */
@@ -278,6 +491,11 @@ LIFTED_FAR(crt_strupr) /* uint16_t crt_strupr_native(uint16_t s) */
 LIFTED_FAR(crt_toupper) /* int16_t crt_toupper_native(int16_t c) */
 {
     native_result_word((uint16_t)crt_toupper_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_write) /* uint16_t crt_write_native(uint16_t handle, uint16_t buffer, uint16_t count) */
+{
+    native_result_word(crt_write_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
 }
 
 LIFTED_FAR(directions_adjacent) /* int16_t directions_adjacent_native(uint16_t direction, uint16_t other) */

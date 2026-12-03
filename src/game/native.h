@@ -280,6 +280,28 @@ static inline int16_t c_clamp(int16_t low, int16_t value, int16_t high)
     return result;
 }
 
+/* crt_access (crt_io.c) */
+uint16_t crt_access_native(uint16_t name, uint16_t mode);
+static inline uint16_t c_crt_access(uint16_t name, uint16_t mode)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)mode);
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_access)) {
+        crt_access();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_access_native(name, mode);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
 /* crt_atoi (crt.c) */
 int16_t crt_atoi_native(uint16_t s);
 static inline int16_t c_crt_atoi(uint16_t s)
@@ -317,6 +339,121 @@ static inline int32_t c_crt_atol(uint16_t s)
         LIFT_POLL();
         result = crt_atol_native(s);
         AX = (uint16_t)result; DX = (uint16_t)((uint32_t)result >> 16);
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_close (crt_io.c) */
+uint16_t crt_close_native(uint16_t handle);
+static inline uint16_t c_crt_close(uint16_t handle)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)handle);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_close)) {
+        crt_close();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_close_native(handle);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_dos_findfirst (crt_io.c) */
+uint16_t crt_dos_findfirst_native(uint16_t name, uint16_t attributes, uint16_t find);
+static inline uint16_t c_crt_dos_findfirst(uint16_t name, uint16_t attributes, uint16_t find)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)find);
+    PUSH((uint16_t)attributes);
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_dos_findfirst)) {
+        crt_dos_findfirst();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_dos_findfirst_native(name, attributes, find);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_dos_findnext (crt_io.c) */
+uint16_t crt_dos_findnext_native(uint16_t find);
+static inline uint16_t c_crt_dos_findnext(uint16_t find)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)find);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_dos_findnext)) {
+        crt_dos_findnext();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_dos_findnext_native(find);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_dos_read (crt_io.c) */
+uint16_t crt_dos_read_native(uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done);
+static inline uint16_t c_crt_dos_read(uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)done);
+    PUSH((uint16_t)count);
+    PUSH(buffer.segment);
+    PUSH(buffer.offset);
+    PUSH((uint16_t)handle);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_dos_read)) {
+        crt_dos_read();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_dos_read_native(handle, buffer, count, done);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_dos_write (crt_io.c) */
+uint16_t crt_dos_write_native(uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done);
+static inline uint16_t c_crt_dos_write(uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)done);
+    PUSH((uint16_t)count);
+    PUSH(buffer.segment);
+    PUSH(buffer.offset);
+    PUSH((uint16_t)handle);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_dos_write)) {
+        crt_dos_write();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_dos_write_native(handle, buffer, count, done);
+        AX = (uint16_t)result;
     }
     SP = sp;
     return result;
@@ -607,6 +744,435 @@ static inline FarPointer c_crt_far_strupr(FarPointer s)
     return result;
 }
 
+/* crt_fclose (crt_io.c) */
+uint16_t crt_fclose_native(uint16_t stream);
+static inline uint16_t c_crt_fclose(uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fclose)) {
+        crt_fclose();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fclose_native(stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_fflush (crt_io.c) */
+uint16_t crt_fflush_native(uint16_t stream);
+static inline uint16_t c_crt_fflush(uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fflush)) {
+        crt_fflush();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fflush_native(stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_fgetpos (crt_io.c) */
+uint16_t crt_fgetpos_native(uint16_t stream, uint16_t position);
+static inline uint16_t c_crt_fgetpos(uint16_t stream, uint16_t position)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)position);
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fgetpos)) {
+        crt_fgetpos();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fgetpos_native(stream, position);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_fgets (crt_io.c) */
+uint16_t crt_fgets_native(uint16_t buffer, int16_t n, uint16_t stream);
+static inline uint16_t c_crt_fgets(uint16_t buffer, int16_t n, uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    PUSH((uint16_t)n);
+    PUSH((uint16_t)buffer);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fgets)) {
+        crt_fgets();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fgets_native(buffer, n, stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_filbuf (crt_io.c) */
+uint16_t crt_filbuf_native(uint16_t stream);
+static inline uint16_t c_crt_filbuf(uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_filbuf)) {
+        crt_filbuf();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_filbuf_native(stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_filelength (crt_io.c) */
+uint32_t crt_filelength_native(uint16_t handle);
+static inline uint32_t c_crt_filelength(uint16_t handle)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)handle);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint32_t result;
+    if (NATIVE_ROUTED(&routed, crt_filelength)) {
+        crt_filelength();
+        result = ((uint32_t)DX << 16 | AX);
+    } else {
+        LIFT_POLL();
+        result = crt_filelength_native(handle);
+        AX = (uint16_t)result; DX = (uint16_t)((uint32_t)result >> 16);
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_flsbuf (crt_io.c) */
+uint16_t crt_flsbuf_native(uint16_t c, uint16_t stream);
+static inline uint16_t c_crt_flsbuf(uint16_t c, uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    PUSH((uint16_t)c);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_flsbuf)) {
+        crt_flsbuf();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_flsbuf_native(c, stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_flush_all (crt_io.c) */
+uint16_t crt_flush_all_native(uint16_t count_them);
+static inline uint16_t c_crt_flush_all(uint16_t count_them)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)count_them);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_flush_all)) {
+        crt_flush_all();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_flush_all_native(count_them);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_flushall (crt_io.c) */
+uint16_t crt_flushall_native(void);
+static inline uint16_t c_crt_flushall(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_flushall)) {
+        crt_flushall();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_flushall_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_fopen (crt_io.c) */
+uint16_t crt_fopen_native(uint16_t name, uint16_t mode);
+static inline uint16_t c_crt_fopen(uint16_t name, uint16_t mode)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)mode);
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fopen)) {
+        crt_fopen();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fopen_native(name, mode);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_fread (crt_io.c) */
+uint16_t crt_fread_native(uint16_t buffer, uint16_t size, uint16_t count, uint16_t stream);
+static inline uint16_t c_crt_fread(uint16_t buffer, uint16_t size, uint16_t count, uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    PUSH((uint16_t)count);
+    PUSH((uint16_t)size);
+    PUSH((uint16_t)buffer);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fread)) {
+        crt_fread();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fread_native(buffer, size, count, stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_freebuf (crt_io.c) */
+void crt_freebuf_native(uint16_t stream);
+static inline void c_crt_freebuf(uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, crt_freebuf))
+        crt_freebuf();
+    else {
+        LIFT_POLL();
+        crt_freebuf_native(stream);
+    }
+    SP = sp;
+}
+
+/* crt_fseek (crt_io.c) */
+uint16_t crt_fseek_native(uint16_t stream, uint32_t offset, uint16_t origin);
+static inline uint16_t c_crt_fseek(uint16_t stream, uint32_t offset, uint16_t origin)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)origin);
+    PUSH((uint16_t)((uint32_t)offset >> 16));
+    PUSH((uint16_t)offset);
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fseek)) {
+        crt_fseek();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fseek_native(stream, offset, origin);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_fsetpos (crt_io.c) */
+uint16_t crt_fsetpos_native(uint16_t stream, uint16_t position);
+static inline uint16_t c_crt_fsetpos(uint16_t stream, uint16_t position)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)position);
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fsetpos)) {
+        crt_fsetpos();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fsetpos_native(stream, position);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_fsopen (crt_io.c) */
+uint16_t crt_fsopen_native(uint16_t name, uint16_t mode, uint16_t share);
+static inline uint16_t c_crt_fsopen(uint16_t name, uint16_t mode, uint16_t share)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)share);
+    PUSH((uint16_t)mode);
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fsopen)) {
+        crt_fsopen();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fsopen_native(name, mode, share);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_ftbuf (crt_io.c) */
+void crt_ftbuf_native(uint16_t release, uint16_t stream);
+static inline void c_crt_ftbuf(uint16_t release, uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    PUSH((uint16_t)release);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, crt_ftbuf))
+        crt_ftbuf();
+    else {
+        LIFT_POLL();
+        crt_ftbuf_native(release, stream);
+    }
+    SP = sp;
+}
+
+/* crt_ftell (crt_io.c) */
+uint32_t crt_ftell_native(uint16_t stream);
+static inline uint32_t c_crt_ftell(uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint32_t result;
+    if (NATIVE_ROUTED(&routed, crt_ftell)) {
+        crt_ftell();
+        result = ((uint32_t)DX << 16 | AX);
+    } else {
+        LIFT_POLL();
+        result = crt_ftell_native(stream);
+        AX = (uint16_t)result; DX = (uint16_t)((uint32_t)result >> 16);
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_fwrite (crt_io.c) */
+uint16_t crt_fwrite_native(uint16_t buffer, uint16_t size, uint16_t count, uint16_t stream);
+static inline uint16_t c_crt_fwrite(uint16_t buffer, uint16_t size, uint16_t count, uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    PUSH((uint16_t)count);
+    PUSH((uint16_t)size);
+    PUSH((uint16_t)buffer);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_fwrite)) {
+        crt_fwrite();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_fwrite_native(buffer, size, count, stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_getbuf (crt_io.c) */
+uint16_t crt_getbuf_native(uint16_t stream);
+static inline uint16_t c_crt_getbuf(uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_getbuf)) {
+        crt_getbuf();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_getbuf_native(stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_getc (crt_io.c) */
+uint16_t crt_getc_native(uint16_t stream);
+static inline uint16_t c_crt_getc(uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_getc)) {
+        crt_getc();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_getc_native(stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
 /* crt_getenv (crt.c) */
 uint16_t crt_getenv_native(uint16_t name);
 static inline uint16_t c_crt_getenv(uint16_t name)
@@ -622,6 +1188,26 @@ static inline uint16_t c_crt_getenv(uint16_t name)
     } else {
         LIFT_POLL();
         result = crt_getenv_native(name);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_getstream (crt_io.c) */
+uint16_t crt_getstream_native(void);
+static inline uint16_t c_crt_getstream(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_getstream)) {
+        crt_getstream();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_getstream_native();
         AX = (uint16_t)result;
     }
     SP = sp;
@@ -744,6 +1330,30 @@ static inline int32_t c_crt_long_multiply(int32_t a, int32_t b)
     return result;
 }
 
+/* crt_lseek (crt_io.c) */
+uint32_t crt_lseek_native(uint16_t handle, uint32_t offset, uint16_t origin);
+static inline uint32_t c_crt_lseek(uint16_t handle, uint32_t offset, uint16_t origin)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)origin);
+    PUSH((uint16_t)((uint32_t)offset >> 16));
+    PUSH((uint16_t)offset);
+    PUSH((uint16_t)handle);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint32_t result;
+    if (NATIVE_ROUTED(&routed, crt_lseek)) {
+        crt_lseek();
+        result = ((uint32_t)DX << 16 | AX);
+    } else {
+        LIFT_POLL();
+        result = crt_lseek_native(handle, offset, origin);
+        AX = (uint16_t)result; DX = (uint16_t)((uint32_t)result >> 16);
+    }
+    SP = sp;
+    return result;
+}
+
 /* crt_ltoa (crt.c) */
 uint16_t crt_ltoa_native(uint32_t value, uint16_t buffer, uint16_t radix);
 static inline uint16_t c_crt_ltoa(uint32_t value, uint16_t buffer, uint16_t radix)
@@ -791,6 +1401,26 @@ static inline uint16_t c_crt_memcpy(uint16_t dst, uint16_t src, uint16_t n)
     return result;
 }
 
+/* crt_memmax (crt_io.c) */
+uint16_t crt_memmax_native(void);
+static inline uint16_t c_crt_memmax(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_memmax)) {
+        crt_memmax();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_memmax_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
 /* crt_memset (crt.c) */
 uint16_t crt_memset_native(uint16_t dst, uint16_t c, uint16_t n);
 static inline uint16_t c_crt_memset(uint16_t dst, uint16_t c, uint16_t n)
@@ -808,6 +1438,111 @@ static inline uint16_t c_crt_memset(uint16_t dst, uint16_t c, uint16_t n)
     } else {
         LIFT_POLL();
         result = crt_memset_native(dst, c, n);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_nfree (crt_io.c) */
+void crt_nfree_native(uint16_t block);
+static inline void c_crt_nfree(uint16_t block)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)block);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, crt_nfree))
+        crt_nfree();
+    else {
+        LIFT_POLL();
+        crt_nfree_native(block);
+    }
+    SP = sp;
+}
+
+/* crt_nmalloc (crt_io.c) */
+uint16_t crt_nmalloc_native(uint16_t size);
+static inline uint16_t c_crt_nmalloc(uint16_t size)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)size);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_nmalloc)) {
+        crt_nmalloc();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_nmalloc_native(size);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_openfile (crt_io.c) */
+uint16_t crt_openfile_native(uint16_t name, uint16_t mode, uint16_t share, uint16_t stream);
+static inline uint16_t c_crt_openfile(uint16_t name, uint16_t mode, uint16_t share, uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    PUSH((uint16_t)share);
+    PUSH((uint16_t)mode);
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_openfile)) {
+        crt_openfile();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_openfile_native(name, mode, share, stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_putc (crt_io.c) */
+uint16_t crt_putc_native(uint16_t c, uint16_t stream);
+static inline uint16_t c_crt_putc(uint16_t c, uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    PUSH((uint16_t)c);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_putc)) {
+        crt_putc();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_putc_native(c, stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_putchar (crt_io.c) */
+uint16_t crt_putchar_native(uint16_t c);
+static inline uint16_t c_crt_putchar(uint16_t c)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)c);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_putchar)) {
+        crt_putchar();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_putchar_native(c);
         AX = (uint16_t)result;
     }
     SP = sp;
@@ -834,6 +1569,141 @@ static inline int16_t c_crt_rand(void)
     return result;
 }
 
+/* crt_read (crt_io.c) */
+uint16_t crt_read_native(uint16_t handle, uint16_t buffer, uint16_t count);
+static inline uint16_t c_crt_read(uint16_t handle, uint16_t buffer, uint16_t count)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)count);
+    PUSH((uint16_t)buffer);
+    PUSH((uint16_t)handle);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_read)) {
+        crt_read();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_read_native(handle, buffer, count);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_remove (crt_io.c) */
+uint16_t crt_remove_native(uint16_t name);
+static inline uint16_t c_crt_remove(uint16_t name)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_remove)) {
+        crt_remove();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_remove_native(name);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_rewind (crt_io.c) */
+uint16_t crt_rewind_native(uint16_t stream);
+static inline uint16_t c_crt_rewind(uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_rewind)) {
+        crt_rewind();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_rewind_native(stream);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_setbuf (crt_io.c) */
+uint16_t crt_setbuf_native(uint16_t stream, uint16_t buffer);
+static inline uint16_t c_crt_setbuf(uint16_t stream, uint16_t buffer)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)buffer);
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_setbuf)) {
+        crt_setbuf();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_setbuf_native(stream, buffer);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_setvbuf (crt_io.c) */
+uint16_t crt_setvbuf_native(uint16_t stream, uint16_t buffer, uint16_t mode, uint16_t size);
+static inline uint16_t c_crt_setvbuf(uint16_t stream, uint16_t buffer, uint16_t mode, uint16_t size)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)size);
+    PUSH((uint16_t)mode);
+    PUSH((uint16_t)buffer);
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_setvbuf)) {
+        crt_setvbuf();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_setvbuf_native(stream, buffer, mode, size);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_sopen (crt_io.c) */
+uint16_t crt_sopen_native(uint16_t name, uint16_t oflag, uint16_t shflag, uint16_t pmode);
+static inline uint16_t c_crt_sopen(uint16_t name, uint16_t oflag, uint16_t shflag, uint16_t pmode)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)pmode);
+    PUSH((uint16_t)shflag);
+    PUSH((uint16_t)oflag);
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_sopen)) {
+        crt_sopen();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_sopen_native(name, oflag, shflag, pmode);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
 /* crt_srand (crt.c) */
 uint16_t crt_srand_native(uint16_t seed);
 static inline uint16_t c_crt_srand(uint16_t seed)
@@ -849,6 +1719,47 @@ static inline uint16_t c_crt_srand(uint16_t seed)
     } else {
         LIFT_POLL();
         result = crt_srand_native(seed);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_stackavail (crt_io.c) */
+uint16_t crt_stackavail_native(void);
+static inline uint16_t c_crt_stackavail(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_stackavail)) {
+        crt_stackavail();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_stackavail_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_stbuf (crt_io.c) */
+uint16_t crt_stbuf_native(uint16_t stream);
+static inline uint16_t c_crt_stbuf(uint16_t stream)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)stream);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_stbuf)) {
+        crt_stbuf();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_stbuf_native(stream);
         AX = (uint16_t)result;
     }
     SP = sp;
@@ -1157,6 +2068,29 @@ static inline int16_t c_crt_toupper(int16_t c)
     } else {
         LIFT_POLL();
         result = crt_toupper_native(c);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* crt_write (crt_io.c) */
+uint16_t crt_write_native(uint16_t handle, uint16_t buffer, uint16_t count);
+static inline uint16_t c_crt_write(uint16_t handle, uint16_t buffer, uint16_t count)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)count);
+    PUSH((uint16_t)buffer);
+    PUSH((uint16_t)handle);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, crt_write)) {
+        crt_write();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = crt_write_native(handle, buffer, count);
         AX = (uint16_t)result;
     }
     SP = sp;

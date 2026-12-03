@@ -265,12 +265,12 @@ static void sprite_sheet_load_body(void)
             goto done;
     } else {
         uint16_t position = (uint16_t)(BP - SHEET_POSITION);
-        call_far_function(crt_fgetpos, 2, local_word(SHEET_RECORD_FILE), position);
+        c_crt_fgetpos(local_word(SHEET_RECORD_FILE), position);
         uint16_t skipped = local_word(SHEET_RECORD_NEXT);
         WW(SS, (uint16_t)(BP - SHEET_RECORD_NEXT), (uint16_t)(skipped + 1));
         uint32_t at = (RW(SS, (uint16_t)(BP + skipped * 10 - 0x1b6)) | (uint32_t)RW(SS, (uint16_t)(BP + skipped * 10 - 0x1b4)) << 16) +
                       (RW(SS, position) | (uint32_t)RW(SS, (uint16_t)(position + 2)) << 16);
-        call_far_function(crt_fseek, 4, local_word(SHEET_RECORD_FILE), (uint16_t)at, (uint16_t)(at >> 16), 0);
+        c_crt_fseek(local_word(SHEET_RECORD_FILE), ((uint32_t)(uint16_t)((uint16_t)(at >> 16)) << 16 | (uint16_t)((uint16_t)at)), 0);
     }
     set_far_byte(sheet, 0x2c, RB(SS, (uint16_t)(BP - SHEET_PACKED)));
     set_far_word(sheet, 0, local_word(SHEET_DRAW_MODE) != 0 && (int16_t)local_word(SHEET_FLAGS_WORD) < 4 ? 1 : 0);

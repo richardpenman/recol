@@ -71,13 +71,13 @@ static void read_far_block_body(void)
             destination_advance(SI);
         }
         if (data_word((uint16_t)(DI + FILE_COUNT)) == 0 && !(data_byte((uint16_t)(DI + FILE_FLAGS)) & 4))
-            call_far_function(crt_setbuf, 2, DI, 0);
+            c_crt_setbuf(DI, 0);
         while ((int32_t)local_long(DONE) < total) {
             set_local_word(STREAM, DI);
             int32_t left = total - (int32_t)local_long(READ);
             SI = left < 0 ? (uint16_t)left : left > 0xf000 ? 0xf000 : (uint16_t)left;
             uint16_t handle = (uint16_t)(int8_t)data_byte((uint16_t)(DI + FILE_HANDLE));
-            if (call_far_function(crt_dos_read, 5, handle, frame_arg(2), frame_arg(3), SI, local_address(GOT)))
+            if (c_crt_dos_read(handle, far_pointer(frame_arg(3), frame_arg(2)), SI, local_address(GOT)))
                 break;
             uint16_t got = local_word(GOT);
             set_frame_long(READ, local_long(READ) + got);
@@ -89,7 +89,7 @@ static void read_far_block_body(void)
             set_local_word(STREAM, DI);
             int32_t left = total - (int32_t)local_long(READ);
             SI = left < 0 ? (uint16_t)left : left > 0x100 ? 0x100 : (uint16_t)left;
-            if (!call_far_function(crt_fread, 4, local_address(BUFFER), SI, 1, DI))
+            if (!c_crt_fread(local_address(BUFFER), SI, 1, DI))
                 break;
             c_crt_far_memcpy(far_pointer(frame_arg(3), frame_arg(2)), far_pointer(SS, local_address(BUFFER)), SI);
             set_frame_long(READ, local_long(READ) + SI);
@@ -199,7 +199,7 @@ LIFTED_FAR(file_read_string) /* char *(FILE *stream in AX, char *buffer in BX) *
     SI = 0;
     DI = AX;
     while ((int16_t)SI < 0x4f) {
-        CX = call_far_function(crt_getc, 1, DI);
+        CX = c_crt_getc(DI);
         BX = local_word(CURSOR);
         set_local_word(CURSOR, BX + 1);
         set_data_byte(BX, AL);
@@ -207,7 +207,7 @@ LIFTED_FAR(file_read_string) /* char *(FILE *stream in AX, char *buffer in BX) *
         if (!CX)
             break;
     }
-    call_far_function(crt_getc, 1, DI);
+    c_crt_getc(DI);
     AX = local_word(BUFFER);
     SI = POP();
     DI = POP();
@@ -225,9 +225,9 @@ LIFTED_FAR(file_write_string) /* void (FILE *stream in AX, char *string in BX) *
     do {
         AX = (uint16_t)(int8_t)data_byte(SI++);
         set_local_word(6, AX);
-        call_far_function(crt_putc, 2, AX, DI);
+        c_crt_putc(AX, DI);
     } while (local_word(6));
-    call_far_function(crt_putc, 2, 0x1a, DI);
+    c_crt_putc(0x1a, DI);
     SI = POP();
     DI = POP();
     frame_leave();
@@ -271,7 +271,7 @@ static void write_temp_file_body(void)
     } while (!SI);
     BX = data_byte(TEMP_FILE_SLOT);
     set_data_byte((uint16_t)(TEMP_FILE_SLOTS_USED + BX), 0xff);
-    DI = call_far_function(crt_fopen, 2, local_address(NAME), TEMP_FILE_WRITE_MODE);
+    DI = c_crt_fopen(local_address(NAME), TEMP_FILE_WRITE_MODE);
     if (!DI)
         goto close;
     for (SI = 0; (int16_t)frame_arg(0) > (int16_t)SI; SI++) {
@@ -291,7 +291,7 @@ static void write_temp_file_body(void)
     set_local_word(RESULT, data_byte(TEMP_FILE_SLOT));
 close:
     if (DI)
-        call_far_function(crt_fclose, 1, DI);
+        c_crt_fclose(DI);
     AX = local_word(RESULT);
 }
 
@@ -316,7 +316,7 @@ static void read_temp_file_body(void)
 {
     enum { NAME = 0x2a, KEEP = 0x2c, SLOT = 0x2e, SURFACE = 0x30, STREAM = 2 };
     temp_file_name(NAME, local_word(SLOT));
-    DI = call_far_function(crt_fopen, 2, local_address(NAME), TEMP_FILE_READ_MODE);
+    DI = c_crt_fopen(local_address(NAME), TEMP_FILE_READ_MODE);
     if (!DI)
         return;
     for (SI = 0; (int16_t)frame_arg(0) > (int16_t)SI; SI++) {
@@ -331,11 +331,11 @@ static void read_temp_file_body(void)
             break;
         hd_unstash(local_word(SLOT), SI, &mem[LIN(segment, offset)], (int16_t)frame_arg(1));
     }
-    call_far_function(crt_fclose, 1, DI);
+    c_crt_fclose(DI);
     if (!local_word(KEEP)) {
         BX = local_word(SLOT);
         set_data_byte((uint16_t)(TEMP_FILE_SLOTS_USED + BX), 0);
-        call_far_function(crt_remove, 1, local_address(NAME));
+        c_crt_remove(local_address(NAME));
     }
 }
 

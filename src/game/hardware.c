@@ -172,12 +172,12 @@ LIFTED_FAR_POPPING(palette_load, 4) /* int (char *name in BX; char far *palette)
     int16_t failed = 1;
     BX = READ_BINARY_MODE;
     uint16_t file = call_far_function_popping(game_file_open, 2, name, DS);
-    if (file && CALLF(crt_fread, local_address(BUFFER), 0x300, 1, file)) {
+    if (file && c_crt_fread(local_address(BUFFER), 0x300, 1, file)) {
         c_crt_far_memcpy(far_pointer(frame_arg(1), frame_arg(0)), far_pointer(SS, local_address(BUFFER)), 0x300);
         failed = 0;
     }
     if (file)
-        CALLF(crt_fclose, file);
+        c_crt_fclose(file);
     SI = POP();
     frame_leave();
     result_word(U16(failed));
@@ -255,9 +255,9 @@ LIFTED_FAR(palette_cycles_load) /* void (void) */
     BX = CYCLES_FILE_MODE;
     uint16_t file = call_far_function_popping(game_file_open, 2, CYCLES_FILE_NAME, DS);
     if (file)
-        CALLF(crt_fread, PALETTE_CYCLES, 0x22, 1, file);
+        c_crt_fread(PALETTE_CYCLES, 0x22, 1, file);
     if (file)
-        CALLF(crt_fclose, file);
+        c_crt_fclose(file);
     frame_leave();
     result_none();
 }
@@ -331,14 +331,14 @@ LIFTED_FAR_UNCHECKED_POPPING(sound_initialize, 0xc) /* int (char letter in AX, i
 LIFTED_FAR(debug_log) /* void (int a, int b, int c, char *text) */
 {
     frame_enter(2);
-    uint16_t file = data_byte(DEBUG_LOG_OPENED) == 0 ? CALLF(crt_fopen, DEBUG_LOG_NAME, DEBUG_LOG_CREATE_MODE)
-                                                     : CALLF(crt_fopen, DEBUG_LOG_NAME_AGAIN, DEBUG_LOG_APPEND_MODE);
+    uint16_t file = data_byte(DEBUG_LOG_OPENED) == 0 ? c_crt_fopen(DEBUG_LOG_NAME, DEBUG_LOG_CREATE_MODE)
+                                                     : c_crt_fopen(DEBUG_LOG_NAME_AGAIN, DEBUG_LOG_APPEND_MODE);
     if (file) {
         set_data_byte(DEBUG_LOG_OPENED, 1);
         CALLF(crt_fprintf, file, DEBUG_LOG_FORMAT, frame_arg(0), frame_arg(1), frame_arg(2), frame_arg(3));
     }
     if (file)
-        CALLF(crt_fclose, file);
+        c_crt_fclose(file);
     frame_leave();
     result_none();
 }

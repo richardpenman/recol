@@ -118,17 +118,17 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
     save_si_di();
     uint16_t name = frame_arg(0);
     uint16_t status = data_word(MAP_LARGE) ? SAVE_NO_MEMORY : SAVE_FAILED;
-    uint16_t stream = CF(crt_fopen, name, FILE_MODE_WRITE);
+    uint16_t stream = c_crt_fopen(name, FILE_MODE_WRITE);
     if (stream) {
         AX = stream;
         BX = SAVE_FILE_SIGNATURE;
         CF0(file_write_string);
         set_local_word(VERSION, data_word(SAVE_VERSION));
-        if (!CF(crt_fwrite, local_address(VERSION), 2, 1, stream))
+        if (!c_crt_fwrite(local_address(VERSION), 2, 1, stream))
             goto close;
         for (int i = 0; i < (int)(sizeof SAVED_BLOCKS / sizeof SAVED_BLOCKS[0]); i++)
             if ((!SAVED_BLOCKS[i].count || data_word(SAVED_BLOCKS[i].count)) &&
-                !CF(crt_fwrite, SAVED_BLOCKS[i].address, block_size(i), 1, stream))
+                !c_crt_fwrite(SAVED_BLOCKS[i].address, block_size(i), 1, stream))
                 goto close;
         for (int i = 0; i < 4; i++)
             if (!far_block(file_write_far_block, stream, data_far_pointer(MAP_LAYERS[i]),
@@ -146,9 +146,9 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
             goto close;
         status = SAVE_OK;
     close:
-        CF(crt_fclose, stream);
+        c_crt_fclose(stream);
         if (status)
-            CF(crt_remove, name);
+            c_crt_remove(name);
     }
     restore_si_di();
     frame_leave();
@@ -166,13 +166,13 @@ static int check_save_file(uint16_t stream, uint16_t signature, uint16_t version
         return -1;
     if (c_crt_strcmp(SAVE_FILE_SIGNATURE, signature))
         return LOAD_NOT_A_SAVE;
-    if (!CF(crt_fread, version, 2, 1, stream))
+    if (!c_crt_fread(version, 2, 1, stream))
         return -1;
     if ((int16_t)RW(SS, version) > (int16_t)data_word(SAVE_VERSION))
         return LOAD_NOT_A_SAVE;
     if ((int16_t)RW(SS, version) < (int16_t)data_word(SAVE_VERSION))
         return LOAD_OLD_VERSION;
-    if (!CF(crt_fread, size, 4, 1, stream))
+    if (!c_crt_fread(size, 4, 1, stream))
         return -1;
     return 0;
 }
@@ -185,7 +185,7 @@ LIFTED_FAR(save_file_read_header) /* int (char *name, char *header, char *player
     frame_enter(0x5a);
     save_si_di();
     uint16_t status = data_word(MAP_LARGE) ? LOAD_NO_MEMORY : LOAD_FAILED;
-    uint16_t stream = CF(crt_fopen, frame_arg(0), FILE_MODE_READ);
+    uint16_t stream = c_crt_fopen(frame_arg(0), FILE_MODE_READ);
     if (stream) {
         int checked = check_save_file(stream, local_address(SIGNATURE), local_address(VERSION), local_address(SIZE));
         if (checked > 0)
@@ -200,13 +200,13 @@ LIFTED_FAR(save_file_read_header) /* int (char *name, char *header, char *player
             status = LOAD_WRONG_SIZE;
             goto close;
         }
-        if (!CF(crt_fread, frame_arg(1), GAME_HEADER_SIZE, 1, stream))
+        if (!c_crt_fread(frame_arg(1), GAME_HEADER_SIZE, 1, stream))
             goto close;
-        if (frame_arg(2) && !CF(crt_fread, frame_arg(2), PLAYERS_SIZE, 1, stream))
+        if (frame_arg(2) && !c_crt_fread(frame_arg(2), PLAYERS_SIZE, 1, stream))
             goto close;
         status = 0;
     close:
-        CF(crt_fclose, stream);
+        c_crt_fclose(stream);
     }
     restore_si_di();
     frame_leave();
@@ -228,7 +228,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
     set_local_word(ALLOCATED, 0);
     if (data_word(MAP_LARGE))
         set_local_word(STATUS, LOAD_NO_MEMORY);
-    set_local_word(STREAM, CF(crt_fopen, frame_arg(0), FILE_MODE_READ_2));
+    set_local_word(STREAM, c_crt_fopen(frame_arg(0), FILE_MODE_READ_2));
     uint16_t stream = local_word(STREAM);
     if (!stream)
         goto end;
@@ -258,7 +258,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
     c_crt_memcpy(MAP_WIDTH, local_address(SIZE), 4);
     for (int i = 1; i < (int)(sizeof SAVED_BLOCKS / sizeof SAVED_BLOCKS[0]); i++)     /* (the size: read) */
         if ((!SAVED_BLOCKS[i].count || data_word(SAVED_BLOCKS[i].count)) &&
-            !CF(crt_fread, SAVED_BLOCKS[i].address, block_size(i), 1, stream))
+            !c_crt_fread(SAVED_BLOCKS[i].address, block_size(i), 1, stream))
             goto end;
     for (int i = 0; i < 4; i++)
         if (!far_block(file_read_far_block, stream, data_far_pointer(MAP_LAYERS[i]),
@@ -294,7 +294,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
     set_local_word(STATUS, LOAD_OK);
 end:
     if (local_word(STREAM))
-        CF(crt_fclose, local_word(STREAM));
+        c_crt_fclose(local_word(STREAM));
     if (local_word(ALLOCATED) && local_word(STATUS)) {
         free_memory(data_far_pointer(MAP_TERRAIN_LAYER));
         free_memory(data_far_pointer(MAP_FLAGS_LAYER));
@@ -522,10 +522,10 @@ LIFTED_FAR_UNCHECKED(file_choose_dialog) /* int (char *file, char *section, char
     set_local_word(REPEAT, 0);
     /* the files */
     int16_t files = 0;
-    if (!CF(crt_dos_findfirst, pattern, 0, local_address(FOUND)))
+    if (!c_crt_dos_findfirst(pattern, 0, local_address(FOUND)))
         do
             files++;
-        while (!CF(crt_dos_findnext, local_address(FOUND)));
+        while (!c_crt_dos_findnext(local_address(FOUND)));
     if (files) {
         set_local_word(PAGES, (files + 9) / 10);
         do {
@@ -534,7 +534,7 @@ LIFTED_FAR_UNCHECKED(file_choose_dialog) /* int (char *file, char *section, char
             int16_t first = (int16_t)(local_int(PAGE) * PER_PAGE);
             set_local_word(LAST, first + 9);
             int16_t count = 0;
-            if (!CF(crt_dos_findfirst, pattern, 0, local_address(FOUND))) {
+            if (!c_crt_dos_findfirst(pattern, 0, local_address(FOUND))) {
                 set_local_word(FIRST, first);
                 int16_t index = -1;
                 do {
@@ -543,7 +543,7 @@ LIFTED_FAR_UNCHECKED(file_choose_dialog) /* int (char *file, char *section, char
                         c_crt_strcpy(U(local_address(NAMES) + count * NAME_SIZE), local_address(FOUND_NAME));
                         count++;
                     }
-                } while (!CF(crt_dos_findnext, local_address(FOUND)) && count < PER_PAGE);
+                } while (!c_crt_dos_findnext(local_address(FOUND)) && count < PER_PAGE);
             }
             if (!count) {
                 set_local_word(REPEAT, 0);

@@ -53,7 +53,7 @@ static void madspack_open_body(void)
         int ok;
         if (reading) {
             uint16_t position = (uint16_t)(BP - POSITION);
-            call_far_function(crt_fgetpos, 2, stream, position);
+            c_crt_fgetpos(stream, position);
             AX = MADSPACK_HEADER_FIRST_BYTES;
             DX = 0;
             BX = stream;
@@ -74,7 +74,7 @@ static void madspack_open_body(void)
                 at += MADSPACK_HEADER_SIZE;
                 WW(SS, position, (uint16_t)at);
                 WW(SS, (uint16_t)(position + 2), (uint16_t)(at >> 16));
-                call_far_function(crt_fsetpos, 2, far_word(file, MADSPACK_FILE), position);
+                c_crt_fsetpos(far_word(file, MADSPACK_FILE), position);
                 set_far_long(file, MADSPACK_TOTAL_SIZE, 0);
                 int16_t count = (int16_t)far_word(file, MADSPACK_ENTRY_COUNT);
                 for (int16_t i = 0; i < count; i++)
@@ -105,7 +105,7 @@ static void madspack_open_body(void)
         }
     }
     if (failed && far_word(file, MADSPACK_FILE))
-        call_far_function(crt_fclose, 1, far_word(file, MADSPACK_FILE));
+        c_crt_fclose(far_word(file, MADSPACK_FILE));
     AX = failed;
 }
 
@@ -331,7 +331,7 @@ static void madspack_read_body(void)
             uint16_t position = (uint16_t)(BP - POSITION);
             WW(SS, (uint16_t)(BP - FILE_COPY), file.offset);
             WW(SS, (uint16_t)(BP - FILE_COPY + 2), file.segment);
-            call_far_function(crt_fgetpos, 2, far_word(file, MADSPACK_FILE), position);
+            c_crt_fgetpos(far_word(file, MADSPACK_FILE), position);
             AX = method;
             DX = 1;
             BX = 0;
@@ -340,7 +340,7 @@ static void madspack_read_body(void)
             read = AX | (uint32_t)DX << 16;
             if (method == 1) {
                 uint32_t after = packed_size + (RW(SS, position) | (uint32_t)RW(SS, (uint16_t)(position + 2)) << 16);
-                call_far_function(crt_fseek, 4, far_word(file, MADSPACK_FILE), (uint16_t)after, (uint16_t)(after >> 16), 0);
+                c_crt_fseek(far_word(file, MADSPACK_FILE), ((uint32_t)(uint16_t)((uint16_t)(after >> 16)) << 16 | (uint16_t)((uint16_t)after)), 0);
             }
         }
     }
