@@ -4,6 +4,7 @@
  * 1 the FAB compression) and the direction. */
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 /* Calls the procedure at the far pointer stored at `at` with the arguments, as the original's
  * `lcall [at]`: what it pops (if anything) stays popped, the caller restores SP. */
@@ -35,7 +36,7 @@ LIFTED_FAR_POPPING(madspack_close, 4) /* int (MadspackFile far *file) */
             set_far_long(file, MADSPACK_POSITION, 0);
         } else {
             if (!far_word(file, MADSPACK_READ_ONLY)) {
-                call_far_function(crt_rewind, 1, far_word(file, MADSPACK_FILE));
+                c_crt_rewind(far_word(file, MADSPACK_FILE));
                 AX = MADSPACK_HEADER_SIZE;
                 DX = 0;
                 BX = far_word(file, MADSPACK_FILE);
@@ -43,7 +44,7 @@ LIFTED_FAR_POPPING(madspack_close, 4) /* int (MadspackFile far *file) */
                                           file.segment);
                 failed = !(AX | DX);
             }
-            call_far_function(crt_fclose, 1, far_word(file, MADSPACK_FILE));
+            c_crt_fclose(far_word(file, MADSPACK_FILE));
         }
     }
     set_far_word(file, MADSPACK_OPEN, 0);
@@ -161,13 +162,11 @@ LIFTED_FAR_POPPING(file_write_far_block, 8) /* long (long size in DX:AX, FILE *s
         return;
     }
     if (!(data_byte((uint16_t)(stream + FILE_FLAGS)) & FILE_BUFFERED))
-        call_far_function(crt_setbuf, 2, stream, 0);
+        c_crt_setbuf(stream, 0);
     uint32_t count = arg_far(0) | (uint32_t)arg_far(1) << 16;
     uint32_t total = size;
     if (count != 1) {
-        call_far_function_popping(crt_long_multiply, 4, (uint16_t)size, (uint16_t)(size >> 16), (uint16_t)count,
-                                  (uint16_t)(count >> 16));
-        total = AX | (uint32_t)DX << 16;
+        total = (uint32_t)c_crt_long_multiply((int32_t)size, (int32_t)count);
     }
     uint32_t written = 0, requested = 0;
     uint16_t entry = SP;
@@ -180,8 +179,7 @@ LIFTED_FAR_POPPING(file_write_far_block, 8) /* long (long size in DX:AX, FILE *s
             if (left >> 16 > 0 || (left >> 16 == 0 && (uint16_t)left > PIECE))
                 piece = PIECE;
             int8_t handle = (int8_t)data_byte((uint16_t)(stream + FILE_HANDLE));
-            if (call_far_function(crt_dos_write, 5, (uint16_t)(int16_t)handle, RW(SS, (uint16_t)(entry + 4 + 2 * ARG_BUFFER)),
-                                  RW(SS, (uint16_t)(entry + 6 + 2 * ARG_BUFFER)), piece, done_at))
+            if (c_crt_dos_write((uint16_t)(int16_t)handle, far_pointer(RW(SS, (uint16_t)(entry + 6 + 2 * ARG_BUFFER)), RW(SS, (uint16_t)(entry + 4 + 2 * ARG_BUFFER))), piece, done_at))
                 break;
             uint16_t done = RW(SS, done_at);
             written += done;
@@ -197,7 +195,6 @@ LIFTED_FAR_POPPING(file_write_far_block, 8) /* long (long size in DX:AX, FILE *s
         return_long(1);
         return;
     }
-    call_far_function_popping(crt_long_divide, 4, (uint16_t)written, (uint16_t)(written >> 16), (uint16_t)size,
-                              (uint16_t)(size >> 16));
+    c_crt_long_divide((int32_t)written, (int32_t)size);
     lift_result_long = 1;
 }

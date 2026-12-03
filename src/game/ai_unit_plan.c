@@ -236,9 +236,9 @@ static int16_t plan(void)
             goto L_589e;
         }
     }
-    V(0x40) = (int16_t)CALLF(ai_goal_priority, U16(NATION), U16(X), U16(Y), 6);
+    V(0x40) = (int16_t)c_ai_goal_priority(NATION, X, Y, 6);
     if (V(0x68))
-        CALLF(ai_local_goals_clear_near, U16(NATION), 6, U16(X), U16(Y), 0);
+        c_ai_local_goals_clear_near(NATION, 6, X, Y, 0);
 L_2947:
     if (V(0xac))
         goto_debug(0x1752, 0, 0, 0);     /* "AI5" */
@@ -410,7 +410,7 @@ L_2e10:
             set_goto(UNIT, '2', (uint8_t)V(0x4c), (uint8_t)V(0x5c));
             goto L_5a78;
         }
-        CALLF(ai_local_goal_add, U16(NATION), U16(X + direction_dx(DIRECTION)), U16(Y + direction_dy(DIRECTION)), 6, 2);
+        c_ai_local_goal_add(NATION, X + direction_dx(DIRECTION), Y + direction_dy(DIRECTION), 6, 2);
     }
 L_2e70:
     if (V(0xac))
@@ -653,8 +653,8 @@ L_3558:
     CALLF(unit_stack_move_to, U16(UNIT), U16(X), U16(Y));
     if (V(0xac))
         goto_debug(0x1764, 0, 0, 0);     /* "b" */
-    V(0x64) = (int16_t)CALLF(ai_goal_priority, U16(NATION), U16(X), U16(Y), 7);
-    V(0xea) = (int16_t)CALLF(ai_goal_priority, U16(NATION), U16(X), U16(Y), 1);
+    V(0x64) = (int16_t)c_ai_goal_priority(NATION, X, Y, 7);
+    V(0xea) = (int16_t)c_ai_goal_priority(NATION, X, Y, 1);
     V(0x66) = (int16_t)CALLF(unit_stack_find_settler, U16(UNIT));
     if (V(0x66) >= 0) {
         r = (int16_t)CALLF(ai_unit_colony_founding_modifier, U16(NATION), U16(V(0x66)), 0xffff);
@@ -747,9 +747,9 @@ L_37a8:
             V(0x9a) |= 0x10;
     }
     if (V(0x46)) {
-        if (CALLF(ai_goal_priority, U16(NATION), U16(X), U16(Y), 7))
+        if (c_ai_goal_priority(NATION, X, Y, 7))
             V(0x9a) |= 0x10;
-        if (CALLF(ai_goal_priority, U16(NATION), U16(X), U16(Y), 1))
+        if (c_ai_goal_priority(NATION, X, Y, 1))
             V(0x9a) |= 0x10;
         if (data_word(AI_REGIONS_TO_TAKE) & (uint16_t)(1u << (V(0x5e) & 0x1f)))
             V(0x9a) |= 0x10;
@@ -1580,13 +1580,13 @@ L_54f5:
         goto L_5888;
     }
     if ((unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_AI_ROLES) & 1) && V(0x2c) != 0) {
-        V(0x40) = (int16_t)CALLF(ai_goal_priority, U16(NATION), U16(X), U16(Y), 0);
+        V(0x40) = (int16_t)c_ai_goal_priority(NATION, X, Y, 0);
         if (V(0x40) != 0 && V(0x40) <= 4 && (int16_t)CALLF(unit_stack_total, U16(UNIT), STACK_UNITS) < 2) {
             set_unit_byte(UNIT, UNIT_AI_PLAN, 'B');
             goto L_5899;
         }
     }
-    if ((unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_AI_ROLES) & 4) && CALLF(ai_goal_priority, U16(NATION), U16(X), U16(Y), 2) &&
+    if ((unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_AI_ROLES) & 4) && c_ai_goal_priority(NATION, X, Y, 2) &&
         (int16_t)CALLF(unit_stack_total, U16(UNIT), STACK_UNITS) < 2) {
         set_unit_byte(UNIT, UNIT_AI_PLAN, 'e');
         goto L_5899;

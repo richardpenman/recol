@@ -22,7 +22,7 @@ static void tile_location(uint16_t text, uint16_t x, uint16_t y, uint16_t nation
     int16_t colony = (int16_t)CALLF(colony_at, x, y);
     set_data_word(SELECTED_COLONY, U16(colony));
     if (colony >= 0) {
-        CALLF(crt_strcpy, text, U16(COLONIES + colony * COLONY_SIZE + COLONY_NAME));
+        c_crt_strcpy(text, COLONIES + colony * COLONY_SIZE + COLONY_NAME);
         return;
     }
     CALLF(text_append_open_parenthesis, text);

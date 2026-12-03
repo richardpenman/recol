@@ -30,8 +30,8 @@ LIFTED_FAR_UNCHECKED(voyage_step) /* int (void) */
             call_far_function(voyage_show_frame, 1, data_word(VOYAGE_FRAME));
         }
     }
-    if (call_far_function(key_available, 0)) {
-        uint16_t key = call_far_function(key_read, 0);
+    if (c_key_available()) {
+        uint16_t key = c_key_read();
         call_far_function(keyboard_flush, 0);
         set_data_word(VOYAGE_DONE, 1);
         if (key == KEY_ALT_X || key == KEY_ALT_Q)

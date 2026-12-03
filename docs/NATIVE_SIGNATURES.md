@@ -48,10 +48,40 @@ So a function has three names: `NAME_native` (its C), `NAME` (its entry, the nam
 `c_NAME` (the typed call).
 
 The types: arguments `int16_t`, `uint16_t` (a word; a near pointer is a `uint16_t`), `int32_t`,
-`uint32_t` (two words, the low first) and `FarPointer` (offset, then segment); results `void`,
-`int16_t`, `uint16_t`, `int8_t`, `uint8_t` (a `char`: the check compares AL only), `int32_t`,
-`uint32_t` (DX:AX) and `FarPointer` (DX:AX). The signature is on one line; `native_glue.py`
-refuses a `NATIVE_` line it does not understand.
+`uint32_t` (two words, the low first), `FarPointer` (offset, then segment) and `Surface` (a
+surface record passed by value: its four words, height, width, the pixels' offset and segment;
+`surface_record(DS, record)` or `surface_words(...)` make one); results `void`, `int16_t`,
+`uint16_t`, `int8_t`, `uint8_t` (a `char`: the check compares AL only), `int32_t`, `uint32_t`
+(DX:AX) and `FarPointer` (DX:AX). The signature is on one line; `native_glue.py` refuses a
+`NATIVE_` line it does not understand.
+
+### Arguments in registers
+
+The program's assembly routines take their first arguments in registers (and many remove their
+stack arguments themselves, `retf n`). Their kind names the registers, in the order of the first
+parameters; the others are on the stack:
+
+```c
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t fill_rectangle_native(int16_t x, int16_t y, int16_t width,
+                                                               uint16_t colour, int16_t height, Surface surface)
+NATIVE_FAR_REGISTERS(AX) uint16_t key_alt_to_letter_native(uint16_t key)
+NATIVE_FAR_POPPING() int32_t crt_long_divide_native(int32_t dividend, int32_t divisor)
+```
+
+`_REGISTERS(...)`: the caller removes the stack arguments (entry `LIFTED_FAR`); `_POPPING(...)`:
+the function does (entry `LIFTED_FAR_POPPING(name, n)`, n the stack arguments' bytes), with no
+register or more. (`NATIVE_NEAR_...` and `..._UNCHECKED_...` likewise.) The registers are AX, BX,
+CX, DX, SI and DI; a `uint8_t` one is its low byte only (AL...), for the callers that set only
+that. The entry reads the registers into the parameters; `c_NAME` sets them (as the original's
+callers did) before it calls `NAME_native` or the entry, so the registers are as before in both
+paths. `native_callers.py` takes the register assignments just before such a call as its
+arguments.
+
+A native function may still use the call's frame on the emulated stack, which `c_NAME` makes as
+the original's call did (`SP` is the same in both paths): the uninitialised words below it, and
+the arguments some functions write back in place where no caller reads them again (the clipped
+height of `fill_rectangle`, the top row of `sprite_draw_scaled`, the magnitudes of
+`crt_long_divide`, the mode pointer of `crt_openfile`), each with a comment.
 
 ### What `c_NAME` does
 
@@ -158,8 +188,11 @@ What is left as it is for now (the entry stays a `LIFTED_` macro written by hand
 - functions that write their arguments in place, which the caller's stack then holds
   (`set_arg_far`: `map_offset_within_radius`, `terrain_type_shown`, `tribe_select`,
   `village_select`), until the stack below `SP` no longer matters (the frame above);
-- functions with arguments in registers (the `_POPPING` kinds: `screen_show_rectangle`,
-  `error_report`, ...), which need a `NATIVE_` kind that reads AX, DX, BX into parameters;
+- register routines whose results are not in AX/DX (the carry flag, ES:DI, SI: `vga_pixel_address`,
+  the near heap's routines of `crt_io.c`), or which read their arguments from their caller's
+  frame through BP (`crt_output_*`);
+- variadic functions whose callers push different counts (`crt_sprintf`, `crt_printf`,
+  `crt_fprintf`; `crt_sopen` keeps one caller through the machine, which passes three words);
 - `LIFTED_FAR_CHECKED_WHEN` (the condition looks at `arg_far`) and `LIFTED_INTERRUPT`;
 - calls that push more words than the signature has (two callers of `random_seed` push a long):
   they keep calling through the machine, which still works (the entry is there).
@@ -189,12 +222,12 @@ its C makes direct calls only, and its callers' conversion removes the most call
 machine. `python tools/native_progress.py --order` lists the files still to convert: first those
 whose callees (the functions of `re/names.txt` they name that other files define) are all native,
 then by the number of callees still to convert; among equals the most called first. After the
-first slice:
+second slice (1 and 2 below done but for the functions listed above as left for now):
 
 | order | files | why |
 |---|---|---|
-| 1 | `draw.c`, `keyboard.c`, `sound_driver.c`, `ai_goals.c`, `sort.c`, `system.c` | no callees left |
-| 2 | `crt.c` (40 functions, 448 calls in), `sound.c`, `crt_io.c`, `timer.c`, `vga.c` | the C library and the machine: leaves of almost everything |
+| 1 | `draw.c`, `keyboard.c`, `sound_driver.c`, `ai_goals.c`, `sort.c`, `system.c` | no callees left (done) |
+| 2 | `crt.c`, `sound.c`, `crt_io.c`, `timer.c`, `vga.c` | the C library and the machine (done) |
 | 3 | `text.c` (450 calls in), `messages.c`, `strings.c`, `input.c`, `mouse.c`, `screen.c` | the text and the screen, once the C library is native |
 | 4 | `units.c`, `colonies.c`, `europe.c`, `tribes.c`, ... | the game's records |
 | 5 | the screens, the AI's turns, `independence.c`, `ai_colony_plan.c` | the callers at the top, last |
@@ -222,15 +255,28 @@ with the counts at the commit before the first conversion (`1016b74`) and the pe
 since. `--files` gives each file's counts. (Macros that hide a reference, such as a file's own
 `L(offset)` for `local_int`, count once, at their definition.)
 
-| | before (`1016b74`) | after the first slice |
-|---|---|---|
-| functions native | 0 of 1,334 | 70 (5.2%) |
-| registers | 9,610 | 9,509 (1.1% removed) |
-| stack | 8,611 | 8,476 (1.6% removed) |
-| calls | 5,852 | 4,898 (16.3% removed) |
-| all | 24,073 | 22,883 (4.9% removed) |
+| | before (`1016b74`) | after the first slice | after the second |
+|---|---|---|---|
+| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) |
+| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) |
+| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) |
+| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) |
+| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) |
 
 The first slice: `map.c` (40 of its 42 functions: the map's layers, the tiles' nations, regions
 and terrain, the view's layout and clipping), `distances.c` (5), `nations.c` (20 of 22: relations,
 names, gold) and `numbers.c` (5: `random_between`, `clamp`, the seeds), and their callers in all of
 `src/game` (some 950 calls through the machine became direct C calls).
+
+The second slice (164 functions; some 840 calls through the machine became direct C calls), with
+the register kinds and the `Surface` type: `draw.c` (all 26: rectangles, lines, copies, sprites,
+terrain tiles, text, the VGA copy), `keyboard.c` (4), `sound_driver.c` (13), `ai_goals.c` (12),
+`sort.c` (2), `system.c` (6), `crt.c` (39 of 40: strings, memory, numbers, the long arithmetic),
+`sound.c` (6), `crt_io.c` (43 of 66: the files and streams, the near heap's entries), `timer.c` (5
+of 9) and `vga.c` (8 of 9). Left in them: `crt_divide_error_handler` and `timer_interrupt`
+(interrupts), `clock_ticks`, `bios_timer_ticks` and `timer_ticks` (`LIFTED_FAR_CHECKED_WHEN`),
+`vga_pixel_address` (its result in ES:DI), and in `crt_io.c` the register routines with results
+in the carry flag or SI (the near heap's, `crt_dos_map_error`, `crt_write_flush`,
+`crt_sopen_attribute`, `crt_malloc_or_exit`, `crt_call_far_pointer_table`, `crt_chkstk`), those
+that work in their caller's frame (`crt_output_*`, `crt_output`) and the variadic `crt_sprintf`,
+`crt_printf` and `crt_fprintf`.

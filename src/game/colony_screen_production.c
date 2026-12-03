@@ -22,10 +22,10 @@ LIFTED_FAR(production_menu_add_line) /* void (Message far *menu, int item) */
         int16_t kind = (int16_t)call_far_function(production_decode, 2, (uint16_t)item, 0);
         int16_t cost = (int16_t)call_far_function(production_cost, 2, (uint16_t)item, tools_pointer);
         call_far_function(production_name, 1, (uint16_t)item);
-        call_far_function(crt_far_strcpy, 4, text, SS, AX, DX);
-        call_far_function(crt_strupr, 1, text);
+        c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
+        c_crt_strupr(text);
         call_far_function(text_append_space, 1, text);
-        call_far_function(crt_strcat, 2, text, PRODUCTION_MENU_SEPARATOR);
+        c_crt_strcat(text, PRODUCTION_MENU_SEPARATOR);
         call_far_function(text_append_open_parenthesis, 1, text);
         int16_t left = (int16_t)(cost - data_word((uint16_t)(selected_colony() + COLONY_HAMMERS)));
         if (left < 0)
@@ -177,7 +177,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
             if (data_word((uint16_t)(record + COLONY_HAMMERS)) == 0)
                 price = (int16_t)(price << 1);
             call_far_function(production_name, 1, (uint16_t)(int8_t)data_byte((uint16_t)(record + COLONY_PRODUCING)));
-            call_far_function(crt_far_strcpy, 4, MESSAGE_STRINGS, DS, AX, DX);
+            c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(DX, AX));
             int32_t long_price = price;
             set_data_word(MESSAGE_NUMBERS, (uint16_t)long_price);
             set_data_word(MESSAGE_NUMBERS + 2, (uint16_t)((uint32_t)long_price >> 16));

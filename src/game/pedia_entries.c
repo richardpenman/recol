@@ -13,14 +13,9 @@
 LIFTED_FAR(screen_draw_wood_panel) /* void (void) */
 {
     if (call_far_function(picture_load_into_surface, 6, WOOD_PANEL_PICTURE, SURFACE_ARGS(SCREEN_SURFACE), 0)) {
-        AX = (uint16_t)((AX & 0xff00) | 8);
-        call_far_function_popping(surface_fill, 4, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_fill(8, surface_record(DS, SCREEN_SURFACE));
     }
-    AX = 0;
-    DX = 0;
-    BX = 0x140;
-    call_far_function_popping(surface_copy_rectangle, 9, 0xc8, SURFACE_ARGS(BACKGROUND_SURFACE),
-                              SURFACE_ARGS(SCREEN_SURFACE));
+    c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, BACKGROUND_SURFACE), surface_record(DS, SCREEN_SURFACE));
 }
 
 /* Appends the category's name (line `kind` of PEDIA.TXT's @PEDIA section). */
@@ -28,7 +23,7 @@ LIFTED_FAR(pedia_append_text) /* char * (char *text, int kind) */
 {
     pedia_frame_enter(0);
     call_far_function(text_file_read_section_line, 3, PEDIA_TEXT_FILE, PEDIA_TEXT_SECTION, RW(SS, (uint16_t)(BP + 8)));
-    call_far_function(crt_strcat, 2, RW(SS, (uint16_t)(BP + 6)), TEXT_FILE_LINE);
+    c_crt_strcat(RW(SS, (uint16_t)(BP + 6)), TEXT_FILE_LINE);
     frame_leave();
 }
 
@@ -37,11 +32,7 @@ LIFTED_FAR(pedia_append_text) /* char * (char *text, int kind) */
 LIFTED_FAR(pedia_show_text) /* void (char *section) */
 {
     pedia_frame_enter(0);
-    AX = 0;
-    DX = 0;
-    BX = 0x140;
-    call_far_function_popping(surface_copy_rectangle, 9, 0xc8, SURFACE_ARGS(BACKGROUND_SURFACE),
-                              SURFACE_ARGS(SCREEN_SURFACE));
+    c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, BACKGROUND_SURFACE), surface_record(DS, SCREEN_SURFACE));
     call_far_function(message_next_without_box, 0);
     set_data_byte(MESSAGE_NEXT_FLAGS, (uint8_t)(data_byte(MESSAGE_NEXT_FLAGS) | 0x20));
     set_data_word(MESSAGE_FONT, data_word(TINY_FONT));
@@ -93,7 +84,7 @@ void pedia_show_page_text(uint16_t text)
 
 void pedia_show_page(uint16_t text, uint16_t section, uint16_t number, int16_t y, uint16_t name_index)
 {
-    call_far_function(crt_strcpy, 2, text, section);
+    c_crt_strcpy(text, section);
     append_number(text, number);
     set_data_word(MESSAGE_NEXT_Y, (uint16_t)y);
     call_far_function(message_set_table_string, 2, 0, name_index);

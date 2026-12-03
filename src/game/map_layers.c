@@ -126,7 +126,7 @@ LIFTED_FAR(map_load) /* int (void) */
         set_data_word(MAP_ERROR, MAP_ERROR_NOT_OPENED);
         goto close;
     }
-    if (!CF(crt_fread, MAP_WIDTH, 4, 1, local_word(OPEN_FILE)) || !CF(crt_fread, local_address(VERSION), 2, 1, local_word(OPEN_FILE))) {
+    if (!c_crt_fread(MAP_WIDTH, 4, 1, local_word(OPEN_FILE)) || !c_crt_fread(local_address(VERSION), 2, 1, local_word(OPEN_FILE))) {
         set_data_word(MAP_ERROR, MAP_ERROR_HEADER);
         goto close;
     }
@@ -152,7 +152,7 @@ LIFTED_FAR(map_load) /* int (void) */
     init_layer_surfaces();
 close:
     if (local_word(OPEN_FILE))
-        CF(crt_fclose, local_word(OPEN_FILE));
+        c_crt_fclose(local_word(OPEN_FILE));
     AX = local_word(RESULT);
     frame_leave();
 }
@@ -169,12 +169,12 @@ LIFTED_FAR(map_save) /* int (void) */
         set_data_word(MAP_ERROR, MAP_ERROR_NOT_OPENED);
         goto close;
     }
-    if (!CF(crt_fwrite, MAP_WIDTH, 4, 1, local_word(OPEN_FILE))) {
+    if (!c_crt_fwrite(MAP_WIDTH, 4, 1, local_word(OPEN_FILE))) {
         set_data_word(MAP_ERROR, MAP_ERROR_HEADER);
         goto close;
     }
     set_local_word(VERSION, data_word(MAP_VERSION));
-    if (!CF(crt_fwrite, local_address(VERSION), 2, 1, local_word(OPEN_FILE))) {
+    if (!c_crt_fwrite(local_address(VERSION), 2, 1, local_word(OPEN_FILE))) {
         set_data_word(MAP_ERROR, MAP_ERROR_HEADER);
         goto close;
     }
@@ -192,7 +192,7 @@ LIFTED_FAR(map_save) /* int (void) */
     set_data_word(MAP_ERROR, 0);
 close:
     if (local_word(OPEN_FILE))
-        CF(crt_fclose, local_word(OPEN_FILE));
+        c_crt_fclose(local_word(OPEN_FILE));
     AX = local_word(RESULT);
     frame_leave();
 }
@@ -208,9 +208,9 @@ LIFTED_FAR(map_create_empty) /* int (int width, int height) */
     if (!call_far_function(map_update_large_flag, 0)) {
         if (!data_word(MAP_LARGE)) {
             uint16_t bytes = data_word(MAP_TILE_COUNT);
-            CF(crt_far_memset, data_word(MAP_TERRAIN_LAYER), data_word(MAP_TERRAIN_LAYER + 2), MAP_EMPTY_TERRAIN, bytes);
-            CF(crt_far_memset, data_word(MAP_FLAGS_LAYER), data_word(MAP_FLAGS_LAYER + 2), 0, bytes);
-            CF(crt_far_memset, data_word(MAP_OCCUPATION_LAYER), data_word(MAP_OCCUPATION_LAYER + 2), 0, bytes);
+            c_crt_far_memset(data_far_pointer(MAP_TERRAIN_LAYER), MAP_EMPTY_TERRAIN, bytes);
+            c_crt_far_memset(data_far_pointer(MAP_FLAGS_LAYER), 0, bytes);
+            c_crt_far_memset(data_far_pointer(MAP_OCCUPATION_LAYER), 0, bytes);
         }
         result = 0;
         set_data_word(MAP_ERROR, 0);
@@ -233,7 +233,7 @@ LIFTED_FAR(map_load_size_and_allocate) /* int (int small in AX) */
         set_data_word(MAP_WIDTH, MAP_DEFAULT_WIDTH);
         set_data_word(MAP_HEIGHT, MAP_DEFAULT_HEIGHT);
         set_map_tile_count(MAP_DEFAULT_WIDTH * MAP_DEFAULT_HEIGHT);
-        if (local_word(SIZE_FILE) && CF(crt_fread, MAP_WIDTH, 4, 1, local_word(SIZE_FILE)))
+        if (local_word(SIZE_FILE) && c_crt_fread(MAP_WIDTH, 4, 1, local_word(SIZE_FILE)))
             count_map_tiles();
     }
     if (!call_far_function(map_update_large_flag, 0)) {
@@ -244,7 +244,7 @@ LIFTED_FAR(map_load_size_and_allocate) /* int (int small in AX) */
             set_local_word(RESULT, 0);
     }
     if (local_word(SIZE_FILE))
-        CF(crt_fclose, local_word(SIZE_FILE));
+        c_crt_fclose(local_word(SIZE_FILE));
     AX = local_word(RESULT);
     frame_leave();
 }

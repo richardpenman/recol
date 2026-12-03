@@ -34,19 +34,13 @@ static inline void show_rectangle(int16_t x, int16_t y, int16_t width, int16_t h
 
 static inline void outline_rectangle(int16_t left, int16_t top, int16_t right, int16_t bottom, uint8_t colour)
 {
-    AX = (uint16_t)left;
-    DX = (uint16_t)top;
-    BX = (uint16_t)right;
-    call_far_function_popping(draw_rectangle_outline, 6, colour, (uint16_t)bottom, SURFACE_ARGS(SCREEN_SURFACE));
+    c_draw_rectangle_outline(left, top, right, colour, bottom, surface_record(DS, SCREEN_SURFACE));
 }
 
 static inline void draw_sprite_on(uint16_t surface, uint16_t sheet_pointer, int16_t sprite, int16_t x, int16_t y)
 {
     FarPointer sheet = data_far_pointer(sheet_pointer);
-    AX = (uint16_t)sprite;
-    DX = (uint16_t)x;
-    BX = surface;
-    call_far_function_popping(sprite_draw, 3, (uint16_t)y, sheet.offset, sheet.segment);
+    c_sprite_draw(sprite, x, surface, y, sheet);
 }
 
 static inline void draw_icon_row(int16_t icon, int16_t count, int16_t x, int16_t y, int16_t width, int16_t spacing,

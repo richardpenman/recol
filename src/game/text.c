@@ -6,6 +6,7 @@
 
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 enum {
     STRING_TABLE_POINTER = 0x2d42,  /* far pointer to the table: NUL-separated strings */
@@ -69,11 +70,11 @@ LIFTED_FAR(string_table_create) /* (void far *block) */
 LIFTED_FAR(string_table_add) /* int (char far *string) */
 {
     uint16_t offset = arg_far(0), segment = arg_far(1);
-    uint16_t size = (uint16_t)(call_far_function(crt_far_strlen, 2, offset, segment) + 1);
+    uint16_t size = (uint16_t)(c_crt_far_strlen(far_pointer(segment, offset)) + 1);
     AX = size;
     DX = (int16_t)size < 0 ? 0xffff : 0;
     call_far_function_popping(arena_allocate, 2, STRING_TABLE_ARENA, DS);
-    call_far_function(crt_far_strcpy, 4, AX, DX, offset, segment);
+    c_crt_far_strcpy(far_pointer(DX, AX), far_pointer(segment, offset));
     AX = data_word(STRING_TABLE_USED);
     set_data_word(STRING_TABLE_USED, (uint16_t)(AX + 1));
 }
@@ -171,10 +172,7 @@ enum {
 /* font_set_colors(AX, DX, BX, one argument on the stack) */
 static void set_colors(uint16_t a, uint16_t d, uint16_t b, uint16_t stacked)
 {
-    AX = a;
-    DX = d;
-    BX = b;
-    call_far_function_popping(font_set_colors, 1, stacked);
+    c_font_set_colors(a, d, b, stacked);
 }
 
 /* The width of the string in the font, with no spacing between the letters. */
@@ -189,11 +187,7 @@ static int16_t text_width(FarPointer string, uint16_t font)
 static uint16_t draw(FarPointer string, uint16_t font, int16_t x, int16_t y)
 {
     FarPointer font_pointer = data_far_pointer(font);
-    AX = (uint16_t)x;
-    DX = (uint16_t)y;
-    BX = SCREEN_SURFACE;
-    return call_far_function_popping(font_draw_text, 5, 0, string.offset, string.segment, font_pointer.offset,
-                                     font_pointer.segment);
+    return c_font_draw_text(x, y, SCREEN_SURFACE, 0, string, font_pointer);
 }
 
 LIFTED_FAR(tiny_text_width) /* int (char far *string) */

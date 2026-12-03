@@ -13,17 +13,14 @@ LIFTED_FAR(report_load_background) /* void (int n) */
 {
     enum { NAME = 0x50, SAVED_CYCLING = 0x52, PALETTE = 0x352 };
     frame_enter(0x352);
-    CF(crt_strcpy, local_address(NAME), REPORT_PICTURE_NAME);
+    c_crt_strcpy(local_address(NAME), REPORT_PICTURE_NAME);
     append_number(local_address(NAME), frame_arg(0));
     if (CF(picture_load, local_address(NAME), SURFACE_ARGS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
-        AX = (uint16_t)((AX & 0xff00) | 0x22);
-        call_far_function_popping(surface_fill, 4, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_fill(0x22, surface_record(DS, SCREEN_SURFACE));
     } else {
         set_local_word(SAVED_CYCLING, data_word(PALETTE_CYCLING));
         set_data_word(PALETTE_CYCLING, 0);
-        AX = 0x98;
-        DX = 0x64;
-        call_far_function_popping(palette_write_range, 2, local_address(PALETTE), SS);
+        c_palette_write_range(0x98, 0x64, far_pointer(SS, local_address(PALETTE)));
         AX = local_word(SAVED_CYCLING);
         set_data_word(PALETTE_CYCLING, AX);
     }
@@ -41,10 +38,7 @@ LIFTED_FAR(report_draw_ok_button) /* void (int x, int y) */
     if (frame_arg(0) == 0xfffe)
         set_frame_arg(0, 0x11e);
     int16_t x = (int16_t)frame_arg(0), y = (int16_t)frame_arg(1);
-    AX = (uint16_t)x;
-    BX = (uint16_t)(x + 0x1d);
-    DX = (uint16_t)y;
-    call_far_function_popping(draw_rectangle_outline, 6, 0x77, (uint16_t)(y + 0xd), SURFACE_ARGS(SCREEN_SURFACE));
+    c_draw_rectangle_outline(x, y, (uint16_t)(x + 0x1d), 0x77, (uint16_t)(y + 0xd), surface_record(DS, SCREEN_SURFACE));
     set_frame_arg(1, (uint16_t)(y - ((tiny_font_height() >> 1) - 7)));
     draw_table_string_centred(data_word(LABEL_OK), (uint16_t)x, 0x1e, frame_arg(1), 0x92);
     frame_leave();
@@ -321,7 +315,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     uint8_t people = data_byte((uint16_t)(NATION_PEOPLE + nation));
     set_local_word(PEOPLE, people ? people : 1);
     int32_t product = (int32_t)(int16_t)local_word(PEOPLE) * (int16_t)data_word(REBEL_PERCENT);
-    set_local_word(REBELS, call_far_function_popping(crt_long_divide, 4, (uint16_t)product, (uint16_t)(product >> 16), 0x64, 0));
+    set_local_word(REBELS, c_crt_long_divide((int32_t)product, 0x64));
     set_local_word(TORIES, local_word(PEOPLE) - local_word(REBELS));
     text_clear(local_address(TEXT));
     append_table_string(local_address(TEXT), data_word(LABEL_REBEL));

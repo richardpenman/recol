@@ -616,7 +616,7 @@ static void native_unit_choose_direction_body(void)
         }
     }
     if (shown)
-        CALLF0(key_read);
+        c_key_read();
     set_unit_byte(unit, UNIT_AI_DIRECTION, (uint8_t)best_direction);
     if (best_direction == 8) {
         uint8_t orders = unit_byte(unit, UNIT_ORDERS);

@@ -258,10 +258,7 @@ static void cash_treasure(int16_t unit)
     if (rate > 50)
         rate = 50;
     int32_t tax_rate = rate;
-    uint16_t product_low = call_far_function_popping(crt_long_multiply, 4, U16(tax_rate), U16((uint32_t)tax_rate >> 16), gold, 0);
-    uint16_t product_high = DX;
-    call_far_function_popping(crt_long_divide, 4, product_low, product_high, 100, 0);
-    int32_t tax = (int32_t)((uint32_t)DX << 16 | AX);
+    int32_t tax = c_crt_long_divide(c_crt_long_multiply(tax_rate, gold), 100);
     CALLF(message_set_number, 1, U16(tax_rate), U16((uint32_t)tax_rate >> 16));
     uint32_t net = (uint16_t)(gold - (uint16_t)tax);
     CALLF(message_set_number, 2, U16(net), 0);
@@ -273,7 +270,7 @@ static void cash_treasure(int16_t unit)
     set_data_long((uint16_t)(record + EUROPEAN_NATION_TRADE_INCOME),
                      (int32_t)((uint32_t)data_long((uint16_t)(record + EUROPEAN_NATION_TRADE_INCOME)) + net));
     set_data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND), data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND)) + tax);
-    CALLF(music_play_track, TREASURE_MUSIC);
+    c_music_play_track(TREASURE_MUSIC);
     CALLF(message_show_with_advisor, LOOT_CASH_SECTION, 2);
     CALLF(unit_delete, U16(unit));
 }

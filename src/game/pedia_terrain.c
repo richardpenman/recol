@@ -26,7 +26,7 @@ static int16_t draw_yield(uint16_t text, int16_t job, uint8_t yield, int16_t x, 
     text_clear(text);
     text_spaces(text, 4);
     text_table_string(text, data_word(job <= 3 ? LABEL_PLOW : job < 8 ? LABEL_ROAD : LABEL_COAST));
-    call_far_function(crt_strcat, 2, text, PEDIA_SLASH);
+    c_crt_strcat(text, PEDIA_SLASH);
     text_table_string(text, data_word(LABEL_RIVER));
     text_call(text_append_colon, text);
     text_call(text_append_plus, text);
@@ -57,7 +57,7 @@ static int16_t draw_resource_bonus(uint16_t text, int16_t resource, int16_t job,
         text_call(text_append_plus, text);
         append_number(text, (uint16_t)bonus);
         if (job == 8 || job == 0) {
-            call_far_function(crt_strcat, 2, text, PEDIA_SLASH_2);
+            c_crt_strcat(text, PEDIA_SLASH_2);
             append_number(text, (uint16_t)(bonus << 1));
         }
     }
@@ -85,8 +85,7 @@ static void draw_phys0(int16_t sprite, int16_t x, int16_t y) { draw_sprite_on(SC
 static void draw_tile(int16_t tile, int16_t x, int16_t y)
 {
     FarPointer sheet = data_far_pointer(TERRAIN_SPRITES);
-    call_far_function(terrain_tile_draw, 6, sheet.offset, sheet.segment, (uint16_t)tile, SCREEN_SURFACE, (uint16_t)x,
-                      (uint16_t)y);
+    c_terrain_tile_draw(sheet, tile, SCREEN_SURFACE, x, y);
 }
 
 LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void (int terrain) */
@@ -106,7 +105,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void (int terrain) */
         text_call(text_append_space, name);
         text_table_string(name, data_word(OTHER_NAMES));
     }
-    call_far_function(crt_strcat, 2, text, name);
+    c_crt_strcat(text, name);
     y = (int16_t)(y + pedia_heading_close(text, 2, y) + 2);
 
     int16_t x = 7;
@@ -121,16 +120,8 @@ LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void (int terrain) */
         tile = 0x11;
     }
     int16_t resource = (int16_t)data_word((uint16_t)(TERRAIN_RESOURCES + 2 * terrain));
-    AX = (uint16_t)x;
-    DX = (uint16_t)y;
-    BX = (uint16_t)(x + 0x33);
-    call_far_function_popping(draw_rectangle_outline, 6, data_byte(FRAME_COLOR_OUTER), (uint16_t)(y + 0x33),
-                              SURFACE_ARGS(SCREEN_SURFACE));
-    AX = (uint16_t)(x + 1);
-    DX = (uint16_t)(y + 1);
-    BX = (uint16_t)(x + 0x32);
-    call_far_function_popping(draw_rectangle_outline, 6, data_byte(FRAME_COLOR_INNER), (uint16_t)(y + 0x32),
-                              SURFACE_ARGS(SCREEN_SURFACE));
+    c_draw_rectangle_outline(x, y, (uint16_t)(x + 0x33), data_byte(FRAME_COLOR_OUTER), (uint16_t)(y + 0x33), surface_record(DS, SCREEN_SURFACE));
+    c_draw_rectangle_outline((uint16_t)(x + 1), (uint16_t)(y + 1), (uint16_t)(x + 0x32), data_byte(FRAME_COLOR_INNER), (uint16_t)(y + 0x32), surface_record(DS, SCREEN_SURFACE));
     for (int16_t row = 0; row < 3; row++) {
         int16_t ty = (int16_t)(row * 16 + y + 2);
         for (int16_t column = 0; column < 3; column++) {
@@ -202,7 +193,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void (int terrain) */
     line_y = (int16_t)(line_y + 0x17);
     y = line_y < picture_bottom ? picture_bottom : line_y;
 
-    call_far_function(crt_strcpy, 2, text, PEDIA_SECTION_TERRAIN);
+    c_crt_strcpy(text, PEDIA_SECTION_TERRAIN);
     append_number(text, (uint16_t)terrain);
     set_data_word(MESSAGE_NEXT_Y, (uint16_t)y);
     call_far_function(message_set_string, 3, 0, name, SS);

@@ -105,10 +105,7 @@ static void side_lines(Analysis *a, int16_t unit)
     emit_line(a);
     if (high & 4) {
         if (a->drawing) {
-            AX = ANALYSIS_VETERAN_SPRITE;
-            DX = (uint16_t)a->x;
-            BX = SCREEN_SURFACE;
-            call_far_function_popping(sprite_draw, 3, (uint16_t)(a->y + 2), data_word(ICON_SPRITES), data_word(ICON_SPRITES + 2));
+            c_sprite_draw(ANALYSIS_VETERAN_SPRITE, (uint16_t)a->x, SCREEN_SURFACE, (uint16_t)(a->y + 2), data_far_pointer(ICON_SPRITES));
         }
         a->x = (int16_t)(a->x + 8);
         text_clear(local_address(LABEL));
@@ -147,10 +144,7 @@ static void side_lines(Analysis *a, int16_t unit)
         if (colony >= 0 && !(data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_FORTIFIED_FLAG_BYTE)) & COLONY_FORTIFIED_FLAG))
             fortified = 0;
         if (a->drawing) {
-            AX = data_byte(fortified ? ANALYSIS_FORTIFIED_SPRITE : ANALYSIS_UNFORTIFIED_SPRITE);
-            DX = (uint16_t)a->x;
-            BX = SCREEN_SURFACE;
-            call_far_function_popping(sprite_draw, 3, (uint16_t)a->y, data_word(ICON_SPRITES), data_word(ICON_SPRITES + 2));
+            c_sprite_draw(data_byte(fortified ? ANALYSIS_FORTIFIED_SPRITE : ANALYSIS_UNFORTIFIED_SPRITE), (uint16_t)a->x, SCREEN_SURFACE, (uint16_t)a->y, data_far_pointer(ICON_SPRITES));
         }
         a->x = (int16_t)(a->x + 0x10);
         percent_line(a, data_word(ANALYSIS_FORTIFIED), '+', 0x32, 1);
@@ -183,16 +177,9 @@ static void side_lines(Analysis *a, int16_t unit)
         uint16_t bonus = data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + TERRAIN_TYPE_DEFENCE));
         if (bonus) {
             if (a->drawing) {
-                AX = (uint16_t)((int16_t)(x0 - (int16_t)data_word(VIEW_LEFT) + (int16_t)data_word(VIEW_MARGIN_X)) *
-                                (int16_t)data_word(VIEW_TILE_PIXELS_COPY));
-                DX = (uint16_t)((int16_t)(y0 - (int16_t)data_word(VIEW_TOP) + (int16_t)data_word(VIEW_MARGIN_Y)) *
-                                (int16_t)data_word(VIEW_TILE_PIXELS));
-                BX = (uint16_t)a->x;
-                call_far_function_popping(surface_blit, 11, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY),
-                                          (uint16_t)a->y, data_word(SCREEN_SURFACE), data_word(SCREEN_SURFACE + 2),
-                                          data_word(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 6),
-                                          data_word(BACKGROUND_SURFACE), data_word(BACKGROUND_SURFACE + 2),
-                                          data_word(BACKGROUND_SURFACE + 4), data_word(BACKGROUND_SURFACE + 6));
+                c_surface_blit((uint16_t)((int16_t)(x0 - (int16_t)data_word(VIEW_LEFT) + (int16_t)data_word(VIEW_MARGIN_X)) *
+                                (int16_t)data_word(VIEW_TILE_PIXELS_COPY)), (uint16_t)((int16_t)(y0 - (int16_t)data_word(VIEW_TOP) + (int16_t)data_word(VIEW_MARGIN_Y)) *
+                                (int16_t)data_word(VIEW_TILE_PIXELS)), (uint16_t)a->x, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY), (uint16_t)a->y, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
             }
             a->x = (int16_t)(a->x + 0x11);
             percent_line(a, data_word(a->side == 0 ? ANALYSIS_TERRAIN_ATTACK : ANALYSIS_TERRAIN_DEFENCE), '+',

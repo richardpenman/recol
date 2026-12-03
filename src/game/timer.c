@@ -12,6 +12,7 @@
  * (where the pushes land on its own stacks, compared by the verification). */
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 enum {
     TIMER_SEGMENT = 0x0b39,         /* this code's segment: the BIOS's vector kept at its offset 0 */
@@ -172,7 +173,8 @@ LIFTED_INTERRUPT(timer_interrupt) /* the PIT's interrupt (int 8) */
 }
 
 /* The handler installed (the BIOS's kept), the PIT sped up, the clock read from TIMER_CLOCK. */
-LIFTED_FAR(timer_install) /* void (void) */
+/* Returns what the original leaves in AX. */
+NATIVE_FAR uint16_t timer_install_native(void)
 {
     set_data_word(TIMER_SOUND_DRIVER, 0);
     set_data_word(TIMER_SOUND_SERVICE, 0);
@@ -195,16 +197,18 @@ LIFTED_FAR(timer_install) /* void (void) */
     AX = 0x2508;
     cpu_int(0x21);
     DS = POP();
-    call_far_function(timer_set_divisor, 1, PIT_DIVISOR);
+    c_timer_set_divisor(PIT_DIVISOR);
     AX = DATA_SEGMENT;
     set_data_word(CLOCK_SOURCE + 2, AX);
     AX = TIMER_CLOCK;
     set_data_word(CLOCK_SOURCE, AX);
     set_data_word(TIMER_INSTALLED, 0xffff);
+    return AX;
 }
 
-/* The BIOS's handler back, the PIT at its usual rate, the clock read from the BIOS's. */
-LIFTED_FAR(timer_uninstall) /* void (void) */
+/* The BIOS's handler back, the PIT at its usual rate, the clock read from the BIOS's. Returns
+ * what the original leaves in AX. */
+NATIVE_FAR uint16_t timer_uninstall_native(void)
 {
     if (data_word(TIMER_INSTALLED)) {
         PUSH(DS);
@@ -214,26 +218,28 @@ LIFTED_FAR(timer_uninstall) /* void (void) */
         AX = 0x2508;
         cpu_int(0x21);
         DS = POP();
-        call_far_function(timer_set_divisor, 1, 0);
+        c_timer_set_divisor(0);
         AX = BIOS_DATA_SEGMENT;
         set_data_word(CLOCK_SOURCE + 2, AX);
         AX = BIOS_CLOCK;
         set_data_word(CLOCK_SOURCE, AX);
     }
     set_data_word(TIMER_INSTALLED, 0);
+    return AX;
 }
 
-LIFTED_FAR(timer_set_sound_driver) /* void (int driver) */
+/* Returns the driver (the original leaves it in AX). */
+NATIVE_FAR uint16_t timer_set_sound_driver_native(uint16_t driver)
 {
-    AX = arg_far(0);
-    set_data_word(TIMER_SOUND_DRIVER, AX);
+    set_data_word(TIMER_SOUND_DRIVER, driver);
     set_data_word(TIMER_SOUND_SERVICE, 0);
+    return driver;
 }
 
-/* The function the interrupt calls (none: a null pointer), set with the interrupts off. */
-LIFTED_FAR(timer_set_callback) /* void (void (far *callback)(void)) */
+/* The function the interrupt calls (none: a null pointer), set with the interrupts off. Returns
+ * whether there is one (what the original leaves in AX: its words or'ed). */
+NATIVE_FAR uint16_t timer_set_callback_native(FarPointer callback)
 {
-    FarPointer callback = arg_far_pointer(0);
     uint8_t interrupts = cpu.iflag;
     cpu.iflag = 0;
     set_data_word(TIMER_CALLBACK, callback.offset);
@@ -244,6 +250,7 @@ LIFTED_FAR(timer_set_callback) /* void (void (far *callback)(void)) */
     set_data_word(TIMER_CHAIN_PENDING, 0);
     set_data_word(TIMER_CALLBACK_SET, AX);
     cpu.iflag = interrupts;
+    return AX;
 }
 
 /* The clock: the game's (TIMER_CLOCK) once the timer is installed, else the BIOS's. Checked on
@@ -276,13 +283,15 @@ LIFTED_FAR_CHECKED_WHEN(timer_ticks, ++timer_ticks_calls <= 4000) /* long (void)
 }
 
 /* The PIT's channel 0 divisor (0: 65536, the BIOS's 18.2 a second). */
-LIFTED_FAR(timer_set_divisor) /* void (int divisor) */
+/* Returns what the original leaves in AX. */
+NATIVE_FAR uint16_t timer_set_divisor_native(uint16_t divisor)
 {
     cpu.iflag = 0;
     port_out8(0x43, 0x36);
-    AX = arg_far(0);
+    AX = divisor;
     port_out8(0x40, AL);
     AL = AH;
     port_out8(0x40, AL);
     cpu.iflag = 1;
+    return AX;
 }

@@ -147,19 +147,10 @@ static void draw_number_body(void)
     px = (int16_t)(px + (7 >> zoom));
     py = (int16_t)(py + (6 >> zoom));
     if (zoom == 0) {
-        AX = U16(px - 1);
-        DX = U16(py - 1);
-        BX = U16(width);
-        call_far_function_popping(fill_rectangle, 6, 0, 7, SURFACE_WORDS(MAP_NUMBER_SURFACE));
+        c_fill_rectangle(px - 1, py - 1, width, 0, 7, surface_record(DS, MAP_NUMBER_SURFACE));
     }
-    AX = 0xffff;
-    DX = colour;
-    BX = colour;
-    call_far_function_popping(font_set_colors, 1, colour);
-    AX = U16(px);
-    DX = U16(py);
-    BX = MAP_NUMBER_SURFACE;
-    call_far_function_popping(font_draw_text, 5, 0, local_address(TEXT), SS, data_word(TINY_FONT), data_word(TINY_FONT + 2));
+    c_font_set_colors(0xffff, colour, colour, colour);
+    c_font_draw_text(px, py, MAP_NUMBER_SURFACE, 0, far_pointer(SS, local_address(TEXT)), data_far_pointer(TINY_FONT));
 }
 
 LIFTED_FAR(map_tile_draw_number) /* void (int x, int y, int number, int colour) */
@@ -181,12 +172,12 @@ LIFTED_FAR_POPPING(palette_load, 4) /* int (char *name in BX; char far *palette)
     int16_t failed = 1;
     BX = READ_BINARY_MODE;
     uint16_t file = call_far_function_popping(game_file_open, 2, name, DS);
-    if (file && CALLF(crt_fread, local_address(BUFFER), 0x300, 1, file)) {
-        CALLF(crt_far_memcpy, frame_arg(0), frame_arg(1), local_address(BUFFER), SS, 0x300);
+    if (file && c_crt_fread(local_address(BUFFER), 0x300, 1, file)) {
+        c_crt_far_memcpy(far_pointer(frame_arg(1), frame_arg(0)), far_pointer(SS, local_address(BUFFER)), 0x300);
         failed = 0;
     }
     if (file)
-        CALLF(crt_fclose, file);
+        c_crt_fclose(file);
     SI = POP();
     frame_leave();
     result_word(U16(failed));
@@ -233,7 +224,7 @@ static void fade_out_body(void)
             if (value)
                 changed = 1;
         }
-        call_far_function_popping(palette_set, 2, palette.offset, palette.segment);
+        c_palette_set(palette);
         int32_t now;
         do {
             IRQ_POLL();
@@ -264,9 +255,9 @@ LIFTED_FAR(palette_cycles_load) /* void (void) */
     BX = CYCLES_FILE_MODE;
     uint16_t file = call_far_function_popping(game_file_open, 2, CYCLES_FILE_NAME, DS);
     if (file)
-        CALLF(crt_fread, PALETTE_CYCLES, 0x22, 1, file);
+        c_crt_fread(PALETTE_CYCLES, 0x22, 1, file);
     if (file)
-        CALLF(crt_fclose, file);
+        c_crt_fclose(file);
     frame_leave();
     result_none();
 }
@@ -275,11 +266,11 @@ LIFTED_FAR(palette_cycles_load) /* void (void) */
 LIFTED_FAR(sound_shutdown) /* void (void) */
 {
     if (data_word(SOUND_DRIVER_SEGMENT)) {
-        CALLF(sound_driver_command, 0);
-        CALLF(timer_set_sound_driver, 0);
-        CALLF0(sound_driver_shutdown);
-        CALLF(sound_driver_unload, data_word(SOUND_DRIVER_SEGMENT));
-        CALLF0(sound_driver_unlink);
+        c_sound_driver_command(0);
+        c_timer_set_sound_driver(0);
+        c_sound_driver_shutdown();
+        c_sound_driver_unload(data_word(SOUND_DRIVER_SEGMENT));
+        c_sound_driver_unlink();
     }
     set_data_word(SOUND_DRIVER_SEGMENT, 0);
     result_none();
@@ -290,33 +281,31 @@ LIFTED_FAR(sound_shutdown) /* void (void) */
 static void sound_initialize_body(uint16_t letter, uint16_t settings, uint16_t name)
 {
     enum { NAME = 0x50, PATH = 0xa0, SETTINGS = 0xa2 };
-    CALLF(crt_strcpy, local_address(NAME), name);
+    c_crt_strcpy(local_address(NAME), name);
     for (uint16_t at = local_address(NAME); RB(SS, at); at++) {
         set_local_word(SETTINGS, settings);
         if (RB(SS, at) == '#')
             WB(SS, at, (uint8_t)letter);
     }
     if (data_word(SOUND_DRIVER_PATH_GIVEN))
-        CALLF(crt_strcpy, local_address(PATH), local_address(NAME));
+        c_crt_strcpy(local_address(PATH), local_address(NAME));
     else
         CALLF(game_file_path, local_address(PATH), SS, local_address(NAME), SS);
     CALLF0(sound_shutdown);
-    uint16_t driver = CALLF(sound_driver_load, local_address(PATH), SS);
+    uint16_t driver = c_sound_driver_load(far_pointer(SS, local_address(PATH)));
     set_data_word(SOUND_DRIVER_SEGMENT, driver);
     if (driver) {
         SI = frame_arg(0);      /* (the registers as the original has them: the driver sees them) */
-        CALLF(sound_driver_link, driver);
-        if (CALLF(sound_driver_init, settings, frame_arg(5), frame_arg(4), frame_arg(3), frame_arg(2), frame_arg(1),
-                  frame_arg(0))) {
+        c_sound_driver_link(driver);
+        if (c_sound_driver_init(settings, frame_arg(5), frame_arg(4), frame_arg(3), frame_arg(2), frame_arg(1), frame_arg(0))) {
             set_local_word(SETTINGS, settings);
             DI = frame_arg(1);
-            while (CALLF(sound_driver_init, local_word(SETTINGS), frame_arg(5), frame_arg(4), frame_arg(3), frame_arg(2),
-                         frame_arg(1), frame_arg(0)))
+            while (c_sound_driver_init(local_word(SETTINGS), frame_arg(5), frame_arg(4), frame_arg(3), frame_arg(2), frame_arg(1), frame_arg(0)))
                 ;
         }
     } else
-        CALLF0(sound_driver_unlink);
-    CALLF(timer_set_sound_driver, data_word(SOUND_DRIVER_SEGMENT));
+        c_sound_driver_unlink();
+    c_timer_set_sound_driver(data_word(SOUND_DRIVER_SEGMENT));
     result_word(data_word(SOUND_DRIVER_SEGMENT));
 }
 
@@ -342,14 +331,14 @@ LIFTED_FAR_UNCHECKED_POPPING(sound_initialize, 0xc) /* int (char letter in AX, i
 LIFTED_FAR(debug_log) /* void (int a, int b, int c, char *text) */
 {
     frame_enter(2);
-    uint16_t file = data_byte(DEBUG_LOG_OPENED) == 0 ? CALLF(crt_fopen, DEBUG_LOG_NAME, DEBUG_LOG_CREATE_MODE)
-                                                     : CALLF(crt_fopen, DEBUG_LOG_NAME_AGAIN, DEBUG_LOG_APPEND_MODE);
+    uint16_t file = data_byte(DEBUG_LOG_OPENED) == 0 ? c_crt_fopen(DEBUG_LOG_NAME, DEBUG_LOG_CREATE_MODE)
+                                                     : c_crt_fopen(DEBUG_LOG_NAME_AGAIN, DEBUG_LOG_APPEND_MODE);
     if (file) {
         set_data_byte(DEBUG_LOG_OPENED, 1);
         CALLF(crt_fprintf, file, DEBUG_LOG_FORMAT, frame_arg(0), frame_arg(1), frame_arg(2), frame_arg(3));
     }
     if (file)
-        CALLF(crt_fclose, file);
+        c_crt_fclose(file);
     frame_leave();
     result_none();
 }

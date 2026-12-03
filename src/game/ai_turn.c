@@ -130,7 +130,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     CALLF(european_nation_select, U16(nation));
     CALLF(turn_indicator_fill, data_byte((uint16_t)(NATION_COLORS + nation)));
     uint16_t indicator = (uint16_t)(data_byte((uint16_t)(NATION_COLORS + nation)) - 8);
-    CALLF(crt_memset, AI_CARGO_NEEDS, 0, CARGO_COUNT);
+    c_crt_memset(AI_CARGO_NEEDS, 0, CARGO_COUNT);
     set_data_byte((uint16_t)(AI_EXPANDING + nation), 0);
     set_data_byte(AI_FORTIFIED_REGIONS, 0);
     for (int16_t region = 0; region < 16; region++)
@@ -159,7 +159,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
                       data_byte((uint16_t)(record + COLONY_FLAGS)) & (uint8_t)~COLONY_FLAG_WAGON_TRAIN);
     }
     CALLF(turn_indicator_mark, 1, indicator);
-    CALLF(crt_memcpy, AI_CARGO_NEEDS_BEFORE_SHIPS, AI_CARGO_NEEDS, CARGO_COUNT);
+    c_crt_memcpy(AI_CARGO_NEEDS_BEFORE_SHIPS, AI_CARGO_NEEDS, CARGO_COUNT);
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
         if (unit_nation_of(unit) != (uint8_t)nation)
             continue;
@@ -190,7 +190,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     CALLF(ai_nation_buy_in_europe, U16(nation));
     CALLF(turn_indicator_mark, 3, indicator);
     CALLF0(music_update);
-    CALLF(ai_goals_reset_from_local, U16(nation));
+    c_ai_goals_reset_from_local(nation);
     CALLF(ai_nation_plan, U16(nation));
     CALLF(turn_indicator_mark, 4, indicator);
     CALLF0(music_update);
@@ -200,9 +200,9 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
         CALLF0(music_update);
         AX = 0;
         CALLF0(mouse_poll);
-        if (data_byte(QUIT_REQUESTED) && (data_word(MOUSE_RELEASED) || CALLF0(key_available))) {
-            uint16_t key = CALLF0(key_read);
-            key = CALLF(crt_toupper, key);
+        if (data_byte(QUIT_REQUESTED) && (data_word(MOUSE_RELEASED) || c_key_available())) {
+            uint16_t key = c_key_read();
+            key = (uint16_t)c_crt_toupper((int16_t)key);
             if (key == 'J')
                 set_data_byte(AI_DEMONSTRATION_KEEP_GOING, 1);
             else {
@@ -245,7 +245,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
                         if (!CALLF0(unit_has_moves_left)) {
                             uint8_t now = unit_type_of(unit);
                             uint16_t priority = now == TREASURE ? 2 : now == ARTILLERY ? 3 : 1;
-                            CALLF(ai_goal_add, U16(nation), unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 2, priority);
+                            c_ai_goal_add(nation, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 2, priority);
                         }
                     }
                     if (turn_shown(nation)) {

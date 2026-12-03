@@ -12,6 +12,15 @@ A function of the program converted to a native signature is written in src/game
 
 (NATIVE_FAR, NATIVE_NEAR, NATIVE_FAR_UNCHECKED or NATIVE_NEAR_UNCHECKED, the kind of entry it
 had; the name is the function's name in re/names.txt with _native; the signature on one line).
+A function that takes its first arguments in registers is marked with them, in order:
+
+    NATIVE_FAR_REGISTERS(AX, DX, BX) FarPointer surface_pixel_address_native(int16_t x, int16_t y,
+                                                                             uint16_t surface_at)
+    NATIVE_FAR_POPPING(AX, DX, BX) uint16_t fill_rectangle_native(int16_t x, int16_t y, ...)
+
+(_POPPING: it also removes its stack arguments itself, retf n, the entry LIFTED_FAR_POPPING; the
+registers AX, BX, CX, DX (a uint8_t one: only its low byte, AL...), SI, DI; the other arguments
+on the stack.)
 From these definitions this writes:
 
   src/game/native.h          each function's prototype, and c_NAME: what C callers call. It
@@ -26,8 +35,9 @@ From these definitions this writes:
                              result where the original does.
 
 The types: arguments int16_t, uint16_t (a word; a near pointer is a uint16_t), int32_t, uint32_t
-(two words, the low first), FarPointer (offset, then segment); results void, int16_t, uint16_t,
-int8_t, uint8_t (a char: only AL is compared), int32_t, uint32_t (DX:AX), FarPointer (DX:AX).
+(two words, the low first), FarPointer (offset, then segment), Surface (a surface record passed by
+value: its four words, game.h); results void, int16_t, uint16_t, int8_t, uint8_t (a char: only AL
+is compared), int32_t, uint32_t (DX:AX), FarPointer (DX:AX).
 
 With --check nothing is written: the exit status is 1 when the files are not up to date."""
 import os
@@ -40,16 +50,19 @@ HEADER = os.path.join(GAME, 'native.h')
 ADAPTERS = os.path.join(GAME, 'native_adapters.c')
 GENERATED = {'native.h', 'native_adapters.c'}
 
-DEFINITION = re.compile(r'^NATIVE_(FAR|NEAR)(_UNCHECKED)?\s+([\w ]+?)\s*\b(\w+)_native\s*\(([^)]*)\)\s*(?:/\*.*\*/)?\s*$',
-                        re.M)
-WORDS = {'int16_t': 1, 'uint16_t': 1, 'int32_t': 2, 'uint32_t': 2, 'FarPointer': 2}
+DEFINITION = re.compile(r'^NATIVE_(FAR|NEAR)(_UNCHECKED)?(?:_(REGISTERS|POPPING)\(([\w ,]*)\))?\s+([\w ]+?)\s*\b(\w+)_native'
+                        r'\s*\(([^)]*)\)\s*(?:/\*.*\*/)?\s*$', re.M)
+WORDS = {'int16_t': 1, 'uint16_t': 1, 'int32_t': 2, 'uint32_t': 2, 'FarPointer': 2, 'Surface': 4}
+REGISTERS = {'AX': 'AL', 'BX': 'BL', 'CX': 'CL', 'DX': 'DL', 'SI': None, 'DI': None}
 RESULTS = {'void', 'int16_t', 'uint16_t', 'int8_t', 'uint8_t', 'int32_t', 'uint32_t', 'FarPointer'}
 
 
 class Function:
-    def __init__(self, kind, unchecked, result, name, params, where):
+    def __init__(self, kind, unchecked, registers_kind, registers, result, name, params, where):
         self.far = kind == 'FAR'
         self.unchecked = bool(unchecked)
+        self.popping = registers_kind == 'POPPING'
+        self.registers = [r.strip() for r in (registers or '').split(',') if r.strip()]
         self.result, self.name, self.where = result.strip(), name, where
         self.params = []
         params = params.strip()
@@ -57,18 +70,43 @@ class Function:
             for param in params.split(','):
                 param = param.strip()
                 m = re.match(r'^(?:const\s+)?(\w+)\s+(\w+)$', param)
-                if not m or m.group(1) not in WORDS:
+                if not m or (m.group(1) not in WORDS and m.group(1) != 'uint8_t'):
                     sys.exit('native_glue: %s: %s_native: unsupported argument "%s"' % (where, name, param))
                 self.params.append((m.group(1), m.group(2)))
         if self.result not in RESULTS:
             sys.exit('native_glue: %s: %s_native: unsupported result "%s"' % (where, name, self.result))
+        if registers_kind == 'REGISTERS' and not self.registers:
+            sys.exit('native_glue: %s: %s_native: NATIVE_..._REGISTERS() names no register' % (where, name))
+        if self.popping and not self.far and self.unchecked:
+            sys.exit('native_glue: %s: %s_native: no LIFTED_NEAR_UNCHECKED_POPPING' % (where, name))
+        if len(self.registers) > len(self.params):
+            sys.exit('native_glue: %s: %s_native: more registers than arguments' % (where, name))
+        for register, (type_, param) in zip(self.registers, self.params):
+            if register not in REGISTERS or type_ not in ('int16_t', 'uint16_t', 'uint8_t') or \
+                    (type_ == 'uint8_t' and REGISTERS[register] is None):
+                sys.exit('native_glue: %s: %s_native: "%s %s" in %s not supported' % (where, name, type_, param, register))
+        for type_, param in self.params[len(self.registers):]:
+            if type_ not in WORDS:
+                sys.exit('native_glue: %s: %s_native: unsupported stack argument "%s %s"' % (where, name, type_, param))
+
+    def register_params(self):
+        return list(zip(self.registers, self.params))
+
+    def stack_params(self):
+        return self.params[len(self.registers):]
+
+    def stack_words(self):
+        return sum(WORDS[type_] for type_, _ in self.stack_params())
 
     def macro(self):
-        return 'LIFTED_%s%s' % ('FAR' if self.far else 'NEAR', '_UNCHECKED' if self.unchecked else '')
+        return 'LIFTED_%s%s%s' % ('FAR' if self.far else 'NEAR', '_UNCHECKED' if self.unchecked else '',
+                                  '_POPPING' if self.popping else '')
 
-    def signature(self, name):
-        params = ', '.join('%s %s' % p for p in self.params) or 'void'
-        return '%s %s(%s)' % (self.result, name, params)
+    def signature(self, name, registers=False):
+        params = ['%s %s' % p for p in self.params]
+        if registers:
+            params = ['%s (%s)' % (p, r) for p, r in zip(params, self.registers)] + params[len(self.registers):]
+        return '%s %s(%s)' % (self.result, name, ', '.join(params) or 'void')
 
 
 def definitions():
@@ -82,7 +120,7 @@ def definitions():
                 sys.exit('native_glue: %s: not understood (the signature on one line): %s' % (fn, line))
         for m in DEFINITION.finditer(text):
             line = text.count('\n', 0, m.start()) + 1
-            found.append(Function(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), '%s:%d' % (fn, line)))
+            found.append(Function(*m.groups(), where='%s:%d' % (fn, line)))
     names = [f.name for f in found]
     twice = sorted({n for n in names if names.count(n) > 1})
     if twice:
@@ -95,6 +133,8 @@ def push(type_, name):
     segment, then the offset; the high word, then the low)."""
     if type_ == 'FarPointer':
         return ['PUSH(%s.segment);' % name, 'PUSH(%s.offset);' % name]
+    if type_ == 'Surface':
+        return ['PUSH(%s.segment);' % name, 'PUSH(%s.offset);' % name, 'PUSH((uint16_t)%s.width);' % name, 'PUSH((uint16_t)%s.height);' % name]
     if WORDS[type_] == 2:
         return ['PUSH((uint16_t)((uint32_t)%s >> 16));' % name, 'PUSH((uint16_t)%s);' % name]
     return ['PUSH((uint16_t)%s);' % name]
@@ -102,6 +142,8 @@ def push(type_, name):
 
 def read(function, type_, word):
     arg = 'arg_far' if function.far else 'arg_near'
+    if type_ == 'Surface':
+        return 'surface_record(SS, (uint16_t)(SP + %d))' % ((4 if function.far else 2) + 2 * word)
     if type_ == 'FarPointer':
         return 'far_pointer(%s(%d), %s(%d))' % (arg, word + 1, arg, word)
     if WORDS[type_] == 2:
@@ -140,17 +182,23 @@ def header(functions):
            ' * The functions with native C signatures (docs/NATIVE_SIGNATURES.md): NAME_native, the C, and',
            ' * c_NAME, what C callers call (the call as the original made it, on the emulated stack, and',
            ' * through the entry NAME when RECOL_VERIFY or RECOL_ORIGINAL names it). */',
-           '#ifndef RECOL_NATIVE_H', '#define RECOL_NATIVE_H', '', '#include "lift.h"', '']
+           '#ifndef RECOL_NATIVE_H', '#define RECOL_NATIVE_H', '', '#include "game.h"', '#include "lift.h"', '']
     for f in functions:
         out.append('/* %s (%s) */' % (f.name, f.where.split(':')[0]))
         out.append('%s;' % f.signature(f.name + '_native'))
         out.append('static inline %s' % f.signature('c_' + f.name))
         out.append('{')
         out.append('    uint16_t sp = SP;')
-        for type_, name in reversed(f.params):
+        for type_, name in reversed(f.stack_params()):
             for line in push(type_, name):
                 out.append('    ' + line)
         out.append('    NATIVE_RETURN_ADDRESS_%s();' % ('FAR' if f.far else 'NEAR'))
+        for register, (type_, name) in f.register_params():
+            if type_ == 'uint8_t':
+                out.append('    %s = %s;   /* (the low byte only, as the original\'s callers set it) */'
+                           % (REGISTERS[register], name))
+            else:
+                out.append('    %s = (uint16_t)%s;' % (register, name))
         out.append('    static int routed = -1;')
         routed = 'NATIVE_ROUTED%s(&routed, %s)' % ('_UNCHECKED' if f.unchecked else '', f.name)
         args = ', '.join(name for _, name in f.params)
@@ -189,11 +237,14 @@ def adapters(functions):
     for f in functions:
         word = 0
         args = []
-        for type_, _ in f.params:
+        for register, (type_, _) in f.register_params():
+            args.append('(%s)%s' % (type_, REGISTERS[register] if type_ == 'uint8_t' else register))
+        for type_, _ in f.stack_params():
             args.append(read(f, type_, word))
             word += WORDS[type_]
         call = '%s_native(%s)' % (f.name, ', '.join(args))
-        out.append('%s(%s) /* %s */' % (f.macro(), f.name, f.signature(f.name + '_native')))
+        popped = ', %d' % (2 * f.stack_words()) if f.popping else ''
+        out.append('%s(%s%s) /* %s */' % (f.macro(), f.name, popped, f.signature(f.name + '_native', True)))
         out.append('{')
         out.append('    ' + adapter_result(f.result, call))
         out.append('}')

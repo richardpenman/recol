@@ -118,15 +118,11 @@ LIFTED_NEAR_POPPING(form_fill_rectangle, 0x18) /* int (int x in AX, int y in DX,
     uint16_t x = AX, y = DX, width = BX;
     uint16_t background = data_word(STATUS_BACKGROUND);
     if (background && (uint8_t)arg_near(3) == 7) {
-        call_far_function(surface_blit_tiled, 14, arg_near(8), arg_near(9), arg_near(10), arg_near(11),
-                          data_word(background), data_word((uint16_t)(background + 2)),
-                          data_word((uint16_t)(background + 4)), data_word((uint16_t)(background + 6)), x, y, width,
-                          arg_near(7), arg_near(6), arg_near(5));
+        c_surface_blit_tiled(surface_words(arg_near(8), arg_near(9), arg_near(10), arg_near(11)), surface_record(DS, background), x, y, width, arg_near(7), arg_near(6), arg_near(5));
         return;
     }
-    AX = x;
-    call_far_function_popping(fill_rectangle, 6, (uint16_t)((x & 0xff00) | (uint8_t)arg_near(3)), arg_near(7),
-                              arg_near(8), arg_near(9), arg_near(10), arg_near(11));
+    c_fill_rectangle(x, y, width, (uint16_t)((x & 0xff00) | (uint8_t)arg_near(3)), arg_near(7),
+                     surface_words(arg_near(8), arg_near(9), arg_near(10), arg_near(11)));
 }
 
 /* The text's width in the style's font, its '~' left out. */
@@ -157,10 +153,7 @@ LIFTED_FAR(form_text_width) /* int (TextStyle far *style, char far *text) */
 static void set_font_color(FarPointer style, uint16_t index)
 {
     uint16_t color = far_word(style, index);
-    AX = 0xffff;
-    DX = color;
-    BX = color;
-    call_far_function_popping(font_set_colors, 1, color);
+    c_font_set_colors(0xffff, color, color, color);
 }
 
 /* The text drawn on the screen surface at x, y: as it is in the style's third colour (`plain`), or
@@ -174,11 +167,7 @@ LIFTED_FAR(form_draw_text) /* int (TextStyle far *style, char far *text, int x, 
     uint16_t entry = SP;
     if (arg_far(6)) {
         set_font_color(style, STYLE_PLAIN);
-        AX = arg_far(ARG_X);
-        DX = arg_far(ARG_Y);
-        BX = SCREEN_SURFACE;
-        uint16_t x = call_far_function_popping(font_draw_text, 5, far_word(style, 0), text.offset, text.segment,
-                                               font.offset, font.segment);
+        uint16_t x = c_font_draw_text(arg_far(ARG_X), arg_far(ARG_Y), SCREEN_SURFACE, far_word(style, 0), text, font);
         set_arg_far(ARG_X, (uint16_t)(x + far_word(style, 0)));
         AX = arg_far(ARG_X);
         return;
@@ -195,11 +184,7 @@ LIFTED_FAR(form_draw_text) /* int (TextStyle far *style, char far *text, int x, 
                 text = far_pointer_add(text, 1);
             }
             WB(SS, character, far_byte(text, 0));
-            AX = arg_far_at(entry, ARG_X);
-            DX = arg_far_at(entry, ARG_Y);
-            BX = SCREEN_SURFACE;
-            uint16_t x = call_far_function_popping(font_draw_text, 5, far_word(style, 0), character, SS, font.offset,
-                                                   font.segment);
+            uint16_t x = c_font_draw_text(arg_far_at(entry, ARG_X), arg_far_at(entry, ARG_Y), SCREEN_SURFACE, far_word(style, 0), far_pointer(SS, character), font);
             set_arg_far_at(entry, ARG_X, (uint16_t)(x + far_word(style, 0)));
             if (hotkey)
                 set_font_color(style, STYLE_NORMAL);
@@ -575,11 +560,7 @@ LIFTED_FAR(form_item_draw_dropdown) /* void (MenuItem far *item, MenuOption far 
     uint16_t s[4];
     for (int i = 0; i < 4; i++)
         s[i] = data_word((uint16_t)(SCREEN_SURFACE + 2 * i));
-    AX = x;
-    DX = y;
-    BX = (uint16_t)(x + width - 1);
-    call_far_function_popping(draw_rectangle_outline, 6, far_byte(form, FORM_MENU_FRAME_COLOR),
-                              (uint16_t)(y + height - 1), s[0], s[1], s[2], s[3]);
+    c_draw_rectangle_outline(x, y, (uint16_t)(x + width - 1), far_byte(form, FORM_MENU_FRAME_COLOR), (uint16_t)(y + height - 1), surface_words(s[0], s[1], s[2], s[3]));
     uint16_t inner_x = (uint16_t)(x + 1), inner_y = (uint16_t)(y + 1);
     WW(SS, inner_x_at, inner_x);
     WW(SS, inner_y_at, inner_y);
@@ -606,11 +587,7 @@ LIFTED_FAR(form_item_draw_dropdown) /* void (MenuItem far *item, MenuOption far 
         }
         FarPointer text = far_pointer_at(option, OPTION_TEXT);
         if (!far_byte(text, 0)) {
-            AX = inner_x;
-            DX = (uint16_t)((font_height(option_font) >> 1) + text_y);
-            BX = (uint16_t)(width - 2);
-            call_far_function_popping(fill_rectangle, 6, far_byte(form, FORM_OPTION_STYLE + 2), 1, s[0], s[1], s[2],
-                                      s[3]);
+            c_fill_rectangle(inner_x, (uint16_t)((font_height(option_font) >> 1) + text_y), (uint16_t)(width - 2), far_byte(form, FORM_OPTION_STYLE + 2), 1, surface_words(s[0], s[1], s[2], s[3]));
         } else {
             call_far_function(form_draw_text, 7, (uint16_t)(form.offset + FORM_OPTION_STYLE), form.segment, text.offset,
                               text.segment, text_x, text_y, far_byte(option, OPTION_FLAGS) & OPTION_DISABLED);
@@ -658,7 +635,7 @@ LIFTED_FAR_UNCHECKED_POPPING(form_check_menu_hotkey, 4) /* int (int key in AX, F
     FarPointer form = arg_far_pointer(0);
     uint16_t found = 0;
     set_far_word(form, FORM_RESULT, 0);
-    uint16_t letter = call_far_function(key_alt_to_letter, 0);
+    uint16_t letter = c_key_alt_to_letter(key);
     if (letter != key) {
         for (FarPointer item = far_pointer_at(form, FORM_FIRST_ITEM); !far_pointer_is_null(item);
              item = far_pointer_at(item, ITEM_NEXT))
@@ -719,10 +696,7 @@ LIFTED_FAR(form_load_colors) /* void (void) */
     FarPointer sheet = far_pointer_result();
     if (!far_pointer_is_null(sheet)) {
         for (int i = 0; i < MENU_COLOR_COUNT; i++) {
-            AX = (uint16_t)(i + 1);
-            BX = surface;
-            DX = 0;
-            call_far_function_popping(sprite_draw, 3, 0, sheet.offset, sheet.segment);
+            c_sprite_draw((uint16_t)(i + 1), 0, surface, 0, sheet);
             uint16_t color = RB(SS, pixel);
             set_data_word(colors[i][0], color);
             set_data_word(colors[i][1], color);
@@ -835,8 +809,8 @@ again:
                 alt_pressed_alone = 0;
             }
         }
-        if (call_far_function(key_available, 0) && running && !switch_item) {
-            uint16_t key = call_far_function(key_read, 0);
+        if (c_key_available() && running && !switch_item) {
+            uint16_t key = c_key_read();
             if (key < 0x100 && (data_byte((uint16_t)(CTYPE_CLASSES + key)) & CTYPE_LOWER))
                 key = (uint16_t)(key - 0x20);
             alt_pressed_alone = 0;

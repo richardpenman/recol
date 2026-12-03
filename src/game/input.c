@@ -1,6 +1,7 @@
 /* Input (segment 0262): the keyboard (BIOS), the mouse position, waiting for the player. */
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 /* The BIOS keyboard flags' shift keys (bit 0: right, bit 1: left). */
 LIFTED_FAR(keyboard_shift_state) /* int (void) */
@@ -8,7 +9,7 @@ LIFTED_FAR(keyboard_shift_state) /* int (void) */
     AX = RB(0x40, 0x17) & 3;
 }
 
-static int key_waiting(void) { return call_far_function(key_available, 0) != 0; }
+static int key_waiting(void) { return c_key_available() != 0; }
 
 /* Waits for a key, keeping the music going; returns it (as key_read does). */
 LIFTED_FAR_UNCHECKED(wait_for_key) /* int (void) */
@@ -18,7 +19,7 @@ LIFTED_FAR_UNCHECKED(wait_for_key) /* int (void) */
         IRQ_POLL();
         call_far_function(music_update, 0);
         if (key_waiting())
-            key = call_far_function(key_read, 0);
+            key = c_key_read();
     }
     AX = key;
 }
@@ -28,7 +29,7 @@ LIFTED_FAR_UNCHECKED(wait_for_key) /* int (void) */
 LIFTED_FAR_UNCHECKED(keyboard_flush) /* void (void) */
 {
     while (key_waiting())
-        call_far_function(key_read, 0);
+        c_key_read();
     return_nothing();
 }
 
@@ -54,9 +55,7 @@ LIFTED_FAR(wrap_index) /* int (int index, int count) */
 /* Clears the screen surface and shows it. */
 LIFTED_FAR(screen_clear) /* void (void) */
 {
-    AX &= 0xff00;   /* the colour, in AL */
-    call_far_function_popping(surface_fill, 4, data_word(SCREEN_SURFACE), data_word(SCREEN_SURFACE + 2),
-                              data_word(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 6));
+    c_surface_fill(0, surface_record(DS, SCREEN_SURFACE));
     AX = DX = BX = 0;
     call_far_function_popping(screen_show_rectangle, 3, 200, 320, 0);
     return_nothing();
@@ -135,8 +134,8 @@ LIFTED_FAR_UNCHECKED(wait_for_key_or_click) /* int (void) */
         call_far_function(music_update, 0);
         AX = 0;
         call_far_function(mouse_poll, 0);
-        if (call_far_function(key_available, 0)) {
-            key = call_far_function(key_read, 0);
+        if (c_key_available()) {
+            key = c_key_read();
             waiting = 0;
         }
         if (data_word(MOUSE_RELEASED))

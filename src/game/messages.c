@@ -166,12 +166,12 @@ LIFTED_FAR_UNCHECKED(message_show_number_input) /* int (char *section in AX, cha
     uint16_t section = AX, file = BX, entry = SP;
     uint16_t buffer = (uint16_t)(entry - 2 - 0x14);    /* where the original has it */
     SP = (uint16_t)(entry - 2 - 0x16 - 10);
-    call_far_function(crt_itoa, 3, DX, buffer, 10);
+    c_crt_itoa(DX, buffer, 10);
     AX = section;
     BX = file;
     DX = buffer;
     uint16_t answer = call_far_function_popping(message_show_text_input, 1, 5);
-    set_data_word(MESSAGE_INPUT_NUMBER, call_far_function(crt_atoi, 1, MESSAGE_INPUT_TEXT));
+    set_data_word(MESSAGE_INPUT_NUMBER, c_crt_atoi(MESSAGE_INPUT_TEXT));
     SP = entry;
     AX = answer;
 }
@@ -196,7 +196,7 @@ static void data_string_append(uint16_t destination, FarPointer source)
 
 static uint16_t parameter_number(uint16_t at)
 {
-    return call_far_function(crt_atoi, 1, at);
+    return (uint16_t)c_crt_atoi(at);
 }
 
 LIFTED_FAR(message_expand_text) /* void (char *source, char *destination) */
@@ -227,29 +227,29 @@ LIFTED_FAR(message_expand_text) /* void (char *source, char *destination) */
         uint16_t name = (uint16_t)(percent + 1);
         uint16_t next = name;
         WW(SS, (uint16_t)(entry + 4), name);
-        if (!call_far_function(crt_strnicmp, 3, name, PARAMETER_STRING, 6)) {
+        if (!c_crt_strnicmp(name, PARAMETER_STRING, 6)) {
             uint16_t n = parameter_number((uint16_t)(name + 6));
             data_string_append(destination, data_pointer((uint16_t)(MESSAGE_STRINGS + n * MESSAGE_STRING_SIZE)));
             next = (uint16_t)(name + 7);
-        } else if (!call_far_function(crt_strncmp, 3, name, PARAMETER_NUMBER, 6)) {
+        } else if (!c_crt_strncmp(name, PARAMETER_NUMBER, 6)) {
             uint16_t at = (uint16_t)(MESSAGE_NUMBERS + 4 * parameter_number((uint16_t)(name + 6)));
-            call_far_function(crt_ltoa, 4, data_word(at), data_word((uint16_t)(at + 2)), buffer, 10);
+            c_crt_ltoa((uint32_t)data_word((uint16_t)(at + 2)) << 16 | data_word(at), buffer, 10);
             data_string_append(destination, data_pointer(buffer));
             next = (uint16_t)(name + 7);
-        } else if (!call_far_function(crt_strncmp, 3, name, PARAMETER_HEX, 3)) {
+        } else if (!c_crt_strncmp(name, PARAMETER_HEX, 3)) {
             uint16_t at = (uint16_t)(MESSAGE_NUMBERS + 4 * parameter_number((uint16_t)(name + 3)));
-            call_far_function(crt_ltoa, 4, data_word(at), data_word((uint16_t)(at + 2)), buffer, 16);
+            c_crt_ltoa((uint32_t)data_word((uint16_t)(at + 2)) << 16 | data_word(at), buffer, 16);
             for (uint16_t i = 0; (uint16_t)(4 - far_string_length(data_pointer(buffer))) > i; i++)
                 data_string_append(destination, data_pointer(PARAMETER_HEX_PAD));
             data_string_append(destination, data_pointer(buffer));
             next = (uint16_t)(name + 4);
-        } else if (!call_far_function(crt_strncmp, 3, name, PARAMETER_COUNTRY, 7)) {
+        } else if (!c_crt_strncmp(name, PARAMETER_COUNTRY, 7)) {
             set_data_byte(buffer, 0);
             c_text_append_country_name(data_word(PLAYER_NATION), 0, buffer);
             data_string_append(destination, far_pointer(SS, buffer));
             next = (uint16_t)(name + 7);
-        } else if (!call_far_function(crt_strncmp, 3, name, PARAMETER_YEAR, 4)) {
-            call_far_function(crt_itoa, 3, data_word(YEAR), buffer, 10);
+        } else if (!c_crt_strncmp(name, PARAMETER_YEAR, 4)) {
+            c_crt_itoa(data_word(YEAR), buffer, 10);
             data_string_append(destination, far_pointer(SS, buffer));
             next = (uint16_t)(name + 4);
         } else if (data_byte(name) == '%') {

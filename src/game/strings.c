@@ -13,7 +13,7 @@ enum {
 
 static uint16_t far_strrchr(FarPointer string, uint16_t character)
 {
-    return call_far_function(crt_far_strrchr, 3, string.offset, string.segment, character);
+    return c_crt_far_strrchr(string, character).offset;   /* (the segment left in DX) */
 }
 
 /* The string cut at its last newline; the newline's address (null if none). */
@@ -42,7 +42,7 @@ LIFTED_FAR_POPPING(string_append_newline, 4) /* void (char far *string) */
     AX = frame_arg(1);
     set_local_word(8, DI);
     set_local_word(6, AX);
-    uint16_t length = call_far_function(crt_far_strlen, 2, DI, AX);
+    uint16_t length = c_crt_far_strlen(far_pointer(AX, DI));
     BX = (uint16_t)(length + local_word(8));
     ES = local_word(6);
     WB(ES, BX, '\n');
@@ -59,10 +59,10 @@ LIFTED_FAR_POPPING(string_trim_right, 4) /* void (char far *string) */
     PUSH(DI);
     PUSH(SI);
     FarPointer string = far_pointer(frame_arg(1), frame_arg(0));
-    call_far_function(crt_far_strlen, 2, string.offset, string.segment);
+    c_crt_far_strlen(string);
     do {
         SI = 0xffff;
-        uint16_t length = call_far_function(crt_far_strlen, 2, string.offset, string.segment);
+        uint16_t length = c_crt_far_strlen(string);
         BX = (uint16_t)(length + string.offset - 1);
         ES = string.segment;
         DI = BX;
@@ -105,8 +105,8 @@ LIFTED_FAR_POPPING(string_trim, 4) /* void (char far *string) */
         AX = DATA_SEGMENT;
         DS = AX;
     }
-    call_far_function(crt_far_strcpy, 4, local_address(COPY), SS, SI, local_word(2));
-    call_far_function(crt_far_strcpy, 4, DI, frame_arg(1), local_address(COPY), SS);
+    c_crt_far_strcpy(far_pointer(SS, local_address(COPY)), far_pointer(local_word(2), SI));
+    c_crt_far_strcpy(far_pointer(frame_arg(1), DI), far_pointer(SS, local_address(COPY)));
     SI = POP();
     DI = POP();
     frame_leave();
@@ -140,7 +140,7 @@ LIFTED_FAR(string_parse_number) /* int (char *text in BX) */
             decimal_from = AX;
         }
     }
-    call_far_function(crt_atoi, 1, (uint16_t)decimal_from);
+    c_crt_atoi(decimal_from);
 done:
     SI = POP();
     frame_leave();
@@ -226,11 +226,11 @@ LIFTED_FAR_POPPING(file_name_add_default_extension, 8) /* void (char far *extens
     uint16_t segment = frame_arg(3);
     far_strrchr(far_pointer(segment, SI), '.');
     if (!(DX | AX)) {
-        call_far_function(crt_far_strcat, 4, SI, segment, DOT, DS);
-        call_far_function(crt_far_strcat, 4, SI, segment, frame_arg(0), frame_arg(1));
+        c_crt_far_strcat(far_pointer(segment, SI), far_pointer(DS, DOT));
+        c_crt_far_strcat(far_pointer(segment, SI), far_pointer(frame_arg(1), frame_arg(0)));
     }
     AX = segment;
-    call_far_function(crt_far_strupr, 2, SI, AX);
+    c_crt_far_strupr(far_pointer(AX, SI));
     SI = POP();
     BP = POP();
 }
@@ -246,7 +246,7 @@ LIFTED_FAR_POPPING(file_name_set_extension, 12) /* void (char far *extension, ch
     AX = frame_arg(3);
     DX = frame_arg(5);
     if (CX != SI || AX != DX)
-        call_far_function(crt_far_strcpy, 4, SI, DX, CX, AX);
+        c_crt_far_strcpy(far_pointer(DX, SI), far_pointer(AX, CX));
     far_strrchr(far_pointer(frame_arg(5), SI), '.');
     DI = AX;
     set_local_word(2, DX);
@@ -254,9 +254,9 @@ LIFTED_FAR_POPPING(file_name_set_extension, 12) /* void (char far *extension, ch
         WB(local_word(2), DI, 0);
     AX = frame_arg(5);
     DI = AX;
-    call_far_function(crt_far_strcat, 4, SI, AX, DOT_2, DS);
-    call_far_function(crt_far_strcat, 4, SI, DI, frame_arg(0), frame_arg(1));
-    call_far_function(crt_far_strupr, 2, SI, DI);
+    c_crt_far_strcat(far_pointer(AX, SI), far_pointer(DS, DOT_2));
+    c_crt_far_strcat(far_pointer(DI, SI), far_pointer(frame_arg(1), frame_arg(0)));
+    c_crt_far_strupr(far_pointer(DI, SI));
     SI = POP();
     DI = POP();
     frame_leave();
@@ -269,18 +269,18 @@ LIFTED_FAR_POPPING(file_path_directory, 8) /* char far *(char far *path, char fa
     enum { COPY = 0x54 };
     frame_enter(COPY);
     PUSH(DI);
-    call_far_function(crt_far_strcpy, 4, local_address(COPY), SS, frame_arg(0), frame_arg(1));
+    c_crt_far_strcpy(far_pointer(SS, local_address(COPY)), far_pointer(frame_arg(1), frame_arg(0)));
     far_strrchr(far_pointer(SS, local_address(COPY)), '\\');
     DI = AX;
     set_local_word(2, DX);
     if (DX | AX) {
         if (RB(local_word(2), (uint16_t)(DI + 1)))
             WB(local_word(2), DI, 0);
-        call_far_function(crt_far_strcpy, 4, frame_arg(2), frame_arg(3), local_address(COPY), SS);
+        c_crt_far_strcpy(far_pointer(frame_arg(3), frame_arg(2)), far_pointer(SS, local_address(COPY)));
         WB(local_word(2), DI, '\\');
     } else
-        call_far_function(crt_far_strcpy, 4, frame_arg(2), frame_arg(3), local_address(COPY), SS);
-    call_far_function(crt_far_strupr, 2, frame_arg(2), frame_arg(3));
+        c_crt_far_strcpy(far_pointer(frame_arg(3), frame_arg(2)), far_pointer(SS, local_address(COPY)));
+    c_crt_far_strupr(far_pointer(frame_arg(3), frame_arg(2)));
     AX = frame_arg(2);
     DX = frame_arg(3);
     lift_result_long = 1;
@@ -294,7 +294,7 @@ LIFTED_FAR_POPPING(file_path_join, 12) /* char far *(char far *name, char far *f
     enum { COPY = 0x54 };
     frame_enter(COPY);
     PUSH(SI);
-    call_far_function(crt_far_strcpy, 4, local_address(COPY), SS, frame_arg(2), frame_arg(3));
+    c_crt_far_strcpy(far_pointer(SS, local_address(COPY)), far_pointer(frame_arg(3), frame_arg(2)));
     AX = local_address(COPY);
     SI = AX;
     set_local_word(2, SS);
@@ -306,10 +306,10 @@ LIFTED_FAR_POPPING(file_path_join, 12) /* char far *(char far *name, char far *f
     }
     BX = (uint16_t)(SI - 1);
     if (RB(local_word(2), BX) != '\\')
-        call_far_function(crt_strcat, 2, local_address(COPY), BACKSLASH);
-    call_far_function(crt_far_strcpy, 4, frame_arg(4), frame_arg(5), local_address(COPY), SS);
-    call_far_function(crt_far_strcat, 4, frame_arg(4), frame_arg(5), frame_arg(0), frame_arg(1));
-    call_far_function(crt_far_strupr, 2, frame_arg(4), frame_arg(5));
+        c_crt_strcat(local_address(COPY), BACKSLASH);
+    c_crt_far_strcpy(far_pointer(frame_arg(5), frame_arg(4)), far_pointer(SS, local_address(COPY)));
+    c_crt_far_strcat(far_pointer(frame_arg(5), frame_arg(4)), far_pointer(frame_arg(1), frame_arg(0)));
+    c_crt_far_strupr(far_pointer(frame_arg(5), frame_arg(4)));
     AX = frame_arg(4);
     DX = frame_arg(5);
     lift_result_long = 1;

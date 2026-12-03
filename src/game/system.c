@@ -14,7 +14,7 @@ enum {
 };
 
 /* The stack below SP, down to STACK_LIMIT, cleared: its size. */
-LIFTED_FAR(stack_clear_unused) /* int (void) */
+NATIVE_FAR uint16_t stack_clear_unused_native(void)
 {
     PUSH(SI);
     DX = 0;
@@ -30,10 +30,11 @@ LIFTED_FAR(stack_clear_unused) /* int (void) */
     }
     AX = DX;
     SI = POP();
+    return AX;
 }
 
 /* How much of the stack below SP (from STACK_LIMIT up) is still 0: never used. */
-LIFTED_FAR(stack_measure_unused) /* int (void) */
+NATIVE_FAR uint16_t stack_measure_unused_native(void)
 {
     PUSH(SI);
     BX = 0;
@@ -51,6 +52,7 @@ LIFTED_FAR(stack_measure_unused) /* int (void) */
     }
     AX = BX;
     SI = POP();
+    return AX;
 }
 
 /* The XMS driver's entry called (function in AH), with the original's return address. */
@@ -63,7 +65,7 @@ static void xms_call(uint16_t return_segment, uint16_t return_offset)
 
 /* An XMS driver of version 2 at least looked for (unless XMS_DISABLED), and its upper memory
  * tried (a block of a paragraph allocated, its memory record noted, freed); whether there is one. */
-LIFTED_FAR(xms_initialize) /* int (void) */
+NATIVE_FAR uint16_t xms_initialize_native(void)
 {
     frame_enter(4);
     set_data_word(XMS_AVAILABLE, 0);
@@ -86,23 +88,23 @@ LIFTED_FAR(xms_initialize) /* int (void) */
     set_data_word(UPPER_FIRST_FREE + 2, 0xffff);
     set_data_byte(UPPER_FIRST_RECORDED, 0);
     if (data_word(XMS_AVAILABLE)) {
-        call_far_function(xms_allocate_upper_block, 2, 1, 0);
-        set_local_word(4, AX);
-        set_local_word(2, DX);
-        if (DX | AX) {
-            AX = local_word(4);
-            ES = local_word(2);
+        FarPointer block = c_xms_allocate_upper_block(1);
+        set_local_word(4, block.offset);
+        set_local_word(2, block.segment);
+        if (block.segment | block.offset) {
+            ES = block.segment;
             AX = (uint16_t)(ES - 1);
             set_data_word(XMS_FIRST_UPPER_BLOCK, AX);
-            call_far_function(xms_free_upper_block, 2, local_word(4), local_word(2));
+            c_xms_free_upper_block(block);
         }
     }
     AX = data_word(XMS_AVAILABLE);
     frame_leave();
+    return AX;
 }
 
 /* The largest upper memory block free, in bytes (0 if none). */
-LIFTED_FAR(xms_largest_upper_block) /* long (void) */
+NATIVE_FAR uint32_t xms_largest_upper_block_native(void)
 {
     PUSH(BP);
     BP = SP;
@@ -115,16 +117,15 @@ LIFTED_FAR(xms_largest_upper_block) /* long (void) */
             AX = (uint16_t)(DX << 4);
             DX = (uint16_t)(DX >> 12);
             BP = POP();
-            return_long(AX | (uint32_t)DX << 16);
-            return;
+            return AX | (uint32_t)DX << 16;
         }
     }
     BP = POP();
-    return_long(0);
+    return 0;
 }
 
 /* An upper memory block of `bytes` allocated (16 at most kept): its address (segment:0), or 0. */
-LIFTED_FAR(xms_allocate_upper_block) /* void far *(long bytes) */
+NATIVE_FAR FarPointer xms_allocate_upper_block_native(uint32_t bytes)
 {
     PUSH(BP);
     BP = SP;
@@ -132,8 +133,8 @@ LIFTED_FAR(xms_allocate_upper_block) /* void far *(long bytes) */
     DX = 0;
     BX = data_word(XMS_UPPER_BLOCK_COUNT);
     if ((int16_t)BX < 0x10) {
-        AX = (uint16_t)(((uint16_t)(frame_arg(0) - 1) >> 4) + 1);
-        DX = (uint16_t)((frame_arg(1) << 12) + AX);
+        AX = (uint16_t)(((uint16_t)((uint16_t)bytes - 1) >> 4) + 1);
+        DX = (uint16_t)(((uint16_t)(bytes >> 16) << 12) + AX);
         AH = 0x10;
         xms_call(0x1213, 0x0030);
         DX = 0;
@@ -147,15 +148,16 @@ LIFTED_FAR(xms_allocate_upper_block) /* void far *(long bytes) */
         }
     }
     BP = POP();
-    lift_result_long = 1;
+    return far_pointer(DX, AX);
 }
 
 /* An upper memory block freed (and taken out of the record). */
-LIFTED_FAR(xms_free_upper_block) /* void (void far *block) */
+/* (the result: what the driver leaves in AX, 1 when freed) */
+NATIVE_FAR uint16_t xms_free_upper_block_native(FarPointer block)
 {
     PUSH(BP);
     BP = SP;
-    DX = frame_arg(1);
+    DX = block.segment;
     BX = XMS_UPPER_BLOCKS;
     CX = data_word(XMS_UPPER_BLOCK_COUNT);
     if (CX) {
@@ -180,4 +182,5 @@ LIFTED_FAR(xms_free_upper_block) /* void (void far *block) */
     AH = 0x11;
     xms_call(0x1213, 0x007f);
     BP = POP();
+    return AX;
 }

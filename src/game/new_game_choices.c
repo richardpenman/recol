@@ -23,11 +23,7 @@ static int16_t choice_cursor(void) { return (int16_t)data_word(CHOICE_CURSOR); }
 /* The background picture's rectangle back on the screen surface (surface_copy_rectangle). */
 static void copy_from_picture(int16_t x, int16_t y, int16_t width, int16_t height)
 {
-    AX = U(x);
-    DX = U(y);
-    BX = U(width);
-    call_far_function_popping(surface_copy_rectangle, 9, U(height), SURFACE_ARGS(SCREEN_SURFACE),
-                              SURFACE_ARGS(BACKGROUND_SURFACE));
+    c_surface_copy_rectangle(U(x), U(y), U(width), U(height), surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
 }
 
 /* A text drawn centred in the tiny font, its shadow (colour 0) one pixel to the right first. */
@@ -89,7 +85,7 @@ static void show_choice_picture(uint16_t palette)
 {
     AX = 0;
     CF0(screen_clear);
-    call_far_function_popping(palette_set, 2, local_address(palette), SS);
+    c_palette_set(far_pointer(SS, local_address(palette)));
     copy_from_picture(0, 0, 0x140, 0xc8);
     AX = DX = BX = 0;
     call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
@@ -99,7 +95,7 @@ static void show_choice_picture(uint16_t palette)
 static void leave_choice_screen(void)
 {
     CF0(screen_clear);
-    call_far_function_popping(palette_set, 2, 0xfc00, 0xa000);
+    c_palette_set(far_pointer(0xa000, 0xfc00));
 }
 
 /* The mouse moved or a button is down (the boxes under it are chosen). */
@@ -142,7 +138,7 @@ LIFTED_FAR(world_options_draw_choice) /* void (int option, int choice) */
         set_local_word(TEXT_Y, y + 0x17 - tiny_font_height());
         text_clear(text);
         append_table_string(text, data_word(U(WORLD_OPTION_NAMES + 2 * option)));
-        CF(crt_strcat, text, WORLD_OPTION_COLON);
+        c_crt_strcat(text, WORLD_OPTION_COLON);
         draw_shadowed(text, x, 0x48, local_int(TEXT_Y), local_byte(COLOUR));
         set_local_word(TEXT_Y, y + 0x19);
         text_clear(text);
@@ -195,8 +191,8 @@ LIFTED_FAR_UNCHECKED(world_options_choose) /* int (void) */
         AX = 0;
         CF0(mouse_poll);
         set_local_word(PREVIOUS, choice_cursor());
-        if (CF0(key_available)) {
-            set_local_word(KEY, CF0(key_read));
+        if (c_key_available()) {
+            set_local_word(KEY, c_key_read());
             int16_t key = local_int(KEY), step = 0, move = 0;
             switch (key) {
             case KEY_SPACE: case KEY_DOWN: step = 1; break;
@@ -275,8 +271,8 @@ LIFTED_FAR(difficulty_draw_choice) /* void (int level) */
         set_local_word(TEXT_Y, y + 0x2c - tiny_font_height());
         text_clear(text);
         append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * level)));
-        CF(crt_strupr, text);
-        CF(crt_strcat, text, DIFFICULTY_COLON);
+        c_crt_strupr(text);
+        c_crt_strcat(text, DIFFICULTY_COLON);
         draw_shadowed(text, x, 0x44, local_int(TEXT_Y), local_byte(COLOUR));
         set_local_word(TEXT_Y, y + 0x2e);
         text_clear(text);
@@ -329,8 +325,8 @@ LIFTED_FAR_UNCHECKED(difficulty_choose) /* int (void) */
         AX = 0;
         CF0(mouse_poll);
         set_local_word(PREVIOUS, choice_cursor());     /* (not used) */
-        if (CF0(key_available)) {
-            set_local_word(KEY, CF0(key_read));
+        if (c_key_available()) {
+            set_local_word(KEY, c_key_read());
             int16_t step = 0;
             switch (local_int(KEY)) {
             case KEY_SPACE: case KEY_TAB: case KEY_RIGHT: case KEY_DOWN: step = 1; break;
@@ -396,8 +392,8 @@ LIFTED_FAR(player_nation_draw_choice) /* void (int nation) */
             set_local_word(TEXT_Y, y + 2);
             text_clear(text);
             append_table_string(text, data_word(U(COUNTRY_NAMES + 2 * nation)));
-            CF(crt_strupr, text);
-            CF(crt_strcat, text, PLAYER_NATION_COLON);
+            c_crt_strupr(text);
+            c_crt_strcat(text, PLAYER_NATION_COLON);
             draw_shadowed(text, x, 0x58, local_int(TEXT_Y), local_byte(COLOUR));
             set_local_word(TEXT_Y, y + 0x50 - tiny_font_height());
             text_clear(text);
@@ -454,8 +450,8 @@ LIFTED_FAR_UNCHECKED(player_nation_choose) /* int (void) */
         AX = 0;
         CF0(mouse_poll);
         set_local_word(PREVIOUS, choice_cursor());     /* (not used) */
-        if (CF0(key_available)) {
-            set_local_word(KEY, CF0(key_read));
+        if (c_key_available()) {
+            set_local_word(KEY, c_key_read());
             int16_t key = local_int(KEY), step = 0;
             switch (key) {
             case KEY_SPACE: case KEY_TAB: case KEY_RIGHT: step = 1; break;

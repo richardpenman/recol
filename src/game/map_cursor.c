@@ -235,21 +235,13 @@ void map_cursor_blink_body(void)
         return;
     int16_t pixel_x = (int16_t)((x - left + data_word(VIEW_MARGIN_X)) * data_word(VIEW_TILE_PIXELS_COPY));
     int16_t pixel_y = (int16_t)((y - top + data_word(VIEW_MARGIN_Y)) * data_word(VIEW_TILE_PIXELS));
-    AX = BX = U16(pixel_x);
-    DX = U16(pixel_y);
-    call_far_function_popping(surface_blit, 11, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY),
-                              U16(pixel_y + VIEW_SCREEN_TOP), SURFACE_WORDS(SCREEN_SURFACE),
-                              SURFACE_WORDS(BACKGROUND_SURFACE));
+    c_surface_blit(pixel_x, pixel_y, pixel_x, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY), pixel_y + VIEW_SCREEN_TOP, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
     if (!data_word(VIEW_MODE))
         call_far_function(map_view_draw_selected_unit, 1, data_word(CURSOR_SHOWN) == 0);
     else
         call_far_function(map_view_draw_units, 4, U16(x), U16(y), 1, 1);
     if (data_word(VIEW_MODE) && data_word(CURSOR_SHOWN)) {
-        AX = (uint16_t)(data_word(VIEW_ZOOM) + CURSOR_SPRITE);
-        DX = U16(pixel_x);
-        BX = SCREEN_SURFACE;
-        call_far_function_popping(sprite_draw, 3, U16(pixel_y + VIEW_SCREEN_TOP), data_word(ICON_SPRITES),
-                                  data_word(ICON_SPRITES + 2));
+        c_sprite_draw((uint16_t)(data_word(VIEW_ZOOM) + CURSOR_SPRITE), pixel_x, SCREEN_SURFACE, pixel_y + VIEW_SCREEN_TOP, data_far_pointer(ICON_SPRITES));
     }
     AX = BX = U16(pixel_x);
     DX = U16(pixel_y + VIEW_SCREEN_TOP);

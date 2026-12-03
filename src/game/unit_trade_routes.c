@@ -83,7 +83,7 @@ static void follow_trade_route_body(void)
     } else {
         int more = 1;
         while (unit_byte(unit, UNIT_CARGO_COUNT) != unit_type_byte(unit_type_of(unit), UNIT_TYPE_CARGO) && more) {
-            CALLF(crt_memset, keys, 0, 0x20);
+            c_crt_memset(keys, 0, 0x20);
             for (int16_t i = 0; i < 16; i++)
                 WB(SS, (uint16_t)(order + i), (uint8_t)i);
             count = (int16_t)CALLF(trade_route_stop_cargo_count, 1);
@@ -92,8 +92,7 @@ static void follow_trade_route_body(void)
                 WW(SS, (uint16_t)(keys + 2 * cargo),
                    (uint16_t)(cargo_value(nation, cargo) * (int16_t)data_word(selected_colony_goods_field(cargo))));
             }
-            AX = 16;
-            call_far_function_popping(sort_keys_with_bytes, 4, keys, SS, order, SS);
+            c_sort_keys_with_bytes(16, far_pointer(SS, keys), far_pointer(SS, order));
             more = 0;
             /* the most valuable (sorted last) */
             if (RW(SS, (uint16_t)(keys + 30)))
@@ -158,8 +157,7 @@ static void unload_all_cargo_body(void)
         int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), U16(hold));
         WW(SS, (uint16_t)(keys + 2 * hold), (uint16_t)(unload_weight(nation, cargo) * amount));
     }
-    AX = U16(holds);
-    call_far_function_popping(sort_keys_with_bytes, 4, keys, SS, order, SS);
+    c_sort_keys_with_bytes(holds, far_pointer(SS, keys), far_pointer(SS, order));
     int16_t hold = RB(SS, order);
     uint16_t cargo = CALLF(unit_cargo_type, U16(unit), U16(hold));
     int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), U16(hold));
@@ -248,8 +246,7 @@ static void load_colony_goods_body(void)
             stored = 100;
         WW(SS, (uint16_t)(keys + 2 * cargo), (uint16_t)(stored * weight));
     }
-    AX = 16;
-    call_far_function_popping(sort_keys_with_bytes, 4, keys, SS, order, SS);
+    c_sort_keys_with_bytes(16, far_pointer(SS, keys), far_pointer(SS, order));
     int16_t chosen = -1;
     for (int16_t i = 15; chosen < 0 && i >= 0; i--) {
         uint16_t cargo = RB(SS, (uint16_t)(order + i));

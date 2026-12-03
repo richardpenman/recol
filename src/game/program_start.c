@@ -72,7 +72,7 @@ LIFTED_FAR(command_line_option) /* void (char **cursor, char *program) */
         break;
     case 'M':
         if (skip_argument_past(cursor, ':')) {
-            CF(crt_strcpy, MAP_FILE_NAME, data_word(cursor));
+            c_crt_strcpy(MAP_FILE_NAME, data_word(cursor));
             skip_argument_past(cursor, 0);
         }
         set_data_word(OPTION_MAP_GIVEN, 1);
@@ -82,7 +82,7 @@ LIFTED_FAR(command_line_option) /* void (char **cursor, char *program) */
         break;
     case 'P':
         if (skip_argument_past(cursor, ':')) {
-            CF(crt_strcpy, GAME_FOLDER, data_word(cursor));
+            c_crt_strcpy(GAME_FOLDER, data_word(cursor));
             skip_argument_past(cursor, 0);
         } else {
             call_far_function_popping(file_path_directory, 4, program, DS, GAME_FOLDER, DS);
@@ -105,16 +105,14 @@ LIFTED_FAR(command_line_option) /* void (char **cursor, char *program) */
  * the sound card's driver letter. */
 LIFTED_FAR(config_load) /* void (void) */
 {
-    uint16_t file = CF(crt_fopen, CONFIG_FILE_NAME, CONFIG_READ_MODE);
+    uint16_t file = c_crt_fopen(CONFIG_FILE_NAME, CONFIG_READ_MODE);
     if (file)
         for (int i = 0; i < SOUND_CONFIG_WORDS; i++)
-            if (!CF(crt_fread, U(SOUND_CONFIG + 2 * i), 2, 1, file))
+            if (!c_crt_fread(U(SOUND_CONFIG + 2 * i), 2, 1, file))
                 break;
     if (file)
-        CF(crt_fclose, file);
-    AX = data_word(SOUND_CONFIG_CARD);
-    call_far_function(sound_card_driver_letter, 0);
-    set_data_byte(SOUND_DRIVER_LETTER, AL);
+        c_crt_fclose(file);
+    set_data_byte(SOUND_DRIVER_LETTER, c_sound_card_driver_letter(data_word(SOUND_CONFIG_CARD)));
 }
 
 /* ---- main ---- */
@@ -129,23 +127,23 @@ LIFTED_FAR_UNCHECKED(program_main) /* void (int argc, char **argv) */
     uint16_t argc = frame_arg(0), argv = frame_arg(1);
     set_local_word(THREE, 3);  /* (never read) */
     set_data_word(XMS_DISABLED, 1);
-    CF0(stack_clear_unused);
+    c_stack_clear_unused();
     CF0(madspack_init_methods);
     set_local_word(ZERO, 0);
     set_data_word(UNKNOWN_081C, 0);
-    set_local_word(CURSOR, CF(crt_getenv, ENVIRONMENT_NAME));
-    if (!CF(crt_stricmp, local_word(CURSOR), ENVIRONMENT_MULTI))
+    set_local_word(CURSOR, c_crt_getenv(ENVIRONMENT_NAME));
+    if (!c_crt_stricmp(local_word(CURSOR), ENVIRONMENT_MULTI))
         set_data_word(MULTI_ENVIRONMENT, 1);
     /* (the original first calls a lone retf in this overlay: nothing) */
     CF0(config_load);
     for (set_local_word(ARGUMENT, 1); local_int(ARGUMENT) < (int16_t)argc; local_word_add(ARGUMENT, 1)) {
         uint16_t argument = data_word(U(argv + 2 * local_word(ARGUMENT)));
-        if (!CF(crt_strchr, OPTION_PREFIXES, U((int8_t)data_byte(argument))))
+        if (!c_crt_strchr(OPTION_PREFIXES, U((int8_t)data_byte(argument))))
             continue;
         for (set_local_word(CURSOR, argument); data_byte(local_word(CURSOR)); local_word_add(CURSOR, 1))
             CF(command_line_option, local_address(CURSOR), data_word(argv));
     }
-    CF(crt_strcpy, MAP_FILE_NAME, PROGRAM_MAP_NAME);
+    c_crt_strcpy(MAP_FILE_NAME, PROGRAM_MAP_NAME);
     CF0(program_run);
     if (data_word(STARTUP_ERROR))
         CF(crt_printf, EXIT_VALUE_FORMAT, data_word(STARTUP_ERROR));

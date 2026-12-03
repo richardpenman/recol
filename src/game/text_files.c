@@ -4,6 +4,7 @@
  * comma-separated fields one by one. One file is open at a time (TEXT_FILE). */
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 enum {
     TEXT_FILE_EXTENSION = 0x2016,   /* ".TXT": added to a name without one */
@@ -26,7 +27,7 @@ static int data_strings_equal(uint16_t a, uint16_t b)
  * trimmed; 0 at the end of the file. */
 static uint16_t read_raw_line(void)
 {
-    if (!call_far_function(crt_fgets, 3, TEXT_FILE_LINE, TEXT_FILE_LINE_SIZE, data_word(TEXT_FILE)))
+    if (!c_crt_fgets(TEXT_FILE_LINE, TEXT_FILE_LINE_SIZE, data_word(TEXT_FILE)))
         return 0;
     call_far_function_popping(string_cut_at_newline, 2, TEXT_FILE_LINE, DS);
     call_far_function_popping(string_trim, 2, TEXT_FILE_LINE, DS);
@@ -37,7 +38,7 @@ LIFTED_FAR(text_file_close) /* void (void) */
 {
     uint16_t file = data_word(TEXT_FILE);
     if (file) {
-        call_far_function(crt_fclose, 1, file);
+        c_crt_fclose(file);
         set_data_word(TEXT_FILE, 0);
     }
 }
@@ -55,7 +56,7 @@ LIFTED_FAR(text_file_open_section) /* int (char *file, char *section) */
     WB(SS, heading, '@');
     WB(SS, (uint16_t)(heading + 1), 0);
     far_string_append(far_pointer(SS, heading), data_pointer(section));
-    call_far_function(crt_strupr, 1, heading);
+    c_crt_strupr(heading);
 
     uint16_t failed = 1;
     int one_more_try = 0;
@@ -73,7 +74,7 @@ LIFTED_FAR(text_file_open_section) /* int (char *file, char *section) */
     }
     if (section) {
         do {
-            if (!call_far_function(crt_fgets, 3, TEXT_FILE_LINE, TEXT_FILE_LINE_SIZE, data_word(TEXT_FILE))) {
+            if (!c_crt_fgets(TEXT_FILE_LINE, TEXT_FILE_LINE_SIZE, data_word(TEXT_FILE))) {
                 if (!one_more_try)
                     goto done;
                 one_more_try = 0;

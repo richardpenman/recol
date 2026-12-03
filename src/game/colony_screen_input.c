@@ -581,8 +581,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_unit_options) /* void (void) */
         case 3: set_unit_orders(unit, ORDERS_SENTRY); break;
         case 4:
             set_unit_orders(unit, ORDERS_FORTIFY);
-            AX = 0x58;
-            call_far_function(sound_command, 0);
+            c_sound_command(0x58);
             break;
         }
     }
@@ -849,17 +848,9 @@ LIFTED_FAR_UNCHECKED(colony_screen_custom_house_dialog) /* void (void) */
 static void draw_label(uint16_t text, int16_t x, int16_t y, int16_t width)
 {
     FarPointer font = data_far_pointer(TINY_FONT);
-    AX = (uint16_t)x;
-    DX = (uint16_t)y;
-    BX = (uint16_t)width;
-    call_far_function_popping(fill_rectangle, 6, 0, 7, SURFACE_ARGS(SCREEN_SURFACE));
-    AX = 0xffff;
-    DX = BX = 0xf;
-    call_far_function_popping(font_set_colors, 1, 0xf);
-    AX = (uint16_t)(x + 1);
-    DX = (uint16_t)(y + 1);
-    BX = SCREEN_SURFACE;
-    call_far_function_popping(font_draw_text, 5, 0, text, SS, font.offset, font.segment);
+    c_fill_rectangle(x, y, width, 0, 7, surface_record(DS, SCREEN_SURFACE));
+    c_font_set_colors(0xffff, 0xf, 0xf, 0xf);
+    c_font_draw_text((uint16_t)(x + 1), (uint16_t)(y + 1), SCREEN_SURFACE, 0, far_pointer(SS, text), font);
 }
 
 /* A building's name over it (an empty lot: "empty"? the label at 0x2eae; layout 3 adds the one at
@@ -941,18 +932,18 @@ LIFTED_FAR(colony_screen_describe_tile) /* void (int tile) */
     else
         call_far_function(text_append_terrain_name, 2, text, (uint16_t)type);
     if (c_map_terrain(map_x, map_y) & TERRAIN_RIVER) {
-        call_far_function(crt_strcat, 2, text, DESCRIPTION_SEPARATOR_RIVER);
+        c_crt_strcat(text, DESCRIPTION_SEPARATOR_RIVER);
         int major = (c_map_terrain(map_x, map_y) & TERRAIN_MAJOR_RIVER) != 0;
         call_far_function(text_append_table_string, 2, text, data_word(major ? OTHER_NAMES + 4 : OTHER_NAMES + 6));
     }
     /* (the original compares the map position, not the tile, with 2, 2) */
     if ((c_map_flags(map_x, map_y) & (TILE_ROAD | TILE_HAS_SETTLEMENT)) ||
         (map_x == 2 && map_y == 2)) {
-        call_far_function(crt_strcat, 2, text, DESCRIPTION_SEPARATOR_ROAD);
+        c_crt_strcat(text, DESCRIPTION_SEPARATOR_ROAD);
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_ROAD));
     }
     if (c_map_flags(map_x, map_y) & TILE_PLOWED) {
-        call_far_function(crt_strcat, 2, text, DESCRIPTION_SEPARATOR_PLOWED);
+        c_crt_strcat(text, DESCRIPTION_SEPARATOR_PLOWED);
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_PLOWED));
     }
     int16_t pixel_y = (int16_t)(y * 0x18 + 8);

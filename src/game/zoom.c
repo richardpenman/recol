@@ -483,10 +483,7 @@ static void draw_cursor_full_size(const uint16_t record[4], void *context)
     read_record(SCREEN_SURFACE, screen);
     write_record(SCREEN_SURFACE, record);
     FarPointer sheet = data_far_pointer(ICON_SPRITES);
-    AX = CURSOR_SPRITE;
-    DX = SPRITE_TILE_X;
-    BX = SCREEN_SURFACE;
-    call_far_function_popping(sprite_draw, 3, SPRITE_TILE_Y, sheet.offset, sheet.segment);
+    c_sprite_draw(CURSOR_SPRITE, SPRITE_TILE_X, SCREEN_SURFACE, SPRITE_TILE_Y, sheet);
     write_record(SCREEN_SURFACE, screen);
 }
 
@@ -515,14 +512,7 @@ void zoom_cursor_blink(void)
     int16_t width = data_int(VIEW_TILE_PIXELS_COPY);
     if (pixel_x + width > data_int(VIEW_PIXEL_WIDTH))
         width = (int16_t)(data_int(VIEW_PIXEL_WIDTH) - pixel_x);
-    AX = BX = (uint16_t)pixel_x;
-    DX = (uint16_t)pixel_y;
-    call_far_function_popping(surface_blit, 11, data_word(VIEW_TILE_PIXELS), (uint16_t)width,
-                              (uint16_t)(pixel_y + VIEW_SCREEN_TOP), data_word(SCREEN_SURFACE),
-                              data_word(SCREEN_SURFACE + 2), data_word(SCREEN_SURFACE + 4),
-                              data_word(SCREEN_SURFACE + 6), data_word(BACKGROUND_SURFACE),
-                              data_word(BACKGROUND_SURFACE + 2), data_word(BACKGROUND_SURFACE + 4),
-                              data_word(BACKGROUND_SURFACE + 6));
+    c_surface_blit(pixel_x, pixel_y, pixel_x, data_word(VIEW_TILE_PIXELS), width, (uint16_t)(pixel_y + VIEW_SCREEN_TOP), surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
     if (!data_word(VIEW_MODE))
         call_far_function(map_view_draw_selected_unit, 1, data_word(CURSOR_SHOWN) == 0);
     else
@@ -558,13 +548,7 @@ static int16_t sign(int16_t value) { return (int16_t)(value > 0 ? 1 : value < 0 
 static void surface_blit_records(int16_t from_x, int16_t from_y, uint16_t from, int16_t to_x, int16_t to_y, uint16_t to,
                                  int16_t width, int16_t height)
 {
-    AX = (uint16_t)from_x;
-    DX = (uint16_t)from_y;
-    BX = (uint16_t)to_x;
-    call_far_function_popping(surface_blit, 11, (uint16_t)height, (uint16_t)width, (uint16_t)to_y, data_word(to),
-                              data_word((uint16_t)(to + 2)), data_word((uint16_t)(to + 4)),
-                              data_word((uint16_t)(to + 6)), data_word(from), data_word((uint16_t)(from + 2)),
-                              data_word((uint16_t)(from + 4)), data_word((uint16_t)(from + 6)));
+    c_surface_blit(from_x, from_y, to_x, height, width, to_y, surface_record(DS, to), surface_record(DS, from));
 }
 
 /* unit_animate_move: the unit slides from tile to tile a pixel a step, `steps` steps (the tile's

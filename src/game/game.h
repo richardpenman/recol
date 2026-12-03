@@ -196,6 +196,8 @@ typedef struct {
     int32_t stride;                 /* a host surface's bytes per row */
 } Surface;
 Surface surface_record(uint16_t segment, uint16_t offset);     /* a record in the emulated memory */
+/* The same from the record's four words (as they are pushed when it is passed by value). */
+Surface surface_words(uint16_t height, uint16_t width, uint16_t offset, uint16_t segment);
 /* Sets a pixel (clipped), on either kind of surface. */
 void surface_put_pixel(const Surface *surface, int16_t x, int16_t y, uint8_t colour);
 

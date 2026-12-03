@@ -115,11 +115,11 @@ static void names_load_body(void)
     read_line_names(HOME_PORT_NAMES, 4);
     open_section(0, NAMES_COLONY_NAME_SECTION);
     for (int i = 0; i < 4; i++)
-        CF(crt_far_strcpy, U(PLAYERS + i * PLAYER_SIZE + PLAYER_COUNTRY_NAME), DS, read_line(), DS);
+        c_crt_far_strcpy(far_pointer(DS, U(PLAYERS + i * PLAYER_SIZE + PLAYER_COUNTRY_NAME)), far_pointer(DS, read_line()));
     open_section(0, NAMES_LEADER_NAME_SECTION);
     for (int i = 0; i < 4; i++) {
         read_line();
-        CF(crt_far_strcpy, U(PLAYERS + i * PLAYER_SIZE), DS, read_field(), DS);
+        c_crt_far_strcpy(far_pointer(DS, U(PLAYERS + i * PLAYER_SIZE)), far_pointer(DS, read_field()));
         static const uint8_t traits[] = {0, 1, 2};
         read_bytes(U(LEADER_TRAITS + 3 * i), traits, 3);
     }
@@ -267,7 +267,7 @@ static void names_load_body(void)
     /* PEDIA.TXT: the concepts, their number first */
     open_section(PEDIA_TEXT_FILE_2, PEDIA_MISCELLANEOUS_SECTION);
     read_line();
-    set_data_word(PEDIA_CONCEPT_COUNT, CF(crt_atoi, TEXT_FILE_LINE));
+    set_data_word(PEDIA_CONCEPT_COUNT, c_crt_atoi(TEXT_FILE_LINE));
     for (int16_t i = 0; i < (int16_t)data_word(PEDIA_CONCEPT_COUNT); i++)
         set_data_word(U(PEDIA_CONCEPT_NAMES + 2 * i), read_line_name());
     restore_si_di();

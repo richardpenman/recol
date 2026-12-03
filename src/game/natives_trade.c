@@ -208,7 +208,7 @@ static void selected_village_compute_trade_values_body(void)
         DX = 0;
         BX = 0;
         CALLF(screen_show_rectangle, 0xc8, 0x140, 0);
-        CALLF0(key_read);
+        c_key_read();
     }
     result_none();
 }
@@ -240,8 +240,7 @@ enum {
 
 static void sort_keys(uint16_t values, uint16_t keys)
 {
-    AX = 16;
-    call_far_function_popping(sort_keys_with_bytes, 4, values, DS, keys, SS);
+    c_sort_keys_with_bytes(16, far_pointer(DS, values), far_pointer(SS, keys));
 }
 static void calm_village(int16_t nation, int16_t amount, int16_t hold)
 {
@@ -269,11 +268,11 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
     int16_t cargo = -1, buying = 1, hold = 0, amount = 0, choice = 0, haggles = 0;
     int human = nation >= 0 && is_human_european(nation);
     if (human && random_number(0, 3) == 0) {
-        CALLF(music_set_next_mood, 5);
+        c_music_set_next_mood(5);
         if (data_word(SELECTED_TRIBE) == 0)
-            CALLF(music_set_next_mood, 7);
+            c_music_set_next_mood(7);
         if (data_word(SELECTED_TRIBE) == 1)
-            CALLF(music_set_next_mood, 6);
+            c_music_set_next_mood(6);
     }
     if (!is_ship_type(unit_type_of(unit)))
         set_unit_byte(unit, UNIT_AI_CARRIES, 0);
@@ -313,7 +312,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                 for (int16_t index = 0; unit_byte(unit, UNIT_CARGO_COUNT) > index; index++) {
                     cargo = (int16_t)CALLF(unit_cargo_type, U16(unit), U16(index));
                     amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), U16(index));
-                    CALLF(crt_itoa, U16(amount), text, 10);
+                    c_crt_itoa(amount, text, 10);
                     CALLF(text_append_space, text);
                     CALLF(text_append_table_string, text, cargo_name(cargo));
                     add_message_line(menu, far_pointer(SS, text), U16(index + 1));

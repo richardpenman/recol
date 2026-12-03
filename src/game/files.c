@@ -53,7 +53,8 @@ static void read_far_block_body(void)
     if (frame_arg(0) == 1 && frame_arg(1) == 0)
         AX = local_word(SIZE);
     else
-        call_far_function_popping(crt_long_multiply, 4, frame_arg(0), frame_arg(1), local_word(SIZE), DX);
+        c_crt_long_multiply((int32_t)((uint32_t)frame_arg(1) << 16 | frame_arg(0)),
+                            (int32_t)((uint32_t)DX << 16 | local_word(SIZE)));   /* (the result in DX:AX) */
     set_local_word(TOTAL, AX);
     set_local_word(TOTAL - 2, DX);
     int32_t total = (int32_t)local_long(TOTAL);
@@ -61,8 +62,7 @@ static void read_far_block_body(void)
         if ((int16_t)data_word((uint16_t)(DI + FILE_COUNT)) > 0) {
             int32_t buffered = (int16_t)data_word((uint16_t)(DI + FILE_COUNT));
             SI = (uint16_t)(buffered > total ? (uint16_t)total : (uint16_t)buffered);
-            call_far_function(crt_far_memcpy, 5, frame_arg(2), frame_arg(3), data_word((uint16_t)(DI + FILE_PTR)), DS,
-                              SI);
+            c_crt_far_memcpy(far_pointer(frame_arg(3), frame_arg(2)), far_pointer(DS, data_word((uint16_t)(DI + FILE_PTR))), SI);
             set_data_word((uint16_t)(DI + FILE_PTR), (uint16_t)(data_word((uint16_t)(DI + FILE_PTR)) + SI));
             set_data_word((uint16_t)(DI + FILE_COUNT), (uint16_t)(data_word((uint16_t)(DI + FILE_COUNT)) - SI));
             CX = 0;
@@ -71,13 +71,13 @@ static void read_far_block_body(void)
             destination_advance(SI);
         }
         if (data_word((uint16_t)(DI + FILE_COUNT)) == 0 && !(data_byte((uint16_t)(DI + FILE_FLAGS)) & 4))
-            call_far_function(crt_setbuf, 2, DI, 0);
+            c_crt_setbuf(DI, 0);
         while ((int32_t)local_long(DONE) < total) {
             set_local_word(STREAM, DI);
             int32_t left = total - (int32_t)local_long(READ);
             SI = left < 0 ? (uint16_t)left : left > 0xf000 ? 0xf000 : (uint16_t)left;
             uint16_t handle = (uint16_t)(int8_t)data_byte((uint16_t)(DI + FILE_HANDLE));
-            if (call_far_function(crt_dos_read, 5, handle, frame_arg(2), frame_arg(3), SI, local_address(GOT)))
+            if (c_crt_dos_read(handle, far_pointer(frame_arg(3), frame_arg(2)), SI, local_address(GOT)))
                 break;
             uint16_t got = local_word(GOT);
             set_frame_long(READ, local_long(READ) + got);
@@ -89,9 +89,9 @@ static void read_far_block_body(void)
             set_local_word(STREAM, DI);
             int32_t left = total - (int32_t)local_long(READ);
             SI = left < 0 ? (uint16_t)left : left > 0x100 ? 0x100 : (uint16_t)left;
-            if (!call_far_function(crt_fread, 4, local_address(BUFFER), SI, 1, DI))
+            if (!c_crt_fread(local_address(BUFFER), SI, 1, DI))
                 break;
-            call_far_function(crt_far_memcpy, 5, frame_arg(2), frame_arg(3), local_address(BUFFER), SS, SI);
+            c_crt_far_memcpy(far_pointer(frame_arg(3), frame_arg(2)), far_pointer(SS, local_address(BUFFER)), SI);
             set_frame_long(READ, local_long(READ) + SI);
             destination_advance(SI);
             set_frame_long(DONE, local_long(DONE) + SI);
@@ -101,8 +101,7 @@ static void read_far_block_body(void)
         return_long(1);
         return;
     }
-    call_far_function_popping(crt_long_divide, 4, local_word(READ), local_word(READ - 2), local_word(SIZE), local_word(SIZE - 2));
-    return_long(AX | (uint32_t)DX << 16);
+    return_long((uint32_t)c_crt_long_divide((int32_t)local_long(READ), (int32_t)local_long(SIZE)));
 }
 
 LIFTED_FAR_POPPING(file_read_far_block, 8) /* long (long size in DX:AX, FILE *stream in BX, long count,
@@ -200,7 +199,7 @@ LIFTED_FAR(file_read_string) /* char *(FILE *stream in AX, char *buffer in BX) *
     SI = 0;
     DI = AX;
     while ((int16_t)SI < 0x4f) {
-        CX = call_far_function(crt_getc, 1, DI);
+        CX = c_crt_getc(DI);
         BX = local_word(CURSOR);
         set_local_word(CURSOR, BX + 1);
         set_data_byte(BX, AL);
@@ -208,7 +207,7 @@ LIFTED_FAR(file_read_string) /* char *(FILE *stream in AX, char *buffer in BX) *
         if (!CX)
             break;
     }
-    call_far_function(crt_getc, 1, DI);
+    c_crt_getc(DI);
     AX = local_word(BUFFER);
     SI = POP();
     DI = POP();
@@ -226,9 +225,9 @@ LIFTED_FAR(file_write_string) /* void (FILE *stream in AX, char *string in BX) *
     do {
         AX = (uint16_t)(int8_t)data_byte(SI++);
         set_local_word(6, AX);
-        call_far_function(crt_putc, 2, AX, DI);
+        c_crt_putc(AX, DI);
     } while (local_word(6));
-    call_far_function(crt_putc, 2, 0x1a, DI);
+    c_crt_putc(0x1a, DI);
     SI = POP();
     DI = POP();
     frame_leave();
@@ -237,7 +236,7 @@ LIFTED_FAR(file_write_string) /* void (FILE *stream in AX, char *string in BX) *
 /* The temporary file's name for a slot: "$MPOP.$" and the digit, on the stack. */
 static void temp_file_name(uint16_t name, uint16_t slot)
 {
-    call_far_function(crt_strcpy, 2, local_address(name), TEMP_FILE_NAME);
+    c_crt_strcpy(local_address(name), TEMP_FILE_NAME);
     AX = slot;
     DX = 1;
     call_far_function_popping(text_append_zero_padded_number, 2, local_address(name), SS);
@@ -272,16 +271,13 @@ static void write_temp_file_body(void)
     } while (!SI);
     BX = data_byte(TEMP_FILE_SLOT);
     set_data_byte((uint16_t)(TEMP_FILE_SLOTS_USED + BX), 0xff);
-    DI = call_far_function(crt_fopen, 2, local_address(NAME), TEMP_FILE_WRITE_MODE);
+    DI = c_crt_fopen(local_address(NAME), TEMP_FILE_WRITE_MODE);
     if (!DI)
         goto close;
     for (SI = 0; (int16_t)frame_arg(0) > (int16_t)SI; SI++) {
         set_local_word(STREAM, DI);
-        DX = (uint16_t)(local_word(Y) + SI);
-        BX = local_word(SURFACE);
-        AX = local_word(X);
-        call_far_function(surface_pixel_address, 0);
-        uint16_t offset = AX, segment = DX;
+        FarPointer pixel = c_surface_pixel_address(local_int(X), (int16_t)(local_word(Y) + SI), local_word(SURFACE));
+        uint16_t offset = pixel.offset, segment = pixel.segment;
         /* (the HD layer keeps the rows' shadows meanwhile) */
         hd_stash(data_byte(TEMP_FILE_SLOT), SI, (int16_t)frame_arg(0), &mem[LIN(segment, offset)],
                  (int16_t)frame_arg(1));
@@ -295,7 +291,7 @@ static void write_temp_file_body(void)
     set_local_word(RESULT, data_byte(TEMP_FILE_SLOT));
 close:
     if (DI)
-        call_far_function(crt_fclose, 1, DI);
+        c_crt_fclose(DI);
     AX = local_word(RESULT);
 }
 
@@ -320,16 +316,13 @@ static void read_temp_file_body(void)
 {
     enum { NAME = 0x2a, KEEP = 0x2c, SLOT = 0x2e, SURFACE = 0x30, STREAM = 2 };
     temp_file_name(NAME, local_word(SLOT));
-    DI = call_far_function(crt_fopen, 2, local_address(NAME), TEMP_FILE_READ_MODE);
+    DI = c_crt_fopen(local_address(NAME), TEMP_FILE_READ_MODE);
     if (!DI)
         return;
     for (SI = 0; (int16_t)frame_arg(0) > (int16_t)SI; SI++) {
         set_local_word(STREAM, DI);
-        DX = (uint16_t)(frame_arg(2) + SI);
-        BX = local_word(SURFACE);
-        AX = frame_arg(3);
-        call_far_function(surface_pixel_address, 0);
-        uint16_t offset = AX, segment = DX;
+        FarPointer pixel = c_surface_pixel_address(frame_int(3), (int16_t)(frame_arg(2) + SI), local_word(SURFACE));
+        uint16_t offset = pixel.offset, segment = pixel.segment;
         AX = frame_arg(1);
         DX = (int16_t)AX < 0 ? 0xffff : 0;
         BX = DI;
@@ -338,11 +331,11 @@ static void read_temp_file_body(void)
             break;
         hd_unstash(local_word(SLOT), SI, &mem[LIN(segment, offset)], (int16_t)frame_arg(1));
     }
-    call_far_function(crt_fclose, 1, DI);
+    c_crt_fclose(DI);
     if (!local_word(KEEP)) {
         BX = local_word(SLOT);
         set_data_byte((uint16_t)(TEMP_FILE_SLOTS_USED + BX), 0);
-        call_far_function(crt_remove, 1, local_address(NAME));
+        c_crt_remove(local_address(NAME));
     }
 }
 
@@ -366,7 +359,7 @@ LIFTED_FAR_POPPING(console_write_line, 4) /* void (int new_line in AX, char far 
 {
     frame_enter(2);
     PUSH(AX);
-    uint16_t length = call_far_function(crt_far_strlen, 2, frame_arg(0), frame_arg(1));
+    uint16_t length = c_crt_far_strlen(far_pointer(frame_arg(1), frame_arg(0)));
     set_local_word(2, length);
     PUSH(DS);
     CX = local_word(2);

@@ -129,9 +129,9 @@ static void draw_fathers_body(void)
         set_local_word(FATHER, data_byte((uint16_t)(FATHER_DISPLAY_ORDER + local_word(I))));
         if (!has_father(frame_int(0), local_int(FATHER)))
             continue;
-        CALLF(crt_strcpy, local_address(NAME), CONGRESS_SPRITE_PREFIX);
+        c_crt_strcpy(local_address(NAME), CONGRESS_SPRITE_PREFIX);
         if (local_int(FATHER) < 10)
-            CALLF(crt_strcat, local_address(NAME), CONGRESS_SPRITE_ZERO);
+            c_crt_strcat(local_address(NAME), CONGRESS_SPRITE_ZERO);
         CALLF(text_append_number, local_address(NAME), SS, local_word(FATHER));
         CALLF0(sprite_arena_reset);
         BX = local_address(NAME);
@@ -142,10 +142,7 @@ static void draw_fathers_body(void)
         if (DX | AX) {
             FarPointer sheet = far_pointer(local_word(SHEET_SEGMENT), local_word(SHEET));
             uint16_t height = far_word(sheet, 0x48);
-            DX = far_word(sheet, 0x46);
-            AX = 1;
-            BX = SCREEN_SURFACE;
-            call_far_function_popping(sprite_draw_scaled, 4, 0x64, height, sheet.offset, sheet.segment);
+            c_sprite_draw_scaled(1, far_word(sheet, 0x46), SCREEN_SURFACE, 0x64, height, sheet);
         }
     }
 }
@@ -167,12 +164,8 @@ static void congress_show_body(void)
     set_data_word(PALETTE_CYCLING, 0);
     if (!CALLF(picture_load, CONGRESS_PICTURE_NAME, SURFACE_ARGS(BACKGROUND_SURFACE), 0, local_address(PALETTE), SS)) {
         CALLF0(screen_clear);
-        call_far_function_popping(palette_set, 2, local_address(PALETTE), SS);
-        AX = 0;
-        DX = 0;
-        BX = 0x140;
-        call_far_function_popping(surface_copy_rectangle, 9, 0xc8, SURFACE_ARGS(SCREEN_SURFACE),
-                                  SURFACE_ARGS(BACKGROUND_SURFACE));
+        c_palette_set(far_pointer(SS, local_address(PALETTE)));
+        c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
         if (father >= 0)
             CALLF(nation_set_founding_father, U16(nation), U16(father), 0);
         CALLF(continental_congress_draw_fathers, U16(nation));
@@ -187,7 +180,7 @@ static void congress_show_body(void)
         }
         CALLF0(wait_for_key_or_click);
         CALLF0(screen_clear);
-        call_far_function_popping(palette_set, 2, 0xfc00, 0xa000);
+        c_palette_set(far_pointer(0xa000, 0xfc00));
     }
     /* (the palette cycles again unless the header's flag 0x100 holds it) */
     set_data_word(PALETTE_CYCLING, !(data_byte(HEADER_FLAGS_HIGH) & 1));
@@ -229,7 +222,7 @@ static void add_founding_father_body(void)
     if (is_human_european(nation) && father >= 0) {
         set_table_string(0, father_name(father));
         set_table_string(1, c_nation_adjective(nation));
-        CALLF(music_change_mood, 3);
+        c_music_change_mood(3);
         show_game_message(FREEDOM_SECTION);
         CALLF(continental_congress_show, U16(nation), U16(father));
         CALLF(pedia_show_father, U16(father));
@@ -380,7 +373,7 @@ static void choose_next_father_body(void)
     if (is_human_european(nation)) {
         if (!local_word(CATEGORIES))
             goto done;
-        CALLF(music_change_mood, 3);
+        c_music_change_mood(3);
         for (;;) {
             FarPointer menu = load_game_message(WHICH_FREEDOM_SECTION);
             set_local_word(MENU, menu.offset);

@@ -62,8 +62,7 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
             WW(SS, (uint16_t)(values + 2 * i),
                (uint16_t)(data_byte((uint16_t)(AI_CARGO_VALUES + nation * 16 + cargo)) * amount));
         }
-        AX = U16(count);
-        call_far_function_popping(sort_keys_with_bytes, 4, values, SS, holds, SS);
+        c_sort_keys_with_bytes(count, far_pointer(SS, values), far_pointer(SS, holds));
         choice = (int8_t)RB(SS, (uint16_t)(holds + count - 1));
     }
     return choice;
@@ -350,9 +349,9 @@ lost:
         if (show) {
             sound_effect(0x57);
             if (is_human_european(loser_nation))
-                CALLF(music_event_mood, 1);
+                c_music_event_mood(1);
             if (is_human_european(winner_nation))
-                CALLF(music_event_mood, 4);
+                c_music_event_mood(4);
             show_advisor(COMBAT_SHIPSUNK_SECTION, ADVISOR_NONE);
         }
     }
@@ -577,9 +576,9 @@ told:
         show_advisor(COMBAT_RAIDWREAK_SECTION, ADVISOR_INDIAN);
     if (is_human_european(owner)) {
         if (outcome)
-            CALLF(music_play_track, 0x32);
+            c_music_play_track(0x32);
         else
-            CALLF(music_set_next_mood, 2);
+            c_music_set_next_mood(2);
     }
     switch (outcome) {
     case 1: {

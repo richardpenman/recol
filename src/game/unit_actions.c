@@ -13,21 +13,21 @@ static void next_colony_name_body(void)
     int16_t nation = (int16_t)frame_arg(0);
     uint16_t name = frame_arg(1);
     uint16_t section = local_address(0x64), line = local_address(0x50), index = local_address(0x66);
-    CALLF(crt_strcpy, name, COLONY_NAME_UNKNOWN);
+    c_crt_strcpy(name, COLONY_NAME_UNKNOWN);
     static const uint16_t sections[] = {COLONY_NAMES_ENGLISH, COLONY_NAMES_FRENCH, COLONY_NAMES_SPANISH, COLONY_NAMES_DUTCH};
     /* (another nation's section: what the frame held) */
     if (nation >= 0 && nation < 4)
-        CALLF(crt_strcpy, section, sections[nation]);
+        c_crt_strcpy(section, sections[nation]);
     uint16_t used = (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COLONY_NAMES_USED);
     if (!CALLF(text_file_open_section, COLONY_NAMES_FILE, section)) {
         int done = 0;
         for (WW(SS, index, 0); !done && (int16_t)RW(SS, index) <= (int16_t)data_word(used); WW(SS, index, (uint16_t)(RW(SS, index) + 1))) {
             CALLF0(text_file_read_line);
-            CALLF(crt_strcpy, line, CALLF0(text_file_read_field));
+            c_crt_strcpy(line, CALLF0(text_file_read_field));
             if (RB(SS, line) == '@')
                 done = 1;
             else if (RW(SS, index) == 0 || data_word(used) == RW(SS, index))
-                CALLF(crt_strcpy, name, line);
+                c_crt_strcpy(name, line);
         }
         if (!done) {
             set_data_byte((uint16_t)(name + COLONY_NAME_LENGTH), 0);
@@ -313,18 +313,17 @@ static void found_colony_body(void)
     if (colony < 0)
         return;
     if (!actions_human(playing_nation()))
-        CALLF(crt_strcpy, U16(selected_colony() + COLONY_NAME), name);
+        c_crt_strcpy(selected_colony() + COLONY_NAME, name);
     static const uint16_t houses[] = {FUR_TRADERS_HOUSE, TOBACCONISTS_HOUSE, WEAVERS_HOUSE, RUM_DISTILLERS_HOUSE,
                                       BLACKSMITHS_HOUSE};
     for (int i = 0; i < 5; i++)
         CALLF(selected_colony_set_building, houses[i], 1);
     if (actions_human(playing_nation()))
-        CALLF(crt_strcpy, U16(selected_colony() + COLONY_NAME), MESSAGE_INPUT_TEXT);
+        c_crt_strcpy(selected_colony() + COLONY_NAME, MESSAGE_INPUT_TEXT);
     if (playing_turn_drawn())
         CALLF(map_view_redraw, 1);
     if (actions_human(playing_nation())) {
-        AX = FOUND_COLONY_SOUND;
-        CALLF0(sound_command);
+        c_sound_command(FOUND_COLONY_SOUND);
         CALLF(first_event_show, FIRST_EVENT_COLONY);
         set_data_byte(COLONY_SCREEN_INFO_MODE, 0);
         set_data_word(COLONY_SCREEN_JOINED_COLONIST, 0);

@@ -535,8 +535,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
                 set_data_word(EUROPE_DOCK_SCROLL, 0);
                 break;
             case ARM_BUY_MUSKETS:
-                AX = 0x58;
-                call_far_function(sound_command, 0);
+                c_sound_command(0x58);
                 set_unit_byte(unit, UNIT_TYPE, unit_byte(unit, UNIT_TYPE) == SCOUT ? DRAGOON : SOLDIER);
                 set_nation_gold_value(nation_gold_value() - buy_muskets);
                 call_far_function(european_market_record_purchase, 2, MUSKETS, 50);
@@ -559,8 +558,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
                 break;
             case ARM_BUY_HORSES:
                 set_unit_byte(unit, UNIT_TYPE, unit_byte(unit, UNIT_TYPE) == SOLDIER ? DRAGOON : SCOUT);
-                AX = 0x5c;
-                call_far_function(sound_command, 0);
+                c_sound_command(0x5c);
                 call_far_function(european_market_record_purchase, 2, HORSES, 50);
                 set_nation_gold_value(nation_gold_value() - buy_horses);
                 break;
@@ -571,8 +569,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
                 break;
             case ARM_BLESS:
                 set_unit_byte(unit, UNIT_TYPE, MISSIONARY);
-                AX = 0x8024;
-                call_far_function(sound_command, 0);
+                c_sound_command(0x8024);
                 break;
             case ARM_UNBLESS: set_unit_byte(unit, UNIT_TYPE, COLONIST); break;
             }
@@ -970,7 +967,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
             call_far_function(music_update, 0);
             AX = 0;
             call_far_function(mouse_poll, 0);
-            if (data_word(MOUSE_RELEASED) || call_far_function(key_available, 0)) {
+            if (data_word(MOUSE_RELEASED) || c_key_available()) {
                 call_far_function(keyboard_flush, 0);
                 call_far_function(game_save_slot, 1, 5);
                 set_data_word(EUROPE_SCREEN_RUNNING, 0);
@@ -994,8 +991,8 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
                 call_far_function(europe_screen_blink, 0);
                 set_data_long(EUROPE_SCREEN_BLINK_TIME, now + 20);
             }
-            if (call_far_function(key_available, 0)) {
-                uint16_t key = call_far_function(key_read, 0);
+            if (c_key_available()) {
+                uint16_t key = c_key_read();
                 if (data_word(EUROPE_SCREEN_BLINK))
                     call_far_function(europe_screen_blink, 0);
                 call_far_function(europe_screen_handle_key, 1, key);

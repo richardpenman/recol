@@ -7,18 +7,12 @@
 
 static void vertical_line(uint16_t x, uint16_t top, uint16_t bottom, uint16_t colour)
 {
-    AX = x;
-    DX = top;
-    BX = bottom;
-    call_far_function_popping(surface_draw_vertical_line, 5, colour, SURFACE_ARGS(SCREEN_SURFACE));
+    c_surface_draw_vertical_line(x, top, bottom, colour, surface_record(DS, SCREEN_SURFACE));
 }
 
 static void horizontal_line(uint16_t left, uint16_t right, uint16_t y, uint16_t colour)
 {
-    AX = left;
-    DX = right;
-    BX = y;
-    call_far_function_popping(surface_draw_horizontal_line, 5, colour, SURFACE_ARGS(SCREEN_SURFACE));
+    c_surface_draw_horizontal_line(left, right, y, colour, surface_record(DS, SCREEN_SURFACE));
 }
 
 /* The tiny font's width of a text, less 1. */
@@ -76,7 +70,7 @@ LIFTED_FAR_UNCHECKED(report_economic_colony_goods) /* void (int nation) */
         set_local_word(CARGO_X, 0x55);
         for (set_local_word(CARGO, 0); local_int(CARGO) < 0x10; local_word_add(CARGO, 1)) {
             set_local_word(AMOUNT, data_word((uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_GOODS + 2 * local_word(CARGO))));
-            CF(crt_itoa, local_word(AMOUNT), local_address(TEXT), 10);
+            c_crt_itoa(local_word(AMOUNT), local_address(TEXT), 10);
             int16_t amount = local_int(AMOUNT);
             set_local_word(COLOUR, 0);
             if (amount)
@@ -91,7 +85,7 @@ LIFTED_FAR_UNCHECKED(report_economic_colony_goods) /* void (int nation) */
             if (amount < 10)
                 local_word_add(TEXT_X, 4);
             if (amount >= 1000) {
-                CF(crt_itoa, (uint16_t)(amount / 1000), local_address(TEXT), 10);
+                c_crt_itoa((uint16_t)(amount / 1000), local_address(TEXT), 10);
                 append_space(local_address(TEXT));
                 append_table_string(local_address(TEXT), data_word(LABEL_THOUSANDS));
                 set_local_word(COLOUR, 0xe);
@@ -123,14 +117,14 @@ static void long_amount_text(uint16_t text, uint16_t value, uint16_t suffix, uin
     text_clear(suffix);
     int32_t amount = (int32_t)(RW(SS, value) | (uint32_t)RW(SS, (uint16_t)(value + 2)) << 16);
     if (amount >= 10000) {
-        call_far_function_popping(crt_long_divide_assign, 3, value, 0x3e8, 0);
+        c_crt_long_divide_assign(value, 0x3e8);
         append_table_string(suffix, data_word(LABEL_THOUSANDS));
     }
     text_clear(text);
     CF(text_append_long_number, text, SS, RW(SS, value), RW(SS, (uint16_t)(value + 2)));
-    CF(crt_strcat, text, suffix);
+    c_crt_strcat(text, suffix);
     if (suffix_end)
-        CF(crt_strcat, text, suffix_end);
+        c_crt_strcat(text, suffix_end);
 }
 
 /* A long of the nation's record (per cargo) into the local, made positive: the colour (2, 4 if

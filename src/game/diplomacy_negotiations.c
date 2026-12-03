@@ -18,19 +18,15 @@ static void add_gold(uint16_t record, int32_t amount)
 }
 static int16_t long_divide(int32_t dividend, int32_t divisor)
 {
-    return S16(call_far_function_popping(crt_long_divide, 4, U16(dividend), U16((uint32_t)dividend >> 16), U16(divisor),
-                                         U16((uint32_t)divisor >> 16)));
+    return S16(c_crt_long_divide(dividend, divisor));
 }
 static int32_t long_divide_long(int32_t dividend, int32_t divisor)
 {
-    call_far_function_popping(crt_long_divide, 4, U16(dividend), U16((uint32_t)dividend >> 16), U16(divisor),
-                              U16((uint32_t)divisor >> 16));
-    return (int32_t)((uint32_t)DX << 16 | AX);
+    return c_crt_long_divide(dividend, divisor);
 }
 static int32_t long_multiply(int32_t a, int32_t b)
 {
-    call_far_function_popping(crt_long_multiply, 4, U16(a), U16((uint32_t)a >> 16), U16(b), U16((uint32_t)b >> 16));
-    return (int32_t)((uint32_t)DX << 16 | AX);
+    return c_crt_long_multiply(a, b);
 }
 /* clamp's arguments as the original pushes them: (low, value, high). */
 static int16_t clamp3(int16_t low, int16_t value, int16_t high) { return S16(c_clamp(low, value, high)); }
@@ -124,8 +120,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     if (!talk)
         goto end;
     if (other >= 0 && other < EUROPEAN_NATION_COUNT) {
-        AX = U16(0x8020 + other);
-        CALLF0(sound_command);
+        c_sound_command(0x8020 + other);
     }
     if (data_byte(nation_record(other) + EUROPEAN_NATION_FLAGS) & EUROPEAN_NATION_FLAG_NO_WAR)
         usa = 1;
@@ -315,36 +310,36 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         manly = 0;
     }
     /* the greeting */
-    CALLF(crt_strcpy, tone, manly ? MANLY_SUFFIX : MEEK_SUFFIX);
+    c_crt_strcpy(tone, manly ? MANLY_SUFFIX : MEEK_SUFFIX);
     WB(SS, text, 0);
     CALLF(text_append_table_string, text, data_word((uint16_t)(DIFFICULTY_NAMES + data_byte(DIFFICULTY) * 2)));
     CALLF(text_append_space, text);
-    CALLF(crt_strcat, text, player_record(nation));
+    c_crt_strcat(text, player_record(nation));
     CALLF(message_set_string, 0, text, SS);
     CALLF(message_set_string, 1, country_name(other), DS);
     great_text(2, KINGS_SUFFIX, other);
     great_text(3, DEEDS_SUFFIX, other);
-    CALLF(crt_strcpy, text, HELLO_SECTION);
+    c_crt_strcpy(text, HELLO_SECTION);
     if (!(relation(nation, other) & RELATION_MET))
-        CALLF(crt_strcat, text, is_ship_type(unit_type_of(S16(arg_far_at(saved, 2)))) ? AHOY_SUFFIX : FIRST_SUFFIX);
+        c_crt_strcat(text, is_ship_type(unit_type_of(S16(arg_far_at(saved, 2)))) ? AHOY_SUFFIX : FIRST_SUFFIX);
     else
-        CALLF(crt_strcat, text, tone);
+        c_crt_strcat(text, tone);
     if (usa)
-        CALLF(crt_strcpy, text, HELLO_USA_SECTION);
+        c_crt_strcpy(text, HELLO_USA_SECTION);
     show(text, other);
     /* help against an enemy */
     if (ally >= 0 && !king_war && (relation(nation, ally) & RELATION_MET)) {
         CALLF(message_set_table_string, 0, c_nation_adjective(ally));
         if (ally < EUROPEAN_NATION_COUNT) {
-            CALLF(crt_strcpy, text, APOSTATES_SECTION);
+            c_crt_strcpy(text, APOSTATES_SECTION);
             CALLF(message_set_meekness_text, 1, manly == 0);
             if (usa)
-                CALLF(crt_strcat, text, USA_SUFFIX);
+                c_crt_strcat(text, USA_SUFFIX);
         } else {
-            CALLF(crt_strcpy, text, HEATHEN_SECTION);
+            c_crt_strcpy(text, HEATHEN_SECTION);
             CALLF(message_set_table_string, 1, c_nation_adjective(ally));
             if (usa) {
-                CALLF(crt_strcat, text, USA_SUFFIX);
+                c_crt_strcat(text, USA_SUFFIX);
                 CALLF(message_set_string, 0, country_name(other), DS);
             } else
                 CALLF(message_set_table_string, 0, c_nation_people_name(ally));
@@ -368,9 +363,9 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         CALLF(message_set_table_string, 1, c_nation_adjective(nation));
         CALLF(message_set_string, 2, country_name(other), DS);
         CALLF(message_set_meekness_text, 3, U16(manly));
-        CALLF(crt_strcpy, text, PIRACY_SECTION);
+        c_crt_strcpy(text, PIRACY_SECTION);
         if (usa) {
-            CALLF(crt_strcat, text, USA_SUFFIX);
+            c_crt_strcat(text, USA_SUFFIX);
             CALLF(message_set_string, 0, country_name(other), DS);
         }
         choice = show(text, other);
@@ -403,9 +398,9 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         CALLF(message_set_table_string, 1, c_nation_adjective(nation));
         CALLF(message_set_table_string, 2, c_nation_adjective(other));
         CALLF(message_set_meekness_text, 3, U16(manly));
-        CALLF(crt_strcpy, text, SIEGES_SECTION);
+        c_crt_strcpy(text, SIEGES_SECTION);
         if (usa) {
-            CALLF(crt_strcat, text, USA_SUFFIX);
+            c_crt_strcat(text, USA_SUFFIX);
             CALLF(message_set_string, 0, country_name(other), DS);
         }
         choice = show(text, other);
@@ -424,9 +419,9 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         CALLF(message_set_table_string, 1, c_nation_adjective(nation));
         CALLF(message_set_string, 2, country_name(other), DS);
         set_message_int16(0, demand);
-        CALLF(crt_strcpy, text, TRIBUTE_SECTION);
+        c_crt_strcpy(text, TRIBUTE_SECTION);
         if (usa) {
-            CALLF(crt_strcat, text, USA_SUFFIX);
+            c_crt_strcat(text, USA_SUFFIX);
             CALLF(message_set_string, 0, country_name(other), DS);
         }
         choice = show(text, other);
@@ -443,9 +438,9 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         set_message_int16(0, amount);
         CALLF(message_set_table_string, 1, data_word((uint16_t)(CARGO_NAMES + cargo_choice * 2)));
         CALLF(message_set_table_string, 2, c_nation_adjective(other));
-        CALLF(crt_strcpy, text, WANT_STUFF_SECTION);
+        c_crt_strcpy(text, WANT_STUFF_SECTION);
         if (usa) {
-            CALLF(crt_strcat, text, USA_SUFFIX);
+            c_crt_strcat(text, USA_SUFFIX);
             CALLF(message_set_string, 0, country_name(other), DS);
         }
         choice = show(text, other);
@@ -465,15 +460,15 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     } else if (war && demand == 999) {
         great_text(0, LEADER2_SUFFIX_3, other);
         CALLF(message_set_string, 1, country_name(other), DS);
-        CALLF(music_change_mood, 4);
+        c_music_change_mood(4);
         show(WAR_MANLY_SECTION, other);
         c_nations_remove_relation_flags(nation, other, RELATION_PEACE);
     } else if (war) {
         great_text(0, LEADER2_SUFFIX_4, other);
         CALLF(message_set_string, 1, country_name(other), DS);
-        CALLF(crt_strcpy, text, RID_SECTION);
+        c_crt_strcpy(text, RID_SECTION);
         if (usa)
-            CALLF(crt_strcat, text, USA_SUFFIX);
+            c_crt_strcat(text, USA_SUFFIX);
         show(text, other);
     }
     /* peace */
@@ -489,12 +484,12 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         if (choice == 1) {
             c_nations_add_relation_flags(nation, other, RELATION_PEACE);
             set_data_word((uint16_t)(WAR_DECLARED_TURNS + other * 2), (uint16_t)(data_word(TURN) + 16));
-            CALLF(crt_strcpy, text, PEACE_SECTION);
+            c_crt_strcpy(text, PEACE_SECTION);
         } else {
             if (!mutual) {
                 price = S16(clamp3(S16((threat - 2) << 1), 0, long_divide(gold_of(nation_record(other)), 100)) * 100);
                 if (price) {
-                    CALLF(crt_strcpy, tone, MEEK_SUFFIX_2);
+                    c_crt_strcpy(tone, MEEK_SUFFIX_2);
                     manly = 0;
                     set_message_int16(0, price);
                     choice = show(GIVE_CASH_SECTION, other);
@@ -506,16 +501,16 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
                 }
             }
             if (!(relation(nation, other) & RELATION_PEACE)) {
-                CALLF(crt_strcpy, text, WAR_SECTION);
-                CALLF(crt_strcat, text, tone);
+                c_crt_strcpy(text, WAR_SECTION);
+                c_crt_strcat(text, tone);
                 great_text(0, LEADER2_SUFFIX_6, other);
                 CALLF(message_set_string, 1, country_name(other), DS);
-                CALLF(music_change_mood, 4);
+                c_music_change_mood(4);
                 show(text, other);
             }
         }
     } else if (!war) {
-        CALLF(crt_strcpy, text, OLD_PEACE_SECTION);
+        c_crt_strcpy(text, OLD_PEACE_SECTION);
         old_peace = 1;
     }
     if (relation(nation, other) & RELATION_PEACE) {
@@ -527,13 +522,13 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     /* the player's requests */
     CALLF(message_set_table_string, 0, c_nation_adjective(nation));
     CALLF(message_set_table_string, 1, c_nation_adjective(other));
-    CALLF(crt_strcat, text, tone);
+    c_crt_strcat(text, tone);
     if (old_peace) {
         CALLF(message_set_table_string, 2, data_word((uint16_t)(DIFFICULTY_NAMES + data_byte(DIFFICULTY) * 2)));
         CALLF(message_set_string, 3, player_record(nation), DS);
     }
     if (usa) {
-        CALLF(crt_strcpy, text, PEACE_USA_SECTION);
+        c_crt_strcpy(text, PEACE_USA_SECTION);
         CALLF(message_set_string, 0, country_name(other), DS);
         CALLF(message_set_table_string, 1, c_nation_people_name(nation));
     }
@@ -576,13 +571,13 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
                         show(WITHDRAW_SECTION_2, other);
                         withdraw = 1;
                     } else {
-                        CALLF(crt_strcpy, text, WAR_SECTION_2);
+                        c_crt_strcpy(text, WAR_SECTION_2);
                         if (usa)
-                            CALLF(crt_strcpy, tone, MANLY_SUFFIX_2);
-                        CALLF(crt_strcat, text, tone);
+                            c_crt_strcpy(tone, MANLY_SUFFIX_2);
+                        c_crt_strcat(text, tone);
                         great_text(0, LEADER2_SUFFIX_7, other);
                         CALLF(message_set_string, 1, country_name(other), DS);
-                        CALLF(music_change_mood, 4);
+                        c_music_change_mood(4);
                         show(text, other);
                         c_nations_remove_relation_flags(nation, other, RELATION_PEACE);
                     }
@@ -604,7 +599,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
             add_gold(nation_record(other), -(int32_t)price);
             add_gold(selected_nation_record(), price);
         } else if (war_wanted) {
-            CALLF(music_change_mood, 4);
+            c_music_change_mood(4);
             c_nations_remove_relation_flags(nation, other, RELATION_PEACE);
             show(PROVOKE_SECTION_2, other);
         } else
@@ -689,7 +684,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
             c_nations_add_relation_flags(other, enemy, 2);
         CALLF(message_set_table_string, 0, c_nation_people_name(other));
         CALLF(message_set_table_string, 1, c_nation_people_name(enemy));
-        CALLF(music_change_mood, 4);
+        c_music_change_mood(4);
         show(MERCENARY_SECTION, other);
         add_gold(selected_nation_record(), -(int32_t)price);
         add_gold(nation_record(other), price);

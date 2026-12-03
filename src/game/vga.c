@@ -56,7 +56,7 @@ static void write_dac(uint16_t bytes, uint16_t per_retrace)
 }
 
 /* The whole palette (768 bytes) written to the DAC. */
-LIFTED_FAR_POPPING(palette_set, 4) /* void (char far *palette) */
+NATIVE_FAR_POPPING() void palette_set_native(FarPointer palette)
 {
     PUSH(BP);
     BP = SP;
@@ -65,8 +65,8 @@ LIFTED_FAR_POPPING(palette_set, 4) /* void (char far *palette) */
     set_data_word(PALETTE_READING, 1);
     BX = 0x300;     /* (PALETTE_COLORS_PER_RETRACE read, then replaced) */
     PUSH(DS);
-    SI = frame_arg(0);
-    DS = frame_arg(1);
+    SI = palette.offset;
+    DS = palette.segment;
     DX = DAC_WRITE_INDEX;
     AL = 0;
     port_out8(DX, AL);
@@ -81,22 +81,21 @@ LIFTED_FAR_POPPING(palette_set, 4) /* void (char far *palette) */
 
 /* `count` colours from `first` written to the DAC, PALETTE_COLORS_PER_RETRACE bytes at each
  * retrace. */
-LIFTED_FAR_POPPING(palette_write_range, 4) /* void (int first in AX, int count in DX; char far *palette) */
+NATIVE_FAR_POPPING(AX, DX) void palette_write_range_native(uint16_t first, uint16_t count, FarPointer palette)
 {
     frame_enter(4);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH(count);
+    PUSH(first);
     PUSH(DI);
     PUSH(SI);
-    uint16_t first = AX, count = DX;
     set_local_word(2, first * 3);
     set_local_word(4, count * 3);
     CX = first;
     set_data_word(PALETTE_READING, 1);
     BX = data_word(PALETTE_COLORS_PER_RETRACE);
     PUSH(DS);
-    SI = (uint16_t)(frame_arg(0) + local_word(2));
-    DS = frame_arg(1);
+    SI = (uint16_t)(palette.offset + local_word(2));
+    DS = palette.segment;
     DX = DAC_WRITE_INDEX;
     AX = local_word(8);
     port_out8(DX, AL);
@@ -108,17 +107,20 @@ LIFTED_FAR_POPPING(palette_write_range, 4) /* void (int first in AX, int count i
     frame_leave();
 }
 
-LIFTED_FAR(wait_vertical_retrace) /* void (void) */
+/* Returns what the original leaves in AX. */
+NATIVE_FAR uint16_t wait_vertical_retrace_native(void)
 {
     PUSH(BP);
     BP = SP;
     wait_retrace();
     BP = POP();
+    return AX;
 }
 
 /* The colour cycles' clocks set to now (the cycles to their start) and their colours counted;
  * whether palette_cycle_step rotates them (with more than 16 colours, every third call only). */
-LIFTED_FAR(palette_cycle_reset) /* void (int cycling) */
+/* Returns the argument (the original leaves it in AX, the clock's high word in DX). */
+NATIVE_FAR uint16_t palette_cycle_reset_native(uint16_t cycling)
 {
     frame_enter(6);
     uint32_t now = call_far_function(clock_ticks, 0) | (uint32_t)DX << 16;
@@ -138,10 +140,10 @@ LIFTED_FAR(palette_cycle_reset) /* void (int cycling) */
     set_data_word(PALETTE_CYCLE_DIVIDER, 3);
     if ((int16_t)data_word(PALETTE_CYCLE_COLORS) <= 0x10)
         set_data_word(PALETTE_CYCLE_DIVIDER, 0);
-    AX = frame_arg(0);
     DX = (uint16_t)(now >> 16);
-    set_data_word(PALETTE_CYCLING, AX);
+    set_data_word(PALETTE_CYCLING, cycling);
     frame_leave();
+    return cycling;
 }
 
 /* The timer's callback: each cycle whose time has come (its delay in clock ticks) rotated by one
@@ -190,14 +192,13 @@ static void cycle_step_body(void)
         set_data_byte((uint16_t)(record + PALETTE_CYCLE_POSITION), (uint8_t)position);
     }
     if (changed) {
-        AX = data_byte(PALETTE_CYCLE_RECORDS + PALETTE_CYCLE_FIRST);
-        DX = data_word(PALETTE_CYCLE_COLORS);
-        call_far_function_popping(palette_write_range, 2, palette.offset, palette.segment);
+        c_palette_write_range(data_byte(PALETTE_CYCLE_RECORDS + PALETTE_CYCLE_FIRST), data_word(PALETTE_CYCLE_COLORS),
+                              palette);
     }
     set_data_word(PALETTE_CYCLE_CALLS, 0);
 }
 
-LIFTED_FAR(palette_cycle_step) /* void (void) */
+NATIVE_FAR void palette_cycle_step_native(void)
 {
     frame_enter(0xe);
     PUSH(DI);
@@ -206,11 +207,11 @@ LIFTED_FAR(palette_cycle_step) /* void (void) */
     SI = POP();
     DI = POP();
     frame_leave();
-    result_none();
 }
 
 /* The 96 bytes at A000:FF00 (past the screen) kept at A000:FD50 (save), or put back. */
-LIFTED_FAR(palette_area_save) /* void (int restore) */
+/* Returns what the original leaves in AX (the copy's destination offset). */
+NATIVE_FAR uint16_t palette_area_save_native(uint16_t restore)
 {
     frame_enter(0xa);
     set_local_word(0xa, 0xff00);
@@ -218,26 +219,30 @@ LIFTED_FAR(palette_area_save) /* void (int restore) */
     set_local_word(6, 0xfd50);
     set_local_word(4, VGA_SEGMENT);
     set_local_word(2, 0x60);
-    if (frame_arg(0))
-        call_far_function(crt_far_memcpy, 5, 0xff00, VGA_SEGMENT, 0xfd50, VGA_SEGMENT, 0x60);
+    FarPointer copied;
+    if (restore)
+        copied = c_crt_far_memcpy(far_pointer(VGA_SEGMENT, 0xff00), far_pointer(VGA_SEGMENT, 0xfd50), 0x60);
     else
-        call_far_function(crt_far_memcpy, 5, 0xfd50, VGA_SEGMENT, 0xff00, VGA_SEGMENT, 0x60);
+        copied = c_crt_far_memcpy(far_pointer(VGA_SEGMENT, 0xfd50), far_pointer(VGA_SEGMENT, 0xff00), 0x60);
     frame_leave();
+    return copied.offset;
 }
 
 /* The mode remembered (VIDEO_MODE), and set through the BIOS if asked. */
-LIFTED_FAR(video_set_mode) /* void (int mode, int set) */
+/* Returns what the original leaves in AX. */
+NATIVE_FAR uint16_t video_set_mode_native(uint16_t mode, uint16_t set)
 {
     PUSH(BP);
     BP = SP;
-    AX = frame_arg(0);
+    AX = mode;
     set_data_word(VIDEO_MODE, AX);
-    if (frame_arg(1)) {
-        AX = frame_arg(0);
+    if (set) {
+        AX = mode;
         AH = 0;
         cpu_int(0x10);
     }
     BP = POP();
+    return AX;
 }
 
 /* ES:DI the address of pixel (CX, DX) in mode 0x13 (DX: y * 256). */
@@ -252,13 +257,15 @@ LIFTED_FAR(vga_pixel_address) /* char far *(int x in CX, int y in DX) in ES:DI *
 }
 
 /* The BIOS's equipment word told of a colour (0x20: 80 columns) or monochrome (mode 7) display. */
-LIFTED_FAR(bios_set_display_adapter) /* void (int mode in AX) */
+/* Returns what the original leaves in AX. */
+NATIVE_FAR_REGISTERS(AX) uint16_t bios_set_display_adapter_native(uint16_t mode)
 {
-    CX = AX;
+    CX = mode;
     BX = BIOS_DATA_SEGMENT;
     ES = BX;
     BX = BIOS_EQUIPMENT;
     WB(ES, BX, (uint8_t)(RB(ES, BX) & 0xcf));
     AL = CX == 7 ? 0x30 : 0x20;
     WB(ES, BX, (uint8_t)(RB(ES, BX) | AL));
+    return AX;
 }

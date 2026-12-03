@@ -177,7 +177,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
         goto finish;
     if (human(L(DEFENDER_NATION)) && (c_nation_relation(local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE)) {
         CALLF(message_set_table_string, 0, c_nation_people_name(local_word(NATION)));
-        CALLF(music_change_mood, 4);
+        c_music_change_mood(4);
         AX = SNEAK_SECTION;
         BX = GAME_TEXT_FILE;
         DX = 0;
@@ -188,7 +188,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
         if (human(L(NATION))) {
             CALLF(message_set_table_string, 0, c_nation_people_name(local_word(DEFENDER_NATION)));
             CALLF(message_set_table_string, 1, c_nation_people_name(local_word(NATION)));
-            CALLF(music_change_mood, 4);
+            c_music_change_mood(4);
             CALLF(message_show_with_advisor, CANCEL_PEACE_SECTION, 1);
         } else {
             CALLF(message_set_table_string, 0, c_nation_adjective(local_word(NATION)));
@@ -283,8 +283,7 @@ move:
         if (L(ARRIVED_COLONY) >= 0) {
             /* a ship or a wagon train in a colony: its turn ends, the stack unloads */
             if (data_byte(unit_field(UNIT, UNIT_TYPE)) == WAGON_TRAIN && human(unit_nation_byte(UNIT))) {
-                AX = SOUND_WAGON_ARRIVES;
-                CALLF0(sound_command);
+                c_sound_command(SOUND_WAGON_ARRIVES);
             }
             CALLF(unit_use_up_moves, U16(UNIT));
             set_data_byte(unit_field(UNIT, UNIT_TRIES), 0);

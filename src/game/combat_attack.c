@@ -457,7 +457,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             show_advisor(COMBAT_EUROPEWIN_SECTION, ADVISOR_MILITARY);
         } else {
             set_table_string(4, data_word(defender_type < 7 ? COMBAT_LABEL_DEFEAT : COMBAT_LABEL_DEFEATS));
-            CALLF(music_change_mood, 4);
+            c_music_change_mood(4);
             show_advisor(COMBAT_EUROPELOSE_SECTION, ADVISOR_MILITARY);
         }
     }
@@ -468,11 +468,11 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             set_table_string(0, people_name(nation));
             set_table_string(1, people_name(defender_nation));
             if (is_human_european(defender_nation)) {
-                CALLF(music_change_mood, 1);
+                c_music_change_mood(1);
                 CALLF(first_event_show, 0xb);
                 show_advisor(COMBAT_BURNED_SECTION, ADVISOR_MILITARY);
             } else if (is_human_european(nation)) {
-                CALLF(music_change_mood, 4);
+                c_music_change_mood(4);
                 show_advisor(COMBAT_BURNED2_SECTION, ADVISOR_MILITARY);
             } else
                 show_advisor(COMBAT_BURNED3_SECTION, ADVISOR_FOREIGN);
@@ -487,7 +487,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             WW(SS, attacker_argument, U16(attacker));
             if (show) {
                 if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
-                    CALLF(music_change_mood, 3);
+                    c_music_change_mood(3);
                 uint16_t animation = (uint8_t)unit_nation_of(attacker) != data_byte(VIEWING_NATION) ? 0xe0 : 0xc0;
                 CALLF(unit_animate_move, U16(attacker), animation, 0xffff, U16(from_x), U16(from_y), U16(x), U16(y));
             }
@@ -495,9 +495,9 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             c_map_set_occupant_nation(x, y, nation);
             if (take) {
                 if (is_human_european(nation))
-                    CALLF(music_change_mood, 4);
+                    c_music_change_mood(4);
                 else if (is_human_european(defender_nation))
-                    CALLF(music_change_mood, 1);
+                    c_music_change_mood(1);
                 if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) {
                     if (nation == (int16_t)data_word(TORY_NATION))
                         or_byte(HEADER_FLAGS, COMBAT_HEADER_TORY_CAPTURE);
@@ -587,7 +587,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 if (destroyed) {
                     if (is_human_european(defender_nation)) {
                         sound_effect(0x53);
-                        CALLF(music_play_track, 0x32);
+                        c_music_play_track(0x32);
                         CALLF(first_event_show, 0xb);
                     }
                     if (is_human_european(defender_nation))
@@ -597,7 +597,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                     change = -50;
                 } else {
                     if (is_human_european(defender_nation)) {
-                        CALLF(music_play_track, 0x32);
+                        c_music_play_track(0x32);
                         show_advisor(COMBAT_INDIANWINCOLONY_SECTION, ADVISOR_MILITARY);
                     } else
                         show_advisor(COMBAT_INDIANWINCOLONY2_SECTION, ADVISOR_INDIAN);
@@ -606,7 +606,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             } else {
                 set_table_string(2, unit_type_name((uint8_t)defender_type));
                 if (won) {
-                    CALLF(crt_strcpy, text, COMBAT_INDIANWIN0_SECTION);
+                    c_crt_strcpy(text, COMBAT_INDIANWIN0_SECTION);
                     if (mounted)
                         WB(SS, (uint16_t)(text + 9), '1');
                     if (armed)
@@ -614,14 +614,14 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                     if (mounted || armed)
                         set_table_string(4, adjective(nation));
                     if (is_human_european(defender_nation)) {
-                        CALLF(music_play_track, 0x32);
+                        c_music_play_track(0x32);
                         show_advisor(text, ADVISOR_MILITARY);
                     }
                     change = (int16_t)((is_human_european(defender_nation) ? data_byte(DIFFICULTY) >> 1 : 0) - 5);
                 } else {
                     set_table_string(4, data_word(defender_type < 7 ? COMBAT_LABEL_DEFEAT : COMBAT_LABEL_DEFEATS));
                     if (is_human_european(defender_nation)) {
-                        CALLF(music_change_mood, 4);
+                        c_music_change_mood(4);
                         show_advisor(COMBAT_INDIANLOSE_SECTION, ADVISOR_MILITARY);
                     }
                 }
@@ -663,7 +663,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         /* the village's treasure: by the tribe's level, more in a capital, with Hernan Cortes, for
          * nation 2 */
         if (is_human_european(nation))
-            CALLF(music_change_mood, 4);
+            c_music_change_mood(4);
         increment_byte(nation_field(nation, COMBAT_NATION_VILLAGES_BURNED));
         CALLF(tribe_select, U16(defender_nation - EUROPEAN_NATION_COUNT));
         int cortes = has_father(nation, HERNAN_CORTES);
@@ -706,7 +706,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             if (train >= 0) {
                 set_unit_byte(train, UNIT_SPECIALTY, (uint8_t)treasure);
                 set_message_number(0, (int16_t)(treasure * 100));
-                CALLF(music_change_mood, 2);
+                c_music_change_mood(2);
                 show_advisor(COMBAT_LOOT_SECTION, ADVISOR_MILITARY);
                 CALLF(empty_function, U16(nation));
             } else

@@ -301,6 +301,16 @@ void lift_no_original(const char *name);
 #define NATIVE_NEAR
 #define NATIVE_FAR_UNCHECKED
 #define NATIVE_NEAR_UNCHECKED
+/* A function whose first arguments are in registers (NATIVE_FAR_REGISTERS(AX, DX, BX): the first
+ * three, in that order; the others on the stack), and one that also removes its stack arguments
+ * itself (retf n: NATIVE_FAR_POPPING(AX, DX), the registers it takes, none or more). */
+#define NATIVE_FAR_REGISTERS(...)
+#define NATIVE_FAR_POPPING(...)
+#define NATIVE_FAR_UNCHECKED_REGISTERS(...)
+#define NATIVE_FAR_UNCHECKED_POPPING(...)
+#define NATIVE_NEAR_REGISTERS(...)
+#define NATIVE_NEAR_POPPING(...)
+#define NATIVE_NEAR_UNCHECKED_REGISTERS(...)
 
 /* The return address the original's call pushed (nothing looks at it: zeros, as
  * call_far_function's). */

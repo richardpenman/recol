@@ -49,7 +49,7 @@ STACK = re.compile(r'\b(?:arg_far|arg_near|set_arg_far|arg_far_pointer|arg_long|
 CALLS = re.compile(r'\b(?:CALLF0?|call_far_function(?:_popping)?|call_near_function(?:_popping)?|'
                    r'cpu_call_far|cpu_call_near|RUN_ORIGINAL)\b')
 LIFTED = re.compile(r'^LIFTED_\w+\((\w+)', re.M)
-NATIVE = re.compile(r'^NATIVE_(?:FAR|NEAR)\w*\b[^(]*?\b(\w+)_native\s*\(', re.M)
+NATIVE = re.compile(r'^NATIVE_(?:FAR|NEAR)\w*(?:\([\w ,]*\))?[^(]*?\b(\w+)_native\s*\(', re.M)
 
 
 def entry_names():

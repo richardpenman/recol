@@ -40,17 +40,14 @@ LIFTED_FAR_UNCHECKED(report_foreign_affairs) /* void (int nation) */
     set_local_word(Y, 0xd);
     for (set_local_word(N, 0); local_int(N) < 4; local_word_add(N, 1)) {
         set_local_word(BAND_TOP, nation_band_y(local_int(N)) + local_word(Y) - 3);
-        AX = 0;
-        DX = 0x13f;
-        BX = local_word(BAND_TOP);
-        call_far_function_popping(surface_draw_horizontal_line, 5, 0x77, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_draw_horizontal_line(0, 0x13f, local_word(BAND_TOP), 0x77, surface_record(DS, SCREEN_SURFACE));
     }
     for (set_local_word(N, 0); local_int(N) < 4; local_word_add(N, 1)) {
         int16_t n = local_int(N);
         uint16_t record = (uint16_t)(EUROPEAN_NATIONS + n * EUROPEAN_NATION_SIZE);
         /* "Leader's Free English:" */
         text_clear(local_address(TEXT));
-        CF(crt_strcat, local_address(TEXT), (uint16_t)(PLAYERS + n * PLAYER_SIZE));
+        c_crt_strcat(local_address(TEXT), (uint16_t)(PLAYERS + n * PLAYER_SIZE));
         append_table_string(local_address(TEXT), data_word(LABEL_POSSESSIVE));
         append_space(local_address(TEXT));
         set_local_word(BAND_TOP, local_word(Y));

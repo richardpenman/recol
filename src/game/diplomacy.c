@@ -56,13 +56,12 @@ LIFTED_FAR(european_nations_rank) /* void (void) */
     for (int16_t n = 0; n < EUROPEAN_NATION_COUNT; n++) {
         set_data_byte((uint16_t)(NATION_RANK_ORDER + n), (uint8_t)n);
         uint16_t gold = (uint16_t)(nation_record(n) + EUROPEAN_NATION_GOLD);
-        uint16_t key = call_far_function_popping(crt_long_divide, 4, data_word(gold), data_word((uint16_t)(gold + 2)), 100, 0);
+        uint16_t key = c_crt_long_divide((int32_t)data_unsigned_long(gold), 100);
         key = (uint16_t)(key + data_byte((uint16_t)(NATION_COLONY_COUNTS + n)) * 2 + data_byte((uint16_t)(NATION_PEOPLE + n)) +
                          data_word((uint16_t)(NATION_ATTACK + n * 2)));
         WW(SS, (uint16_t)(keys + n * 2), key);
     }
-    AX = EUROPEAN_NATION_COUNT;
-    call_far_function_popping(sort_keys_with_bytes, 4, keys, SS, NATION_RANK_ORDER, DS);
+    c_sort_keys_with_bytes(EUROPEAN_NATION_COUNT, far_pointer(SS, keys), far_pointer(DS, NATION_RANK_ORDER));
     for (int16_t n = 0; n < EUROPEAN_NATION_COUNT; n++)
         set_data_byte((uint16_t)(NATION_RANKS + data_byte((uint16_t)(NATION_RANK_ORDER + n))), (uint8_t)n);
     SP = saved;
@@ -97,8 +96,8 @@ LIFTED_FAR(message_set_great_text) /* void (int slot, char *suffix, int line) */
     uint16_t bp = (uint16_t)(SP - 2), name = (uint16_t)(bp - 0x50);
     uint16_t saved = SP;
     SP = (uint16_t)(bp - 0x54);
-    CALLF(crt_strcpy, name, GREAT_SECTION);
-    CALLF(crt_strcat, name, arg_far_at(saved, 1));
+    c_crt_strcpy(name, GREAT_SECTION);
+    c_crt_strcat(name, arg_far_at(saved, 1));
     uint16_t text = name;
     if (!CALLF(text_file_open_section, GAME_TEXT_FILE, name))
         for (int16_t i = 0; i <= S16(arg_far_at(saved, 2)); i++)
@@ -603,7 +602,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         for (int16_t h = 0; unit_byte(unit, UNIT_CARGO_COUNT) > h; h++) {
             int16_t cargo = S16(CALLF(unit_cargo_type, U16(unit), U16(h)));
             uint16_t amount = CALLF(unit_cargo_amount, U16(unit), U16(h));
-            CALLF(crt_itoa, amount, text, 10);
+            c_crt_itoa(amount, text, 10);
             CALLF(text_append_space, text);
             CALLF(text_append_table_string, text, cargo_name(cargo));
             CALLF(message_add_element, menu.offset, menu.segment, text, SS, U16(h + 1));

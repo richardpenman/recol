@@ -381,8 +381,7 @@ static inline FarPointer load_sheet_into_arena(uint16_t name)
 }
 static inline void sound_effect(uint16_t command)
 {
-    AX = command;
-    CALLF0(sound_command);
+    c_sound_command(command);
 }
 /* 20ba: a drum note's digitized sound. */
 static inline uint16_t drum_sound(uint8_t note)

@@ -60,11 +60,11 @@ static void set_menu_options(FarPointer message, int list)
 static void append_cost(uint16_t text, uint16_t num, uint16_t separator, int16_t price)
 {
     call_far_function(text_append_space, 1, text);
-    call_far_function(crt_strcat, 2, text, separator);
+    c_crt_strcat(text, separator);
     call_far_function(text_append_table_string, 2, text, data_word(LABEL_COST));
     call_far_function(text_append_space, 1, text);
-    call_far_function(crt_itoa, 3, (uint16_t)price, num, 10);
-    call_far_function(crt_strcat, 2, text, num);
+    c_crt_itoa(price, num, 10);
+    c_crt_strcat(text, num);
     call_far_function(text_append_table_string, 2, text, data_word(LABEL_COST_END));
 }
 
@@ -89,8 +89,7 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
             count++;
         }
     }
-    AX = (uint16_t)count;
-    call_far_function_popping(sort_keys_with_bytes, 4, keys, SS, specialties, SS);
+    c_sort_keys_with_bytes(count, far_pointer(SS, keys), far_pointer(SS, specialties));
     for (;;) {
         message = load_game_message(KING_RECRUIT_SECTION);
         if (far_pointer_is_null(message))
@@ -290,10 +289,7 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
         lowest = 100;
     int32_t divisor = -1 - (int32_t)(int16_t)record_word(EUROPEAN_NATION_CROSSES_NEEDED);
     int32_t dividend = (int32_t)(int16_t)(full - lowest) * (int16_t)record_word(EUROPEAN_NATION_CROSSES);
-    int16_t price = (int16_t)(full + (int16_t)call_far_function_popping(crt_long_divide, 4, (uint16_t)dividend,
-                                                                       (uint16_t)((uint32_t)dividend >> 16),
-                                                                       (uint16_t)divisor,
-                                                                       (uint16_t)((uint32_t)divisor >> 16)));
+    int16_t price = (int16_t)(full + (int16_t)c_crt_long_divide(dividend, divisor));
     if (price < 10)
         price = 10;
     if (is_free || chosen)
@@ -401,7 +397,7 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
             if (type == ARTILLERY)
                 price = (int16_t)(price + (int16_t)record_word(EUROPEAN_NATION_ARTILLERY_BOUGHT) * 100);
             FarPointer name = table_string(unit_type_word(type, UNIT_TYPE_NAME));
-            call_far_function(crt_far_strcpy, 4, text, SS, name.offset, name.segment);
+            c_crt_far_strcpy(far_pointer(SS, text), name);
             append_cost(text, num, COST_SEPARATOR_2, price);
             add_element(message, far_pointer(SS, text), (uint16_t)(i + 2));
             if (record_gold() < price)
@@ -605,8 +601,7 @@ LIFTED_FAR_UNCHECKED(king_raise_tax) /* int (void) */
     uint16_t section = stack_reserve(0x50);
     int16_t roll = random_number(1, 1000);
     int32_t gold = record_gold();
-    int16_t hundreds = (int16_t)call_far_function_popping(crt_long_divide, 4, (uint16_t)gold,
-                                                         (uint16_t)((uint32_t)gold >> 16), 100, 0);
+    int16_t hundreds = (int16_t)c_crt_long_divide(gold, 100);
     int16_t bonus = (int16_t)((int16_t)data_word(REBEL_PERCENT) * 2 - (int8_t)record_byte(EUROPEAN_NATION_TAX_RATE));
     bonus = (int16_t)(bonus * 5 + hundreds + data_byte((uint16_t)(NATION_TAX_FACTOR + nation)) +
                       (int16_t)data_word(TURN) / 30);
@@ -691,9 +686,9 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
     SP = saved;
     if (crosses > needed) {
         if (is_human_european(nation)) {
-            call_far_function(music_set_next_mood, 1, 2);
+            c_music_set_next_mood(2);
             if (!data_word(BACKGROUND_MUSIC_ON))
-                call_far_function(music_change_mood, 1, 2);
+                c_music_change_mood(2);
         }
         if (has_father(nation, WILLIAM_BREWSTER)) {
             call_far_function(europe_recruit, 2, 0, 1);

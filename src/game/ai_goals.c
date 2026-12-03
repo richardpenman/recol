@@ -19,25 +19,22 @@ static void clear_goal(uint16_t record)
     set_data_byte((uint16_t)(record + AI_GOAL_PRIORITY), 0);
 }
 
-LIFTED_FAR(ai_goal_clear) /* void (int nation, int index) */
+NATIVE_FAR void ai_goal_clear_native(int16_t nation, int16_t index)
 {
-    clear_goal(goal((int16_t)arg_far(0), (int16_t)arg_far(1)));
-    return_nothing();
+    clear_goal(goal(nation, index));
 }
 
 /* Clears the local goals of the kind within `distance` of x, y. */
-LIFTED_FAR(ai_local_goals_clear_near) /* void (int nation, int kind, int x, int y, int distance) */
+NATIVE_FAR void ai_local_goals_clear_near_native(int16_t nation, uint16_t kind, int16_t x, int16_t y, int16_t distance)
 {
-    int16_t nation = (int16_t)arg_far(0);
     for (int16_t i = 0; i < LOCAL_GOAL_COUNT; i++) {
         uint16_t record = local_goal(nation, i);
-        if (data_byte((uint16_t)(record + AI_GOAL_KIND)) != (uint8_t)arg_far(1))
+        if (data_byte((uint16_t)(record + AI_GOAL_KIND)) != (uint8_t)kind)
             continue;
-        int16_t distance = (int16_t)c_map_distance_between(arg_far(2), arg_far(3), (int8_t)data_byte((uint16_t)(record + AI_GOAL_X)), (int8_t)data_byte((uint16_t)(record + AI_GOAL_Y)));
-        if (distance <= (int16_t)arg_far(4))
+        int16_t away = (int16_t)c_map_distance_between(x, y, (int8_t)data_byte((uint16_t)(record + AI_GOAL_X)), (int8_t)data_byte((uint16_t)(record + AI_GOAL_Y)));
+        if (away <= distance)
             clear_goal(record);
     }
-    return_nothing();
 }
 
 static void goals_make_room(int16_t nation, int16_t index)
@@ -48,10 +45,10 @@ static void goals_make_room(int16_t nation, int16_t index)
     }
 }
 
-LIFTED_FAR(ai_goals_make_room) /* void (int nation, int index): the goals from index move down */
+/* The goals from index move down. */
+NATIVE_FAR void ai_goals_make_room_native(int16_t nation, int16_t index)
 {
-    goals_make_room((int16_t)arg_far(0), (int16_t)arg_far(1));
-    return_nothing();
+    goals_make_room(nation, index);
 }
 
 static void local_goals_make_room(int16_t nation, int16_t index)
@@ -62,10 +59,9 @@ static void local_goals_make_room(int16_t nation, int16_t index)
     }
 }
 
-LIFTED_FAR(ai_local_goals_make_room) /* void (int nation, int index) */
+NATIVE_FAR void ai_local_goals_make_room_native(int16_t nation, int16_t index)
 {
-    local_goals_make_room((int16_t)arg_far(0), (int16_t)arg_far(1));
-    return_nothing();
+    local_goals_make_room(nation, index);
 }
 
 static void candidates_make_room(int16_t index)
@@ -75,25 +71,24 @@ static void candidates_make_room(int16_t index)
             set_data_word((uint16_t)(candidate(i + 1) + b), data_word((uint16_t)(candidate(i) + b)));
 }
 
-LIFTED_FAR(ai_candidates_make_room) /* void (int index) */
+NATIVE_FAR void ai_candidates_make_room_native(int16_t index)
 {
-    candidates_make_room((int16_t)arg_far(0));
-    return_nothing();
+    candidates_make_room(index);
 }
 
 /* The highest priority of the goals at x, y of the kind (0 if none). */
-LIFTED_FAR(ai_goal_priority) /* int (int nation, int x, int y, int kind) */
+NATIVE_FAR int16_t ai_goal_priority_native(int16_t nation, uint16_t x, uint16_t y, uint16_t kind)
 {
-    int16_t nation = (int16_t)arg_far(0), best = 0;
+    int16_t best = 0;
     for (int16_t i = 0; i < GOAL_COUNT; i++) {
         uint16_t record = goal(nation, i);
-        if (data_byte((uint16_t)(record + AI_GOAL_X)) == (uint8_t)arg_far(1) &&
-            data_byte((uint16_t)(record + AI_GOAL_Y)) == (uint8_t)arg_far(2) &&
-            data_byte((uint16_t)(record + AI_GOAL_KIND)) == (uint8_t)arg_far(3) &&
+        if (data_byte((uint16_t)(record + AI_GOAL_X)) == (uint8_t)x &&
+            data_byte((uint16_t)(record + AI_GOAL_Y)) == (uint8_t)y &&
+            data_byte((uint16_t)(record + AI_GOAL_KIND)) == (uint8_t)kind &&
             (int8_t)data_byte((uint16_t)(record + AI_GOAL_PRIORITY)) >= (int8_t)best)
             best = (int8_t)data_byte((uint16_t)(record + AI_GOAL_PRIORITY));
     }
-    AX = (uint16_t)best;
+    return best;
 }
 
 /* Adds a goal in its place by priority, unless the same goal is there with as high a priority. */
@@ -121,49 +116,42 @@ static void add_goal(uint16_t (*record_of)(int16_t, int16_t), void (*make_room)(
     }
 }
 
-LIFTED_FAR(ai_goal_add) /* void (int nation, int x, int y, int kind, int priority) */
+NATIVE_FAR void ai_goal_add_native(int16_t nation, uint16_t x, uint16_t y, uint16_t kind, uint16_t priority)
 {
-    add_goal(goal, goals_make_room, GOAL_COUNT, (int16_t)arg_far(0), (uint8_t)arg_far(1), (uint8_t)arg_far(2),
-             (uint8_t)arg_far(3), (int8_t)arg_far(4));
-    return_nothing();
+    add_goal(goal, goals_make_room, GOAL_COUNT, nation, (uint8_t)x, (uint8_t)y, (uint8_t)kind, (int8_t)priority);
 }
 
-LIFTED_FAR(ai_local_goal_add) /* void (int nation, int x, int y, int kind, int priority) */
+NATIVE_FAR void ai_local_goal_add_native(int16_t nation, uint16_t x, uint16_t y, uint16_t kind, uint16_t priority)
 {
-    add_goal(local_goal, local_goals_make_room, LOCAL_GOAL_COUNT, (int16_t)arg_far(0), (uint8_t)arg_far(1),
-             (uint8_t)arg_far(2), (uint8_t)arg_far(3), (int8_t)arg_far(4));
-    return_nothing();
+    add_goal(local_goal, local_goals_make_room, LOCAL_GOAL_COUNT, nation, (uint8_t)x, (uint8_t)y, (uint8_t)kind,
+             (int8_t)priority);
 }
 
-LIFTED_FAR(ai_candidate_add) /* void (int key, int priority, int a, int b) */
+NATIVE_FAR void ai_candidate_add_native(uint16_t key, int16_t priority, uint16_t a, uint16_t b)
 {
-    int16_t priority = (int16_t)arg_far(1);
-    return_nothing();
     for (int16_t i = 0; i < CANDIDATE_COUNT; i++) {
         uint16_t record = candidate(i);
         if ((int16_t)data_word((uint16_t)(record + AI_CANDIDATE_PRIORITY)) < priority ||
             (int16_t)data_word((uint16_t)(record + AI_CANDIDATE_KEY)) < 0) {
             candidates_make_room(i);
-            set_data_word((uint16_t)(record + AI_CANDIDATE_KEY), arg_far(0));
+            set_data_word((uint16_t)(record + AI_CANDIDATE_KEY), key);
             set_data_word((uint16_t)(record + AI_CANDIDATE_PRIORITY), (uint16_t)priority);
-            set_data_byte((uint16_t)(record + 4), (uint8_t)arg_far(2));
-            set_data_byte((uint16_t)(record + 5), (uint8_t)arg_far(3));
+            set_data_byte((uint16_t)(record + 4), (uint8_t)a);
+            set_data_byte((uint16_t)(record + 5), (uint8_t)b);
             return;
         }
     }
 }
 
-LIFTED_FAR(ai_candidates_clear) /* void (void) */
+NATIVE_FAR void ai_candidates_clear_native(void)
 {
     for (int16_t i = 0; i < CANDIDATE_COUNT; i++)
         set_data_word((uint16_t)(candidate(i) + AI_CANDIDATE_KEY), 0xffff);
-    return_nothing();
 }
 
 /* The goals become the local goals (in their order of priority). */
-LIFTED_FAR(ai_goals_reset_from_local) /* void (int nation) */
+NATIVE_FAR void ai_goals_reset_from_local_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
     for (int16_t i = 0; i < GOAL_COUNT; i++)
         clear_goal(goal(nation, i));
     for (int16_t i = 0; i < LOCAL_GOAL_COUNT; i++) {
@@ -173,13 +161,10 @@ LIFTED_FAR(ai_goals_reset_from_local) /* void (int nation) */
                      data_byte((uint16_t)(record + AI_GOAL_Y)), data_byte((uint16_t)(record + AI_GOAL_KIND)),
                      (int8_t)data_byte((uint16_t)(record + AI_GOAL_PRIORITY)));
     }
-    return_nothing();
 }
 
-LIFTED_FAR(ai_local_goals_clear) /* void (int nation) */
+NATIVE_FAR void ai_local_goals_clear_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
     for (int16_t i = 0; i < LOCAL_GOAL_COUNT; i++)
         clear_goal(local_goal(nation, i));
-    return_nothing();
 }

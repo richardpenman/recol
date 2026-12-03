@@ -136,7 +136,7 @@ static void local_spread(int16_t start_x, int16_t start_y, int16_t left, int16_t
 {
     set_data_word(PATH_COSTS_TARGET_X, U16(target_x()));
     set_data_word(PATH_COSTS_TARGET_Y, U16(target_y()));
-    CALLF(crt_memset, PATH_COSTS, 0, 0x100);
+    c_crt_memset(PATH_COSTS, 0, 0x100);
     set_data_word(PATH_QUEUE_HEAD, 0);
     set_data_byte(PATH_QUEUE_X, (uint8_t)target_x());
     set_data_byte(PATH_QUEUE_Y, (uint8_t)target_y());
@@ -190,18 +190,12 @@ static void local_spread(int16_t start_x, int16_t start_y, int16_t left, int16_t
  * the display). */
 static void debug_wait_key(uint16_t text)
 {
-    AX = 0xffff;
-    DX = 0xc;
-    BX = 0xc;
-    call_far_function_popping(font_set_colors, 1, 0xc);
-    AX = 5;
-    DX = 0xbe;
-    BX = PATH_DEBUG_SURFACE;
-    call_far_function_popping(font_draw_text, 5, 0, text, SS, data_word(TINY_FONT), data_word(TINY_FONT + 2));
+    c_font_set_colors(0xffff, 0xc, 0xc, 0xc);
+    c_font_draw_text(5, 0xbe, PATH_DEBUG_SURFACE, 0, far_pointer(SS, text), data_far_pointer(TINY_FONT));
 }
 static int debug_key(int16_t *zoom_again)
 {
-    uint16_t key = CALLF(crt_toupper, CALLF0(key_read));
+    uint16_t key = c_crt_toupper(c_key_read());
     *zoom_again = 0;
     if (key == 'Z') {
         int16_t zoom = (int16_t)(data_word(VIEW_ZOOM) - 1);
@@ -443,7 +437,7 @@ static void coarse_search_body(void)
         DX = U16(to_y);
         BX = U16(ship);
         call_near_function(path_coarse_cell_near_tile, 0);
-        CALLF(crt_memset, PATH_CELL_STEPS, 0, 0x10e);
+        c_crt_memset(PATH_CELL_STEPS, 0, 0x10e);
         set_data_word(PATH_QUEUE_HEAD, 0);
         set_data_byte(PATH_QUEUE_X, data_byte(PATH_TARGET_X));
         set_data_byte(PATH_QUEUE_Y, data_byte(PATH_TARGET_Y));
