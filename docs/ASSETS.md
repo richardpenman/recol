@@ -255,9 +255,10 @@ and `sound_command`'s callers):
 | 40-5D | the sound effects (combat 40-4D, a wagon train 52, a colony founded or a building finished 54, a ship lost 57, ...) |
 
 The pack's own (`assets/sound/`, CC0) are made by `tools/make_sounds.py` from noise and sine
-waves (no recordings): an effect for each command 40-5D (`sound/effects/NN.wav`, 8-bit mono at
+waves (no recordings): an effect for each command 40-5D the game plays (not 44, 46, 47 and 5D,
+which it never plays: silence if asked) (`sound/effects/NN.wav`, 8-bit mono at
 11,025 Hz) and the short pieces 8024 and 8025 (`sound/music/8024.wav`, `8025.wav`, 16-bit mono),
-about 600 KB in all. `tools/make_sounds.py` writes them, `check` compares them with what it makes
+about 550 KB in all. `tools/make_sounds.py` writes them, `check` compares them with what it makes
 (the same bytes on every run: fixed seeds, no dates), `list` prints the table below. The pack has
 no other music: without FreeCol's files the game plays no piece but these two.
 
@@ -267,9 +268,7 @@ no other music: without FreeCol's files the game plays no piece but these two.
 | 41 | a fight where a side is stronger than a soldier | a ragged volley |
 | 42 | a fight with artillery or a ship | a cannon shot |
 | 43 | the victory of a ship or artillery | a cannon shot and an explosion |
-| 44 | a ship's raid won (never played: only natives raid) | a broadside |
 | 45 | the natives' raid on a colony won | war cries and drums |
-| 46, 47, 5D | not played by the game | a bugle call; sabres clashing; a small bell |
 | 48 | a village's brave lost in a fight | a shot and a falling shout |
 | 49 | a victory over a colony's or village's defender | a volley and timbers breaking |
 | 4A | a colony or village destroyed, or a colony taken | a crash and a blaze |

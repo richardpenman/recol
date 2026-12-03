@@ -138,7 +138,7 @@ Without Colonization, FreeCol's music and sounds play (`make freecol-assets`, do
 time; docs/ASSETS.md), through a sound driver in C that plays files (`src/game/files_driver.c`).
 The pack has its own sound effects, one for each of the game's 30 effect commands, and the two
 short pieces 8024 and 8025, synthesized from noise and sine waves by `tools/make_sounds.py`
-(8-bit WAV at 11,025 Hz, about 600 KB in all, CC0); FreeCol's come first where it has one. The
+(8-bit WAV at 11,025 Hz, about 550 KB in all, CC0); FreeCol's come first where it has one. The
 pack has no other music. What the original has:
 
 - `ASOUND.COL` (AdLib), `GSOUND.COL` (General MIDI), `RSOUND.COL` (Roland), `PSOUND.COL` (Sound

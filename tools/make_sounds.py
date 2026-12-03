@@ -1,6 +1,7 @@
 """The asset pack's sound effects, synthesized: make_sounds.py [write] | check | list
 
-write: each of the game's sound effects (its sound commands 0x40-0x5d) to
+write: each sound effect the game plays (its sound commands 0x40-0x5d but 0x44, 0x46,
+0x47 and 0x5d, which it never plays) to
 assets/sound/effects/NN.wav and two short pieces of music (0x8024, 0x8025) to
 assets/sound/music/NNNN.wav, NN the command in upper-case hexadecimal: the names the files'
 sound driver looks for (src/game/files_driver.c, docs/ASSETS.md "Music and sound effects").
@@ -464,18 +465,6 @@ def fife_note(r, f, length):
     return (body + breath) * env_hold(n, 0.02, 0.04)
 
 
-def brass_note(f, length):
-    n = n_of(length)
-    t = times(n)
-    bright = np.minimum(t / 0.05, 1.0)
-    out = np.zeros(n)
-    k = 1
-    while f * k < NYQUIST * 0.9:
-        out += np.sin(2 * math.pi * f * k * t) / k * (bright if k > 2 else 1.0)
-        k += 1
-    return out * env_hold(n, 0.025, 0.05)
-
-
 def note(name):
     """'C4', 'F#5' etc. to Hz."""
     steps = {'C': -9, 'D': -7, 'E': -5, 'F': -4, 'G': -2, 'A': 0, 'B': 2}
@@ -517,31 +506,10 @@ def s43(r):
     return finish(place(1.9, (0, cannon(r, length=1.0), 0.8), (0.3, explosion(r), 1.0)), 0.95)
 
 
-@sound(0x44, "a ship's raid won (the game never plays it: only natives raid)", 'a broadside: four cannon')
-def s44(r):
-    parts = [(at, cannon(r, r.uniform(0.9, 1.2)), g) for at, g in ((0, 1.0), (0.2, 0.8), (0.37, 0.9), (0.6, 0.7))]
-    return finish(place(2.0, *parts), 0.95)
-
-
 @sound(0x45, "the natives' raid on a colony won", 'war cries and fast drums')
 def s45(r):
     drums = [(k * 0.16, drum(r, 100, 0.15), 0.8 if k % 2 else 1.0) for k in range(8)]
     return finish(place(1.5, (0, war_cries(r, 1.4, 3), 1.0), *[(a, d, 0.6 * g) for a, d, g in drums]))
-
-
-@sound(0x46, 'not played by the game', 'a bugle call')
-def s46(r):
-    seq = (('G4', 0.14), ('C5', 0.14), ('E5', 0.14), ('G5', 0.42))
-    parts, at = [], 0.0
-    for name, d in seq:
-        parts.append((at, brass_note(note(name), d), 1.0))
-        at += d + 0.02
-    return finish(place(at + 0.1, *parts), 0.8)
-
-
-@sound(0x47, 'not played by the game', 'two sabres clashing')
-def s47(r):
-    return finish(place(0.8, (0, blade(r), 1.0), (0.28, blade(r), 0.8)), 0.8)
 
 
 @sound(0x48, "a village's brave lost in a fight", 'a musket shot and a falling shout')
@@ -666,11 +634,6 @@ def s5b(r):
 @sound(0x5c, 'horses bought for a unit in Europe', 'a whinny and hooves')
 def s5c(r):
     return finish(place(1.4, (0, neigh(r), 1.0), (0.85, walk(r, 0.5, 0.12), 0.5)), 0.8)
-
-
-@sound(0x5d, 'not played by the game', 'a small bell')
-def s5d(r):
-    return finish(place(1.0, (0, bell(r, note('A5'), 1.0, 0.6), 1.0)), 0.7)
 
 
 @sound(0x8024, 'music: a mission founded, a missionary blessed or at work', 'an organ hymn: four chords')
