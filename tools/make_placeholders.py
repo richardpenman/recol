@@ -152,17 +152,35 @@ def building(d, w, h, colour, label, dark=False):
 
 
 def portrait(d, w, h, bg, coat, label):
-    d.rectangle([0, 0, w - 1, h - 1], fill=bg, outline=shade(bg, 0.5))
-    hr = max(3, min(w, h) // 5)
-    cx, cy = w // 2, h // 3
-    d.rectangle([max(1, cx - 2 * hr), cy + hr, min(w - 2, cx + 2 * hr), h - 2], fill=coat)
-    d.ellipse([cx - hr, cy - hr, cx + hr, cy + hr], fill=(225, 185, 145))
-    lines = wrap(label, w - 4, GLYPHS_3X5)
+    """A head and shoulders on a see-through ground (KEY), as the originals' figures are: an
+    opaque frame would hide the start of the text beside a message's portrait."""
+    edge = shade(bg, 0.5)
+    cx = w // 2
+    hr = max(3, min(w // 4, h // 5))                  # the head's radius
+    cy = hr + 1
+    half = max(hr + 2, min(w // 2 - 1, int(h * 0.42)))  # the shoulders' half width
+    top = cy + hr + max(1, hr // 3)                   # the shoulders' top
+    d.polygon([(cx - hr // 2, top - hr // 2), (cx + hr // 2, top - hr // 2),
+               (cx + half - hr // 2, top + hr // 2), (cx + half, top + hr), (cx + half, h - 1),
+               (cx - half, h - 1), (cx - half, top + hr), (cx - half + hr // 2, top + hr // 2)],
+              fill=coat, outline=edge)
+    d.ellipse([cx - hr, cy - hr, cx + hr, cy + hr], fill=(225, 185, 145), outline=edge)
+    lines = wrap(label, 2 * half - 2, GLYPHS_3X5)
     y = h - 2 - 6 * len(lines)
     for line in lines:
         tw, _ = text_size(line, GLYPHS_3X5)
         draw_text(d, (w - tw) // 2, y, line, (255, 255, 255), outline=(20, 20, 20))
         y += 6
+
+
+def box_overlap(name):
+    """The rows at the bottom of an advisor's portrait (MSSn, MYRn) that the message box covers:
+    its sheet's lift (the header's word at 0x10, layout.txt's 5th word; message_layout_body).
+    The figure is kept above them, as the originals keep theirs."""
+    if not (name.startswith('MSS') or name.startswith('MYR')):
+        return 0
+    words = art_catalog.read_layout()[1][name]['words'].split(',')
+    return int(words[4])
 
 
 def mask_dots(d, w, h, side):
@@ -408,7 +426,7 @@ def make_sprite(entry, out_path):
                                          'KINGWIN': 'King lost', 'KINGLOSE': 'King won'}[name]
         if name.startswith('MSS') or name.startswith('MYR'):
             lab = name
-        portrait(d, w, h, bg, coat, lab)
+        portrait(d, w, h - box_overlap(name), bg, coat, lab)
         del what
     elif cat in ('woodcut', 'score'):
         c = (205, 185, 140)

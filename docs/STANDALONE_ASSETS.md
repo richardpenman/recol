@@ -62,7 +62,7 @@ with `custom/NAME/nnn.png` (its index in the set, from 000); the others in the s
 | `KING`, `KING1` + `KING2`, `KINGWIN`, `KINGLOSE` | 1, 9, 1, 1 | the King and his moods; the war of independence won or lost |
 | `IND0A0`–`IND7A3` | 33 | the native leaders: 8 tribes in 4 moods |
 | `CC-00`–`CC-24` | 25 | the founding fathers' portraits (Continental Congress) |
-| `MSS0`–`MSS5`, `MYR0`–`MYR3` | 6, 4 | portraits (still to identify) |
+| `MSS0`–`MSS5`, `MYR0`–`MYR3` | 6, 4 | the advisors' portraits beside messages: a figure on a see-through ground, kept out of the bottom rows the message box covers (the sheet's lift in `assets/layout.txt`, the set's 5th word: MSS0 20, MSS1 62, MYR0 36, the others 6–13) |
 | `WDCUT01`–`WDCUT13` | 13 | the woodcuts of the game's "firsts" (meeting the natives, the first colony, ...) |
 | `DEC-UPPA`–`DEC-UPPZ`, `DEC-LOWA`–`DEC-LOWZ`, `DEC-SQIG` | 286, 208, 11 | the Declaration's handwriting: each letter in the steps of its writing, the flourish. Replaced: written from Pinyon Script (OFL) by `tools/make_font.py declaration` (docs/ASSETS.md, Fonts) |
 | `SCORE01`–`SCORE24` | 24 | the score's pictures at the end of the game |
