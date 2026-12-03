@@ -157,7 +157,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     set_local_word(F_ARTILLERY, 0);
     CALLF(colony_select, colony);
     set_local_word(F_DEBUG_COLONY, selected_colony_byte(COLONY_X) == 0x2e && selected_colony_byte(COLONY_Y) == 0x14);
-    CALLF(crt_memset, U16(selected_colony() + COLONY_CUSTOM_HOUSE_EXPORTS), 0, 2);
+    c_crt_memset(selected_colony() + COLONY_CUSTOM_HOUSE_EXPORTS, 0, 2);
     CALLF0(selected_colony_compute_native_claims);
     CALLF0(selected_colony_update);
     set_local_word(F_CAPACITY, CALLF0(selected_colony_storage_capacity));
@@ -384,8 +384,8 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
             (int16_t)(selected_colony_population() - (local_int(F_HALL_LEVEL) << 1)) < (int16_t)(local_int(F_TILES) - local_int(F_SEA)))
             selected_colony_set_bits(COLONY_AI_FLAGS, 0x10);
     }
-    CALLF(crt_memset, U16(BP - F_SPECIALTY_COUNTS), 0, 0x32);
-    CALLF(crt_memset, U16(BP - F_JOB_COUNTS), 0, 0x32);
+    c_crt_memset(BP - F_SPECIALTY_COUNTS, 0, 0x32);
+    c_crt_memset(BP - F_JOB_COUNTS, 0, 0x32);
     for (set_local_word(F_I, 0); selected_colony_population() > local_int(F_I); increment_local(F_I)) {
         set_local_word(F_SPECIALTY, CALLF(selected_colony_colonist_specialty, local_word(F_I)));
         if (!expert(local_int(F_SPECIALTY)))
@@ -674,7 +674,7 @@ colonists:
         set_selected_colony_byte((uint16_t)(COLONY_TILE_WORKERS + local_int(F_I)), 0xff);
     for (set_local_word(F_I, 0); local_int(F_I) < 0x13; increment_local(F_I))
         set_local_array_int(F_AVAILABLE, local_int(F_I), CALLF(selected_colony_job_availability, local_word(F_I)));
-    CALLF(crt_memset, U16(selected_colony() + COLONY_TILE_WORKERS), 0xffff, COLONY_TILES);
+    c_crt_memset(selected_colony() + COLONY_TILE_WORKERS, 0xffff, COLONY_TILES);
     CALLF0(selected_colony_compute_production);
     set_local_word(F_SMALL, selected_colony_population() < local_int(F_TILES) * 2);
     set_local_word(F_HORSES_ROOM, selected_colony_goods(HORSES) > 1 && selected_colony_goods(HORSES) < local_int(F_CAPACITY));

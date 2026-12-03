@@ -17,11 +17,11 @@ static int16_t learn(int16_t unit, int16_t nation, int16_t tribe_nation, int16_t
 {
     int human = is_human_european(nation);
     if (human && random_number(0, 3) == 0) {
-        CALLF(music_set_next_mood, 5);
+        c_music_set_next_mood(5);
         if (data_word(SELECTED_TRIBE) == 0)
-            CALLF(music_set_next_mood, 7);
+            c_music_set_next_mood(7);
         if (data_word(SELECTED_TRIBE) == 1)
-            CALLF(music_set_next_mood, 6);
+            c_music_set_next_mood(6);
     }
     CALLF0(selected_village_compute_trade_values);
     c_random_reseed(data_word(RANDOM_RESEED_VALUE));
@@ -170,8 +170,7 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
             set_data_word((uint16_t)(VILLAGE_CARGO_DEMAND + (int8_t)selected_village_byte(VILLAGE_LAST_SOLD) * 2), 0);
         if ((int8_t)selected_village_byte(VILLAGE_LAST_BOUGHT) >= 0)
             set_data_word((uint16_t)(VILLAGE_CARGO_DEMAND + (int8_t)selected_village_byte(VILLAGE_LAST_BOUGHT) * 2), 0);
-        AX = 16;
-        call_far_function_popping(sort_keys_with_bytes, 4, VILLAGE_CARGO_DEMAND, DS, keys, SS);
+        c_sort_keys_with_bytes(16, far_pointer(DS, VILLAGE_CARGO_DEMAND), far_pointer(SS, keys));
         set_table_string(0, data_word((uint16_t)(JOBS + skill * JOB_SIZE + JOB_EXPERT_NAME)));
         for (int i = 0; i < 3; i++)
             set_table_string((uint16_t)(1 + i), data_word((uint16_t)(CARGO_NAMES + RB(SS, (uint16_t)(keys + 15 - i)) * 2)));
@@ -238,8 +237,7 @@ angry:
         goto bored;
     set_table_string(0, adjective(tribe_nation));
     if (is_human_european(nation)) {
-        AX = 0x55;
-        CALLF0(sound_command);
+        c_sound_command(0x55);
         show_with_leader(CHIEF_KILL_SECTION);
     }
     CALLF(unit_delete, U16(unit));
@@ -317,8 +315,7 @@ static void unit_establish_mission_body(void)
     set_data_long(MESSAGE_NUMBERS, (int16_t)data_word(YEAR));
     set_table_string(3, adjective(tribe_nation));
     if (is_human_european(nation)) {
-        AX = 0x8024;
-        CALLF0(sound_command);
+        c_sound_command(0x8024);
         show_with_advisor(section, 4);
     }
     set_selected_village_byte(VILLAGE_MISSION, (uint8_t)nation);
@@ -399,16 +396,14 @@ static void unit_denounce_heresy_body(void)
     set_table_string(1, adjective(other));
     set_table_string(2, adjective((int16_t)data_word(SELECTED_TRIBE_NATION)));
     if (random_number(1, (int16_t)(ours + theirs)) <= theirs) {
-        AX = 0x8024;
-        CALLF0(sound_command);
+        c_sound_command(0x8024);
         show_with_advisor(HERESY_WON_SECTION, 4);
         set_selected_village_byte(VILLAGE_MISSION, (uint8_t)nation);
         if (preacher)
             set_selected_village_byte(VILLAGE_MISSION, (uint8_t)(nation | VILLAGE_MISSION_JESUIT));
         our_change = (int16_t)-our_change;
     } else {
-        AX = 0x53;
-        CALLF0(sound_command);
+        c_sound_command(0x53);
         show_with_advisor(HERESY_LOST_SECTION, 4);
         their_change = (int16_t)-their_change;
     }
@@ -509,8 +504,7 @@ static void unit_demand_tribute_body(void)
         uint16_t keys = local_address(0x16);
         for (int i = 0; i < 16; i++)
             WB(SS, (uint16_t)(keys + i), (uint8_t)i);
-        AX = 16;
-        call_far_function_popping(sort_keys_with_bytes, 4, VILLAGE_CARGO_SCORES, DS, keys, SS);
+        c_sort_keys_with_bytes(16, far_pointer(DS, VILLAGE_CARGO_SCORES), far_pointer(SS, keys));
         int16_t cargo = RB(SS, (uint16_t)(keys + 15));
         CALLF(colony_select, U16(colony));
         int16_t room = (int16_t)CALLF0(selected_colony_storage_capacity);
@@ -689,7 +683,7 @@ static void unit_enter_village_body(void)
     int16_t alarm = (int16_t)c_tribe_alarm(tribe_nation - 4, nation);
     int16_t village_anger = (int16_t)data_word(selected_village_alarm_field(nation));
     if (is_human_european(nation) && data_word(BACKGROUND_MUSIC_ON) == 0)
-        CALLF(music_change_mood, tribe_music_mood());
+        c_music_change_mood(tribe_music_mood());
     uint8_t type = unit_type_of(unit);
     if (is_ship_type(type)) {
         if (!(c_nation_relation(nation, tribe_nation) & RELATION_MET)) {
@@ -759,7 +753,7 @@ static void unit_enter_village_body(void)
         else
             mood = "VILLAGEHAPPY";
         if (alarm >= 50)
-            CALLF(music_change_mood, tribe_music_mood());
+            c_music_change_mood(tribe_music_mood());
         uint16_t section = frame_string(0x52, mood);
         FarPointer menu = load_game_message(section);
         if (far_pointer_is_null(menu))
@@ -780,7 +774,7 @@ static void unit_enter_village_body(void)
                 else if ((mission_of_selected() & 0x0f) != nation) {
                     uint16_t format = local_address(0xb8);
                     FarPointer label = table_string(data_word((uint16_t)(VILLAGE_ACTION_LABELS + 3 * 2)));
-                    CALLF(crt_far_strcpy, section, SS, label.offset, label.segment);
+                    c_crt_far_strcpy(far_pointer(SS, section), label);
                     FarPointer people = table_string(people_name(mission_of_selected() & 0x0f));
                     CALLF(crt_sprintf, format, section, people.offset, people.segment);
                     add_message_line(menu, far_pointer(SS, format), 4);

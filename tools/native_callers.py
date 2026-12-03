@@ -28,7 +28,13 @@ sys.path.insert(0, os.path.join(REPO, 'tools'))
 import native_glue  # noqa: E402
 
 GAME = os.path.join(REPO, 'src', 'game')
-CALL = re.compile(r'\b(CALLF0|CALLF|CF0|CF|call_far_function|call_near_function)\s*\(\s*(\w+)\s*([,)])')
+CALL = re.compile(r'\b(CALLF0|CALLF|CF0|CF|call_far_function_popping|call_near_function_popping|call_far_function|'
+                  r'call_near_function)\s*\(\s*(\w+)\s*([,)])')
+SURFACE_MACRO = re.compile(r'^(?:RUN_)?SURFACE_(?:ARGS|WORDS)\((.*)\)$', re.S)
+# the emulated registers the c_ call sets or changes (an argument that reads one is not moved)
+MACHINE_REGISTER = re.compile(r'\b(?:[ABCD][XLH]|SI|DI|SP|cpu\.\w+)\b')
+# a call whose evaluation may change the machine (an argument with one is not moved)
+MACHINE_CALL = re.compile(r'\b(?:c_\w+|CALLF0?|CF0?|call_\w+|cpu_\w+|PUSH|POP)\s*\(')
 SIGNED = {'int16_t', 'int8_t', 'int32_t'}
 
 
@@ -101,15 +107,68 @@ def long_value(low, high):
     return '((uint32_t)(uint16_t)(%s) << 16 | (uint16_t)(%s))' % (high, low)
 
 
-def combine(function, args):
+def expand(args):
+    """SURFACE_ARGS(record) / SURFACE_WORDS(record), the four words of a surface record of the data
+    segment, as four pushed words (the first one standing for the whole record)."""
+    out = []
+    for arg in args:
+        m = SURFACE_MACRO.match(arg)
+        if m and balanced(m.group(1)):
+            out += ['@surface_record(DS, %s)' % m.group(1).strip(), '@', '@', '@']
+        else:
+            out.append(arg)
+    return out
+
+
+def far_pointer_value(segment, offset):
+    """The far pointer pushed as its segment and offset: the variable itself when they are its
+    fields, data_far_pointer when they are a far pointer of the data segment."""
+    m = re.match(r'^(\w+)\.segment$', segment)
+    if m and offset == m.group(1) + '.offset':
+        return m.group(1)
+    m = re.match(r'^data_word\(\(uint16_t\)\((.*) \+ 2\)\)$|^data_word\((.*) \+ 2\)$', segment)
+    if m and offset == 'data_word(%s)' % (m.group(1) or m.group(2)):
+        return 'data_far_pointer(%s)' % (m.group(1) or m.group(2))
+    return 'far_pointer(%s, %s)' % (segment, offset)
+
+
+def surface_value(words):
+    """A surface record pushed as its four words (height, width, pixels' offset and segment)."""
+    given, words = words, [w.replace(' ', '') for w in words]
+    m = re.match(r'^surface_word\((.*),0\)$', words[0])
+    if m and words[1:] == ['surface_word(%s,%d)' % (m.group(1), k) for k in (1, 2, 3)]:
+        return 'surface_record(DS, %s)' % m.group(1)
+    for reader, segment in (('data_word', 'DS'), ('RW(SS,', 'SS'), ('RW(DS,', 'DS')):
+        opening = reader if reader.endswith(',') else reader + '('
+        if words[0].startswith(opening) and words[0].endswith(')'):
+            record = words[0][len(opening):-1]
+            bare = record if re.match(r'^\w+$', record) else '(%s)' % record
+            if all(words[k] in ('%s(uint16_t)(%s+%d))' % (opening, bare, 2 * k), '%s%s+%d)' % (opening, record, 2 * k))
+                   for k in (1, 2, 3)):
+                return 'surface_record(%s, %s)' % (segment, record)
+    return 'surface_words(%s)' % ', '.join(simplify(w) for w in given)
+
+
+def combine(function, args, params=None):
     """The pushed words as the C arguments; None when they do not fit the signature."""
     out, i = [], 0
-    for type_, _ in function.params:
+    for type_, _ in (function.params if params is None else params):
         words = native_glue.WORDS[type_]
         if i + words > len(args):
             return None
-        if type_ == 'FarPointer':
-            out.append('far_pointer(%s, %s)' % (args[i + 1], args[i]))
+        if type_ == 'Surface':
+            if args[i].startswith('@'):
+                if args[i + 1:i + 4] != ['@', '@', '@']:
+                    return None
+                out.append(args[i][1:])
+            elif any(a.startswith('@') for a in args[i:i + 4]):
+                return None
+            else:
+                out.append(surface_value(args[i:i + 4]))
+        elif any(a.startswith('@') for a in args[i:i + words]):
+            return None
+        elif type_ == 'FarPointer':
+            out.append(far_pointer_value(args[i + 1], args[i]))
         elif words == 2:
             out.append(long_value(args[i], args[i + 1]))
         else:
@@ -165,12 +224,52 @@ def safe_context(text, start, end):
     return False
 
 
+ASSIGNMENT = re.compile(r'^\s*((?:\b[A-D]X\s*=\s*)+)(.*)$', re.S)
+
+
+def register_values(text, start, function, report, path, line):
+    """The values the statements just before the call's statement (at `start`) put in the
+    function's registers: ({register: value}, the index where those statements begin), or None."""
+    wanted = set(function.registers)
+    values, begin = {}, start
+    while set(values) != wanted:
+        j = begin
+        while j > 0 and text[j - 1].isspace():
+            j -= 1
+        if j == 0 or text[j - 1] != ';':
+            break
+        k = max(text.rfind(c, 0, j - 1) for c in ';{}')
+        lead = re.match(r'(?:\s|/\*.*?\*/|//[^\n]*\n)*', text[k + 1:j - 1], re.S).group(0)
+        m = ASSIGNMENT.match(text[k + 1 + len(lead):j - 1])
+        if not m:
+            break
+        targets = re.findall(r'[A-D]X', m.group(1))
+        value = m.group(2).strip()
+        if any(t not in wanted or t in values for t in targets) or re.search(r'(?<![=!<>])=(?!=)', value) or \
+                MACHINE_REGISTER.search(value) or MACHINE_CALL.search(value):
+            break
+        for t in targets:
+            values[t] = value
+        begin = k + 1 + len(lead)
+    if set(values) != wanted:
+        report.append('%s:%d: %s: the registers %s not set just before the call, left' %
+                      (path, line, function.name, ', '.join(sorted(wanted - set(values)))))
+        return None
+    return values, begin
+
+
 def rewrite(text, functions, report, path):
     out, last = [], 0
     for m in CALL.finditer(text):
         kind, name = m.group(1), m.group(2)
         function = functions.get(name)
         if function is None or m.start() < last:
+            continue
+        line = text.count('\n', 0, m.start()) + 1
+        popping = kind.endswith('_popping')
+        if popping != function.popping:
+            report.append('%s:%d: %s: %s of a function that %s its arguments, left' %
+                          (path, line, name, kind, 'pops' if function.popping else 'does not pop'))
             continue
         if kind in ('CALLF0', 'CF0'):
             args, end = [], m.end() if m.group(3) == ')' else None
@@ -180,22 +279,47 @@ def rewrite(text, functions, report, path):
             continue
         else:
             args, end = split_args(text, m.end())
-            if kind in ('call_far_function', 'call_near_function'):
+            if kind.startswith('call_'):
+                args = args[:1] + expand(args[1:])
                 if not args or args[0] != str(len(args) - 1):
                     report.append('%s: %s: count %s for %d arguments, left' % (path, name, args[:1], len(args) - 1))
                     continue
                 args = args[1:]
-        if (kind == 'call_near_function') == function.far:
+        if kind.startswith('call_near_function') == function.far:
             report.append('%s: %s: %s of a %s function, left' % (path, name, kind, 'far' if function.far else 'near'))
             continue
-        c_args = combine(function, args)
+        if not kind.startswith('call_'):
+            args = expand(args)
+        c_args = combine(function, args, function.stack_params())
         if c_args is None:
-            report.append('%s: %s: %d words do not fit %s, left' % (path, name, len(args), function.signature(name)))
+            report.append('%s:%d: %s: %d words do not fit %s, left' % (path, line, name, len(args), function.signature(name)))
             continue
         call = 'c_%s(%s)' % (name, ', '.join(c_args))
+        if function.registers:
+            if any(MACHINE_REGISTER.search(x) or MACHINE_CALL.search(x) for x in c_args):
+                report.append('%s:%d: %s: an argument reads or changes the machine, left' % (path, line, name))
+                continue
+            statement = max(text.rfind(c, 0, m.start()) for c in ';{}') + 1
+            prefix = text[statement:m.start()].strip()
+            if not re.match(r'^(?:[\w\s*.\[\]]+=|return|\((?:u?int(?:8|16)_t)\))?$', prefix):
+                report.append('%s:%d: %s: the call is not a statement of its own, left' % (path, line, name))
+                continue
+            found = register_values(text, statement, function, report, path, line)
+            if found is None:
+                continue
+            values, begin = found
+            if begin < last:
+                continue
+            call = 'c_%s(%s)' % (name, ', '.join([simplify(values[r]) for r in function.registers] + c_args))
+            if function.result in SIGNED and not safe_context(text, m.start(), end):
+                call = 'U16(%s)' % call
+                report.append('%s:%d: %s: wrapped in U16(), to look at' % (path, line, name))
+            out.append(text[last:begin])
+            out.append(prefix + (' ' if prefix else '') + call)
+            last = end
+            continue
         if function.result in SIGNED and not safe_context(text, m.start(), end):
             call = 'U16(%s)' % call
-            line = text.count('\n', 0, m.start()) + 1
             report.append('%s:%d: %s: wrapped in U16(), to look at' % (path, line, name))
         out.append(text[last:m.start()])
         out.append(call)

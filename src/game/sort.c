@@ -54,29 +54,28 @@ static void sort_body(const Sorted *sorted)
     }
 }
 
-static void sort_keys(uint16_t size)
+/* (the original's frame: the count kept at bp - 0x12, the position at bp - 0x10) */
+static void sort_keys(uint16_t size, uint16_t count, FarPointer keys, FarPointer bytes)
 {
     frame_enter(0x10);
-    PUSH(AX);
+    PUSH(count);
     PUSH(DI);
     PUSH(SI);
     PUSH(DS);
-    Sorted sorted = {far_pointer(frame_arg(1), frame_arg(0)), far_pointer(frame_arg(3), frame_arg(2)), size};
+    Sorted sorted = {keys, bytes, size};
     sort_body(&sorted);
     DS = POP();
     SI = POP();
     DI = POP();
     frame_leave();
-    result_none();
 }
 
-LIFTED_FAR_POPPING(sort_keys_with_bytes, 8) /* void (int count in AX, unsigned far *keys, char far *bytes) */
+NATIVE_FAR_POPPING(AX) void sort_keys_with_bytes_native(uint16_t count, FarPointer keys, FarPointer bytes)
 {
-    sort_keys(2);
+    sort_keys(2, count, keys, bytes);
 }
 
-LIFTED_FAR_POPPING(sort_byte_keys_with_bytes, 8) /* void (int count in AX, unsigned char far *keys,
-                                                    char far *bytes) */
+NATIVE_FAR_POPPING(AX) void sort_byte_keys_with_bytes_native(uint16_t count, FarPointer keys, FarPointer bytes)
 {
-    sort_keys(1);
+    sort_keys(1, count, keys, bytes);
 }

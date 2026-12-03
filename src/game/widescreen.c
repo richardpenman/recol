@@ -314,15 +314,10 @@ static void fill_with_pattern(int x, int y, int width, int height, int origin_x)
     if (width <= 0 || height <= 0)
         return;
     if (!pattern) {
-        AX = (uint16_t)x;
-        DX = (uint16_t)y;
-        BX = (uint16_t)width;
-        call_far_function_popping(fill_rectangle, 6, 0, (uint16_t)height, screen[0], screen[1], screen[2], screen[3]);
+        c_fill_rectangle(x, y, width, 0, height, surface_words(screen[0], screen[1], screen[2], screen[3]));
         return;
     }
-    call_far_function(surface_blit_tiled, 14, screen[0], screen[1], screen[2], screen[3], surface_word(pattern, 0),
-                      surface_word(pattern, 1), surface_word(pattern, 2), surface_word(pattern, 3), (uint16_t)x,
-                      (uint16_t)y, (uint16_t)width, (uint16_t)height, (uint16_t)origin_x, 0);
+    c_surface_blit_tiled(surface_words(screen[0], screen[1], screen[2], screen[3]), surface_record(DS, pattern), x, y, width, height, origin_x, 0);
 }
 
 /* The map screen's full redraw: the map mode starts (or the screen takes the window's new size). */

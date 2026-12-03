@@ -26,7 +26,7 @@ LIFTED_FAR(memory_allocate_pages) /* void far *(int pages) */
 /* The palette cycling runs on the timer from now on. */
 LIFTED_FAR(palette_cycle_install) /* void (void) */
 {
-    call_far_function(timer_set_callback, 2, 0x7a, LOAD_SEG + 0x0a0a);  /* palette_cycle_step */
+    c_timer_set_callback(far_pointer(LOAD_SEG + 0x0a0a, 0x7a));  /* palette_cycle_step */
     return_nothing();
 }
 
@@ -42,18 +42,14 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
     PUSH(DI);
     PUSH(SI);
     int16_t frame = frame_int(0);
-    call_far_function(crt_strcpy, 2, local_address(NAME), VOYAGE_PICTURE_PREFIX);
+    c_crt_strcpy(local_address(NAME), VOYAGE_PICTURE_PREFIX);
     if (frame < 10)
-        call_far_function(crt_strcat, 2, local_address(NAME), VOYAGE_PICTURE_ZERO);
+        c_crt_strcat(local_address(NAME), VOYAGE_PICTURE_ZERO);
     call_far_function(text_append_number, 3, local_address(NAME), SS, U16(frame));
     if (frame == 1)
         call_far_function(screen_clear, 0);
     if (!call_far_function(picture_load, 8, local_address(NAME), SURFACE_WORDS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
-        AX = 0;
-        DX = 0;
-        BX = 0x140;
-        call_far_function_popping(surface_copy_rectangle, 9, 0xc8, SURFACE_WORDS(BACKGROUND_SURFACE),
-                                  SURFACE_WORDS(SCREEN_SURFACE));
+        c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, BACKGROUND_SURFACE), surface_record(DS, SCREEN_SURFACE));
         uint16_t nation = data_word(PLAYER_NATION);
         switch (frame) {
         case 2:
@@ -76,7 +72,7 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
         set_data_word(MESSAGE_NEXT_FLAGS, (uint16_t)(data_word(MESSAGE_NEXT_FLAGS) | 0x20));
         set_data_word(MESSAGE_SHOW_LATER, 1);
         set_data_word(MESSAGE_GAME_STYLE, 0);
-        call_far_function(crt_strcpy, 2, local_address(NAME), VOYAGE_TEXT_PREFIX);
+        c_crt_strcpy(local_address(NAME), VOYAGE_TEXT_PREFIX);
         call_far_function(text_append_number, 3, local_address(NAME), SS, U16(frame));
         uint16_t colour = data_word(MESSAGE_TEXT_COLORS), colour_2 = data_word(MESSAGE_TEXT_COLORS + 6);
         set_data_word(MESSAGE_TEXT_COLORS, 0xe);
@@ -86,7 +82,7 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
         set_data_word(MESSAGE_TEXT_COLORS, colour);
         set_data_word(MESSAGE_TEXT_COLORS + 6, colour_2);
         if (frame == 1)
-            call_far_function_popping(palette_set, 2, local_address(PALETTE), SS);
+            c_palette_set(far_pointer(SS, local_address(PALETTE)));
         call_far_function(screen_show_bytes, 1, 8);
     }
     set_data_word(MESSAGE_SHOW_LATER, 0);
@@ -129,7 +125,7 @@ LIFTED_FAR(music_update) /* void (void) */
         FLAGS(F_SUB16, on, 0, on);
     else
         FLAGS(F_SUB16, data_word(MUSIC_PLAY_ONCE), 0, data_word(MUSIC_PLAY_ONCE));
-    if ((on || data_word(MUSIC_PLAY_ONCE)) && !call_far_function(sound_driver_command, 1, 8)) {
+    if ((on || data_word(MUSIC_PLAY_ONCE)) && !c_sound_driver_command(8)) {
         set_data_word(MUSIC_PLAY_ONCE, 0);
         if ((int16_t)data_word(MUSIC_REQUESTED_TRACK) >= 0) {
             set_local_word(TRACK, data_word(MUSIC_REQUESTED_TRACK));
@@ -184,9 +180,8 @@ LIFTED_FAR(music_update) /* void (void) */
             set_data_word(MUSIC_NEXT_MOOD, data_word(MUSIC_MOOD_AFTER));
             set_data_word(MUSIC_MOOD_AFTER, 0);
         }
-        AX = local_word(TRACK);
-        set_data_word(MUSIC_TRACK, AX);
-        call_far_function(sound_command, 0);
+        set_data_word(MUSIC_TRACK, local_word(TRACK));
+        c_sound_command(local_word(TRACK));
     }
     frame_leave();
     result_none();
@@ -213,14 +208,9 @@ static void fill_with_pattern(uint16_t pattern)
     uint16_t surface[4] = {arg_far(0), arg_far(1), arg_far(2), arg_far(3)};
     uint16_t x = arg_far(4), y = arg_far(5), width = arg_far(6), height = arg_far(7);
     if (pattern) {
-        call_far_function(surface_blit_tiled, 14, surface[0], surface[1], surface[2], surface[3],
-                          SURFACE_WORDS(pattern), x, y, width, height, 0, 0);
+        c_surface_blit_tiled(surface_words(surface[0], surface[1], surface[2], surface[3]), surface_record(DS, pattern), x, y, width, height, 0, 0);
     } else {
-        AX = x;
-        DX = y;
-        BX = width;
-        call_far_function_popping(fill_rectangle, 6, (uint8_t)arg_far(8), height, surface[0], surface[1],
-                                  surface[2], surface[3]);
+        c_fill_rectangle(x, y, width, (uint8_t)arg_far(8), height, surface_words(surface[0], surface[1], surface[2], surface[3]));
     }
     result_none();
 }
@@ -279,16 +269,8 @@ LIFTED_FAR(surface_copy_enlarged_dithered) /* void (Surface from, Surface to, in
     enum { ROW_DITHER = 2, WRITTEN = 4 };
     frame_enter(0x10);
     uint16_t from_width = frame_arg(1), to_width = frame_arg(5);
-    AX = frame_arg(8);
-    DX = frame_arg(9);
-    BX = (uint16_t)(BP + 6);
-    call_far_function(surface_pixel_address, 0);
-    FarPointer from = far_pointer(DX, AX);
-    AX = frame_arg(10);
-    DX = frame_arg(11);
-    BX = (uint16_t)(BP + 0xe);
-    call_far_function(surface_pixel_address, 0);
-    FarPointer to = far_pointer(DX, AX);
+    FarPointer from = c_surface_pixel_address(frame_arg(8), frame_arg(9), (uint16_t)(BP + 6));
+    FarPointer to = c_surface_pixel_address(frame_arg(10), frame_arg(11), (uint16_t)(BP + 0xe));
     uint16_t si = from.offset, di = to.offset, width = frame_arg(12);
     uint16_t rows_argument = (uint16_t)(BP + 6 + 2 * 13);
     uint8_t al = 0, ah = 0, dl = 0, dh = 0;
@@ -396,14 +378,14 @@ LIFTED_FAR_CHECKED_WHEN(first_event_show, first_event_was_seen((int16_t)arg_far(
     case 0:
     case 1:
         if (data_word(EVENT_MUSIC_ON) && !data_word(BACKGROUND_MUSIC_ON))
-            call_far_function(music_change_mood, 1, 2);
+            c_music_change_mood(2);
         break;
-    case 2: call_far_function(music_event_mood, 1, 2); break;
-    case 3: call_far_function(music_play_track, 1, 0x33); break;
-    case 4: call_far_function(music_play_track, 1, 0x35); break;
-    case 5: call_far_function(music_play_track, 1, 0x36); break;
-    case 6: call_far_function(music_play_track, 1, 0x39); break;
-    case 9: call_far_function(music_change_mood, 1, 2); break;
+    case 2: c_music_event_mood(2); break;
+    case 3: c_music_play_track(0x33); break;
+    case 4: c_music_play_track(0x35); break;
+    case 5: c_music_play_track(0x36); break;
+    case 6: c_music_play_track(0x39); break;
+    case 9: c_music_change_mood(2); break;
     }
     set_local_word(2, call_far_function(woodcut_show, 1, U16(event)));
     uint16_t shown = local_word(2);

@@ -216,12 +216,12 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
         uint16_t line = 1;
         do {
             CALLF(string_table_entry_far, data_word((uint16_t)(NATIONALITY_NAMES + unit_nation_of(unit) * 2)));
-            CALLF(crt_far_strcpy, text, SS, AX, DX);
+            c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
             CALLF(text_append_space, text);
             CALLF(string_table_entry_far, unit_type_name(unit_type_of(unit)));
-            CALLF(crt_far_strcat, text, SS, AX, DX);
+            c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
             if (S16(CALLF(unit_job, U16(unit))) >= 0) {
-                CALLF(crt_strcat, text, OPEN_PARENTHESIS);
+                c_crt_strcat(text, OPEN_PARENTHESIS);
                 uint8_t job = (uint8_t)CALLF(unit_job, U16(unit));
                 uint8_t specialty = unit_byte(unit, UNIT_SPECIALTY);
                 uint16_t name;
@@ -233,8 +233,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
                     name = data_word((uint16_t)(JOBS + (int8_t)specialty * JOB_SIZE + JOB_NAME));
                 set_local_word(0x54, name);
                 CALLF(string_table_entry_far, name);
-                CALLF(crt_far_strcat, text, SS, AX, DX);
-                CALLF(crt_strcat, text, CLOSE_PARENTHESIS);
+                c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
+                c_crt_strcat(text, CLOSE_PARENTHESIS);
             }
             CALLF(message_add_icon, message.offset, message.segment, data_word(ICON_SPRITES),
                   data_word(ICON_SPRITES + 2), U16(unit), text, SS, line);

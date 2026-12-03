@@ -25,11 +25,8 @@ LIFTED_FAR_POPPING(surface_replace_color, 14) /* int (int x in AX, int y in DX, 
     AX = CX ? 1 : 0;
     set_local_word(HAS_PIXELS, AX);
     if (AX) {
-        BX = (uint16_t)(BP + 0xc);
-        AX = x;
-        DX = y;
-        call_far_function(surface_pixel_address, 0);
-        call_far_function_popping(far_pointer_normalize, 2, AX, DX);
+        FarPointer pixel = c_surface_pixel_address(x, y, (uint16_t)(BP + 0xc));
+        call_far_function_popping(far_pointer_normalize, 2, pixel.offset, pixel.segment);
         set_local_word(POINTER, AX);
         set_local_word(POINTER - 2, DX);
         DI = AX;

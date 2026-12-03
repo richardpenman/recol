@@ -26,16 +26,10 @@ LIFTED_FAR(report_naval_title) /* void (int nation) */
         CF(tiny_text_draw_centered, local_address(TEXT), SS, columns[column][1], columns[column][2], 0x1b, 0x92);
     }
     for (set_local_word(I, 1); local_int(I) <= 3; local_word_add(I, 1)) {
-        AX = (uint16_t)(local_word(I) * 0x50 + local_word(LEFT));
-        DX = 0x19;
-        BX = 0xb4;
-        call_far_function_popping(surface_draw_vertical_line, 5, 0x77, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_draw_vertical_line((uint16_t)(local_word(I) * 0x50 + local_word(LEFT)), 0x19, 0xb4, 0x77, surface_record(DS, SCREEN_SURFACE));
     }
     for (set_local_word(I, 0); local_int(I) < 8; local_word_add(I, 1)) {
-        AX = 2;
-        DX = 0x13a;
-        BX = (uint16_t)((local_word(I) + 2) * 0x14);
-        call_far_function_popping(surface_draw_horizontal_line, 5, 0x77, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_draw_horizontal_line(2, 0x13a, (uint16_t)((local_word(I) + 2) * 0x14), 0x77, surface_record(DS, SCREEN_SURFACE));
     }
     frame_leave();
 }
@@ -108,7 +102,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
             text_clear(local_address(TEXT));
             uint8_t place = (uint8_t)(nation - local_byte(TILE_X));
             if (place == 0x18 || place == 0x1c)
-                CF(crt_strcpy, local_address(TEXT), (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME));
+                c_crt_strcpy(local_address(TEXT), (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME));
             else if (place == 0xc || place == 0x10)
                 append_table_string(local_address(TEXT), data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
         } else {

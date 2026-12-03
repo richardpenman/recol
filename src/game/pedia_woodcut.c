@@ -15,10 +15,7 @@ LIFTED_NEAR(woodcut_draw_centred) /* void (SpriteSheet far *sheet) */
     FarPointer sheet = far_pointer(RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 4)));
     int16_t x = (int16_t)-(int16_t)((int16_t)((int16_t)far_word(sheet, 0x4a) >> 1) - (int16_t)far_word(sheet, 0x46));
     uint16_t y = (uint16_t)(far_word(sheet, 0x48) - far_word(sheet, 0x4c) + 1);
-    AX = 1;
-    DX = (uint16_t)x;
-    BX = SCREEN_SURFACE;
-    call_far_function_popping(sprite_draw, 3, y, sheet.offset, sheet.segment);
+    c_sprite_draw(1, x, SCREEN_SURFACE, y, sheet);
     frame_leave();
 }
 
@@ -32,10 +29,7 @@ enum {
 
 static void draw_plate(int16_t sprite, int16_t x, FarPointer plate)
 {
-    AX = (uint16_t)sprite;
-    DX = (uint16_t)x;
-    BX = SCREEN_SURFACE;
-    call_far_function_popping(sprite_draw, 3, 0xa2, plate.offset, plate.segment);
+    c_sprite_draw(sprite, x, SCREEN_SURFACE, 0xa2, plate);
 }
 
 void woodcut_show_body(void)
@@ -51,7 +45,7 @@ void woodcut_show_body(void)
         WW(SS, event_arg, (uint16_t)-(int16_t)RW(SS, event_arg));
         no_wait = 1;
     }
-    call_far_function(crt_strcpy, 2, name, WOODCUT_PICTURE_PREFIX);
+    c_crt_strcpy(name, WOODCUT_PICTURE_PREFIX);
     AX = RW(SS, event_arg);
     DX = 2;
     call_far_function_popping(text_append_zero_padded_number, 2, name, SS);
@@ -84,7 +78,7 @@ void woodcut_show_body(void)
     call_far_function(screen_clear, 0);
     if (!no_wait)
         set_data_word(PALETTE_CYCLING, 0);
-    call_far_function_popping(palette_set, 2, palette, SS);
+    c_palette_set(far_pointer(SS, palette));
     call_near_function(woodcut_draw_centred, 2, frame.offset, frame.segment);
     int16_t left = (int16_t)far_word(plate, 0x4a), middle = (int16_t)far_word(plate, 0x56),
             right = (int16_t)far_word(plate, 0x62);
@@ -97,12 +91,12 @@ void woodcut_show_body(void)
     for (int16_t i = 0; (int16_t)RW(SS, event_arg) >= i; i++)
         line = call_far_function(text_file_read_line, 0);
     call_far_function(text_file_close, 0);
-    call_far_function(crt_strcpy, 2, name, line);
+    c_crt_strcpy(name, line);
     text_clear(text);
-    call_far_function(crt_itoa, 3, data_word(YEAR), text, 10);
-    call_far_function(crt_strcat, 2, text, WOODCUT_YEAR_SEPARATOR);
-    call_far_function(crt_strcat, 2, text, name);
-    call_far_function(crt_strcpy, 2, text, name);
+    c_crt_itoa(data_word(YEAR), text, 10);
+    c_crt_strcat(text, WOODCUT_YEAR_SEPARATOR);
+    c_crt_strcat(text, name);
+    c_crt_strcpy(text, name);
     AX = 0;
     int16_t width = (int16_t)call_far_function_popping(font_text_width, 4, text, SS, font.offset, font.segment);
 
@@ -120,23 +114,14 @@ void woodcut_show_body(void)
         x = (int16_t)(x + middle);
     }
     draw_plate(3, x, plate);
-    AX = 0xffff;
-    DX = 0x5c;
-    BX = 0x5e;
-    call_far_function_popping(font_set_colors, 1, 0x5d);
-    AX = (uint16_t)-(int16_t)((int16_t)(width >> 1) - 0xa0);
-    DX = 0xa5;
-    BX = SCREEN_SURFACE;
-    call_far_function_popping(font_draw_text, 5, 0, text, SS, font.offset, font.segment);
-    AX = 0x3f;
-    DX = 0x28;
-    BX = 0xc0;
-    call_far_function_popping(fill_rectangle, 6, 0xa, 0x70, SURFACE_ARGS(SCREEN_SURFACE));
+    c_font_set_colors(0xffff, 0x5c, 0x5e, 0x5d);
+    c_font_draw_text((uint16_t)-(int16_t)((int16_t)(width >> 1) - 0xa0), 0xa5, SCREEN_SURFACE, 0, far_pointer(SS, text), font);
+    c_fill_rectangle(0x3f, 0x28, 0xc0, 0xa, 0x70, surface_record(DS, SCREEN_SURFACE));
     show_rectangle(0, 0, 0x140, 0xc8);
     call_near_function(woodcut_draw_centred, 2, picture.offset, picture.segment);
     call_far_function(screen_show_bytes, 1, 8);
     if (!no_wait) {
-        call_far_function(keys_discard, 0);
+        c_keys_discard();
         call_far_function(wait_for_key_or_click, 0);
         call_far_function(screen_clear, 0);
     }
@@ -144,7 +129,7 @@ void woodcut_show_body(void)
 
 cleanup:
     if (!no_wait) {
-        call_far_function_popping(palette_set, 2, 0xfc00, 0xa000);
+        c_palette_set(far_pointer(0xa000, 0xfc00));
         set_data_word(PALETTE_CYCLING, (data_byte(HEADER_FLAGS_HIGH) & 1) == 0);
     }
     set_data_word(SPRITE_PALETTE_DESTINATION + 2, 0);

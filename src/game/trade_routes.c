@@ -454,7 +454,7 @@ static void choose_route_body(void)
                 CALLF(text_append_number, text, SS, line);
                 CALLF(text_append_full_stop, text);
                 FarPointer route = selected_route();
-                CALLF(crt_far_strcat, text, SS, route.offset, route.segment);
+                c_crt_far_strcat(far_pointer(SS, text), route);
                 add_message_line(menu, far_pointer(SS, text), line);
                 local_word_add(SHOWN, 1);
                 if (selected == local_int(I))
@@ -582,10 +582,9 @@ static void editor_draw_body(void)
 {
     enum { TEXT = 0x50, TEN = 0x54, Y = 0x56, I = 0x58, X = 0x5c, ROW_Y = 0x5e };
     uint16_t text = local_address(TEXT);
-    AX = (uint16_t)((AX & 0xff00) | 0x22);
-    call_far_function_popping(surface_fill, 4, SURFACE_ARGS(SCREEN_SURFACE));
+    c_surface_fill(0x22, surface_record(DS, SCREEN_SURFACE));
     FarPointer title = table_string(route_label(TRADE_ROUTE_LABEL_TITLE));
-    CALLF(crt_far_strcpy, text, SS, title.offset, title.segment);
+    c_crt_far_strcpy(far_pointer(SS, text), title);
     CALLF(text_append_space, text);
     CALLF(text_append_number, text, SS, U16((int16_t)data_word(SELECTED_TRADE_ROUTE) / TRADE_ROUTE_SIZE + 1));
     CALLF(tiny_text_draw_centered, text, SS, 0, 0x140, 5, EDITOR_COLOR);
@@ -614,19 +613,10 @@ static void editor_draw_body(void)
     set_local_word(Y, EDITOR_ROWS_TOP);
     for (set_local_word(I, 0); local_int(I) <= 4; local_word_add(I, 1)) {
         set_local_word(ROW_Y, local_int(I) * EDITOR_ROW_HEIGHT + local_int(Y));
-        AX = 0;
-        DX = 0x13f;
-        BX = local_word(ROW_Y);
-        call_far_function_popping(surface_draw_horizontal_line, 5, 0, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_draw_horizontal_line(0, 0x13f, local_word(ROW_Y), 0, surface_record(DS, SCREEN_SURFACE));
     }
-    AX = EDITOR_UNLOAD_COLUMN;
-    DX = local_word(Y);
-    BX = U16(local_int(Y) + 0x50);
-    call_far_function_popping(surface_draw_vertical_line, 5, 0, SURFACE_ARGS(SCREEN_SURFACE));
-    AX = EDITOR_LOAD_COLUMN;
-    DX = local_word(Y);
-    BX = U16(local_int(Y) + 0x50);
-    call_far_function_popping(surface_draw_vertical_line, 5, 0, SURFACE_ARGS(SCREEN_SURFACE));
+    c_surface_draw_vertical_line(EDITOR_UNLOAD_COLUMN, local_word(Y), local_int(Y) + 0x50, 0, surface_record(DS, SCREEN_SURFACE));
+    c_surface_draw_vertical_line(EDITOR_LOAD_COLUMN, local_word(Y), local_int(Y) + 0x50, 0, surface_record(DS, SCREEN_SURFACE));
     /* the stops */
     for (set_local_word(I, 0); local_int(I) < route_stop_count(); local_word_add(I, 1)) {
         CALLF(trade_route_select_stop, local_word(I));
@@ -635,7 +625,7 @@ static void editor_draw_body(void)
         CALLF(text_append_full_stop, text);
         CALLF(trade_route_stop_name, local_word(I));
         FarPointer name = far_pointer_result();
-        CALLF(crt_far_strcat, text, SS, name.offset, name.segment);
+        c_crt_far_strcat(far_pointer(SS, text), name);
         set_local_word(ROW_Y, local_int(Y) + 5);
         draw_text(far_pointer(SS, text), 0x0a, (int16_t)(local_int(ROW_Y) + 3));
         set_local_word(X, EDITOR_UNLOAD_X);
@@ -856,13 +846,13 @@ LIFTED_FAR_CHECKED_WHEN(trade_route_editor_handle_click, !editor_click_waits()) 
     else if (on_route_name()) {
         uint16_t text = local_address(0x50);
         FarPointer route = selected_route();
-        CALLF(crt_far_strcpy, text, SS, route.offset, route.segment);
+        c_crt_far_strcpy(far_pointer(SS, text), route);
         AX = TRADE_RENAME_SECTION;
         BX = GAME_TEXT_FILE;
         DX = text;
         if (call_far_function_popping(message_show_text_input, 1, 0x1f) == 0) {
             route = selected_route();
-            CALLF(crt_far_strcpy, route.offset, route.segment, MESSAGE_INPUT_TEXT, DS);
+            c_crt_far_strcpy(route, far_pointer(DS, MESSAGE_INPUT_TEXT));
             CALLF0(trade_route_editor_draw);
         }
     } else if ((int16_t)data_word(MOUSE_Y) >= EDITOR_OK_TOP)
@@ -906,8 +896,8 @@ LIFTED_FAR_UNCHECKED(trade_route_edit) /* void (int route) */
             CALLF0(music_update);
             AX = 0;
             CALLF0(mouse_poll);
-            if (CALLF0(key_available)) {
-                uint16_t key = CALLF0(key_read);
+            if (c_key_available()) {
+                uint16_t key = c_key_read();
                 if (key == 0x0d || key == 0x1b)
                     set_data_byte(TRADE_ROUTE_EDITOR_RUNNING, 0);
             }
@@ -952,29 +942,29 @@ static void create_body(void)
             sea = 0;
     }
     set_local_word(SEA, sea);
-    CALLF(crt_far_strcpy, text, SS, colony_field(local_int(COLONY), COLONY_NAME), DS);
+    c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DS, colony_field(local_int(COLONY), COLONY_NAME)));
     if (CALLF(text_file_open_section, GAME_TEXT_FILE, TRADE_NAMES_SECTION) == 0) {
         CALLF(text_append_space, text);
-        set_local_word(2, CALLF(crt_atoi, CALLF0(text_file_read_line)));
+        set_local_word(2, c_crt_atoi(CALLF0(text_file_read_line)));
         c_random_reseed(data_word(GAME_RANDOM_SEED));
         set_local_word(ROLL, c_random_between(1, local_word(2)));
         for (set_local_word(I, 0); local_int(I) < local_int(ROLL); local_word_add(I, 1))
             CALLF0(text_file_read_line);
-        CALLF(crt_far_strcat, text, SS, TEXT_FILE_LINE, DS);
+        c_crt_far_strcat(far_pointer(SS, text), far_pointer(DS, TEXT_FILE_LINE));
         /* a name taken: " A" after it, then B, C ... */
         set_local_word(SUFFIXED, 0);
         do {
             set_local_word(FOUND, 0);
             for (set_local_word(I, 0); !local_word(FOUND) && local_int(I) < (int16_t)data_word(TRADE_ROUTE_COUNT); local_word_add(I, 1)) {
-                if (CALLF(crt_far_strcmp, text, SS, U16(local_int(I) * TRADE_ROUTE_SIZE), TRADE_ROUTES_SEGMENT))
+                if (c_crt_far_strcmp(far_pointer(SS, text), far_pointer(TRADE_ROUTES_SEGMENT, U16(local_int(I) * TRADE_ROUTE_SIZE))))
                     continue;
                 set_local_word(FOUND, 1);
                 if (local_word(SUFFIXED)) {
-                    uint16_t length = CALLF(crt_strlen, text);
+                    uint16_t length = c_crt_strlen(text);
                     uint16_t last = (uint16_t)(text + length - 1);
                     WB(SS, last, (uint8_t)(RB(SS, last) + 1));
                 } else {
-                    CALLF(crt_strcat, text, TRADE_NAME_SUFFIX);
+                    c_crt_strcat(text, TRADE_NAME_SUFFIX);
                     set_local_word(SUFFIXED, 1);
                 }
             }
@@ -988,7 +978,7 @@ static void create_body(void)
     set_local_word(NEW, data_word(TRADE_ROUTE_COUNT));
     CALLF(trade_route_select, local_word(NEW));
     FarPointer route = selected_route();
-    CALLF(crt_far_strcpy, route.offset, route.segment, MESSAGE_INPUT_TEXT, DS);
+    c_crt_far_strcpy(route, far_pointer(DS, MESSAGE_INPUT_TEXT));
     route = selected_route();
     set_far_byte(route, TRADE_ROUTE_BY_SEA, local_byte(SEA));
     set_far_byte(route, TRADE_ROUTE_STOP_COUNT, 2);

@@ -34,8 +34,7 @@ static void show_whole_screen(void)
 LIFTED_FAR(score_load_background) /* void (void) */
 {
     if (CF(picture_load_into_surface, SCORE_PICTURE_NAME, SURFACE_ARGS(SCREEN_SURFACE), 0)) {
-        AX = (uint16_t)((AX & 0xff00) | 8);
-        call_far_function_popping(surface_fill, 4, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_fill(8, surface_record(DS, SCREEN_SURFACE));
     }
 }
 
@@ -112,7 +111,7 @@ static void report_score_body(void)
         text_clear(text);
         append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * data_byte(DIFFICULTY))));
         append_space(text);
-        CF(crt_strcat, text, player_record(nation));
+        c_crt_strcat(text, player_record(nation));
         append_space(text);
         append_label(text, LABEL_OF_THE);
         append_space(text);
@@ -216,7 +215,7 @@ static void report_score_body(void)
     int32_t gold = (int32_t)(data_word(U(record + EUROPEAN_NATION_GOLD)) |
                              (uint32_t)data_word(U(record + EUROPEAN_NATION_GOLD + 2)) << 16);
     if (gold >= 1000) {
-        set_local_word(GOLD_POINTS, call_far_function_popping(crt_long_divide, 4, U(gold), U((uint32_t)gold >> 16), 1000, 0));
+        set_local_word(GOLD_POINTS, c_crt_long_divide(gold, 1000));
         if (show) {
             text_clear(text);
             append_label(text, LABEL_GOLD);
@@ -338,9 +337,7 @@ static void report_score_body(void)
         int16_t eighths = (int16_t)(8 >> (local_byte(PRIOR) & 0x1f));
         set_local_word(INDEPENDENCE, eighths);
         int32_t factor = (int32_t)eighths + 8, total = local_int(TOTAL);
-        call_far_function_popping(crt_long_multiply, 4, U(total), U((uint32_t)total >> 16), U(factor),
-                                  U((uint32_t)factor >> 16));
-        int32_t product = (int32_t)((uint32_t)DX << 16 | AX) >> 3;
+        int32_t product = c_crt_long_multiply(total, factor) >> 3;
         AX = U(product);
         DX = U((uint32_t)product >> 16);
         set_local_word(TOTAL, AX);
@@ -355,15 +352,10 @@ static void report_score_body(void)
         /* a bar: 250 pixels, a pixel per 4 points */
         AX = U((AX & 0xff00) | data_byte(SCORE_BAR_BACKGROUND_COLOR));
         uint16_t colour = AX;
-        AX = 0x23;
-        DX = 0xba;
-        BX = 0xfa;
-        call_far_function_popping(fill_rectangle, 6, colour, 7, SURFACE_ARGS(SCREEN_SURFACE));
+        c_fill_rectangle(0x23, 0xba, 0xfa, colour, 7, surface_record(DS, SCREEN_SURFACE));
         colour = U((AX & 0xff00) | data_byte(TEXT_COLOR_DEFAULT));
-        BX = c_clamp(U(local_int(TOTAL) >> 2), 0, 0xfa);
-        AX = 0x23;
-        DX = 0xba;
-        call_far_function_popping(fill_rectangle, 6, colour, 7, SURFACE_ARGS(SCREEN_SURFACE));
+        int16_t bar = c_clamp(U(local_int(TOTAL) >> 2), 0, 0xfa);
+        c_fill_rectangle(0x23, 0xba, bar, colour, 7, surface_record(DS, SCREEN_SURFACE));
     }
 show_it:
     if (show) {
@@ -439,18 +431,17 @@ static void exploits_body(void)
 
     /* WOODPAN2 with the rank's picture (SCOREnn.SS) */
     CF0(sprite_arena_reset);
-    CF(crt_strcpy, text, EXPLOITS_SPRITE_PREFIX);
+    c_crt_strcpy(text, EXPLOITS_SPRITE_PREFIX);
     if (local_int(RANK) < 9)
-        CF(crt_strcat, text, EXPLOITS_SPRITE_ZERO);
+        c_crt_strcat(text, EXPLOITS_SPRITE_ZERO);
     append_number(text, local_word(RANK) + 1);
     CF0(screen_clear);
     if (CF(picture_load, EXPLOITS_PICTURE_NAME, SURFACE_ARGS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
-        AX = AX & 0xff00;
-        call_far_function_popping(surface_fill, 4, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_fill(0, surface_record(DS, SCREEN_SURFACE));
     } else {
-        call_far_function_popping(palette_set, 2, local_address(PALETTE), SS);
+        c_palette_set(far_pointer(SS, local_address(PALETTE)));
     }
-    CF(crt_memcpy, local_address(SAVED_COLOURS), local_address(PALETTE_LAST_COLOURS), 0xc);
+    c_crt_memcpy(local_address(SAVED_COLOURS), local_address(PALETTE_LAST_COLOURS), 0xc);
     set_data_word(SPRITE_PALETTE_DESTINATION, local_address(PALETTE));
     set_data_word(SPRITE_PALETTE_DESTINATION + 2, SS);
     BX = text;
@@ -461,8 +452,8 @@ static void exploits_body(void)
     AX = 0;
     set_data_word(SPRITE_PALETTE_DESTINATION + 2, 0);
     set_data_word(SPRITE_PALETTE_DESTINATION, 0);
-    CF(crt_memcpy, local_address(PALETTE_LAST_COLOURS), local_address(SAVED_COLOURS), 0xc);
-    call_far_function_popping(palette_set, 2, local_address(PALETTE), SS);
+    c_crt_memcpy(local_address(PALETTE_LAST_COLOURS), local_address(SAVED_COLOURS), 0xc);
+    c_palette_set(far_pointer(SS, local_address(PALETTE)));
 
     /* EXPLOITS (GAME.TXT): 3 lines with the country's name and the score */
     set_local_word(Y, 5);
@@ -484,13 +475,13 @@ static void exploits_body(void)
         if (local_word(I) == local_word(RANK))
             set_local_word(COLOUR, 0xfc);
         CF0(text_file_read_line);
-        CF(crt_strcpy, text, CF0(text_file_read_field));
-        CF(crt_strcpy, local_address(LINE), CF0(text_file_read_field));
+        c_crt_strcpy(text, CF0(text_file_read_field));
+        c_crt_strcpy(local_address(LINE), CF0(text_file_read_field));
         CF(tiny_text_draw_centered, text, SS, 0xa0, 0xa0, local_word(Y), local_byte(COLOUR));
     }
     CF0(text_file_close);
     /* the rank's second field with the player's last name */
-    set_local_word(SURNAME, CF(crt_strrchr, player_record(data_word(PLAYER_NATION)), 0x20));
+    set_local_word(SURNAME, c_crt_strrchr(player_record(data_word(PLAYER_NATION)), 0x20));
     if (!AX) {
         AX = player_record(data_word(PLAYER_NATION));
         set_local_word(SURNAME, AX);
@@ -503,19 +494,15 @@ static void exploits_body(void)
     if (local_word(SHEET_SEGMENT) | local_word(SHEET)) {
         FarPointer sheet = far_pointer(local_word(SHEET_SEGMENT), local_word(SHEET));
         uint16_t height = far_word(sheet, 0x48);
-        DX = far_word(sheet, 0x46);
-        AX = 1;
-        BX = SCREEN_SURFACE;
-        call_far_function_popping(sprite_draw_scaled, 4, 0x64, height, sheet.offset, sheet.segment);
+        c_sprite_draw_scaled(1, far_word(sheet, 0x46), SCREEN_SURFACE, 0x64, height, sheet);
     }
-    AX = local_int(RANK) >= 0x17 ? 0x24 : local_int(RANK) > 6 ? 0x25 : 0x21;
-    CF0(sound_command);
+    c_sound_command(local_int(RANK) >= 0x17 ? 0x24 : local_int(RANK) > 6 ? 0x25 : 0x21);
     CF(screen_show_bytes, 8);
     CF0(sprite_arena_reload);
     CF0(keyboard_flush);
     CF0(wait_for_key_or_click);
     CF0(screen_clear);
-    call_far_function_popping(palette_set, 2, 0xfc00, 0xa000);
+    c_palette_set(far_pointer(0xa000, 0xfc00));
     set_data_word(PALETTE_CYCLING, local_word(CYCLING));
 done:
     AX = local_word(RESULT);
@@ -647,7 +634,7 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
         CF(text_append_full_stop, text);
         append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * RW(SS, FIELD(i, HALL_DIFFICULTY)))));
         append_space(text);
-        CF(crt_strcat, text, FIELD(i, HALL_NAME));
+        c_crt_strcat(text, FIELD(i, HALL_NAME));
         append_space(text);
         append_label(text, LABEL_OF_THE);
         append_space(text);
@@ -666,7 +653,7 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
             append_label(text, LABEL_PRESIDENT);
             CF(text_append_comma, text);
             CF(text_file_read_section_line, NAMES_FILE_NAME, INDEPENDENT_SECTION, RW(SS, FIELD(i, HALL_NATION)));
-            CF(crt_strcat, text, TEXT_FILE_LINE);
+            c_crt_strcat(text, TEXT_FILE_LINE);
         } else if (RW(SS, FIELD(i, HALL_DECLARED))) {
             append_label(text, LABEL_GENERAL);
         } else {
@@ -691,12 +678,12 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
         local_word_add(Y, large_font_height() + 2);
         /* "--- Colonization_Rating: 85% ---" */
         text_clear(text);
-        CF(crt_strcat, text, HALL_OF_FAME_RATING_BEFORE);
+        c_crt_strcat(text, HALL_OF_FAME_RATING_BEFORE);
         append_label(text, LABEL_COLONIZATION_RATING);
         append_colon(text);
         append_number(text, RW(SS, FIELD(i, HALL_RATING)));
         CF(text_append_percent, text);
-        CF(crt_strcat, text, HALL_OF_FAME_RATING_AFTER);
+        c_crt_strcat(text, HALL_OF_FAME_RATING_AFTER);
         CF(large_text_draw_centered, text, SS, 0, 0x140, local_word(Y), local_word(COLOUR), shadow_colour());
         local_word_add(Y, large_font_height() + 1);
     }
@@ -725,7 +712,7 @@ LIFTED_FAR_UNCHECKED(game_end_show_score) /* int (void) */
         WON = 0x0e, DECLARED = 0x10, NATION = 0x12, NAME = 0x2a, RANK_OUT = 0x2c,
     };
     frame_enter(0x2c);
-    CF(crt_strcpy, local_address(NAME), player_record(data_word(PLAYER_NATION)));
+    c_crt_strcpy(local_address(NAME), player_record(data_word(PLAYER_NATION)));
     set_local_word(NATION, data_word(PLAYER_NATION));
     set_local_word(DECLARED, data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE);
     set_local_word(WON, data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE_WON);

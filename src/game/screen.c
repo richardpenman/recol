@@ -3,6 +3,7 @@
  * in draw.c. */
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 /* Copies a rectangle of the screen surface to the VGA (to the same place, or another). */
 LIFTED_FAR_POPPING(screen_show_rectangle, 6) /* void (int x in AX, int y in DX, int to_x in BX,
@@ -20,7 +21,7 @@ LIFTED_FAR_POPPING(screen_show_rectangle, 6) /* void (int x in AX, int y in DX, 
     }
     call_far_function(mouse_pointer_hold, 0);
     int hidden = call_far_function(mouse_pointer_hide_if_in_area, 0) != 0;
-    call_far_function(surface_copy_to_vga, 8, SCREEN_SURFACE, DS, x, y, to_x, to_y, width, height);
+    c_surface_copy_to_vga(far_pointer(DS, SCREEN_SURFACE), x, y, to_x, to_y, width, height);
     if (hidden)
         call_far_function(mouse_pointer_show, 0);
     call_far_function(mouse_pointer_release, 0);

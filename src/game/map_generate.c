@@ -49,8 +49,8 @@ static void label_regions_body(void)
 #define SET_LABEL(i, v) WW(segment, label_offset(labels, (i)), (uint16_t)(v))
     surface_clear(OCCUPATION_LAYER_SURFACE, 0);
     for (int16_t water = 1; water >= 0; water--) {
-        CALLF(crt_far_memset, counts.offset, counts.segment, 0, 0x8000);
-        CALLF(crt_far_memset, labels, segment, 0, (uint16_t)(data_word(MAP_HEIGHT) * data_word(MAP_WIDTH) * 2));
+        c_crt_far_memset(counts, 0, 0x8000);
+        c_crt_far_memset(far_pointer(segment, labels), 0, (uint16_t)(data_word(MAP_HEIGHT) * data_word(MAP_WIDTH) * 2));
         int16_t next = 0, current = 0, run = 0;
         for (int16_t y = 1; map_height() - 1 > y; y++) {
             for (int16_t x = (int16_t)(map_width() - 2); x >= 1; x--) {
@@ -91,7 +91,7 @@ static void label_regions_body(void)
                         if (next >= 0x4000) {
                             next = 0x3fff;
                             CALLF(crt_printf, REGION_LABELS_FULL_TEXT);
-                            CALLF0(key_read);
+                            c_key_read();
                         }
                     }
                     current = next;
@@ -202,7 +202,7 @@ static void build_coarse_grid_body(void)
     for (int16_t sea = 0; sea < 2; sea++) {
         uint16_t grid = sea ? PATH_SEA_GRID : PATH_LAND_GRID;
         int16_t water = sea ? 1 : 0;
-        CALLF(crt_memset, grid, 0, 0x10e);
+        c_crt_memset(grid, 0, 0x10e);
         int16_t column = 0, column_offset = 0;
         for (int16_t tile_x = 1; tile_x < 0x3d; tile_x += 4, column++, column_offset += 0x12) {
             int16_t row = 0;
@@ -519,7 +519,7 @@ static void rivers_body(void)
     int16_t made = 0, tries = 0;
     do {
         FarPointer terrain = data_far_pointer(MAP_TERRAIN_LAYER), copy = data_far_pointer(MAP_VISIBILITY_LAYER);
-        CALLF(crt_far_memcpy, copy.offset, copy.segment, terrain.offset, terrain.segment, data_word(MAP_LAYER_BYTES));
+        c_crt_far_memcpy(copy, terrain, data_word(MAP_LAYER_BYTES));
         tries++;
         int16_t length = 0;
         int16_t x, y;
@@ -598,8 +598,7 @@ static void rivers_body(void)
             }
         } else {
             FarPointer terrain_layer = data_far_pointer(MAP_TERRAIN_LAYER), saved = data_far_pointer(MAP_VISIBILITY_LAYER);
-            CALLF(crt_far_memcpy, terrain_layer.offset, terrain_layer.segment, saved.offset, saved.segment,
-                  data_word(MAP_LAYER_BYTES));
+            c_crt_far_memcpy(terrain_layer, saved, data_word(MAP_LAYER_BYTES));
         }
         show_voyage();
     } while (tries < 0x200 && (world_option(WORLD_CLIMATE) + world_option(WORLD_LAND_MASS) + 2) * 8 > made);
@@ -1027,7 +1026,7 @@ static void make_edges(void)
 static void place_europeans(int america)
 {
     enum { ROWS = 0xc };
-    CALLF(crt_memset, local_address(ROWS), U16(-1), 4);
+    c_crt_memset(local_address(ROWS), -1, 4);
     for (int16_t i = 0; i < 4; i++) {
         int16_t nation = (int16_t)((i + (int16_t)data_word(PLAYER_NATION)) % 4);
         int16_t row;
@@ -1329,7 +1328,7 @@ static void villages_body(void)
     enum { PATH = 0xa8, SECTION = 0x56 };
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     CALLF(text_file_open_section, TRIBES_NAMES_FILE_NAME, TRIBES_SECTION_NAME);
-    CALLF(crt_memset, AI_COARSE_MAP, 0, AI_COARSE_MAP_SIZE);
+    c_crt_memset(AI_COARSE_MAP, 0, AI_COARSE_MAP_SIZE);
     int16_t made = 0;
     for (int i = 0; i < 8; i++)
         set_data_byte((uint16_t)(TRIBE_VILLAGE_COUNTS + i), 0);
@@ -1338,10 +1337,10 @@ static void villages_body(void)
     int from_file = 0;
     if (data_word(AMERICA_MAP)) {
         from_file = 1;
-        CALLF(crt_strcpy, local_address(PATH), TRIBE_FILE_NAME);
+        c_crt_strcpy(local_address(PATH), TRIBE_FILE_NAME);
         if (data_word(CUSTOM_MAP_CHOSEN)) {
-            CALLF(crt_strcpy, local_address(PATH), CHOSEN_MAP_NAME);
-            CALLF(crt_strcat, local_address(PATH), TRIBE_FILE_SUFFIX);
+            c_crt_strcpy(local_address(PATH), CHOSEN_MAP_NAME);
+            c_crt_strcat(local_address(PATH), TRIBE_FILE_SUFFIX);
         }
         BX = local_address(PATH);
         if (!CALLF0(game_file_exists))
@@ -1352,8 +1351,8 @@ static void villages_body(void)
         if (from_file) {
             CALLF(string_table_entry_far, data_word((uint16_t)(TRIBE_NAMES + tribe * TRIBE_NAMES_SIZE + TRIBE_NAME_ADJECTIVE)));
             FarPointer name = far_pointer_result();
-            CALLF(crt_far_strcpy, local_address(SECTION), SS, name.offset, name.segment);
-            CALLF(crt_far_strupr, local_address(SECTION), SS);
+            c_crt_far_strcpy(far_pointer(SS, local_address(SECTION)), name);
+            c_crt_far_strupr(far_pointer(SS, local_address(SECTION)));
             /* (read when the section is not found, as the original does) */
             if (!CALLF(text_file_open_section, local_address(PATH), local_address(SECTION)))
                 villages_from_file(tribe);

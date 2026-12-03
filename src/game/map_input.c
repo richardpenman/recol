@@ -52,7 +52,7 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
     set_data_word(HEADER_UNIT_INDEX, 0xffff);
     set_data_word(PLAYER_GAVE_ORDERS, 0);
     CALLF(unit_select_next, 0);
-    CALLF0(keys_discard);
+    c_keys_discard();
     do {
         IRQ_POLL();
         uint16_t woken = 0;
@@ -67,7 +67,7 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
             if (!woken) {
                 while (clock_now() < start + 30)
                     IRQ_POLL();     /* (the timer interrupt runs, as in the recompiled loops) */
-                CALLF0(keys_discard);
+                c_keys_discard();
                 if (data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL)
                     call_near_function(tutorial_advise_selected_unit, 0);
             }
@@ -108,7 +108,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
         set_data_long(MAP_INPUT_CLOCK, clock_now());
         AX = 0;
         CALLF0(mouse_poll);
-        uint16_t key = CALLF0(key_available);
+        uint16_t key = c_key_available();
         if (key || (AX = 0, call_far_function_popping(form_check_click, 2, data_word(CURRENT_FORM), data_word(CURRENT_FORM + 2)))) {
             int32_t now = data_long(MAP_INPUT_CLOCK);
             set_data_long(CURSOR_BLINK_TIME, data_word(CURSOR_SHOWN) ? now : now + CURSOR_BLINK_TICKS);
@@ -119,7 +119,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
         }
         uint16_t alt_now = alt_down();
         if (key) {
-            set_data_word(KEY_PRESSED, CALLF0(key_read));
+            set_data_word(KEY_PRESSED, c_key_read());
             set_data_word(KEY_HANDLED, 0);
             set_data_word(ALT_ALONE, 0);
             if (pressed_key() == 'd')

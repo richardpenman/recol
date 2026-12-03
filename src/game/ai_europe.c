@@ -205,9 +205,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
         int32_t divisor = -1 - (int32_t)(int16_t)data_word((uint16_t)(record + NATION_CROSSES_NEEDED));
         int16_t base = (int16_t)((data_byte((uint16_t)(record + NATION_RECRUIT_BASE)) - data_byte(DIFFICULTY) + 7) * 20);
         int32_t dividend = (int32_t)base * (int16_t)data_word((uint16_t)(record + NATION_CROSSES));
-        int16_t quotient = (int16_t)call_far_function_popping(crt_long_divide, 4, U16(dividend),
-                                                              U16((uint32_t)dividend >> 16), U16(divisor),
-                                                              U16((uint32_t)divisor >> 16));
+        int16_t quotient = (int16_t)c_crt_long_divide(dividend, divisor);
         int16_t extra = (int16_t)((uint16_t)(30 * nation_statistic(NATION_PEOPLE, nation)) - data_word(TURN));
         extra = (int16_t)(extra << 1);
         if (extra < 0)
@@ -356,9 +354,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
                                      (data_byte(DIFFICULTY) & 0xfe));
             base = (int16_t)(base * 10);
             int32_t dividend = (int32_t)base * (int16_t)data_word((uint16_t)(record + NATION_CROSSES));
-            int16_t quotient = (int16_t)call_far_function_popping(crt_long_divide, 4, U16(dividend),
-                                                                  U16((uint32_t)dividend >> 16), U16(divisor),
-                                                                  U16((uint32_t)divisor >> 16));
+            int16_t quotient = (int16_t)c_crt_long_divide(dividend, divisor);
             int16_t price = (int16_t)(base + quotient);
             price36 = price;
             if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE) == 0) {

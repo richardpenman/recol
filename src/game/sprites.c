@@ -127,11 +127,11 @@ LIFTED_FAR(font_load) /* Font far *(char *name in BX) */
     uint32_t block = 0, font = 0;
     set_data_word(MEMORY_ALLOCATION_KIND, 0xf);
     WW(SS, (uint16_t)(record + MADSPACK_RECORD_OPEN), 0);
-    call_far_function(crt_strcpy, 2, name, name_argument);  /* (the C library's, for the registers it leaves) */
-    if (!call_far_function(crt_strchr, 2, name, '.'))
-        call_far_function(crt_strcat, 2, name, FONT_DEFAULT_EXTENSION);
+    c_crt_strcpy(name, name_argument);  /* (the C library's, for the registers it leaves) */
+    if (!c_crt_strchr(name, '.'))
+        c_crt_strcat(name, FONT_DEFAULT_EXTENSION);
     uint16_t base = RB(SS, name) == '*' ? (uint16_t)(name + 1) : name;
-    call_far_function(crt_strncpy, 3, short_name, base, 8);
+    c_crt_strncpy(short_name, base, 8);
     AX = 0xffff;
     BX = FONT_OPEN_MODE;
     if (!call_far_function_popping(madspack_open, 4, name, SS, record, SS)) {
@@ -192,17 +192,17 @@ static void sprite_sheet_load_body(void)
     set_data_word(MEMORY_ALLOCATION_KIND, 0xd);
     WW(SS, (uint16_t)(BP - SHEET_RECORD), 0);
     uint16_t name = (uint16_t)(BP - SHEET_NAME), memory_name = (uint16_t)(BP - SHEET_MEMORY_NAME);
-    call_far_function(crt_strcpy, 2, name, name_argument);
-    if (!call_far_function(crt_strchr, 2, name, '.'))
-        call_far_function(crt_strcat, 2, name, SPRITE_SHEET_EXTENSION);
-    call_far_function(crt_strcpy, 2, memory_name, SPRITE_SHEET_MEMORY_PREFIX);
+    c_crt_strcpy(name, name_argument);
+    if (!c_crt_strchr(name, '.'))
+        c_crt_strcat(name, SPRITE_SHEET_EXTENSION);
+    c_crt_strcpy(memory_name, SPRITE_SHEET_MEMORY_PREFIX);
     uint16_t short_name = name;
-    call_far_function(crt_strupr, 1, name);
+    c_crt_strupr(name);
     if (RB(SS, name) == '*')
         short_name = (uint16_t)(name + 1);
     if (RB(SS, short_name) == 'R' && RB(SS, (uint16_t)(short_name + 1)) == 'M')
         short_name = (uint16_t)(short_name + 2);
-    call_far_function(crt_strncat, 3, memory_name, short_name, 6);
+    c_crt_strncat(memory_name, short_name, 6);
     AX = 1;
     BX = SPRITE_SHEET_OPEN_MODE;
     if (call_far_function_popping(madspack_open, 4, name, SS, (uint16_t)(BP - SHEET_RECORD), SS)) {
@@ -360,7 +360,7 @@ static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette
     uint16_t record = (uint16_t)(BP - PICTURE_RECORD), name = (uint16_t)(BP - PICTURE_NAME);
     uint16_t size = (uint16_t)(BP - PICTURE_HEIGHT);
     SI = 1;
-    call_far_function(crt_strcpy, 2, name, RW(SS, (uint16_t)(BP + 6)));
+    c_crt_strcpy(name, RW(SS, (uint16_t)(BP + 6)));
     call_far_function_popping(file_name_add_default_extension, 4, extension, DS, name, SS);
     AX = 0;
     BX = mode;
@@ -375,12 +375,10 @@ static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette
     DI = RW(SS, (uint16_t)(BP + 0xc));
     uint16_t segment = RW(SS, (uint16_t)(BP + 0xe));
     if (RW(SS, (uint16_t)(BP + 0x10))) {
-        DX = (uint16_t)(RW(SS, (uint16_t)(BP + 8)) - RW(SS, size));
-        BX = (uint16_t)(BP + 8);
-        AX = 0;
-        call_far_function(surface_pixel_address, 0);
-        DI = AX;
-        segment = DX;
+        FarPointer bottom_left = c_surface_pixel_address(0, (int16_t)(RW(SS, (uint16_t)(BP + 8)) - RW(SS, size)),
+                                                         (uint16_t)(BP + 8));
+        DI = bottom_left.offset;
+        segment = bottom_left.segment;
     }
     int32_t pixels = (int32_t)(int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)) * (int16_t)RW(SS, size);
     AX = (uint16_t)pixels;

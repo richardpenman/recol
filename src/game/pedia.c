@@ -109,7 +109,7 @@ LIFTED_FAR(pedia_sort_entries) /* void (void) */
             call_far_function(string_table_entry_far, 1, pedia_entry_name_index((int16_t)(i + 1)));
             uint16_t next_offset = AX, next_segment = DX;
             call_far_function(string_table_entry_far, 1, pedia_entry_name_index(i));
-            if ((int16_t)call_far_function(crt_far_stricmp, 4, AX, DX, next_offset, next_segment) > 0) {
+            if ((int16_t)c_crt_far_stricmp(far_pointer(DX, AX), far_pointer(next_segment, next_offset)) > 0) {
                 swapped = 1;
                 start = (int16_t)(i - 1 < 0 ? 0 : i - 1);
                 swap_entries(i, (int16_t)(i + 1));
@@ -164,7 +164,7 @@ LIFTED_FAR(pedia_entry_name) /* void (int n, char *text) */
     int16_t n = (int16_t)RW(SS, (uint16_t)(BP + 6));
     uint16_t text = RW(SS, (uint16_t)(BP + 8));
     call_far_function(string_table_entry_far, 1, pedia_entry_name_index(n));
-    call_far_function(crt_far_strcpy, 4, text, DS, AX, DX);
+    c_crt_far_strcpy(far_pointer(DS, text), far_pointer(DX, AX));
     if (pedia_entry_kind(n) == 2 && pedia_entry_subtype(n) >= 8 && pedia_entry_subtype(n) < 0x10) {
         text_call(text_append_space, text);
         text_table_string(text, data_word(OTHER_NAMES));
@@ -218,11 +218,7 @@ LIFTED_FAR(pedia_fill_category) /* void (int kind) */
 
 static void restore_from_background(int16_t x, int16_t y, int16_t width, int16_t height)
 {
-    AX = (uint16_t)x;
-    DX = (uint16_t)y;
-    BX = (uint16_t)width;
-    call_far_function_popping(surface_copy_rectangle, 9, (uint16_t)height, SURFACE_ARGS(SCREEN_SURFACE),
-                              SURFACE_ARGS(BACKGROUND_SURFACE));
+    c_surface_copy_rectangle(x, y, width, height, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
 }
 
 /* The shown columns, `selected` highlighted (an entry, PEDIA_MORE or PEDIA_EXIT); then the screen
@@ -248,21 +244,12 @@ LIFTED_FAR(pedia_draw_index) /* void (int selected, int show) */
         int16_t height = (int16_t)(tiny_font_height() + 1);
         restore_from_background(x, y, 100, height);
         if (selected == i) {
-            AX = (uint16_t)x;
-            DX = (uint16_t)y;
-            BX = (uint16_t)width;
-            call_far_function_popping(fill_rectangle, 6, data_byte(LAND_PANEL_PATTERN), (uint16_t)height,
-                                      SURFACE_ARGS(SCREEN_SURFACE));
+            c_fill_rectangle(x, y, width, data_byte(LAND_PANEL_PATTERN), height, surface_record(DS, SCREEN_SURFACE));
         }
         uint16_t colour = selected == i ? highlight_colour() : text_colour();
-        AX = 0xffff;
-        DX = BX = colour;
-        call_far_function_popping(font_set_colors, 1, colour);
+        c_font_set_colors(0xffff, colour, colour, colour);
         font = data_far_pointer(TINY_FONT);
-        AX = (uint16_t)(x + 2);
-        DX = (uint16_t)(y + 1);
-        BX = SCREEN_SURFACE;
-        call_far_function_popping(font_draw_text, 5, 0, text, SS, font.offset, font.segment);
+        c_font_draw_text((uint16_t)(x + 2), (uint16_t)(y + 1), SCREEN_SURFACE, 0, far_pointer(SS, text), font);
     }
     if ((int16_t)pedia_count() > PEDIA_ROWS * PEDIA_COLUMNS) {
         uint16_t colour = selected == PEDIA_MORE ? highlight_colour() : text_colour();
@@ -314,8 +301,8 @@ LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
                 redraw = 0;
                 int16_t count = (int16_t)pedia_count();
                 call_far_function(mouse_poll, 0);
-                if (call_far_function(key_available, 0)) {
-                    switch (call_far_function(key_read, 0)) {
+                if (c_key_available()) {
+                    switch (c_key_read()) {
                     case '4':
                     case 0x14b:     /* left */
                         selected = (int16_t)(selected - PEDIA_ROWS);

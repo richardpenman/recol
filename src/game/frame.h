@@ -23,37 +23,25 @@ static inline uint8_t flags_at(int16_t x, int16_t y) { return (uint8_t)c_map_fla
     data_word((uint16_t)((record) + 4)), data_word((uint16_t)((record) + 6))
 static inline uint8_t surface_pixel(uint16_t surface, int16_t x, int16_t y)
 {
-    AX = U16(x);
-    DX = U16(y);
-    return (uint8_t)call_far_function_popping(surface_get_pixel, 4, SURFACE_WORDS(surface));
+    return c_surface_get_pixel(x, y, surface_record(DS, surface));
 }
 static inline void surface_put(uint16_t surface, int16_t x, int16_t y, uint16_t colour)
 {
-    AX = U16(x);
-    DX = U16(y);
-    BX = colour;
-    call_far_function_popping(surface_set_pixel, 4, SURFACE_WORDS(surface));
+    c_surface_set_pixel(x, y, colour, surface_record(DS, surface));
 }
 static inline void surface_clear(uint16_t surface, uint8_t colour)
 {
-    AX = (uint16_t)((AX & 0xff00) | colour);
-    call_far_function_popping(surface_fill, 4, SURFACE_WORDS(surface));
+    c_surface_fill(colour, surface_record(DS, surface));
 }
 static inline void surface_fill_rectangle(uint16_t surface, int16_t x, int16_t y, int16_t width, int16_t height,
                                           uint8_t colour)
 {
-    AX = U16(x);
-    DX = U16(y);
-    BX = U16(width);
-    call_far_function_popping(fill_rectangle, 6, colour, U16(height), SURFACE_WORDS(surface));
+    c_fill_rectangle(x, y, width, colour, height, surface_record(DS, surface));
 }
 static inline void surface_outline(uint16_t surface, int16_t left, int16_t top, int16_t right, int16_t bottom,
                                    uint8_t colour)
 {
-    AX = U16(left);
-    DX = U16(top);
-    BX = U16(right);
-    call_far_function_popping(draw_rectangle_outline, 6, colour, U16(bottom), SURFACE_WORDS(surface));
+    c_draw_rectangle_outline(left, top, right, colour, bottom, surface_record(DS, surface));
 }
 
 #endif

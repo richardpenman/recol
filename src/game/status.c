@@ -122,9 +122,7 @@ static void clear_status_area(uint8_t colour)
 {
     uint16_t background = data_word(STATUS_BACKGROUND);
     if (colour == STATUS_BACKGROUND_COLOUR && background)
-        call_far_function(surface_blit_tiled, 14, SURFACE_WORDS(SCREEN_SURFACE), SURFACE_WORDS(background),
-                          data_word(STATUS_AREA_X), data_word(STATUS_AREA_Y), data_word(STATUS_AREA_WIDTH),
-                          data_word(STATUS_AREA_HEIGHT), 0, 0);
+        c_surface_blit_tiled(surface_record(DS, SCREEN_SURFACE), surface_record(DS, background), data_word(STATUS_AREA_X), data_word(STATUS_AREA_Y), data_word(STATUS_AREA_WIDTH), data_word(STATUS_AREA_HEIGHT), 0, 0);
     else
         surface_fill_rectangle(SCREEN_SURFACE, (int16_t)data_word(STATUS_AREA_X), (int16_t)data_word(STATUS_AREA_Y),
                                (int16_t)data_word(STATUS_AREA_WIDTH), (int16_t)data_word(STATUS_AREA_HEIGHT), colour);
@@ -154,7 +152,7 @@ LIFTED_FAR_CHECKED_WHEN(status_wait, !data_byte(STATUS_VISIBLE) || data_word(MOU
         set_local_word(2, (uint16_t)(until >> 16));
         for (;;) {
             IRQ_POLL();
-            if (call_far_function(key_available, 0) || call_far_function(mouse_state, 2, local_address(8), local_address(6)))
+            if (c_key_available() || call_far_function(mouse_state, 2, local_address(8), local_address(6)))
                 break;
             if (clock_now() >= until)
                 break;

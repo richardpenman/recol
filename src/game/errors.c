@@ -42,7 +42,7 @@ enum {
 /* The control characters of a line cut off (a NUL put at each). */
 static void cut_control_characters(uint16_t line)
 {
-    for (uint16_t i = 0; call_far_function(crt_strlen, 1, line) > i; i++)
+    for (uint16_t i = 0; c_crt_strlen(line) > i; i++)
         if ((int8_t)RB(SS, (uint16_t)(line + i)) < 0x20)
             WB(SS, (uint16_t)(line + i), 0);
 }
@@ -71,7 +71,7 @@ LIFTED_NEAR(error_database_line) /* int (char *file in AX, int number in DX, cha
             }
         if (read) {
             cut_control_characters(local_address(LINE));
-            call_far_function(crt_strcpy, 2, buffer, local_address(LINE));
+            c_crt_strcpy(buffer, local_address(LINE));
             failed = 0;
         }
         call_far_function(crt_fclose, 1, stream);
@@ -97,7 +97,7 @@ LIFTED_FAR(error_print_file) /* void (char *file in BX) */
                 !call_far_function(crt_fgets, 3, local_address(LINE), 0x4f, stream))
                 break;
             cut_control_characters(local_address(LINE));
-            if (call_far_function(crt_strncmp, 3, local_address(LINE), ERROR_WARNING_END, 3) == 0)
+            if (c_crt_strncmp(local_address(LINE), ERROR_WARNING_END, 3) == 0)
                 break;
             AX = 1;
             call_far_function_popping(console_write_line, 2, local_address(LINE), SS);
@@ -114,11 +114,11 @@ LIFTED_FAR(program_shutdown) /* void (void) */
 {
     PUSH(BP);
     BP = SP;
-    if (call_far_function(sound_driver_linked, 0)) {
-        call_far_function(sound_driver_command, 1, 0);
-        call_far_function(sound_driver_shutdown, 0);
+    if (c_sound_driver_linked()) {
+        c_sound_driver_command(0);
+        c_sound_driver_shutdown();
     }
-    call_far_function(timer_uninstall, 0);
+    c_timer_uninstall();
     call_far_function(mouse_initialize, 2, 0, 3);
     AX = 3;
     cpu_int(0x10);
@@ -159,41 +159,41 @@ LIFTED_NEAR_UNCHECKED(error_print_message) /* void (char *description in AX, cha
     call_far_function(program_shutdown, 0);
     uint16_t warning = ERROR_WARNING_MEMORY_FILE;
     if (RW(SS, (uint16_t)(BP + 4)) != ERROR_CODE_OUT_OF_MEMORY) {
-        call_far_function(crt_strcpy, 2, text, ERROR_TEXT_ERROR);
-        call_far_function(crt_strcat, 2, text, module);
-        call_far_function(crt_strcat, 2, text, ERROR_TEXT_IN_MODULE);
-        call_far_function(crt_strcat, 2, text, description);
-        call_far_function(crt_strcat, 2, text, ERROR_TEXT_DATA);
-        call_far_function(crt_strcat, 2, text, data);
-        call_far_function(crt_strcat, 2, text, ERROR_TEXT_SPACE);
-        call_far_function(crt_strcat, 2, text, number);
+        c_crt_strcpy(text, ERROR_TEXT_ERROR);
+        c_crt_strcat(text, module);
+        c_crt_strcat(text, ERROR_TEXT_IN_MODULE);
+        c_crt_strcat(text, description);
+        c_crt_strcat(text, ERROR_TEXT_DATA);
+        c_crt_strcat(text, data);
+        c_crt_strcat(text, ERROR_TEXT_SPACE);
+        c_crt_strcat(text, number);
         console_line(text, SS);
-        if (call_far_function(crt_strlen, 1, MESSAGE_SECTION_LOADED))
+        if (c_crt_strlen(MESSAGE_SECTION_LOADED))
             console_line(MESSAGE_SECTION_LOADED, DS);
         if (data_byte(ERROR_MEMORY_FAILED)) {
-            call_far_function(crt_ltoa, 4, data_word(ERROR_MEMORY_REQUEST), data_word(ERROR_MEMORY_REQUEST + 2), data, 10);
-            call_far_function(crt_ltoa, 4, data_word(ERROR_MEMORY_FREE), data_word(ERROR_MEMORY_FREE + 2), number, 10);
-            call_far_function(crt_strcpy, 2, text, ERROR_TEXT_TRIED);
-            call_far_function(crt_strcat, 2, text, data);
-            call_far_function(crt_strcat, 2, text, ERROR_TEXT_WHEN_ONLY);
-            call_far_function(crt_strcat, 2, text, number);
-            call_far_function(crt_strcat, 2, text, ERROR_TEXT_WERE_FREE);
+            c_crt_ltoa((int32_t)data_unsigned_long(ERROR_MEMORY_REQUEST), data, 10);
+            c_crt_ltoa((int32_t)data_unsigned_long(ERROR_MEMORY_FREE), number, 10);
+            c_crt_strcpy(text, ERROR_TEXT_TRIED);
+            c_crt_strcat(text, data);
+            c_crt_strcat(text, ERROR_TEXT_WHEN_ONLY);
+            c_crt_strcat(text, number);
+            c_crt_strcat(text, ERROR_TEXT_WERE_FREE);
             console_line(text, SS);
         }
         console_line(ERROR_TEXT_BLANK, DS);
-        call_far_function(crt_strcpy, 2, text, ERROR_TEXT_MEMORY_CHECK);
-        call_far_function(crt_ltoa, 4, RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 8)), data, 10);
-        call_far_function(crt_strcat, 2, text, data);
+        c_crt_strcpy(text, ERROR_TEXT_MEMORY_CHECK);
+        c_crt_ltoa((int32_t)((uint32_t)RW(SS, (uint16_t)(BP + 8)) << 16 | RW(SS, (uint16_t)(BP + 6))), data, 10);
+        c_crt_strcat(text, data);
         console_line(text, SS);
-        call_far_function(crt_strcpy, 2, text, ERROR_TEXT_DOS_ERROR);
-        call_far_function(crt_itoa, 3, data_word(CRT_ERRNO), data, 10);
-        call_far_function(crt_strcat, 2, text, data);
+        c_crt_strcpy(text, ERROR_TEXT_DOS_ERROR);
+        c_crt_itoa(data_word(CRT_ERRNO), data, 10);
+        c_crt_strcat(text, data);
         console_line(text, SS);
-        call_far_function(crt_strcpy, 2, text, ERROR_TEXT_STACK_USE);
+        c_crt_strcpy(text, ERROR_TEXT_STACK_USE);
         /* (its arguments: what the original left pushed for itoa) */
         uint16_t used = call_far_function(unit_stack_total, 2, data, 10);
-        call_far_function(crt_itoa, 3, used, data, 10);
-        call_far_function(crt_strcat, 2, text, data);
+        c_crt_itoa(used, data, 10);
+        c_crt_strcat(text, data);
         console_line(text, SS);
         console_line(ERROR_TEXT_BLANK_2, DS);
         warning = ERROR_WARNING_FILE;
@@ -224,10 +224,10 @@ LIFTED_FAR_UNCHECKED_POPPING(error_report, 8) /* void (int code in AX, int sever
     PUSH(DI);
     PUSH(SI);
     if (severity >= (int16_t)data_word(ERROR_REPORT_THRESHOLD)) {
-        call_far_function(crt_itoa, 3, (uint16_t)code, local_address(CODE_TEXT), 10);
-        call_far_function(crt_itoa, 3, (uint16_t)module, local_address(MODULE_TEXT), 10);
-        call_far_function(crt_ltoa, 4, RW(SS, (uint16_t)(BP + 0xa)), RW(SS, (uint16_t)(BP + 0xc)), local_address(B_TEXT), 10);
-        call_far_function(crt_ltoa, 4, RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 8)), local_address(A_TEXT), 10);
+        c_crt_itoa(code, local_address(CODE_TEXT), 10);
+        c_crt_itoa(module, local_address(MODULE_TEXT), 10);
+        c_crt_ltoa((int32_t)((uint32_t)RW(SS, (uint16_t)(BP + 0xc)) << 16 | RW(SS, (uint16_t)(BP + 0xa))), local_address(B_TEXT), 10);
+        c_crt_ltoa((int32_t)((uint32_t)RW(SS, (uint16_t)(BP + 8)) << 16 | RW(SS, (uint16_t)(BP + 6))), local_address(A_TEXT), 10);
         AX = ERROR_DATABASE_ERRORS;
         DX = (uint16_t)-code;
         BX = local_address(CODE_TEXT);

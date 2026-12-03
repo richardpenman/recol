@@ -100,16 +100,16 @@ LIFTED_FAR_UNCHECKED(unit_cash_treasure) /* void (int unit, int nation) */
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) {
         set_message_number(0, amount);
         show_advisor(COMBAT_CASHTREASURE_SECTION, ADVISOR_FOREIGN);
-        CALLF(music_event_mood, 2);
+        c_music_event_mood(2);
     } else {
         set_table_string(0, data_word((uint16_t)(DIFFICULTY_NAMES + data_byte(DIFFICULTY) * 2)));
         set_message_string(1, (uint16_t)(PLAYERS + nation * PLAYER_SIZE));
         CALLF(message_set_country_name, 2, 0, U16(nation));
         int16_t tax = (int8_t)data_byte(nation_field(nation, EUROPEAN_NATION_TAX_RATE));
         set_message_number(0, tax);
-        CALLF(crt_strcpy, section, COMBAT_KINGGALLEON_SECTION);
-        CALLF(crt_strcat, section, has_father(nation, HERNAN_CORTES) ? COMBAT_KINGGALLEON_CORTES : COMBAT_KINGGALLEON_OTHERS);
-        CALLF(music_play_track, 0x3e);
+        c_crt_strcpy(section, COMBAT_KINGGALLEON_SECTION);
+        c_crt_strcat(section, has_father(nation, HERNAN_CORTES) ? COMBAT_KINGGALLEON_CORTES : COMBAT_KINGGALLEON_OTHERS);
+        c_music_play_track(0x3e);
         BX = section;
         if (CALLF0(message_show_game_text) != 1) {
             SP = saved;
@@ -131,7 +131,7 @@ LIFTED_FAR_UNCHECKED(unit_cash_treasure) /* void (int unit, int nation) */
         set_message_number(2, amount);
         set_table_string(0, adjective(nation));
         set_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + nation * 2)));
-        CALLF(music_event_mood, 2);
+        c_music_event_mood(2);
         show_advisor(COMBAT_LOOTCASH_SECTION, ADVISOR_FOREIGN);
         uint16_t fund = nation_field(nation, EUROPEAN_NATION_ROYAL_FUND);
         set_data_long(fund, data_long(fund) + cut);

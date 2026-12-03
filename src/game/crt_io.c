@@ -1533,7 +1533,7 @@ LIFTED_FAR(crt_fclose) /* int fclose(FILE *stream) */
             } else {
                 digits--;
             }
-            call_far_function(crt_itoa, 3, temp_number, digits, 10);
+            c_crt_itoa(temp_number, digits, 10);
             AH = 0x41;
             DX = name;
             if (dos_call()) {

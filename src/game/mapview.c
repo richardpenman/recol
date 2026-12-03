@@ -305,24 +305,12 @@ static void copy_background_area(TileArea area)
      * beyond it) */
     if (wide_map_mode() && x + width > data_int(VIEW_PIXEL_WIDTH))
         width = (int16_t)(data_int(VIEW_PIXEL_WIDTH) - x);
-    AX = BX = (uint16_t)x;
-    DX = (uint16_t)y;
-    call_far_function_popping(surface_blit, 11, (uint16_t)(area.height * data_int(VIEW_TILE_PIXELS)),
-                              (uint16_t)width, (uint16_t)(y + VIEW_SCREEN_TOP),
-                              surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
-                              surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3),
-                              surface_word(BACKGROUND_SURFACE, 0), surface_word(BACKGROUND_SURFACE, 1),
-                              surface_word(BACKGROUND_SURFACE, 2), surface_word(BACKGROUND_SURFACE, 3));
+    c_surface_blit(x, y, x, (uint16_t)(area.height * data_int(VIEW_TILE_PIXELS)), width, (uint16_t)(y + VIEW_SCREEN_TOP), surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
 }
 
 static void copy_background(void)
 {
-    AX = DX = BX = 0;
-    call_far_function_popping(surface_blit, 11, data_word(VIEW_PIXEL_HEIGHT), data_word(VIEW_PIXEL_WIDTH),
-                              VIEW_SCREEN_TOP, surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
-                              surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3),
-                              surface_word(BACKGROUND_SURFACE, 0), surface_word(BACKGROUND_SURFACE, 1),
-                              surface_word(BACKGROUND_SURFACE, 2), surface_word(BACKGROUND_SURFACE, 3));
+    c_surface_blit(0, 0, 0, data_word(VIEW_PIXEL_HEIGHT), data_word(VIEW_PIXEL_WIDTH), VIEW_SCREEN_TOP, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
 }
 
 static void show_area(TileArea area)
@@ -346,13 +334,10 @@ static uint8_t sample_center(int terrain, uint16_t index)
     SP = pixels;
     if (terrain) {
         FarPointer sheet = data_far_pointer(TERRAIN_SPRITES);
-        call_far_function(terrain_tile_draw, 6, sheet.offset, sheet.segment, index, record, 0, 0);
+        c_terrain_tile_draw(sheet, index, record, 0, 0);
     } else {
         FarPointer sheet = data_far_pointer(PHYS0_SPRITES);
-        AX = index;
-        BX = record;
-        DX = 0;
-        call_far_function_popping(sprite_draw, 3, 0, sheet.offset, sheet.segment);
+        c_sprite_draw(index, 0, record, 0, sheet);
     }
     SP = saved_sp;
     return RB(SS, (uint16_t)(pixels + SAMPLE_CENTRE));
@@ -408,11 +393,7 @@ static void minimap_draw_tiles(int16_t x, int16_t y, int16_t width, int16_t heig
     Surface screen = surface_record(DS, SCREEN_SURFACE);
     int16_t screen_x = (int16_t)(x - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
     int16_t screen_y = (int16_t)(y - data_int(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
-    AX = (uint16_t)(x - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
-    DX = (uint16_t)(y - data_int(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
-    BX = SCREEN_SURFACE;
-    uint16_t pixel_offset = call_far_function(surface_pixel_address, 0);
-    FarPointer pixel = far_pointer(DX, pixel_offset);
+    FarPointer pixel = c_surface_pixel_address(screen_x, screen_y, SCREEN_SURFACE);
     uint16_t map_stride = (uint16_t)(data_int(MAP_WIDTH) - width);
     uint16_t screen_stride = (uint16_t)(data_word((uint16_t)(SCREEN_SURFACE + 2)) - width);
     for (int16_t row = 0; row < height; row++) {
@@ -456,12 +437,7 @@ static void minimap_draw_view_outline(void)
         right = data_int(VIEW_RIGHT);
     int16_t view_left = left < data_int(VIEW_LEFT) ? data_int(VIEW_LEFT) : left;
     int16_t view_top = top < data_int(VIEW_TOP) ? data_int(VIEW_TOP) : top;
-    AX = (uint16_t)(view_left - left + MINIMAP_SCREEN_X_NOW);
-    DX = (uint16_t)(view_top - top + MINIMAP_SCREEN_Y);
-    BX = (uint16_t)(right - left + MINIMAP_SCREEN_X_NOW);
-    call_far_function_popping(draw_rectangle_outline, 6, MINIMAP_VIEW_COLOR, (uint16_t)(bottom - top + MINIMAP_SCREEN_Y),
-                              surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
-                              surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3));
+    c_draw_rectangle_outline((uint16_t)(view_left - left + MINIMAP_SCREEN_X_NOW), (uint16_t)(view_top - top + MINIMAP_SCREEN_Y), (uint16_t)(right - left + MINIMAP_SCREEN_X_NOW), MINIMAP_VIEW_COLOR, (uint16_t)(bottom - top + MINIMAP_SCREEN_Y), surface_record(DS, SCREEN_SURFACE));
 }
 
 /* minimap_redraw_area: the tiles x, y, width x height on the minimap (clipped to it: the size is
@@ -507,24 +483,11 @@ static void minimap_redraw_all(int show, int16_t nation)
     minimap_centre();
     uint16_t pattern = data_word(BACKGROUND_PATTERN);
     if (!pattern) {
-        AX = MINIMAP_PANEL_X_NOW;
-        DX = MINIMAP_PANEL_Y;
-        BX = MINIMAP_PANEL_WIDTH;
-        call_far_function_popping(fill_rectangle, 6, 0, MINIMAP_PANEL_HEIGHT, surface_word(SCREEN_SURFACE, 0),
-                                  surface_word(SCREEN_SURFACE, 1), surface_word(SCREEN_SURFACE, 2),
-                                  surface_word(SCREEN_SURFACE, 3));
+        c_fill_rectangle(MINIMAP_PANEL_X_NOW, MINIMAP_PANEL_Y, MINIMAP_PANEL_WIDTH, 0, MINIMAP_PANEL_HEIGHT, surface_record(DS, SCREEN_SURFACE));
     } else {
-        call_far_function(surface_blit_tiled, 14, surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
-                          surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3), surface_word(pattern, 0),
-                          surface_word(pattern, 1), surface_word(pattern, 2), surface_word(pattern, 3),
-                          MINIMAP_PANEL_X_NOW, MINIMAP_PANEL_Y, MINIMAP_PANEL_WIDTH, MINIMAP_PANEL_HEIGHT, (uint16_t)wide_panel_shift(), 0);
+        c_surface_blit_tiled(surface_record(DS, SCREEN_SURFACE), surface_record(DS, pattern), MINIMAP_PANEL_X_NOW, MINIMAP_PANEL_Y, MINIMAP_PANEL_WIDTH, MINIMAP_PANEL_HEIGHT, wide_panel_shift(), 0);
     }
-    AX = MINIMAP_FRAME_LEFT_NOW;
-    DX = MINIMAP_FRAME_TOP;
-    BX = MINIMAP_FRAME_RIGHT_NOW;
-    call_far_function_popping(draw_rectangle_outline, 6, MINIMAP_FRAME_COLOR, MINIMAP_FRAME_BOTTOM,
-                              surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
-                              surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3));
+    c_draw_rectangle_outline(MINIMAP_FRAME_LEFT_NOW, MINIMAP_FRAME_TOP, MINIMAP_FRAME_RIGHT_NOW, MINIMAP_FRAME_COLOR, MINIMAP_FRAME_BOTTOM, surface_record(DS, SCREEN_SURFACE));
     minimap_draw_all(nation);
     minimap_draw_view_outline();
     if (show) {
@@ -547,17 +510,9 @@ static void draw_view(int16_t nation)
     if ((data_int(VIEW_MARGIN_X) || data_int(VIEW_MARGIN_Y)) && !terrain_beyond_map_shown()) {
         uint16_t pattern = data_word(BACKGROUND_PATTERN);
         if (pattern) {
-            call_far_function(surface_blit_tiled, 14, surface_word(BACKGROUND_SURFACE, 0),
-                              surface_word(BACKGROUND_SURFACE, 1), surface_word(BACKGROUND_SURFACE, 2),
-                              surface_word(BACKGROUND_SURFACE, 3), surface_word(pattern, 0), surface_word(pattern, 1),
-                              surface_word(pattern, 2), surface_word(pattern, 3), 0, 0,
-                              surface_word(BACKGROUND_SURFACE, 1), surface_word(BACKGROUND_SURFACE, 0), 0,
-                              (uint16_t)-VIEW_SCREEN_TOP);
+            c_surface_blit_tiled(surface_record(DS, BACKGROUND_SURFACE), surface_record(DS, pattern), 0, 0, surface_word(BACKGROUND_SURFACE, 1), surface_word(BACKGROUND_SURFACE, 0), 0, (uint16_t)-VIEW_SCREEN_TOP);
         } else {
-            AX = 0;
-            call_far_function_popping(surface_fill, 4, surface_word(BACKGROUND_SURFACE, 0),
-                                      surface_word(BACKGROUND_SURFACE, 1), surface_word(BACKGROUND_SURFACE, 2),
-                                      surface_word(BACKGROUND_SURFACE, 3));
+            c_surface_fill(0, surface_record(DS, BACKGROUND_SURFACE));
         }
     }
     AX = data_word(VIEW_LEFT);
@@ -592,12 +547,7 @@ static void draw_area(TileArea *area, int show)
  * display. */
 static void redraw(int show)
 {
-    AX = 0xffff;
-    DX = VIEW_SCREEN_TOP - 1;
-    BX = data_word(VIEW_PIXEL_WIDTH);
-    call_far_function_popping(draw_rectangle_outline, 6, 0, (uint16_t)(data_word(VIEW_PIXEL_HEIGHT) + VIEW_SCREEN_TOP),
-                              surface_word(SCREEN_SURFACE, 0), surface_word(SCREEN_SURFACE, 1),
-                              surface_word(SCREEN_SURFACE, 2), surface_word(SCREEN_SURFACE, 3));
+    c_draw_rectangle_outline(0xffff, VIEW_SCREEN_TOP - 1, data_word(VIEW_PIXEL_WIDTH), 0, (uint16_t)(data_word(VIEW_PIXEL_HEIGHT) + VIEW_SCREEN_TOP), surface_record(DS, SCREEN_SURFACE));
     draw_view(nation_drawn_for());
     TileArea view = whole_view();
     TileRect rect = tile_rect(view.x, view.y, view.width, view.height);

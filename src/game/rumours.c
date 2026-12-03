@@ -24,9 +24,9 @@ static int met_selected_tribe(void)
 }
 static void music_mood(uint16_t mood)
 {
-    CALLF(music_set_next_mood, mood);
+    c_music_set_next_mood(mood);
     if (!data_word(BACKGROUND_MUSIC_ON))
-        CALLF(music_change_mood, mood);
+        c_music_change_mood(mood);
 }
 /* A treasure train of the unit's nation on its tile, carrying amount hundreds: the new unit
  * (in the unit's place: argument 0), or -1. */
@@ -43,7 +43,7 @@ static int16_t create_treasure(uint8_t amount)
 /* The section's name and its number in the local text. */
 static void section_name(uint16_t text, uint16_t prefix, uint16_t number)
 {
-    CALLF(crt_strcpy, text, prefix);
+    c_crt_strcpy(text, prefix);
     CALLF(text_append_number, text, SS, number);
 }
 static void set_numbers(int16_t gold, int16_t treasure)
@@ -179,12 +179,12 @@ static void explore_body(void)
     section_name(text, LOST_CITY_SECTION, U16(result));
     if (human) {
         if (result == RUMOUR_FOUNTAIN_OF_YOUTH) {
-            CALLF(music_play_track, 0x37);
+            c_music_play_track(0x37);
             CALLF(first_event_show, 8);
         } else if (result == RUMOUR_LOST_CITY)
-            CALLF(music_play_track, 0x3c);
+            c_music_play_track(0x3c);
         else if (result == RUMOUR_BURIAL_MOUNDS)
-            CALLF(music_play_track, 0x33);
+            c_music_play_track(0x33);
         else if (gold)
             music_mood(2);
     }
@@ -219,7 +219,7 @@ static void explore_body(void)
             if (create_treasure((uint8_t)treasure) < 0)
                 goto end;
             if (human && tribe < 0)
-                CALLF(music_play_track, 0x24);
+                c_music_play_track(0x24);
             CALLF(empty_function, U16(unit_nation((int16_t)frame_arg(0))));
             show = redraw = 1;
         }
@@ -229,7 +229,7 @@ static void explore_body(void)
             CALLF(message_show_with_advisor, text, 3);
         if (tribe >= 0) {
             if (human)
-                CALLF(music_play_track, 0x32);
+                c_music_play_track(0x32);
             CALLF(message_set_table_string, 0, c_nation_adjective(tribe + 4));
             if (human)
                 CALLF(message_show_with_advisor, SCREWED_SECTION, 3);

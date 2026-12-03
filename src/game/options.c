@@ -46,7 +46,7 @@ LIFTED_FAR_UNCHECKED(game_options_dialog) /* void (void) */
     uint16_t cycling = !(data_byte(HEADER_FLAGS_HIGH) & OPTION_NO_WATER_CYCLING);
     set_data_word(PALETTE_CYCLING, cycling);
     if (!cycling)
-        call_far_function_popping(palette_set, 2, 0xfc00, 0xa000);
+        c_palette_set(far_pointer(0xa000, 0xfc00));
     result_none();
 }
 
@@ -89,7 +89,7 @@ LIFTED_FAR_UNCHECKED(sound_options_dialog) /* void (void) */
         saved |= 8;
     set_data_byte(HEADER_TUTORIAL_SHOWN_3, saved);
     if (!data_word(EVENT_MUSIC_ON) || !data_word(BACKGROUND_MUSIC_ON) || !effects)
-        CALLF(sound_driver_command, 1);
+        c_sound_driver_command(1);
     result_none();
 }
 
@@ -176,7 +176,7 @@ LIFTED_FAR_UNCHECKED(colony_find_by_name) /* void (void) */
     if (call_far_function_popping(message_show_text_input, 1, 0x17) == 0) {
         for (int16_t colony = 0; found < 0 && colony < S16(data_word(COLONY_COUNT)); colony++) {
             CALLF(colony_select, U16(colony));
-            if (CALLF(crt_stricmp, MESSAGE_INPUT_TEXT, U16(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME)))
+            if (c_crt_stricmp(MESSAGE_INPUT_TEXT, data_word(SELECTED_COLONY_RECORD) + COLONY_NAME))
                 continue;
             uint16_t record = data_word(SELECTED_COLONY_RECORD);
             if (S16(data_word(VIEWING_NATION)) >= 4 ||
@@ -217,8 +217,7 @@ LIFTED_FAR_UNCHECKED(landfall_ask_country_name) /* void (void) */
     BX = GAME_TEXT_FILE;
     DX = name;
     call_far_function_popping(message_show_text_input, 1, 0x17);
-    CALLF(crt_strcpy, (uint16_t)(PLAYERS + data_word(PLAYING_NATION) * PLAYER_SIZE + PLAYER_COUNTRY_NAME),
-          MESSAGE_INPUT_TEXT);
+    c_crt_strcpy((uint16_t)(PLAYERS + data_word(PLAYING_NATION) * PLAYER_SIZE + PLAYER_COUNTRY_NAME), MESSAGE_INPUT_TEXT);
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL)
         show_with_advisor(TUTORIAL2_SECTION, 0);
     result_none();
@@ -251,7 +250,7 @@ LIFTED_FAR_UNCHECKED(debug_show_memory) /* void (void) */
     set_data_word(MESSAGE_NUMBERS + 6, far_word(form, 0x4c));
     set_data_word(MESSAGE_NUMBERS + 8, CALLF0(crt_memmax));
     set_data_word(MESSAGE_NUMBERS + 10, 0);
-    int16_t unused = S16(CALLF0(stack_measure_unused));
+    int16_t unused = S16(c_stack_measure_unused());
     set_data_word(MESSAGE_NUMBERS + 12, U16(unused));
     set_data_word(MESSAGE_NUMBERS + 14, unused < 0 ? 0xffff : 0);
     set_data_word(MESSAGE_NUMBERS + 16, data_word(0x27b2));

@@ -227,12 +227,12 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                 if (availability != 0) {
                     WB(SS, text, 0);
                     call_far_function(text_append_table_string, 2, text, data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_NAME)));
-                    call_far_function(crt_strcat, 2, text, PRODUCTION_MENU_SEPARATOR_2);
+                    c_crt_strcat(text, PRODUCTION_MENU_SEPARATOR_2);
                     if (job < 0x13 && job != EXPERT_TEACHER) {
-                        call_far_function(crt_strcat, 2, text, JOB_MENU_EQUALS);
+                        c_crt_strcat(text, JOB_MENU_EQUALS);
                         if (on_tile && job <= 8) {
                             call_far_function(text_append_number, 3, text, SS, (uint16_t)made_on_tile[job]);
-                            call_far_function(crt_strcat, 2, text, JOB_MENU_SLASH);
+                            c_crt_strcat(text, JOB_MENU_SLASH);
                         }
                         call_far_function(text_append_number, 3, text, SS, (uint16_t)made[job]);
                         call_far_function(text_append_space, 1, text);
@@ -248,7 +248,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                             call_far_function(text_append_number, 3, text, SS, offered[cargo]);
                             call_far_function(text_append_space, 1, text);
                             call_far_function(string_table_entry_far, 1, data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
-                            call_far_function(crt_far_strcat, 4, text, SS, AX, DX);
+                            c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
                             call_far_function(text_append_close_parenthesis, 1, text);
                         }
                     }

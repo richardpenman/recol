@@ -29,12 +29,12 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
     set_local_word(WAITED, 0);
     set_local_word(AT, frame_arg(0));
     while (RB(DS, local_word(AT))) {
-        set_local_word(SPACE, call_far_function(crt_strchr, 2, local_word(AT), ' '));
+        set_local_word(SPACE, c_crt_strchr(local_word(AT), ' '));
         if (local_word(SPACE))
             WB(DS, local_word(SPACE), 0);
         if (local_int(COUNT) < CHAIN_ARGUMENTS) {
             uint16_t word = (uint16_t)(local_address(WORDS) + local_int(COUNT) * 0x50);
-            call_far_function(crt_strcpy, 2, word, local_word(AT));
+            c_crt_strcpy(word, local_word(AT));
             WW(SS, (uint16_t)(local_address(ARGUMENTS) + 2 * local_int(COUNT)), word);
             set_local_word(COUNT, local_int(COUNT) + 1);
         }
@@ -47,9 +47,9 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
     }
     WW(SS, (uint16_t)(local_address(ARGUMENTS) + 2 * local_int(COUNT)), 0);
     if (local_int(COUNT) > 0) {
-        if (call_far_function(sound_driver_linked, 0)) {
+        if (c_sound_driver_linked()) {
             set_data_word(BACKGROUND_MUSIC_ON, 0);
-            call_far_function(sound_driver_command, 1, SOUND_STOP);
+            c_sound_driver_command(SOUND_STOP);
         }
         set_data_word(PALETTE_CYCLING, 0);
         call_far_function(screen_fade_out, 0);
@@ -58,18 +58,18 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
         DX = 0;
         BX = 0;
         call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
-        if (call_far_function(sound_driver_linked, 0)) {
+        if (c_sound_driver_linked()) {
             for (;;) {
-                if (!call_far_function(sound_driver_command, 1, SOUND_PLAYING))
+                if (!c_sound_driver_command(SOUND_PLAYING))
                     break;
                 int16_t waited = local_int(WAITED);
                 set_local_word(WAITED, waited + 1);
                 if (waited >= 30000)
                     break;
             }
-            call_far_function(sound_driver_shutdown, 0);
+            c_sound_driver_shutdown();
         }
-        call_far_function(timer_uninstall, 0);
+        c_timer_uninstall();
         call_far_function(mouse_initialize, 2, 0, 0x13);
         /* The original calls RTLink's 175D:06B3 here, which puts back the PSP terminate address
          * RTLink saved at start-up. RTLink never runs in reCol, so there is nothing to put back
@@ -107,15 +107,15 @@ static void run_program(uint16_t program, uint16_t options, uint16_t option_l, u
 {
     enum { COMMAND = 0x114 };
     frame_enter(0x114);
-    call_far_function(crt_strcpy, 2, local_address(COMMAND), program);
-    call_far_function(crt_strcat, 2, local_address(COMMAND), options);
+    c_crt_strcpy(local_address(COMMAND), program);
+    c_crt_strcat(local_address(COMMAND), options);
     if (data_word(OPTION_L))
-        call_far_function(crt_strcat, 2, local_address(COMMAND), option_l);
+        c_crt_strcat(local_address(COMMAND), option_l);
     if (option_d && data_byte(DEMONSTRATION_MODE))
-        call_far_function(crt_strcat, 2, local_address(COMMAND), option_d);
+        c_crt_strcat(local_address(COMMAND), option_d);
     if (data_word(GAME_FOLDER_SET)) {
-        call_far_function(crt_strcat, 2, local_address(COMMAND), option_p);
-        call_far_function(crt_strcat, 2, local_address(COMMAND), GAME_FOLDER);
+        c_crt_strcat(local_address(COMMAND), option_p);
+        c_crt_strcat(local_address(COMMAND), GAME_FOLDER);
     }
     call_far_function(program_chain, 1, local_address(COMMAND));
     frame_leave();
@@ -267,7 +267,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     int done = 0;
     if (data_word(INDEPENDENCE_WON_PENDING)) {
         CALLF0(keyboard_flush);
-        CALLF(music_change_mood, 3);
+        c_music_change_mood(3);
         CALLF0(game_end_show_score);
         CALLF0(screen_redraw_all);
         set_data_word(DEMONSTRATION_RUNNING, 0);

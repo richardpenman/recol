@@ -4,6 +4,7 @@
  * comma-separated fields one by one. One file is open at a time (TEXT_FILE). */
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 enum {
     TEXT_FILE_EXTENSION = 0x2016,   /* ".TXT": added to a name without one */
@@ -55,7 +56,7 @@ LIFTED_FAR(text_file_open_section) /* int (char *file, char *section) */
     WB(SS, heading, '@');
     WB(SS, (uint16_t)(heading + 1), 0);
     far_string_append(far_pointer(SS, heading), data_pointer(section));
-    call_far_function(crt_strupr, 1, heading);
+    c_crt_strupr(heading);
 
     uint16_t failed = 1;
     int one_more_try = 0;

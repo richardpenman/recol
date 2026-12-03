@@ -38,10 +38,10 @@ static void madspack_open_body(void)
     FarPointer name = far_pointer(frame_arg(1), frame_arg(0));
     FarPointer file = far_pointer(frame_arg(3), frame_arg(2));
     uint16_t failed = 1;
-    call_far_function(crt_far_strncpy, 5, MADSPACK_LAST_NAME, DS, name.offset, name.segment, 0xd);
+    c_crt_far_strncpy(far_pointer(DS, MADSPACK_LAST_NAME), name, 0xd);
     set_far_word(file, MADSPACK_OPEN, 0);
-    uint16_t lower = call_far_function(crt_strlwr, 1, local_word(MODE));
-    uint16_t reading = call_far_function(crt_strchr, 2, lower, 'r') != 0;
+    uint16_t lower = c_crt_strlwr(local_word(MODE));
+    uint16_t reading = c_crt_strchr(lower, 'r') != 0;
     set_far_byte(file, MADSPACK_IN_MEMORY, 0);
     set_far_word(file, MADSPACK_UNKNOWN_08, 0xffff);
     BX = local_word(MODE);
@@ -60,8 +60,7 @@ static void madspack_open_body(void)
             call_far_function_popping(file_read_far_block, 4, 1, 0, (uint16_t)(file.offset + MADSPACK_HEADER),
                                       file.segment);
             ok = (DX | AX) != 0 &&
-                 call_far_function(crt_far_strncmp, 5, (uint16_t)(file.offset + MADSPACK_HEADER), file.segment,
-                                   MADSPACK_SIGNATURE, DS, MADSPACK_SIGNATURE_LENGTH) == 0;
+                 c_crt_far_strncmp(far_pointer(file.segment, (uint16_t)(file.offset + MADSPACK_HEADER)), far_pointer(DS, MADSPACK_SIGNATURE), MADSPACK_SIGNATURE_LENGTH) == 0;
             if (ok) {
                 AX = (uint16_t)(far_word(file, MADSPACK_ENTRY_COUNT) * MADSPACK_ENTRY_RECORD);
                 DX = 0;
@@ -87,8 +86,7 @@ static void madspack_open_body(void)
         } else {
             set_far_word(file, MADSPACK_ENTRY_COUNT, 0);
             set_far_byte(file, MADSPACK_ENTRIES + MADSPACK_ENTRY_KIND, RB(SS, (uint16_t)(BP - COMPRESSION)));
-            call_far_function(crt_far_strcpy, 4, (uint16_t)(file.offset + MADSPACK_HEADER), file.segment,
-                              MADSPACK_NEW_SIGNATURE, DS);
+            c_crt_far_strcpy(far_pointer(file.segment, (uint16_t)(file.offset + MADSPACK_HEADER)), far_pointer(DS, MADSPACK_NEW_SIGNATURE));
             WW(SS, (uint16_t)(BP - NAME_COPY), (uint16_t)(file.offset + MADSPACK_HEADER));
             WW(SS, (uint16_t)(BP - NAME_COPY + 2), file.segment);
             AX = MADSPACK_HEADER_SIZE;
@@ -298,9 +296,7 @@ static void madspack_read_body(void)
     if (count == 1)
         total = size;
     else {
-        call_far_function_popping(crt_long_multiply, 4, (uint16_t)count, (uint16_t)(count >> 16), (uint16_t)size,
-                                  (uint16_t)(size >> 16));
-        total = AX | (uint32_t)DX << 16;
+        total = (uint32_t)c_crt_long_multiply((int32_t)count, (int32_t)size);
     }
     uint16_t entry = far_word(file, MADSPACK_NEXT_ENTRY);
     set_far_word(file, MADSPACK_NEXT_ENTRY, (uint16_t)(entry + 1));
@@ -356,8 +352,7 @@ finish:
         DX = 0;
         return;
     }
-    call_far_function_popping(crt_long_divide, 4, (uint16_t)read, (uint16_t)(read >> 16), (uint16_t)size,
-                              (uint16_t)(size >> 16));
+    c_crt_long_divide((int32_t)read, (int32_t)size);
 }
 
 LIFTED_FAR_POPPING(madspack_read, 0xc) /* long (long size in DX:AX; MadspackFile far *file, long count,

@@ -5,7 +5,7 @@
 /* low to high, with rand() */
 NATIVE_FAR int16_t random_between_native(int16_t low, int16_t high)
 {
-    int16_t random = (int16_t)call_far_function(crt_rand, 0);
+    int16_t random = (int16_t)c_crt_rand();
     int32_t scaled = (int32_t)random * (int16_t)(high - low + 1);
     return (int16_t)((scaled >> 15) + low);
 }
@@ -25,7 +25,7 @@ NATIVE_FAR int16_t clamp_native(int16_t low, int16_t value, int16_t high)
 static void seed_from_clock(void)
 {
     uint16_t ticks = machine_seed >= 0 ? (uint16_t)machine_seed : call_far_function(bios_timer_ticks, 0);
-    call_far_function(crt_srand, 1, (uint16_t)(ticks & 0x7fff));
+    c_crt_srand((uint16_t)(ticks & 0x7fff));
 }
 
 NATIVE_FAR void random_seed_from_clock_native(void)
@@ -51,7 +51,7 @@ NATIVE_FAR void random_seed_native(uint16_t seed)
         saved_state[1] = data_word(RAND_STATE + 2);
         seed_saved = 1;
     }
-    call_far_function(crt_srand, 1, (uint16_t)(seed & 0x7fff));
+    c_crt_srand((uint16_t)(seed & 0x7fff));
 }
 
 /* The same as random_seed_from_clock: its callers pass a seed, which it does not use. */

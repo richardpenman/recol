@@ -208,9 +208,9 @@ LIFTED_FAR(map_create_empty) /* int (int width, int height) */
     if (!call_far_function(map_update_large_flag, 0)) {
         if (!data_word(MAP_LARGE)) {
             uint16_t bytes = data_word(MAP_TILE_COUNT);
-            CF(crt_far_memset, data_word(MAP_TERRAIN_LAYER), data_word(MAP_TERRAIN_LAYER + 2), MAP_EMPTY_TERRAIN, bytes);
-            CF(crt_far_memset, data_word(MAP_FLAGS_LAYER), data_word(MAP_FLAGS_LAYER + 2), 0, bytes);
-            CF(crt_far_memset, data_word(MAP_OCCUPATION_LAYER), data_word(MAP_OCCUPATION_LAYER + 2), 0, bytes);
+            c_crt_far_memset(data_far_pointer(MAP_TERRAIN_LAYER), MAP_EMPTY_TERRAIN, bytes);
+            c_crt_far_memset(data_far_pointer(MAP_FLAGS_LAYER), 0, bytes);
+            c_crt_far_memset(data_far_pointer(MAP_OCCUPATION_LAYER), 0, bytes);
         }
         result = 0;
         set_data_word(MAP_ERROR, 0);

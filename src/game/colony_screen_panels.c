@@ -28,12 +28,11 @@ LIFTED_FAR(colony_screen_draw_tab_icons) /* void (int selected, int count, int f
     return_nothing();
 }
 
-static void draw_line(RecompFn line, int16_t from, int16_t to, int16_t at, uint8_t colour)
+/* (surface_draw_horizontal_line or _vertical_line) */
+static void draw_line(uint16_t (*line)(int16_t, int16_t, int16_t, uint16_t, Surface), int16_t from, int16_t to,
+                      int16_t at, uint8_t colour)
 {
-    AX = (uint16_t)from;
-    DX = (uint16_t)to;
-    BX = (uint16_t)at;
-    call_far_function_popping(line, 5, colour, SURFACE_ARGS(SCREEN_SURFACE));
+    line(from, to, at, colour, surface_record(DS, SCREEN_SURFACE));
 }
 
 /* A button with its label (a string table index), raised, or pressed (style bit 0). */
@@ -48,15 +47,12 @@ LIFTED_FAR(colony_screen_draw_button) /* void (int label, int x, int y, int styl
     uint16_t size = stack_reserve(4);
     call_far_function(colony_screen_button_size, 3, label, size, (uint16_t)(size + 2));
     int16_t width = (int16_t)data_word(size), height = (int16_t)data_word((uint16_t)(size + 2));
-    draw_line(surface_draw_horizontal_line, x, (int16_t)(x + width - 1), (int16_t)(y + height - 1), light);
-    draw_line(surface_draw_vertical_line, (int16_t)(x + width - 1), y, (int16_t)(y + height - 1), light);
-    draw_line(surface_draw_horizontal_line, x, (int16_t)(x + width - 1), y, dark);
-    draw_line(surface_draw_vertical_line, x, y, (int16_t)(y + height - 1), dark);
+    draw_line(c_surface_draw_horizontal_line, x, (int16_t)(x + width - 1), (int16_t)(y + height - 1), light);
+    draw_line(c_surface_draw_vertical_line, (int16_t)(x + width - 1), y, (int16_t)(y + height - 1), light);
+    draw_line(c_surface_draw_horizontal_line, x, (int16_t)(x + width - 1), y, dark);
+    draw_line(c_surface_draw_vertical_line, x, y, (int16_t)(y + height - 1), dark);
     if (fill >= 0) {
-        AX = (uint16_t)(x + 1);
-        DX = (uint16_t)(y + 1);
-        BX = (uint16_t)(width - 2);
-        call_far_function_popping(fill_rectangle, 6, (uint8_t)fill, (uint16_t)(height - 2), SURFACE_ARGS(SCREEN_SURFACE));
+        c_fill_rectangle((uint16_t)(x + 1), (uint16_t)(y + 1), (uint16_t)(width - 2), (uint8_t)fill, (uint16_t)(height - 2), surface_record(DS, SCREEN_SURFACE));
     }
     call_far_function(string_table_entry_far, 1, label);
     call_far_function(tiny_text_draw_colored, 5, AX, DX, (uint16_t)(x + 3), (uint16_t)(y + 2), text_colour);
@@ -86,7 +82,7 @@ static void draw_production_name(uint16_t text, uint16_t tools_pointer, int16_t 
                                        tools_pointer);
     call_far_function(production_name, 1, (uint16_t)(int8_t)selected_colony_byte(COLONY_PRODUCING));
     if (AX | DX)
-        call_far_function(crt_far_strcat, 4, text, SS, AX, DX);
+        c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
     call_far_function(tiny_text_draw_centered, 6, text, SS, 0xd3, 0x5b, 0x84, 0x39);
 }
 
@@ -234,11 +230,9 @@ LIFTED_FAR(colony_screen_draw_units_present) /* void (void) */
             } else {
                 FarPointer sheet = data_far_pointer(ICON_SPRITES);
                 AX = (uint16_t)unit;
-                AX = call_far_function(unit_icon, 0);
-                DX = (uint16_t)((width >> 1) + x);
-                BX = SCREEN_SURFACE;
-                call_far_function_popping(sprite_draw_scaled, 4, 0x23, (uint16_t)(height + y - 1), sheet.offset,
-                                          sheet.segment);
+                uint16_t icon = call_far_function(unit_icon, 0);
+                c_sprite_draw_scaled(icon, (int16_t)((width >> 1) + x), SCREEN_SURFACE, 0x23, (int16_t)(height + y - 1),
+                                     sheet);
             }
             if (index == (int16_t)data_word(COLONY_SCREEN_SELECTED_UNIT)) {
                 uint8_t colour = 0xa;
@@ -284,8 +278,8 @@ LIFTED_FAR(colony_screen_draw_goods) /* void (int show) */
         draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(cargo + 0x17),
                        (int16_t)(x - (icon_width((int16_t)(cargo + 0x17)) >> 1) + 9), 0xb5);
         set_far_byte(far_text, 0, 0);
-        call_far_function(crt_itoa, 3, data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo)), number, 10);
-        call_far_function(crt_strcat, 2, text, number);
+        c_crt_itoa(data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo)), number, 10);
+        c_crt_strcat(text, number);
         int16_t y = 0xc2;
         FarPointer font = data_far_pointer(TINY_FONT);
         AX = 0;
@@ -304,7 +298,7 @@ LIFTED_FAR(colony_screen_draw_goods) /* void (int show) */
             }
         }
         if (hundreds > 0) {
-            call_far_function(crt_itoa, 3, (uint16_t)hundreds, text, 10);
+            c_crt_itoa(hundreds, text, 10);
             text_x = (int16_t)call_far_function(tiny_text_draw_colored, 5, text, SS, (uint16_t)(text_x + 1), (uint16_t)y,
                                                 colour);
             set_far_byte(far_text, 0, 0);
@@ -314,7 +308,7 @@ LIFTED_FAR(colony_screen_draw_goods) /* void (int show) */
             text_x = (int16_t)call_far_function(tiny_text_draw_colored, 5, text, SS, (uint16_t)text_x, (uint16_t)y,
                                                 rest_colour);
         } else {
-            call_far_function(crt_itoa, 3, (uint16_t)rest, text, 10);
+            c_crt_itoa(rest, text, 10);
             text_x = (int16_t)call_far_function(tiny_text_draw_colored, 5, text, SS, (uint16_t)(text_x + 1), (uint16_t)y,
                                                 rest_colour);
         }
@@ -363,7 +357,7 @@ LIFTED_FAR(colony_screen_draw_port) /* void (int show) */
         int16_t ship = (int16_t)call_far_function(selected_colony_nth_carrier, 1, data_word(COLONY_SCREEN_SELECTED_SHIP));
         uint8_t type = data_byte((uint16_t)(UNITS + ship * UNIT_SIZE + UNIT_TYPE));
         call_far_function(string_table_entry_far, 1, data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
-        call_far_function(crt_far_strcat, 4, text, SS, AX, DX);
+        c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
         call_far_function(tiny_text_draw_centered, 6, text, SS, 0x79, 0x54, 0x84, 0x39);
         int16_t y = 0x93, x = 0x82, per_row = 4, width = 0x10, height = 0x10, column = 0, row = 0;
         for (int16_t index = 0; index < (int16_t)data_word(SELECTED_COLONY_CARRIER_COUNT); index++) {
@@ -374,11 +368,7 @@ LIFTED_FAR(colony_screen_draw_port) /* void (int show) */
                 ship_y = (int16_t)(index == 0 ? y - 1 : y - 2);
             if (row != 0) {
                 FarPointer sheet = data_far_pointer(ICON_SPRITES);
-                AX = data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_ICON));
-                DX = (uint16_t)((width >> 1) + x);
-                BX = SCREEN_SURFACE;
-                call_far_function_popping(sprite_draw_scaled, 4, 0x19, (uint16_t)(ship_y + height - 1), sheet.offset,
-                                          sheet.segment);
+                c_sprite_draw_scaled(data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_ICON)), (uint16_t)((width >> 1) + x), SCREEN_SURFACE, 0x19, (uint16_t)(ship_y + height - 1), sheet);
             } else {
                 AX = (uint16_t)ship;
                 DX = 0;
@@ -555,7 +545,7 @@ LIFTED_FAR(colony_screen_draw_population) /* void (int show) */
     if (rebel_percent) {
         draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, 0x7c, 2, y);
         int16_t text_x = (int16_t)(icon_width(0x7c) + 2);
-        call_far_function(crt_itoa, 3, (uint16_t)rebel_percent, text, 10);
+        c_crt_itoa(rebel_percent, text, 10);
         call_far_function(text_append_percent, 1, text);
         call_far_function(text_append_space, 1, text);
         call_far_function(text_append_open_parenthesis, 1, text);
@@ -564,7 +554,7 @@ LIFTED_FAR(colony_screen_draw_population) /* void (int show) */
         call_far_function(tiny_text_draw_colored, 5, text, SS, (uint16_t)text_x, (uint16_t)(y + 1), colour);
     }
     if (tory_percent) {
-        call_far_function(crt_itoa, 3, (uint16_t)tory_percent, text, 10);
+        c_crt_itoa(tory_percent, text, 10);
         call_far_function(text_append_percent, 1, text);
         call_far_function(text_append_space, 1, text);
         call_far_function(text_append_open_parenthesis, 1, text);

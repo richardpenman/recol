@@ -4,14 +4,326 @@
  * the result put where the original puts it. */
 #include "native.h"
 
+LIFTED_FAR(ai_candidate_add) /* void ai_candidate_add_native(uint16_t key, int16_t priority, uint16_t a, uint16_t b) */
+{
+    ai_candidate_add_native((uint16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_candidates_clear) /* void ai_candidates_clear_native(void) */
+{
+    ai_candidates_clear_native();
+    native_result_void();
+}
+
+LIFTED_FAR(ai_candidates_make_room) /* void ai_candidates_make_room_native(int16_t index) */
+{
+    ai_candidates_make_room_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_goal_add) /* void ai_goal_add_native(int16_t nation, uint16_t x, uint16_t y, uint16_t kind, uint16_t priority) */
+{
+    ai_goal_add_native((int16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (uint16_t)arg_far(4));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_goal_clear) /* void ai_goal_clear_native(int16_t nation, int16_t index) */
+{
+    ai_goal_clear_native((int16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_goal_priority) /* int16_t ai_goal_priority_native(int16_t nation, uint16_t x, uint16_t y, uint16_t kind) */
+{
+    native_result_word((uint16_t)ai_goal_priority_native((int16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
+LIFTED_FAR(ai_goals_make_room) /* void ai_goals_make_room_native(int16_t nation, int16_t index) */
+{
+    ai_goals_make_room_native((int16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_goals_reset_from_local) /* void ai_goals_reset_from_local_native(int16_t nation) */
+{
+    ai_goals_reset_from_local_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_local_goal_add) /* void ai_local_goal_add_native(int16_t nation, uint16_t x, uint16_t y, uint16_t kind, uint16_t priority) */
+{
+    ai_local_goal_add_native((int16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (uint16_t)arg_far(4));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_local_goals_clear) /* void ai_local_goals_clear_native(int16_t nation) */
+{
+    ai_local_goals_clear_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_local_goals_clear_near) /* void ai_local_goals_clear_near_native(int16_t nation, uint16_t kind, int16_t x, int16_t y, int16_t distance) */
+{
+    ai_local_goals_clear_near_native((int16_t)arg_far(0), (uint16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3), (int16_t)arg_far(4));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_local_goals_make_room) /* void ai_local_goals_make_room_native(int16_t nation, int16_t index) */
+{
+    ai_local_goals_make_room_native((int16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR(bios_set_display_adapter) /* uint16_t bios_set_display_adapter_native(uint16_t mode (AX)) */
+{
+    native_result_word(bios_set_display_adapter_native((uint16_t)AX));
+}
+
 LIFTED_FAR(clamp) /* int16_t clamp_native(int16_t low, int16_t value, int16_t high) */
 {
     native_result_word((uint16_t)clamp_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2)));
 }
 
+LIFTED_FAR(crt_atoi) /* int16_t crt_atoi_native(uint16_t s) */
+{
+    native_result_word((uint16_t)crt_atoi_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_atol) /* int32_t crt_atol_native(uint16_t s) */
+{
+    native_result_long((uint32_t)crt_atol_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_far_memcpy) /* FarPointer crt_far_memcpy_native(FarPointer dst, FarPointer src, uint16_t n) */
+{
+    native_result_far(crt_far_memcpy_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4)));
+}
+
+LIFTED_FAR(crt_far_memset) /* FarPointer crt_far_memset_native(FarPointer dst, uint16_t c, uint16_t n) */
+{
+    native_result_far(crt_far_memset_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
+LIFTED_FAR(crt_far_strcat) /* FarPointer crt_far_strcat_native(FarPointer dst, FarPointer src) */
+{
+    native_result_far(crt_far_strcat_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2))));
+}
+
+LIFTED_FAR(crt_far_strchr) /* FarPointer crt_far_strchr_native(FarPointer s, uint16_t c) */
+{
+    native_result_far(crt_far_strchr_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_far_strcmp) /* int16_t crt_far_strcmp_native(FarPointer a, FarPointer b) */
+{
+    native_result_word((uint16_t)crt_far_strcmp_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2))));
+}
+
+LIFTED_FAR(crt_far_strcpy) /* FarPointer crt_far_strcpy_native(FarPointer dst, FarPointer src) */
+{
+    native_result_far(crt_far_strcpy_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2))));
+}
+
+LIFTED_FAR(crt_far_stricmp) /* int16_t crt_far_stricmp_native(FarPointer a, FarPointer b) */
+{
+    native_result_word((uint16_t)crt_far_stricmp_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2))));
+}
+
+LIFTED_FAR(crt_far_strlen) /* uint16_t crt_far_strlen_native(FarPointer s) */
+{
+    native_result_word(crt_far_strlen_native(far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR(crt_far_strncmp) /* int16_t crt_far_strncmp_native(FarPointer a, FarPointer b, uint16_t n) */
+{
+    native_result_word((uint16_t)crt_far_strncmp_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4)));
+}
+
+LIFTED_FAR(crt_far_strncpy) /* FarPointer crt_far_strncpy_native(FarPointer dst, FarPointer src, uint16_t n) */
+{
+    native_result_far(crt_far_strncpy_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4)));
+}
+
+LIFTED_FAR(crt_far_strrchr) /* FarPointer crt_far_strrchr_native(FarPointer s, uint16_t c) */
+{
+    native_result_far(crt_far_strrchr_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_far_strupr) /* FarPointer crt_far_strupr_native(FarPointer s) */
+{
+    native_result_far(crt_far_strupr_native(far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR(crt_getenv) /* uint16_t crt_getenv_native(uint16_t name) */
+{
+    native_result_word(crt_getenv_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_itoa) /* uint16_t crt_itoa_native(uint16_t value, uint16_t buffer, uint16_t radix) */
+{
+    native_result_word(crt_itoa_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_labs) /* int32_t crt_labs_native(int32_t x) */
+{
+    native_result_long((uint32_t)crt_labs_native((int32_t)((uint32_t)arg_far(0) | (uint32_t)arg_far(1) << 16)));
+}
+
+LIFTED_FAR_POPPING(crt_long_divide, 8) /* int32_t crt_long_divide_native(int32_t dividend, int32_t divisor) */
+{
+    native_result_long((uint32_t)crt_long_divide_native((int32_t)((uint32_t)arg_far(0) | (uint32_t)arg_far(1) << 16), (int32_t)((uint32_t)arg_far(2) | (uint32_t)arg_far(3) << 16)));
+}
+
+LIFTED_FAR_POPPING(crt_long_divide_assign, 6) /* int32_t crt_long_divide_assign_native(uint16_t value, int32_t divisor) */
+{
+    native_result_long((uint32_t)crt_long_divide_assign_native((uint16_t)arg_far(0), (int32_t)((uint32_t)arg_far(1) | (uint32_t)arg_far(2) << 16)));
+}
+
+LIFTED_FAR_POPPING(crt_long_multiply, 8) /* int32_t crt_long_multiply_native(int32_t a, int32_t b) */
+{
+    native_result_long((uint32_t)crt_long_multiply_native((int32_t)((uint32_t)arg_far(0) | (uint32_t)arg_far(1) << 16), (int32_t)((uint32_t)arg_far(2) | (uint32_t)arg_far(3) << 16)));
+}
+
+LIFTED_FAR(crt_ltoa) /* uint16_t crt_ltoa_native(uint32_t value, uint16_t buffer, uint16_t radix) */
+{
+    native_result_word(crt_ltoa_native((uint32_t)((uint32_t)arg_far(0) | (uint32_t)arg_far(1) << 16), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
+LIFTED_FAR(crt_memcpy) /* uint16_t crt_memcpy_native(uint16_t dst, uint16_t src, uint16_t n) */
+{
+    native_result_word(crt_memcpy_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_memset) /* uint16_t crt_memset_native(uint16_t dst, uint16_t c, uint16_t n) */
+{
+    native_result_word(crt_memset_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_rand) /* int16_t crt_rand_native(void) */
+{
+    native_result_word((uint16_t)crt_rand_native());
+}
+
+LIFTED_FAR(crt_srand) /* uint16_t crt_srand_native(uint16_t seed) */
+{
+    native_result_word(crt_srand_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_strcat) /* uint16_t crt_strcat_native(uint16_t dst, uint16_t src) */
+{
+    native_result_word(crt_strcat_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_strchr) /* uint16_t crt_strchr_native(uint16_t s, uint16_t c) */
+{
+    native_result_word(crt_strchr_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_strcmp) /* int16_t crt_strcmp_native(uint16_t a, uint16_t b) */
+{
+    native_result_word((uint16_t)crt_strcmp_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_strcpy) /* uint16_t crt_strcpy_native(uint16_t dst, uint16_t src) */
+{
+    native_result_word(crt_strcpy_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_stricmp) /* int16_t crt_stricmp_native(uint16_t a, uint16_t b) */
+{
+    native_result_word((uint16_t)crt_stricmp_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_strlen) /* uint16_t crt_strlen_native(uint16_t s) */
+{
+    native_result_word(crt_strlen_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_strlwr) /* uint16_t crt_strlwr_native(uint16_t s) */
+{
+    native_result_word(crt_strlwr_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_strncat) /* uint16_t crt_strncat_native(uint16_t dst, uint16_t src, uint16_t n) */
+{
+    native_result_word(crt_strncat_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_strncmp) /* int16_t crt_strncmp_native(uint16_t a, uint16_t b, uint16_t n) */
+{
+    native_result_word((uint16_t)crt_strncmp_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_strncpy) /* uint16_t crt_strncpy_native(uint16_t dst, uint16_t src, uint16_t n) */
+{
+    native_result_word(crt_strncpy_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_strnicmp) /* int16_t crt_strnicmp_native(uint16_t a, uint16_t b, uint16_t n) */
+{
+    native_result_word((uint16_t)crt_strnicmp_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(crt_strrchr) /* uint16_t crt_strrchr_native(uint16_t s, uint16_t c) */
+{
+    native_result_word(crt_strrchr_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(crt_strupr) /* uint16_t crt_strupr_native(uint16_t s) */
+{
+    native_result_word(crt_strupr_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(crt_toupper) /* int16_t crt_toupper_native(int16_t c) */
+{
+    native_result_word((uint16_t)crt_toupper_native((int16_t)arg_far(0)));
+}
+
 LIFTED_FAR(directions_adjacent) /* int16_t directions_adjacent_native(uint16_t direction, uint16_t other) */
 {
     native_result_word((uint16_t)directions_adjacent_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR_POPPING(draw_rectangle_outline, 12) /* uint16_t draw_rectangle_outline_native(int16_t left (AX), int16_t top (DX), int16_t right (BX), uint16_t colour_word, int16_t bottom, Surface surface) */
+{
+    native_result_word(draw_rectangle_outline_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (uint16_t)arg_far(0), (int16_t)arg_far(1), surface_record(SS, (uint16_t)(SP + 8))));
+}
+
+LIFTED_FAR_POPPING(fill_rectangle, 12) /* uint16_t fill_rectangle_native(int16_t x (AX), int16_t y (DX), int16_t width (BX), uint16_t colour, int16_t height, Surface surface) */
+{
+    native_result_word(fill_rectangle_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (uint16_t)arg_far(0), (int16_t)arg_far(1), surface_record(SS, (uint16_t)(SP + 8))));
+}
+
+LIFTED_FAR_POPPING(font_draw_text, 10) /* uint16_t font_draw_text_native(int16_t x (AX), int16_t y (DX), uint16_t surface_at (BX), uint16_t spacing, FarPointer string, FarPointer font) */
+{
+    native_result_word(font_draw_text_native((int16_t)AX, (int16_t)DX, (uint16_t)BX, (uint16_t)arg_far(0), far_pointer(arg_far(2), arg_far(1)), far_pointer(arg_far(4), arg_far(3))));
+}
+
+LIFTED_FAR_POPPING(font_set_colors, 2) /* uint16_t font_set_colors_native(uint16_t background (AX), uint16_t text (DX), uint16_t colour2 (BX), uint16_t colour3) */
+{
+    native_result_word(font_set_colors_native((uint16_t)AX, (uint16_t)DX, (uint16_t)BX, (uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(key_alt_to_letter) /* uint16_t key_alt_to_letter_native(uint16_t key (AX)) */
+{
+    native_result_word(key_alt_to_letter_native((uint16_t)AX));
+}
+
+LIFTED_FAR(key_available) /* uint16_t key_available_native(void) */
+{
+    native_result_word(key_available_native());
+}
+
+LIFTED_FAR(key_read) /* uint16_t key_read_native(void) */
+{
+    native_result_word(key_read_native());
+}
+
+LIFTED_FAR(keys_discard) /* void keys_discard_native(void) */
+{
+    keys_discard_native();
+    native_result_void();
 }
 
 LIFTED_FAR(map_colony_nation) /* int16_t map_colony_nation_native(int16_t x, int16_t y) */
@@ -230,6 +542,36 @@ LIFTED_FAR(map_visibility_pointer) /* FarPointer map_visibility_pointer_native(i
     native_result_far(map_visibility_pointer_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR(music_change_mood) /* void music_change_mood_native(uint16_t mood) */
+{
+    music_change_mood_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(music_event_mood) /* void music_event_mood_native(uint16_t mood) */
+{
+    music_event_mood_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(music_play_track) /* void music_play_track_native(int16_t track) */
+{
+    music_play_track_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(music_set_mood_after) /* void music_set_mood_after_native(uint16_t mood) */
+{
+    music_set_mood_after_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(music_set_next_mood) /* void music_set_next_mood_native(uint16_t mood) */
+{
+    music_set_next_mood_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR(nation_add_gold) /* int32_t nation_add_gold_native(int16_t nation, int32_t amount) */
 {
     native_result_long((uint32_t)nation_add_gold_native((int16_t)arg_far(0), (int32_t)((uint32_t)arg_far(1) | (uint32_t)arg_far(2) << 16)));
@@ -290,6 +632,34 @@ LIFTED_FAR(nations_remove_relation_flags) /* uint16_t nations_remove_relation_fl
     native_result_word(nations_remove_relation_flags_native((int16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2)));
 }
 
+LIFTED_FAR(palette_area_save) /* uint16_t palette_area_save_native(uint16_t restore) */
+{
+    native_result_word(palette_area_save_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(palette_cycle_reset) /* uint16_t palette_cycle_reset_native(uint16_t cycling) */
+{
+    native_result_word(palette_cycle_reset_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(palette_cycle_step) /* void palette_cycle_step_native(void) */
+{
+    palette_cycle_step_native();
+    native_result_void();
+}
+
+LIFTED_FAR_POPPING(palette_set, 4) /* void palette_set_native(FarPointer palette) */
+{
+    palette_set_native(far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
+LIFTED_FAR_POPPING(palette_write_range, 4) /* void palette_write_range_native(uint16_t first (AX), uint16_t count (DX), FarPointer palette) */
+{
+    palette_write_range_native((uint16_t)AX, (uint16_t)DX, far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
 LIFTED_FAR(percent_quarter) /* uint16_t percent_quarter_native(int16_t percent) */
 {
     native_result_word(percent_quarter_native((int16_t)arg_far(0)));
@@ -323,9 +693,140 @@ LIFTED_FAR(random_seed_from_clock) /* void random_seed_from_clock_native(void) *
     native_result_void();
 }
 
+LIFTED_FAR_POPPING(sort_byte_keys_with_bytes, 8) /* void sort_byte_keys_with_bytes_native(uint16_t count (AX), FarPointer keys, FarPointer bytes) */
+{
+    sort_byte_keys_with_bytes_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)));
+    native_result_void();
+}
+
+LIFTED_FAR_POPPING(sort_keys_with_bytes, 8) /* void sort_keys_with_bytes_native(uint16_t count (AX), FarPointer keys, FarPointer bytes) */
+{
+    sort_keys_with_bytes_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)));
+    native_result_void();
+}
+
+LIFTED_FAR(sound_card_driver_letter) /* uint8_t sound_card_driver_letter_native(uint16_t card (AX)) */
+{
+    native_result_byte(sound_card_driver_letter_native((uint16_t)AX));
+}
+
+LIFTED_FAR(sound_card_index) /* uint16_t sound_card_index_native(uint16_t card (AX)) */
+{
+    native_result_word(sound_card_index_native((uint16_t)AX));
+}
+
+LIFTED_FAR(sound_command) /* void sound_command_native(uint16_t command (AX)) */
+{
+    sound_command_native((uint16_t)AX);
+    native_result_void();
+}
+
+LIFTED_FAR(sound_driver_command) /* uint16_t sound_driver_command_native(uint16_t command) */
+{
+    native_result_word(sound_driver_command_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR_UNCHECKED(sound_driver_init) /* uint16_t sound_driver_init_native(uint16_t settings, uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t e, uint16_t f) */
+{
+    native_result_word(sound_driver_init_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (uint16_t)arg_far(4), (uint16_t)arg_far(5), (uint16_t)arg_far(6)));
+}
+
+LIFTED_FAR(sound_driver_link) /* void sound_driver_link_native(uint16_t driver) */
+{
+    sound_driver_link_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(sound_driver_linked) /* uint16_t sound_driver_linked_native(void) */
+{
+    native_result_word(sound_driver_linked_native());
+}
+
+LIFTED_FAR(sound_driver_load) /* uint16_t sound_driver_load_native(FarPointer name) */
+{
+    native_result_word(sound_driver_load_native(far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR(sound_driver_no_entry) /* uint16_t sound_driver_no_entry_native(void) */
+{
+    native_result_word(sound_driver_no_entry_native());
+}
+
+LIFTED_FAR(sound_driver_service) /* uint16_t sound_driver_service_native(void) */
+{
+    native_result_word(sound_driver_service_native());
+}
+
+LIFTED_FAR_UNCHECKED(sound_driver_shutdown) /* uint16_t sound_driver_shutdown_native(void) */
+{
+    native_result_word(sound_driver_shutdown_native());
+}
+
+LIFTED_FAR(sound_driver_tick) /* uint16_t sound_driver_tick_native(void) */
+{
+    native_result_word(sound_driver_tick_native());
+}
+
+LIFTED_FAR(sound_driver_unlink) /* void sound_driver_unlink_native(void) */
+{
+    sound_driver_unlink_native();
+    native_result_void();
+}
+
+LIFTED_FAR(sound_driver_unload) /* void sound_driver_unload_native(uint16_t driver) */
+{
+    sound_driver_unload_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR(specialty_is_expert) /* int16_t specialty_is_expert_native(int16_t specialty) */
 {
     native_result_word((uint16_t)specialty_is_expert_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR_POPPING(sprite_draw, 6) /* void sprite_draw_native(uint16_t index (AX), int16_t x (DX), uint16_t surface_at (BX), int16_t y, FarPointer sheet) */
+{
+    sprite_draw_native((uint16_t)AX, (int16_t)DX, (uint16_t)BX, (int16_t)arg_far(0), far_pointer(arg_far(2), arg_far(1)));
+    native_result_void();
+}
+
+LIFTED_FAR_POPPING(sprite_draw_behind, 6) /* void sprite_draw_behind_native(uint16_t index (AX), int16_t x (DX), uint16_t surface_at (BX), int16_t y, FarPointer sheet) */
+{
+    sprite_draw_behind_native((uint16_t)AX, (int16_t)DX, (uint16_t)BX, (int16_t)arg_far(0), far_pointer(arg_far(2), arg_far(1)));
+    native_result_void();
+}
+
+LIFTED_FAR_POPPING(sprite_draw_scaled, 8) /* void sprite_draw_scaled_native(uint16_t index (AX), int16_t x (DX), uint16_t surface_at (BX), int16_t scale, int16_t y, FarPointer sheet) */
+{
+    sprite_draw_scaled_native((uint16_t)AX, (int16_t)DX, (uint16_t)BX, (int16_t)arg_far(0), (int16_t)arg_far(1), far_pointer(arg_far(3), arg_far(2)));
+    native_result_void();
+}
+
+LIFTED_FAR_POPPING(sprite_draw_scaled_behind, 8) /* void sprite_draw_scaled_behind_native(uint16_t index (AX), int16_t x (DX), uint16_t surface_at (BX), int16_t scale, int16_t y, FarPointer sheet) */
+{
+    sprite_draw_scaled_behind_native((uint16_t)AX, (int16_t)DX, (uint16_t)BX, (int16_t)arg_far(0), (int16_t)arg_far(1), far_pointer(arg_far(3), arg_far(2)));
+    native_result_void();
+}
+
+LIFTED_FAR_POPPING(sprite_draw_silhouette, 8) /* void sprite_draw_silhouette_native(uint16_t index (AX), int16_t x (DX), uint16_t surface_at (BX), uint16_t colour, int16_t y, FarPointer sheet) */
+{
+    sprite_draw_silhouette_native((uint16_t)AX, (int16_t)DX, (uint16_t)BX, (uint16_t)arg_far(0), (int16_t)arg_far(1), far_pointer(arg_far(3), arg_far(2)));
+    native_result_void();
+}
+
+LIFTED_FAR_POPPING(sprite_scaled_rectangle, 10) /* uint16_t sprite_scaled_rectangle_native(uint16_t index (AX), int16_t x (DX), int16_t y (BX), FarPointer rectangle, uint16_t scale, FarPointer sheet) */
+{
+    native_result_word(sprite_scaled_rectangle_native((uint16_t)AX, (int16_t)DX, (int16_t)BX, far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), far_pointer(arg_far(4), arg_far(3))));
+}
+
+LIFTED_FAR(stack_clear_unused) /* uint16_t stack_clear_unused_native(void) */
+{
+    native_result_word(stack_clear_unused_native());
+}
+
+LIFTED_FAR(stack_measure_unused) /* uint16_t stack_measure_unused_native(void) */
+{
+    native_result_word(stack_measure_unused_native());
 }
 
 LIFTED_FAR(status_append_nation_gold) /* FarPointer status_append_nation_gold_native(int16_t nation) */
@@ -333,10 +834,95 @@ LIFTED_FAR(status_append_nation_gold) /* FarPointer status_append_nation_gold_na
     native_result_far(status_append_nation_gold_native((int16_t)arg_far(0)));
 }
 
+LIFTED_FAR_POPPING(surface_blit, 22) /* uint16_t surface_blit_native(int16_t from_x (AX), int16_t from_y (DX), int16_t to_x (BX), uint16_t height, uint16_t width, int16_t to_y, Surface to, Surface from) */
+{
+    native_result_word(surface_blit_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (uint16_t)arg_far(0), (uint16_t)arg_far(1), (int16_t)arg_far(2), surface_record(SS, (uint16_t)(SP + 10)), surface_record(SS, (uint16_t)(SP + 18))));
+}
+
+LIFTED_FAR(surface_blit_tiled) /* uint16_t surface_blit_tiled_native(Surface to, Surface tile, int16_t x, int16_t y, int16_t width, int16_t height, int16_t origin_x, int16_t origin_y) */
+{
+    native_result_word(surface_blit_tiled_native(surface_record(SS, (uint16_t)(SP + 4)), surface_record(SS, (uint16_t)(SP + 12)), (int16_t)arg_far(8), (int16_t)arg_far(9), (int16_t)arg_far(10), (int16_t)arg_far(11), (int16_t)arg_far(12), (int16_t)arg_far(13)));
+}
+
+LIFTED_FAR_POPPING(surface_clip_rectangle, 4) /* uint16_t surface_clip_rectangle_native(uint16_t x_at (AX), uint16_t y_at (DX), uint16_t surface_at (BX), uint16_t height_at, uint16_t width_at) */
+{
+    native_result_word(surface_clip_rectangle_native((uint16_t)AX, (uint16_t)DX, (uint16_t)BX, (uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR_POPPING(surface_copy_rectangle, 18) /* uint16_t surface_copy_rectangle_native(int16_t x (AX), int16_t y (DX), uint16_t width (BX), uint16_t height, Surface to, Surface from) */
+{
+    native_result_word(surface_copy_rectangle_native((int16_t)AX, (int16_t)DX, (uint16_t)BX, (uint16_t)arg_far(0), surface_record(SS, (uint16_t)(SP + 6)), surface_record(SS, (uint16_t)(SP + 14))));
+}
+
+LIFTED_FAR(surface_copy_to_vga) /* void surface_copy_to_vga_native(FarPointer record, uint16_t x, uint16_t y, uint16_t to_x, uint16_t to_y, uint16_t width, uint16_t height) */
+{
+    surface_copy_to_vga_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (uint16_t)arg_far(4), (uint16_t)arg_far(5), (uint16_t)arg_far(6), (uint16_t)arg_far(7));
+    native_result_void();
+}
+
+LIFTED_FAR_POPPING(surface_draw_horizontal_line, 10) /* uint16_t surface_draw_horizontal_line_native(int16_t left (AX), int16_t right (DX), int16_t y (BX), uint16_t colour, Surface surface) */
+{
+    native_result_word(surface_draw_horizontal_line_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (uint16_t)arg_far(0), surface_record(SS, (uint16_t)(SP + 6))));
+}
+
+LIFTED_FAR_POPPING(surface_draw_vertical_line, 10) /* uint16_t surface_draw_vertical_line_native(int16_t x (AX), int16_t top (DX), int16_t bottom (BX), uint16_t colour, Surface surface) */
+{
+    native_result_word(surface_draw_vertical_line_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (uint16_t)arg_far(0), surface_record(SS, (uint16_t)(SP + 6))));
+}
+
+LIFTED_FAR_POPPING(surface_fill, 8) /* uint16_t surface_fill_native(uint8_t colour (AX), Surface surface) */
+{
+    native_result_word(surface_fill_native((uint8_t)AL, surface_record(SS, (uint16_t)(SP + 4))));
+}
+
+LIFTED_FAR_POPPING(surface_get_pixel, 8) /* uint8_t surface_get_pixel_native(int16_t x (AX), int16_t y (DX), Surface surface) */
+{
+    native_result_byte(surface_get_pixel_native((int16_t)AX, (int16_t)DX, surface_record(SS, (uint16_t)(SP + 4))));
+}
+
+LIFTED_FAR(surface_pixel_address) /* FarPointer surface_pixel_address_native(int16_t x (AX), int16_t y (DX), uint16_t surface_at (BX)) */
+{
+    native_result_far(surface_pixel_address_native((int16_t)AX, (int16_t)DX, (uint16_t)BX));
+}
+
+LIFTED_FAR_POPPING(surface_set_pixel, 8) /* uint16_t surface_set_pixel_native(int16_t x (AX), int16_t y (DX), uint16_t colour (BX), Surface surface) */
+{
+    native_result_word(surface_set_pixel_native((int16_t)AX, (int16_t)DX, (uint16_t)BX, surface_record(SS, (uint16_t)(SP + 4))));
+}
+
 LIFTED_FAR(swap_words) /* void swap_words_native(uint16_t a, uint16_t b) */
 {
     swap_words_native((uint16_t)arg_far(0), (uint16_t)arg_far(1));
     native_result_void();
+}
+
+LIFTED_FAR(terrain_tile_draw) /* void terrain_tile_draw_native(FarPointer sheet, uint16_t tile, uint16_t surface_at, int16_t x, int16_t y) */
+{
+    terrain_tile_draw_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (int16_t)arg_far(4), (int16_t)arg_far(5));
+    native_result_void();
+}
+
+LIFTED_FAR(terrain_tile_draw_behind) /* void terrain_tile_draw_behind_native(FarPointer sheet, uint16_t tile, uint16_t surface_at, int16_t x, int16_t y) */
+{
+    terrain_tile_draw_behind_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (int16_t)arg_far(4), (int16_t)arg_far(5));
+    native_result_void();
+}
+
+LIFTED_FAR(terrain_tile_draw_scaled) /* void terrain_tile_draw_scaled_native(FarPointer sheet, uint16_t tile, uint16_t surface_at, int16_t x, int16_t y, uint16_t zoom) */
+{
+    terrain_tile_draw_scaled_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (int16_t)arg_far(4), (int16_t)arg_far(5), (uint16_t)arg_far(6));
+    native_result_void();
+}
+
+LIFTED_FAR(terrain_tile_draw_scaled_behind) /* void terrain_tile_draw_scaled_behind_native(FarPointer sheet, uint16_t tile, uint16_t surface_at, int16_t x, int16_t y, uint16_t zoom) */
+{
+    terrain_tile_draw_scaled_behind_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (int16_t)arg_far(4), (int16_t)arg_far(5), (uint16_t)arg_far(6));
+    native_result_void();
+}
+
+LIFTED_FAR(terrain_tile_sheet_index) /* uint16_t terrain_tile_sheet_index_native(uint16_t sprite) */
+{
+    native_result_word(terrain_tile_sheet_index_native((uint16_t)arg_far(0)));
 }
 
 LIFTED_FAR(terrain_type_of) /* uint16_t terrain_type_of_native(uint16_t terrain) */
@@ -354,6 +940,31 @@ LIFTED_FAR(text_append_nation_gold) /* FarPointer text_append_nation_gold_native
     native_result_far(text_append_nation_gold_native((int16_t)arg_far(0), (uint16_t)arg_far(1)));
 }
 
+LIFTED_FAR(timer_install) /* uint16_t timer_install_native(void) */
+{
+    native_result_word(timer_install_native());
+}
+
+LIFTED_FAR(timer_set_callback) /* uint16_t timer_set_callback_native(FarPointer callback) */
+{
+    native_result_word(timer_set_callback_native(far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR(timer_set_divisor) /* uint16_t timer_set_divisor_native(uint16_t divisor) */
+{
+    native_result_word(timer_set_divisor_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(timer_set_sound_driver) /* uint16_t timer_set_sound_driver_native(uint16_t driver) */
+{
+    native_result_word(timer_set_sound_driver_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(timer_uninstall) /* uint16_t timer_uninstall_native(void) */
+{
+    native_result_word(timer_uninstall_native());
+}
+
 LIFTED_FAR(tribe_alarm) /* uint16_t tribe_alarm_native(int16_t tribe, int16_t european_nation) */
 {
     native_result_word(tribe_alarm_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
@@ -362,4 +973,34 @@ LIFTED_FAR(tribe_alarm) /* uint16_t tribe_alarm_native(int16_t tribe, int16_t eu
 LIFTED_FAR(tribe_settlement_class) /* uint16_t tribe_settlement_class_native(int16_t tribe) */
 {
     native_result_word(tribe_settlement_class_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR(video_set_mode) /* uint16_t video_set_mode_native(uint16_t mode, uint16_t set) */
+{
+    native_result_word(video_set_mode_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(wait_vertical_retrace) /* uint16_t wait_vertical_retrace_native(void) */
+{
+    native_result_word(wait_vertical_retrace_native());
+}
+
+LIFTED_FAR(xms_allocate_upper_block) /* FarPointer xms_allocate_upper_block_native(uint32_t bytes) */
+{
+    native_result_far(xms_allocate_upper_block_native((uint32_t)((uint32_t)arg_far(0) | (uint32_t)arg_far(1) << 16)));
+}
+
+LIFTED_FAR(xms_free_upper_block) /* uint16_t xms_free_upper_block_native(FarPointer block) */
+{
+    native_result_word(xms_free_upper_block_native(far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR(xms_initialize) /* uint16_t xms_initialize_native(void) */
+{
+    native_result_word(xms_initialize_native());
+}
+
+LIFTED_FAR(xms_largest_upper_block) /* uint32_t xms_largest_upper_block_native(void) */
+{
+    native_result_long(xms_largest_upper_block_native());
 }

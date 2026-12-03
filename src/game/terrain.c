@@ -127,17 +127,11 @@ static void draw_phys0_sprite(uint16_t sprite)
 {
     FarPointer sheet = data_far_pointer(PHYS0_SPRITES);
     int16_t x = data_int(DRAW_TILE_PIXEL_X), y = data_int(DRAW_TILE_PIXEL_Y);
-    AX = sprite;
-    BX = BACKGROUND_SURFACE;
-    if (data_int(VIEW_SPRITE_SCALE) >= FULL_SIZE) {
-        DX = (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_X) + x - SPRITE_CENTRE_X);
-        call_far_function_popping(sprite_draw, 3, (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_Y) + y - SPRITE_BOTTOM_Y),
-                                  sheet.offset, sheet.segment);
-    } else {
-        DX = (uint16_t)x;
-        call_far_function_popping(sprite_draw_scaled, 4, data_word(VIEW_SPRITE_SCALE), (uint16_t)y, sheet.offset,
-                                  sheet.segment);
-    }
+    if (data_int(VIEW_SPRITE_SCALE) >= FULL_SIZE)
+        c_sprite_draw(sprite, (int16_t)(data_byte(DRAW_SPRITE_OFFSET_X) + x - SPRITE_CENTRE_X), BACKGROUND_SURFACE,
+                      (int16_t)(data_byte(DRAW_SPRITE_OFFSET_Y) + y - SPRITE_BOTTOM_Y), sheet);
+    else
+        c_sprite_draw_scaled(sprite, x, BACKGROUND_SURFACE, data_int(VIEW_SPRITE_SCALE), y, sheet);
 }
 
 /* map_tile_draw_terrain_sprite(_behind): a TERRAIN.SS tile, over the tile or (behind) only where
@@ -146,14 +140,17 @@ static void draw_terrain_sprite(uint16_t sprite, int behind)
 {
     FarPointer sheet = data_far_pointer(TERRAIN_SPRITES);
     int16_t x = data_int(DRAW_TILE_PIXEL_X), y = data_int(DRAW_TILE_PIXEL_Y);
-    if (zoom() == 0)
-        call_far_function(behind ? terrain_tile_draw_behind : terrain_tile_draw, 6, sheet.offset, sheet.segment,
-                          sprite, BACKGROUND_SURFACE,
-                          (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_X) + x - SPRITE_CENTRE_X),
-                          (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_Y) + y - SPRITE_BOTTOM_Y));
+    if (zoom() == 0) {
+        int16_t tile_x = (int16_t)(data_byte(DRAW_SPRITE_OFFSET_X) + x - SPRITE_CENTRE_X);
+        int16_t tile_y = (int16_t)(data_byte(DRAW_SPRITE_OFFSET_Y) + y - SPRITE_BOTTOM_Y);
+        if (behind)
+            c_terrain_tile_draw_behind(sheet, sprite, BACKGROUND_SURFACE, tile_x, tile_y);
+        else
+            c_terrain_tile_draw(sheet, sprite, BACKGROUND_SURFACE, tile_x, tile_y);
+    } else if (behind)
+        c_terrain_tile_draw_scaled_behind(sheet, sprite, BACKGROUND_SURFACE, x, y, (uint16_t)zoom());
     else
-        call_far_function(behind ? terrain_tile_draw_scaled_behind : terrain_tile_draw_scaled, 7, sheet.offset,
-                          sheet.segment, sprite, BACKGROUND_SURFACE, (uint16_t)x, (uint16_t)y, (uint16_t)zoom());
+        c_terrain_tile_draw_scaled(sheet, sprite, BACKGROUND_SURFACE, x, y, (uint16_t)zoom());
 }
 
 /* map_tile_count_land_neighbours, for a water tile: the land tiles around it, which (in
@@ -749,18 +746,12 @@ LIFTED_NEAR(map_tile_draw_phys0_sprite_behind) /* void (int sprite in AX) */
     frame_enter(4);
     FarPointer sheet = data_far_pointer(PHYS0_SPRITES);
     int16_t x = data_int(DRAW_TILE_PIXEL_X), y = data_int(DRAW_TILE_PIXEL_Y);
-    AX = sprite;
-    BX = BACKGROUND_SURFACE;
-    if (data_int(VIEW_SPRITE_SCALE) >= FULL_SIZE) {
-        DX = (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_X) + x - SPRITE_CENTRE_X);
-        call_far_function_popping(sprite_draw_behind, 3,
-                                  (uint16_t)(data_byte(DRAW_SPRITE_OFFSET_Y) + y - SPRITE_BOTTOM_Y), sheet.offset,
-                                  sheet.segment);
-    } else {
-        DX = (uint16_t)x;
-        call_far_function_popping(sprite_draw_scaled_behind, 4, data_word(VIEW_SPRITE_SCALE), (uint16_t)y,
-                                  sheet.offset, sheet.segment);
-    }
+    if (data_int(VIEW_SPRITE_SCALE) >= FULL_SIZE)
+        c_sprite_draw_behind(sprite, (int16_t)(data_byte(DRAW_SPRITE_OFFSET_X) + x - SPRITE_CENTRE_X),
+                             BACKGROUND_SURFACE, (int16_t)(data_byte(DRAW_SPRITE_OFFSET_Y) + y - SPRITE_BOTTOM_Y),
+                             sheet);
+    else
+        c_sprite_draw_scaled_behind(sprite, x, BACKGROUND_SURFACE, data_int(VIEW_SPRITE_SCALE), y, sheet);
     frame_leave();
     result_none();
 }

@@ -293,7 +293,7 @@ LIFTED_FAR(mouse_initialize) /* int (int install, int video_mode) */
     SP = (uint16_t)(SP - 2);
     uint16_t bx = BX, cx = CX, dx = DX, es = ES;
     uint16_t install = RW(SS, (uint16_t)(BP + 6)), mode = RW(SS, (uint16_t)(BP + 8));
-    call_far_function(video_set_mode, 2, mode, 0);
+    c_video_set_mode(mode, 0);
     set_data_word(MOUSE_POINTER_SURFACE, 0x10);
     set_data_word(MOUSE_POINTER_SURFACE + 2, 0x10);
     set_data_word(MOUSE_POINTER_SURFACE + 4, MOUSE_POINTER_IMAGE);
@@ -847,13 +847,7 @@ static void pointer_set_image(uint16_t image, int16_t hot_x, int16_t hot_y, uint
         call_far_function(mouse_pointer_hide, 0);
         call_far_function(mouse_pointer_set_hot_spot, 2, local_word(hot_x_local), local_word(hot_y_local));
     }
-    AX = 0;
-    DX = 0;
-    BX = 0x10;
-    call_far_function_popping(surface_copy_rectangle, 9, 0x10, data_word(MOUSE_POINTER_SURFACE),
-                              data_word(MOUSE_POINTER_SURFACE + 2), data_word(MOUSE_POINTER_SURFACE + 4),
-                              data_word(MOUSE_POINTER_SURFACE + 6), local_word(image), local_word((uint16_t)(image - 2)),
-                              local_word((uint16_t)(image - 4)), local_word((uint16_t)(image - 6)));
+    c_surface_copy_rectangle(0, 0, 0x10, 0x10, surface_record(DS, MOUSE_POINTER_SURFACE), surface_words(local_word(image), local_word((uint16_t)(image - 2)), local_word((uint16_t)(image - 4)), local_word((uint16_t)(image - 6))));
     call_far_function(same ? mouse_pointer_redraw : mouse_pointer_unhide, 0);
 }
 
@@ -875,8 +869,7 @@ static void frame_surface_fill(uint16_t record, uint16_t pixels)
     AX = local_address(pixels);
     set_local_word((uint16_t)(record - 4), AX);
     set_local_word((uint16_t)(record - 6), SS);
-    AL = 0xff;
-    call_far_function_popping(surface_fill, 4, local_word(record), local_word((uint16_t)(record - 2)), local_address(pixels), SS);
+    c_surface_fill(0xff, surface_words(local_word(record), local_word((uint16_t)(record - 2)), local_address(pixels), SS));
 }
 
 /* The pointer's image: sprite `index` of the sheet, drawn into a 17 x 17 surface whose last row and
@@ -891,12 +884,9 @@ LIFTED_FAR_POPPING(mouse_pointer_set_image, 4) /* void (int index in AX, SpriteS
     PUSH(SI);
     frame_surface(SURFACE, 0x11, PIXELS);
     frame_surface_fill(SURFACE, PIXELS);
-    DX = 0;
     set_local_word(HOT_X, 0);
     set_local_word(HOT_Y, 0);
-    AX = local_word(INDEX);
-    BX = local_address(SURFACE);
-    call_far_function_popping(sprite_draw, 3, 0, frame_arg(0), frame_arg(1));
+    c_sprite_draw(local_word(INDEX), 0, local_address(SURFACE), 0, far_pointer(frame_arg(1), frame_arg(0)));
     set_local_word(2, 0);
     set_local_word(4, local_address(PIXELS) + 0x10);
     uint16_t hot_y = 0, hot_x = 0;
@@ -931,18 +921,11 @@ LIFTED_FAR_POPPING(mouse_pointer_set_image_centred, 4) /* void (int index in AX,
     frame_surface_fill(SURFACE, PIXELS);
     SI = frame_arg(0);
     if (local_word(SHADOW)) {
-        AX = local_word(INDEX);
-        BX = local_address(SURFACE);
-        DX = 0;
-        call_far_function_popping(sprite_draw_silhouette, 4, 0, 0, SI, frame_arg(1));
+        c_sprite_draw_silhouette(local_word(INDEX), 0, local_address(SURFACE), 0, 0, far_pointer(frame_arg(1), SI));
         set_local_word(SPRITE_X, 2);
     }
-    AX = frame_arg(1);
-    DI = AX;
-    AX = local_word(INDEX);
-    BX = local_address(SURFACE);
-    DX = local_word(SPRITE_X);
-    call_far_function_popping(sprite_draw, 3, 0, SI, DI);
+    DI = frame_arg(1);
+    c_sprite_draw(local_word(INDEX), local_int(SPRITE_X), local_address(SURFACE), 0, far_pointer(DI, SI));
     AX = (uint16_t)(local_word(INDEX) * 12);
     ES = DI;
     SI = (uint16_t)(SI + AX);

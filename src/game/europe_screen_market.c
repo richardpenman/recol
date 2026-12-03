@@ -567,10 +567,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         receipt_draw_right(text, 0xc8);
         call_far_function(europe_screen_receipt_next_line, 0);
         /* a line, then Net: ... */
-        AX = 100;
-        DX = 200;
-        BX = data_word(EUROPE_SCREEN_RECEIPT_Y);
-        call_far_function_popping(surface_draw_horizontal_line, 5, 0, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_draw_horizontal_line(100, 200, data_word(EUROPE_SCREEN_RECEIPT_Y), 0, surface_record(DS, SCREEN_SURFACE));
         set_data_word(EUROPE_SCREEN_RECEIPT_Y, (uint16_t)(data_word(EUROPE_SCREEN_RECEIPT_Y) + 3));
         set_data_byte(text, 0);
         text_table_string(text, data_word(LABEL_NET));
@@ -811,10 +808,9 @@ static void tax_rate_body(void)
     set_message_number(1, (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE)));
     if (chosen < 0 || change < 0 || (boycotts & (1u << (chosen & 31)))) {
         if (change < 0) {
-            call_far_function(music_event_mood, 1, 2);
+            c_music_event_mood(2);
         } else {
-            AX = 0x3e;
-            call_far_function(sound_command, 0);
+            c_sound_command(0x3e);
         }
         set_data_word(MESSAGE_TRIBE, MESSAGE_KING);
         BX = section;
@@ -826,7 +822,7 @@ static void tax_rate_body(void)
     uint16_t text = stack_reserve(0x52);
     int16_t colony = best_colony[chosen];
     uint16_t colony_record = (uint16_t)(COLONIES + colony * COLONY_SIZE);
-    call_far_function(crt_strcpy, 2, text, (uint16_t)(colony_record + COLONY_NAME));
+    c_crt_strcpy(text, (uint16_t)(colony_record + COLONY_NAME));
     text_space(text);
     text_table_string(text, cargo_name(chosen));
     call_far_function(message_set_string, 3, 3, text, SS);
@@ -843,8 +839,7 @@ static void tax_rate_body(void)
         call_far_function(text_file_read_line, 0);
         call_far_function(message_expand_text, 2, TEXT_FILE_LINE, text);
         call_far_function(message_add_element, 5, message.offset, message.segment, text, SS, 2);
-        AX = 0x3e;
-        call_far_function(sound_command, 0);
+        c_sound_command(0x3e);
         int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
         call_far_function(memory_free, 2, message.offset, message.segment);
         call_far_function(screen_redraw_all, 0);
@@ -861,8 +856,7 @@ static void tax_rate_body(void)
             set_message_table_string(0, cargo_name(chosen));
             call_far_function(message_set_string, 3, 1, (uint16_t)(colony_record + COLONY_NAME), DS);
             set_message_table_string(2, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
-            AX = 0x56;
-            call_far_function(sound_command, 0);
+            c_sound_command(0x56);
             call_far_function(message_show_with_advisor, 2, TEA_PARTY_SECTION, 1);
             uint16_t boycott_address = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_BOYCOTTS);
             set_data_word(boycott_address, (uint16_t)(data_word(boycott_address) | (1u << (chosen & 31))));

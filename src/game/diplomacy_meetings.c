@@ -80,9 +80,9 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         if (human) {
             uint16_t mood = tribe_mood_music();
             if (S16(data_word(TURN)) < 20 && data_word(BACKGROUND_MUSIC_ON) != 0 && selected_tribe() >= 2)
-                CALLF(music_set_next_mood, mood);
+                c_music_set_next_mood(mood);
             else
-                CALLF(music_change_mood, mood);
+                c_music_change_mood(mood);
             redraw_unit_tile(mover);
             CALLF(first_event_show, selected_tribe() == 0 ? 5 : selected_tribe() == 1 ? 4 : 3);
             choice = show_leader(INDIAN_WELCOME_SECTION);
@@ -163,7 +163,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         CALLF(unit_animate_move, U16(mover), 0xc0, 0xffff, U16(x), U16(y), U16(nx), U16(ny));
         CALLF(map_view_draw_area, U16(nx), U16(ny), 2, 2, 1);
         if (c_random_between(0, 8) == 0)
-            CALLF(music_set_next_mood, tribe_mood_music());
+            c_music_set_next_mood(tribe_mood_music());
     }
     CALLF0(selected_village_compute_trade_values);
     {
@@ -259,8 +259,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
             if (selected_colony_goods(c) > S16(capacity - 10))
                 set_data_word((uint16_t)(VILLAGE_CARGO_SCORES + c * 2), 1);
         }
-        AX = CARGO_COUNT;
-        call_far_function_popping(sort_keys_with_bytes, 4, VILLAGE_CARGO_SCORES, DS, order, SS);
+        c_sort_keys_with_bytes(CARGO_COUNT, far_pointer(DS, VILLAGE_CARGO_SCORES), far_pointer(SS, order));
         int16_t pick = S16(c_random_between(1, 3));
         for (;;) {
             int ok = 1;
@@ -342,7 +341,7 @@ again:
         CALLF(message_set_string, 3, selected_colony_field(COLONY_NAME), DS);
         set_message_int16(0, amount);
         if (human) {
-            CALLF(music_change_mood, tribe_mood_music());
+            c_music_change_mood(tribe_mood_music());
             redraw_unit_tile(S16(arg_far_at(saved, 2)));
             choice = show_leader(INDIAN_CITY_SECTION);
         } else {
@@ -382,7 +381,7 @@ again:
     CALLF(message_set_table_string, 2, cargo_name(cargo));
     set_message_int16(0, amount);
     if (human) {
-        CALLF(music_change_mood, tribe_mood_music());
+        c_music_change_mood(tribe_mood_music());
         CALLF(map_view_centre_on, U16(nx), U16(ny), 0);
         CALLF(unit_animate_move, U16(mover), 0xc0, 0xffff, U16(x), U16(y), U16(nx), U16(ny));
         CALLF(map_view_draw_area, U16(nx), U16(ny), 2, 2, 1);

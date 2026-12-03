@@ -81,10 +81,7 @@ static uint16_t cargo_worth(uint16_t nation, uint16_t cargo)
 static void draw_icon(uint16_t sprite, uint16_t x, uint16_t y)
 {
     FarPointer sheet = data_far_pointer(ICON_SPRITES);
-    AX = sprite;
-    DX = x;
-    BX = SCREEN_SURFACE;
-    call_far_function_popping(sprite_draw, 3, y, sheet.offset, sheet.segment);
+    c_sprite_draw(sprite, x, SCREEN_SURFACE, y, sheet);
 }
 
 /* ---- the background, the panel shown ---- */
@@ -95,18 +92,11 @@ void status_panel_draw_background_body(void)
 {
     uint16_t pattern = data_word(BACKGROUND_PATTERN);
     if (!pattern) {
-        AX = PANEL_LEFT;
-        DX = PANEL_TOP;
-        BX = PANEL_WIDTH;
-        call_far_function_popping(fill_rectangle, 6, PANEL_COLOUR, PANEL_HEIGHT, SURFACE_WORDS(SCREEN_SURFACE));
+        c_fill_rectangle(PANEL_LEFT, PANEL_TOP, PANEL_WIDTH, PANEL_COLOUR, PANEL_HEIGHT, surface_record(DS, SCREEN_SURFACE));
     } else {
-        call_far_function(surface_blit_tiled, 14, SURFACE_WORDS(SCREEN_SURFACE), SURFACE_WORDS(pattern), PANEL_LEFT,
-                          PANEL_TOP, PANEL_WIDTH, PANEL_HEIGHT, 0, 0);
+        c_surface_blit_tiled(surface_record(DS, SCREEN_SURFACE), surface_record(DS, pattern), PANEL_LEFT, PANEL_TOP, PANEL_WIDTH, PANEL_HEIGHT, 0, 0);
     }
-    AX = PANEL_OUTLINE_LEFT;
-    DX = PANEL_OUTLINE_TOP;
-    BX = PANEL_OUTLINE_RIGHT;
-    call_far_function_popping(draw_rectangle_outline, 6, 0, PANEL_OUTLINE_BOTTOM, SURFACE_WORDS(SCREEN_SURFACE));
+    c_draw_rectangle_outline(PANEL_OUTLINE_LEFT, PANEL_OUTLINE_TOP, PANEL_OUTLINE_RIGHT, 0, PANEL_OUTLINE_BOTTOM, surface_record(DS, SCREEN_SURFACE));
     return_nothing();
 }
 
@@ -202,8 +192,7 @@ void status_panel_draw_cargo_body(void)
             worth = 1;
         WW(SS, (uint16_t)(local_address(C_KEYS) + 2 * hold), (uint16_t)(worth * amount));
     }
-    AX = (uint16_t)holds;
-    call_far_function_popping(sort_keys_with_bytes, 4, local_address(C_KEYS), SS, local_address(C_ORDER), SS);
+    c_sort_keys_with_bytes(holds, far_pointer(SS, local_address(C_KEYS)), far_pointer(SS, local_address(C_ORDER)));
     for (int16_t i = 0; i < holds; i++) {
         uint16_t hold = RB(SS, (uint16_t)(local_address(C_ORDER) + i));
         uint16_t cargo = CALLF(unit_cargo_type, U16(unit), hold);
@@ -332,7 +321,7 @@ static void draw_selected_unit(void)
     }
     if (thirds) {
         panel_append_number(U16(thirds));
-        CALLF(crt_strcat, text(), MOVES_THIRDS_TEXT);
+        c_crt_strcat(text(), MOVES_THIRDS_TEXT);
     }
     draw_text(text_x, panel_y());
     next_line();
@@ -409,7 +398,7 @@ static void draw_cursor_place(int visible)
     if (owner < 0) {
         append_label(LABEL_WILDERNESS);
     } else if (owner < EUROPEAN_NATION_COUNT) {
-        CALLF(crt_strcat, text(), c_player_country_name(owner));
+        c_crt_strcat(text(), c_player_country_name(owner));
     } else {
         append_label((uint16_t)(TRIBE_NAMES + (owner - EUROPEAN_NATION_COUNT) * TRIBE_NAMES_SIZE + TRIBE_NAME_ADJECTIVE));
         append_space();
@@ -493,8 +482,7 @@ static void draw_colony(int16_t colony)
             amount = GOODS_SHOWN_AT_MOST;
         WW(SS, (uint16_t)(local_address(D_KEYS) + 2 * cargo), (uint16_t)(amount * worth));
     }
-    AX = CARGO_COUNT;
-    call_far_function_popping(sort_keys_with_bytes, 4, local_address(D_KEYS), SS, local_address(D_ORDER), SS);
+    c_sort_keys_with_bytes(CARGO_COUNT, far_pointer(SS, local_address(D_KEYS)), far_pointer(SS, local_address(D_ORDER)));
     for (int16_t i = CARGO_COUNT - 1; i >= 0; i--) {
         uint16_t cargo = RB(SS, (uint16_t)(local_address(D_ORDER) + i));
         int16_t amount = selected_colony_goods(cargo);

@@ -18,10 +18,7 @@ enum {
 
 static void draw_icon(uint16_t icon, int16_t x, int16_t y)
 {
-    AX = icon;
-    BX = SCREEN_SURFACE;
-    DX = U16(x);
-    call_far_function_popping(sprite_draw, 3, U16(y), data_word(ICON_SPRITES), data_word(ICON_SPRITES + 2));
+    c_sprite_draw(icon, x, SCREEN_SURFACE, y, data_far_pointer(ICON_SPRITES));
 }
 
 static int16_t shift_right(int16_t value, uint16_t count)
@@ -82,20 +79,15 @@ LIFTED_FAR(icon_row_draw_number) /* void (int number, int x, int y, int colour, 
     frame_enter(0x16);
     if (frame_int(0) > 0) {
         WW(SS, (uint16_t)(BP + 0xa), (uint16_t)(frame_arg(2) + 2));
-        call_far_function(crt_itoa, 3, frame_arg(0), local_address(TEXT), 10);
+        c_crt_itoa(frame_arg(0), local_address(TEXT), 10);
         AX = 0;
         int16_t width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(TEXT), SS, data_word(TINY_FONT),
                                                             data_word(TINY_FONT + 2)) - 1);
         set_local_word(TEXT_WIDTH, width);
         if (frame_arg(4))
             surface_fill_rectangle(SCREEN_SURFACE, frame_int(1), frame_int(2), (int16_t)(width + 2), 7, 0);
-        AX = 0xffff;
-        DX = BX = frame_arg(3);
-        call_far_function_popping(font_set_colors, 1, frame_arg(3));
-        AX = (uint16_t)(frame_arg(1) + 1);
-        DX = (uint16_t)(frame_arg(2) + 1);
-        BX = SCREEN_SURFACE;
-        call_far_function_popping(font_draw_text, 5, 0, local_address(TEXT), SS, data_word(TINY_FONT), data_word(TINY_FONT + 2));
+        c_font_set_colors(0xffff, frame_arg(3), frame_arg(3), frame_arg(3));
+        c_font_draw_text((uint16_t)(frame_arg(1) + 1), (uint16_t)(frame_arg(2) + 1), SCREEN_SURFACE, 0, far_pointer(SS, local_address(TEXT)), data_far_pointer(TINY_FONT));
     }
     frame_leave();
     result_none();
@@ -391,11 +383,7 @@ LIFTED_FAR_POPPING(icon_draw_with_shadow, 2) /* void (int icon in AX, int x in D
 {
     uint16_t icon = AX, x = DX, y = BX, flags = arg_far(0);
     if (flags & 1) {
-        AX = icon;
-        BX = SCREEN_SURFACE;
-        DX = x;
-        call_far_function_popping(sprite_draw_silhouette, 4, (flags & 4) ? 0x5f : 0, y, data_word(ICON_SPRITES),
-                                  data_word(ICON_SPRITES + 2));
+        c_sprite_draw_silhouette(icon, x, SCREEN_SURFACE, (flags & 4) ? 0x5f : 0, y, data_far_pointer(ICON_SPRITES));
     }
     if (flags & 2)
         draw_icon(icon, (int16_t)(x + 2), (int16_t)y);
@@ -434,11 +422,7 @@ enum {
 /* A rectangle filled on the surface record at SS:record (one passed by value to the caller). */
 static void fill_on_surface(uint16_t record, int16_t x, int16_t y, int16_t width, int16_t height, uint8_t colour)
 {
-    AX = U16(x);
-    DX = U16(y);
-    BX = U16(width);
-    call_far_function_popping(fill_rectangle, 6, colour, U16(height), RW(SS, record), RW(SS, (uint16_t)(record + 2)),
-                              RW(SS, (uint16_t)(record + 4)), RW(SS, (uint16_t)(record + 6)));
+    c_fill_rectangle(x, y, width, colour, height, surface_record(SS, record));
 }
 
 static void icon_with_shadow(uint16_t icon, int16_t x, int16_t y, uint16_t flags)
@@ -453,10 +437,7 @@ static void icon_with_shadow(uint16_t icon, int16_t x, int16_t y, uint16_t flags
 static void draw_scaled(uint16_t sprite, int16_t x, uint16_t surface, int16_t scale, int16_t y)
 {
     FarPointer sheet = data_far_pointer(ICON_SPRITES);
-    AX = sprite;
-    DX = U16(x);
-    BX = surface;
-    call_far_function_popping(sprite_draw_scaled, 4, U16(scale), U16(y), sheet.offset, sheet.segment);
+    c_sprite_draw_scaled(sprite, x, surface, scale, y, sheet);
 }
 
 /* A unit (AX; with UNIT_DRAW_SHIPS_FIRST the tile's first ship instead) on the screen surface at
@@ -550,11 +531,7 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
         drawn_width = (int16_t)(box_width + icon_w);
         height = icon_height((int16_t)icon);
     } else {
-        AX = icon;
-        DX = U16(x);
-        BX = U16(y);
-        call_far_function_popping(sprite_scaled_rectangle, 5, local_address(RECTANGLE), SS, U16(scale), sheet.offset,
-                                  sheet.segment);
+        c_sprite_scaled_rectangle(icon, x, y, far_pointer(SS, local_address(RECTANGLE)), scale, sheet);
         drawn_width = local_int(RECTANGLE_WIDTH);
         height = local_int(RECTANGLE_HEIGHT);
     }
@@ -633,13 +610,8 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
             text_colour = 0x0f;
         if (damaged)
             text_colour = nation == 2 ? 0x0c : 0x0f;
-        AX = 0xffff;
-        DX = BX = text_colour;
-        call_far_function_popping(font_set_colors, 1, text_colour);
-        AX = U16(box_x + 2);
-        DX = U16(box_y + 2);
-        BX = SCREEN_SURFACE;
-        call_far_function_popping(font_draw_text, 5, 0, local_address(LETTER), SS, tiny.offset, tiny.segment);
+        c_font_set_colors(0xffff, text_colour, text_colour, text_colour);
+        c_font_draw_text(box_x + 2, box_y + 2, SCREEN_SURFACE, 0, far_pointer(SS, local_address(LETTER)), tiny);
         if (damaged)
             draw_icon(ICON_CROSS, (int16_t)(icon_x + 4), (int16_t)(y + 4));
     }
@@ -742,22 +714,15 @@ void village_draw_body(void) /* void (int village in AX, int x in DX, int y in B
         }
         if (data_byte(DEBUG_FLAGS) & DEBUG_SHOW_VILLAGE_ALARM) {
             FarPointer tiny = data_far_pointer(TINY_FONT);
-            call_far_function(crt_itoa, 3,
-                              data_word((uint16_t)(VILLAGES + VILLAGE_ALARM +
-                                                   (village * 9 + data_word(VIEWING_NATION)) * 2)),
-                              local_address(TEXT), 10);
+            c_crt_itoa(data_word((uint16_t)(VILLAGES + VILLAGE_ALARM +
+                                                   (village * 9 + data_word(VIEWING_NATION)) * 2)), local_address(TEXT), 10);
             AX = 0;
             int16_t text_width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(TEXT), SS, tiny.offset,
                                                                      tiny.segment) - 1);
             fill_on_surface(surface, (int16_t)(x + 2), (int16_t)(y + 9), (int16_t)(text_width + 2),
                             (int16_t)(far_byte(tiny, 0) + 1), 0);
-            AX = 0xffff;
-            DX = BX = 0x0f;
-            call_far_function_popping(font_set_colors, 1, 0x0f);
-            AX = U16(x + 3);
-            DX = U16(y + 10);
-            BX = surface;
-            call_far_function_popping(font_draw_text, 5, 0, local_address(TEXT), SS, tiny.offset, tiny.segment);
+            c_font_set_colors(0xffff, 0x0f, 0x0f, 0x0f);
+            c_font_draw_text(x + 3, y + 10, surface, 0, far_pointer(SS, local_address(TEXT)), tiny);
         }
     }
     if (scale <= 25)
@@ -840,28 +805,16 @@ void colony_draw_body(void) /* void (int colony in AX, int x in DX, int y in BX,
             if (colony_flags & COLONY_FLAG_REBELS_UNANIMOUS)
                 colour = 0x0b;
         }
-        AX = 0xffff;
-        DX = BX = colour;
-        call_far_function_popping(font_set_colors, 1, colour);
+        c_font_set_colors(0xffff, colour, colour, colour);
         if (frame_arg(1)) {
             FarPointer tiny = data_far_pointer(TINY_FONT);
-            call_far_function(crt_itoa, 3, U16(population), local_address(TEXT), 10);
-            AX = U16(x + 7);
-            DX = U16(y + 7);
-            BX = surface;
-            call_far_function_popping(font_draw_text, 5, 0, local_address(TEXT), SS, tiny.offset, tiny.segment);
+            c_crt_itoa(population, local_address(TEXT), 10);
+            c_font_draw_text(x + 7, y + 7, surface, 0, far_pointer(SS, local_address(TEXT)), tiny);
         }
         if (frame_arg(0)) {
             FarPointer large = data_far_pointer(LARGE_FONT);
-            AX = 0xffff;
-            DX = 0x0f;
-            BX = 0;
-            call_far_function_popping(font_set_colors, 1, 0);
-            AX = U16(x + 2);
-            DX = U16(y + 16);
-            BX = surface;
-            call_far_function_popping(font_draw_text, 5, 0, (uint16_t)(record + COLONY_NAME), DS, large.offset,
-                                      large.segment);
+            c_font_set_colors(0xffff, 0x0f, 0, 0);
+            c_font_draw_text(x + 2, y + 16, surface, 0, far_pointer(DS, (uint16_t)(record + COLONY_NAME)), large);
         }
     }
     if (scale <= 25)

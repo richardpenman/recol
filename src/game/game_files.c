@@ -19,10 +19,10 @@ LIFTED_FAR_POPPING(text_append_zero_padded_number, 4) /* char far *(int number i
     for (int16_t i = 0; i < digits; i++) {
         if (i > 0)
             power = (int16_t)(power * 10);
-        call_far_function(crt_far_strcat, 4, text.offset, text.segment, ZERO_TEXT, DS);
+        c_crt_far_strcat(text, far_pointer(DS, ZERO_TEXT));
     }
-    uint16_t at = (uint16_t)(call_far_function(crt_far_strlen, 2, text.offset, text.segment) - digits);
-    if (call_far_function(crt_far_strlen, 2, text.offset, text.segment) > at) {
+    uint16_t at = (uint16_t)(c_crt_far_strlen(text) - digits);
+    if (c_crt_far_strlen(text) > at) {
         int16_t rest = number;
         do {
             if (power <= rest) {
@@ -32,7 +32,7 @@ LIFTED_FAR_POPPING(text_append_zero_padded_number, 4) /* char far *(int number i
             }
             power = (int16_t)(power / 10);
             at++;
-        } while (call_far_function(crt_far_strlen, 2, text.offset, text.segment) > at);
+        } while (c_crt_far_strlen(text) > at);
     }
     return_far(text);
 }
@@ -45,7 +45,7 @@ LIFTED_FAR(game_file_path) /* char far *(char far *path, char far *name) */
     if (far_byte(name, 0) == '*')
         name.offset++;
     if (!data_word(GAME_FOLDER_SET))
-        call_far_function(crt_far_strcpy, 4, path.offset, path.segment, name.offset, name.segment);
+        c_crt_far_strcpy(path, name);
     else
         call_far_function_popping(file_path_join, 6, name.offset, name.segment, GAME_FOLDER, DS, path.offset,
                                   path.segment);

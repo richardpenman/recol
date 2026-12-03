@@ -135,8 +135,8 @@ LIFTED_FAR(selected_colony_job_change_problem) /* int (int colonist, int job) */
 static void copy_upper(uint16_t text, uint16_t string_index)
 {
     call_far_function(string_table_entry_far, 1, string_index);
-    call_far_function(crt_far_strcpy, 4, text, SS, AX, DX);
-    call_far_function(crt_strupr, 1, text);
+    c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
+    c_crt_strupr(text);
 }
 
 /* The colonist given the job, after telling the player what stands in the way (some problems
@@ -158,10 +158,10 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
     case PROBLEM_LEAVING_ONE: BX = ONE_LEAVE_SECTION; call_far_function(message_show_game_text, 0); break;
     case PROBLEM_ENTERING_ONE: BX = ONE_ENTER_SECTION; call_far_function(message_show_game_text, 0); break;
     case PROBLEM_ABANDON:
-        call_far_function(crt_far_strcpy, 4, MESSAGE_STRINGS, DS, (uint16_t)(selected_colony() + COLONY_NAME), DS);
-        call_far_function(crt_strcpy, 2, text, ABANDON_SECTION);
+        c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
+        c_crt_strcpy(text, ABANDON_SECTION);
         if (data_byte((uint16_t)(NATION_COLONY_COUNTS + selected_colony_byte(COLONY_NATION))) < 2 && (int16_t)data_word(YEAR) > 1575)
-            call_far_function(crt_strcat, 2, text, ABANDON_SECTION_SUFFIX);
+            c_crt_strcat(text, ABANDON_SECTION_SUFFIX);
         ask = 1;
         break;
     case PROBLEM_FULL:
@@ -171,20 +171,20 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
     case PROBLEM_GRADUATE:
         specialty = (int16_t)call_far_function(selected_colony_colonist_specialty, 1, (uint16_t)colonist);
         copy_upper(text, specialty == NO_SPECIALTY ? data_word(LABEL_NO_SPECIALTY) : job_name_index(specialty));
-        call_far_function(crt_far_strcpy, 4, MESSAGE_STRINGS, DS, text, SS);
+        c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(SS, text));
         copy_upper(text, job_name_index(shown_job));
-        call_far_function(crt_far_strcpy, 4, MESSAGE_STRINGS + MESSAGE_STRING_SIZE, DS, text, SS);
-        call_far_function(crt_strcpy, 2, text, GRADUATE_SECTION);
+        c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS + MESSAGE_STRING_SIZE), far_pointer(SS, text));
+        c_crt_strcpy(text, GRADUATE_SECTION);
         ask = 1;
         break;
     case PROBLEM_DROPOUT: case PROBLEM_NO_MATCH: case PROBLEM_NO_SCHOOL:
         copy_upper(text, job_name_index(shown_job));
-        call_far_function(crt_far_strcpy, 4, MESSAGE_STRINGS, DS, text, SS);
-        call_far_function(crt_strcpy, 2, text, DROPOUT_SECTION);
+        c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(SS, text));
+        c_crt_strcpy(text, DROPOUT_SECTION);
         if (problem == PROBLEM_NO_MATCH)
-            call_far_function(crt_strcpy, 2, text, NO_MATCH_SECTION);
+            c_crt_strcpy(text, NO_MATCH_SECTION);
         if (problem == PROBLEM_NO_SCHOOL)
-            call_far_function(crt_strcpy, 2, text, NO_SCHOOL_SECTION);
+            c_crt_strcpy(text, NO_SCHOOL_SECTION);
         ask = 1;
         break;
     case PROBLEM_UNIVERSITY_FULL: section = UNIVERSITY_FULL_SECTION; break;
@@ -258,8 +258,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
         call_far_function(selected_colony_free_colonist_tile, 1, (uint16_t)colonist);
     int16_t placed = (int16_t)call_far_function(selected_colony_set_colonist_job, 2, (uint16_t)colonist, (uint16_t)job);
     if ((job == JOB_MISSIONARY || job == FIREBRAND_PREACHER) && specialty == job) {
-        AX = 0x8024;
-        call_far_function(sound_command, 0);
+        c_sound_command(0x8024);
     }
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) && !(data_byte(HEADER_TUTORIAL_SHOWN_2) & TUTORIAL_STOCKADE) &&
         (int8_t)selected_colony_byte(COLONY_POPULATION) >= 3 && !call_far_function(current_colony_has_building, 1, STOCKADE)) {

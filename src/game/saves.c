@@ -98,11 +98,11 @@ LIFTED_FAR(save_file_name) /* char *(char *name, int slot) */
     PUSH(BP);
     BP = SP;
     uint16_t name = frame_arg(0);
-    CF(crt_strcpy, name, SAVE_FILE_PREFIX);
+    c_crt_strcpy(name, SAVE_FILE_PREFIX);
     AX = frame_arg(1);
     DX = 2;
     call_far_function_popping(text_append_zero_padded_number, 2, name, DS);
-    CF(crt_strcat, name, SAVE_FILE_SUFFIX);
+    c_crt_strcat(name, SAVE_FILE_SUFFIX);
     frame_leave();
     result_word(AX);
 }
@@ -164,7 +164,7 @@ static int check_save_file(uint16_t stream, uint16_t signature, uint16_t version
     BX = signature;
     if (!CF0(file_read_string))
         return -1;
-    if (CF(crt_strcmp, SAVE_FILE_SIGNATURE, signature))
+    if (c_crt_strcmp(SAVE_FILE_SIGNATURE, signature))
         return LOAD_NOT_A_SAVE;
     if (!CF(crt_fread, version, 2, 1, stream))
         return -1;
@@ -247,7 +247,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
         }
     } else {
         /* no map yet: one of the file's size */
-        CF(crt_memcpy, MAP_WIDTH, local_address(SIZE), 4);
+        c_crt_memcpy(MAP_WIDTH, local_address(SIZE), 4);
         AX = 0;
         if (CF0(map_allocate_layers)) {
             set_local_word(STATUS, LOAD_FAILED);
@@ -255,7 +255,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
         }
         set_local_word(ALLOCATED, 1);
     }
-    CF(crt_memcpy, MAP_WIDTH, local_address(SIZE), 4);
+    c_crt_memcpy(MAP_WIDTH, local_address(SIZE), 4);
     for (int i = 1; i < (int)(sizeof SAVED_BLOCKS / sizeof SAVED_BLOCKS[0]); i++)     /* (the size: read) */
         if ((!SAVED_BLOCKS[i].count || data_word(SAVED_BLOCKS[i].count)) &&
             !CF(crt_fread, SAVED_BLOCKS[i].address, block_size(i), 1, stream))
@@ -281,7 +281,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
         set_data_word(EVENT_MUSIC_ON, events);
         set_data_word(SOUND_EFFECTS_ON, effects);
         if (!events || !background || !effects)
-            CF(sound_driver_command, SOUND_NEXT_TRACK);
+            c_sound_driver_command(SOUND_NEXT_TRACK);
     }
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
@@ -360,10 +360,10 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
                 text_clear(text);
                 append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * local_byte(U(HEADER_READ - (DIFFICULTY - GAME_HEADER))))));
                 append_space(text);
-                CF(crt_strcpy, name, local_address(U(PLAYERS_READ - nation * PLAYER_SIZE)));
-                while (CF(crt_strlen, name) && text_width_in(name, TINY_FONT, 0) > 100)
-                    WB(SS, U(name + CF(crt_strlen, name) - 1), 0);
-                CF(crt_strcat, text, name);
+                c_crt_strcpy(name, local_address(U(PLAYERS_READ - nation * PLAYER_SIZE)));
+                while (c_crt_strlen(name) && text_width_in(name, TINY_FONT, 0) > 100)
+                    WB(SS, U(name + c_crt_strlen(name) - 1), 0);
+                c_crt_strcat(text, name);
                 append_space(text);
                 append_table_string(text, data_word(LABEL_OF_THE));
                 append_space(text);
@@ -373,7 +373,7 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
                 append_space(text);
                 append_number(text, local_word(U(HEADER_READ - (YEAR - GAME_HEADER))));
             } else {
-                CF(crt_strcpy, text, SAVE_SLOT_EMPTY);
+                c_crt_strcpy(text, SAVE_SLOT_EMPTY);
                 set_data_byte(U(SAVE_SLOT_FILLED + slot), 0);
             }
             CF(message_add_element, message.offset, message.segment, text, SS, U(slot + 1));
@@ -414,7 +414,7 @@ LIFTED_FAR_UNCHECKED(game_save_dialog) /* void (void) */
             uint16_t text = local_address(TEXT);
             CF(save_file_name, text, local_word(SLOT));
             set_local_word(STATUS, CF(game_save_file, text));
-            CF(crt_far_strcpy, MESSAGE_STRINGS, DS, text, SS);
+            c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(SS, text));
             uint16_t section;
             if (local_word(STATUS) == SAVE_OK) {
                 set_local_word(NATION, -1);
@@ -427,7 +427,7 @@ LIFTED_FAR_UNCHECKED(game_save_dialog) /* void (void) */
                 text_clear(text);
                 append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * data_byte(DIFFICULTY))));
                 append_space(text);
-                CF(crt_far_strcat, text, SS, U(PLAYERS + nation * PLAYER_SIZE), DS);
+                c_crt_far_strcat(far_pointer(SS, text), far_pointer(DS, U(PLAYERS + nation * PLAYER_SIZE)));
                 append_space(text);
                 append_table_string(text, data_word(LABEL_OF_THE));
                 append_space(text);
@@ -475,7 +475,7 @@ LIFTED_FAR_UNCHECKED(game_load_dialog) /* int (void) */
             uint16_t name = local_address(NAME);
             CF(save_file_name, name, local_word(SLOT));
             set_local_word(STATUS, CF(game_load_file, name));
-            CF(crt_far_strcpy, MESSAGE_STRINGS, DS, name, SS);
+            c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(SS, name));
             switch (local_word(STATUS)) {
             case LOAD_OK:
                 show_message(GAME_TEXT_FILE, LOAD_GOOD_SECTION);
@@ -540,7 +540,7 @@ LIFTED_FAR_UNCHECKED(file_choose_dialog) /* int (char *file, char *section, char
                 do {
                     index++;
                     if (first <= index && index <= local_int(LAST)) {
-                        CF(crt_strcpy, U(local_address(NAMES) + count * NAME_SIZE), local_address(FOUND_NAME));
+                        c_crt_strcpy(U(local_address(NAMES) + count * NAME_SIZE), local_address(FOUND_NAME));
                         count++;
                     }
                 } while (!CF(crt_dos_findnext, local_address(FOUND)) && count < PER_PAGE);
@@ -581,7 +581,7 @@ LIFTED_FAR_UNCHECKED(file_choose_dialog) /* int (char *file, char *section, char
             set_local_word(MESSAGE, 0);
         } while (local_word(REPEAT));
         if (local_int(CHOICE) >= 0)
-            CF(crt_strcpy, frame_arg(3), U(local_address(NAMES) + local_int(CHOICE) * NAME_SIZE));
+            c_crt_strcpy(frame_arg(3), U(local_address(NAMES) + local_int(CHOICE) * NAME_SIZE));
     }
 end:
     if (local_word(MESSAGE_SEGMENT) | local_word(MESSAGE))

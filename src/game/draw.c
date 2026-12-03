@@ -11,7 +11,7 @@
  * The assembly routines' unusual register conventions are documented at each entry. */
 #include "game.h"
 #include "hd.h"
-#include "lift.h"
+#include "native.h"
 
 #include <string.h>
 
@@ -19,11 +19,17 @@
 
 Surface surface_record(uint16_t segment, uint16_t offset)
 {
+    return surface_words(RW(segment, offset), RW(segment, (uint16_t)(offset + 2)), RW(segment, (uint16_t)(offset + 4)),
+                         RW(segment, (uint16_t)(offset + 6)));
+}
+
+Surface surface_words(uint16_t height, uint16_t width, uint16_t offset, uint16_t segment)
+{
     Surface surface;
-    surface.height = (int16_t)RW(segment, offset);
-    surface.width = (int16_t)RW(segment, (uint16_t)(offset + 2));
-    surface.offset = RW(segment, (uint16_t)(offset + 4));
-    surface.segment = RW(segment, (uint16_t)(offset + 6));
+    surface.height = (int16_t)height;
+    surface.width = (int16_t)width;
+    surface.offset = offset;
+    surface.segment = segment;
     surface.host = NULL;
     surface.stride = surface.width;
     if (surface.segment == HOST_SEGMENT) {
@@ -117,9 +123,6 @@ static void host_blit(const Surface *to, int to_x, int to_y, const Surface *from
         }
 }
 
-/* A surface record passed by value: stack argument n onwards. */
-static Surface surface_argument(int n) { return surface_record(SS, (uint16_t)(SP + 4 + 2 * n)); }
-
 static int surface_has_pixels(const Surface *surface) { return (surface->segment | surface->offset) != 0; }
 static int is_host(const Surface *surface);
 
@@ -204,18 +207,18 @@ static int surface_clip(const Surface *surface, int16_t *x, int16_t *y, int16_t 
     return *width <= 0 || *height <= 0;
 }
 
-LIFTED_FAR_POPPING(surface_clip_rectangle, 4) /* int (int *x in AX, int *y in DX, Surface *surface in BX,
-                                                 int *height, int *width) */
+/* (the near pointers: to the coordinates, changed in place, and to the surface record) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_clip_rectangle_native(uint16_t x_at, uint16_t y_at, uint16_t surface_at, uint16_t height_at, uint16_t width_at)
 {
-    Surface surface = surface_record(DS, BX);
-    uint16_t x_at = AX, y_at = DX, height_at = arg_far(0), width_at = arg_far(1);
+    Surface surface = surface_record(DS, surface_at);
     int16_t x = (int16_t)data_word(x_at), y = (int16_t)data_word(y_at);
     int16_t width = (int16_t)data_word(width_at), height = (int16_t)data_word(height_at);
-    AX = (uint16_t)surface_clip(&surface, &x, &y, &width, &height);
+    uint16_t nothing_left = (uint16_t)surface_clip(&surface, &x, &y, &width, &height);
     set_data_word(x_at, (uint16_t)x);
     set_data_word(y_at, (uint16_t)y);
     set_data_word(width_at, (uint16_t)width);
     set_data_word(height_at, (uint16_t)height);
+    return nothing_left;
 }
 
 /* ---- rectangles ---- */
@@ -243,23 +246,21 @@ static uint16_t draw_fill_rectangle(const Surface *surface, int16_t x, int16_t y
     return 1;
 }
 
-LIFTED_FAR_POPPING(fill_rectangle, 12) /* int (int x in AX, int y in DX, int width in BX, char colour,
-                                          int height, Surface) */
+/* (colour: a char) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t fill_rectangle_native(int16_t x, int16_t y, int16_t width, uint16_t colour, int16_t height, Surface surface)
 {
-    Surface surface = surface_argument(2);
-    int16_t height = (int16_t)arg_far(1);
-    /* (enter 8: the result variable at bp - 8 is not set when nothing is left) */
-    AX = draw_fill_rectangle(&surface, (int16_t)AX, (int16_t)DX, (int16_t)BX, &height, (uint8_t)arg_far(0),
-                             RW(SS, (uint16_t)(SP - 10)));
-    set_arg_far(1, (uint16_t)height);
+    /* (enter 8: the result variable at bp - 8, in the stack below the call's frame, is not set
+       when nothing is left) */
+    uint16_t result = draw_fill_rectangle(&surface, x, y, width, &height, (uint8_t)colour, RW(SS, (uint16_t)(SP - 10)));
+    set_arg_far(1, (uint16_t)height);   /* (the clipped height in its argument, as the original) */
+    return result;
 }
 
-LIFTED_FAR_POPPING(surface_fill, 8) /* int (char colour in AX, Surface) */
+NATIVE_FAR_POPPING(AX) uint16_t surface_fill_native(uint8_t colour, Surface surface)
 {
-    Surface surface = surface_argument(0);
     int16_t height = surface.height;
     /* (fill_rectangle's frame starts 20 bytes below this one's) */
-    AX = draw_fill_rectangle(&surface, 0, 0, surface.width, &height, (uint8_t)AX, RW(SS, (uint16_t)(SP - 28)));
+    return draw_fill_rectangle(&surface, 0, 0, surface.width, &height, colour, RW(SS, (uint16_t)(SP - 28)));
 }
 
 /* Copies a width x height rectangle from one surface to another, unclipped. Returns 0, copying
@@ -283,19 +284,15 @@ static uint16_t draw_blit(const Surface *to, int16_t to_x, int16_t to_y, const S
     return 1;
 }
 
-LIFTED_FAR_POPPING(surface_blit, 22) /* int (int from_x in AX, int from_y in DX, int to_x in BX, int height,
-                                        int width, int to_y, Surface to, Surface from) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_blit_native(int16_t from_x, int16_t from_y, int16_t to_x, uint16_t height, uint16_t width, int16_t to_y, Surface to, Surface from)
 {
-    Surface to = surface_argument(3), from = surface_argument(7);
-    AX = draw_blit(&to, (int16_t)BX, (int16_t)arg_far(2), &from, (int16_t)AX, (int16_t)DX, arg_far(1), arg_far(0));
+    return draw_blit(&to, to_x, to_y, &from, from_x, from_y, width, height);
 }
 
 /* The same place in both. */
-LIFTED_FAR_POPPING(surface_copy_rectangle, 18) /* int (int x in AX, int y in DX, int width in BX, int height,
-                                                  Surface to, Surface from) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_copy_rectangle_native(int16_t x, int16_t y, uint16_t width, uint16_t height, Surface to, Surface from)
 {
-    Surface to = surface_argument(1), from = surface_argument(5);
-    AX = draw_blit(&to, (int16_t)AX, (int16_t)DX, &from, (int16_t)AX, (int16_t)DX, BX, arg_far(0));
+    return draw_blit(&to, x, y, &from, x, y, width, height);
 }
 
 /* Fills the rectangle with copies of the tile, the tile's origin at (origin_x, origin_y) (the
@@ -338,45 +335,39 @@ static uint16_t draw_blit_tiled(const Surface *to, const Surface *tile, int16_t 
     return (uint16_t)bottom;
 }
 
-LIFTED_FAR(surface_blit_tiled) /* (Surface to, Surface tile, int x, int y, int width, int height, int origin_x,
-                                  int origin_y) */
+NATIVE_FAR uint16_t surface_blit_tiled_native(Surface to, Surface tile, int16_t x, int16_t y, int16_t width, int16_t height, int16_t origin_x, int16_t origin_y)
 {
-    Surface to = surface_argument(0), tile = surface_argument(4);
-    AX = draw_blit_tiled(&to, &tile, (int16_t)arg_far(8), (int16_t)arg_far(9), (int16_t)arg_far(10),
-                         (int16_t)arg_far(11), (int16_t)arg_far(12), (int16_t)arg_far(13));
+    return draw_blit_tiled(&to, &tile, x, y, width, height, origin_x, origin_y);
 }
 
 /* ---- pixels and lines ---- */
 
-LIFTED_FAR(surface_pixel_address) /* char far *(int x in AX, int y in DX, Surface *surface in BX) */
+/* (the surface record's near pointer) */
+NATIVE_FAR_REGISTERS(AX, DX, BX) FarPointer surface_pixel_address_native(int16_t x, int16_t y, uint16_t surface_at)
 {
-    Surface surface = surface_record(DS, BX);
-    uint16_t offset = surface_pixel_offset(&surface, (int16_t)AX, (int16_t)DX);
-    CX = AX;
-    return_long((uint32_t)surface.segment << 16 | offset);
+    Surface surface = surface_record(DS, surface_at);
+    uint16_t offset = surface_pixel_offset(&surface, x, y);
+    CX = (uint16_t)x;   /* (as the original leaves it) */
+    return far_pointer(surface.segment, offset);
 }
 
-LIFTED_FAR_POPPING(surface_set_pixel, 8) /* void (int x in AX, int y in DX, int colour in BX, Surface) */
+/* Returns the colour (the original leaves it in AX). */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_set_pixel_native(int16_t x, int16_t y, uint16_t colour, Surface surface)
 {
-    Surface surface = surface_argument(0);
     if (is_host(&surface)) {
-        host_put(&surface, (int16_t)AX, (int16_t)DX, (uint8_t)BX);
+        host_put(&surface, x, y, (uint8_t)colour);
     } else {
-        *memory_at(surface.segment, surface_pixel_offset(&surface, (int16_t)AX, (int16_t)DX)) = (uint8_t)BX;
-        hd_plain(memory_at(surface.segment, surface_pixel_offset(&surface, (int16_t)AX, (int16_t)DX)), 1);
+        *memory_at(surface.segment, surface_pixel_offset(&surface, x, y)) = (uint8_t)colour;
+        hd_plain(memory_at(surface.segment, surface_pixel_offset(&surface, x, y)), 1);
     }
-    AX = BX;
+    return colour;
 }
 
-LIFTED_FAR_POPPING(surface_get_pixel, 8) /* char (int x in AX, int y in DX, Surface) */
+NATIVE_FAR_POPPING(AX, DX) uint8_t surface_get_pixel_native(int16_t x, int16_t y, Surface surface)
 {
-    Surface surface = surface_argument(0);
-    if (is_host(&surface)) {
-        int16_t x = (int16_t)AX, y = (int16_t)DX;
-        return_byte(host_inside(&surface, x, y) ? *host_pixel(&surface, x, y) : 0);
-        return;
-    }
-    return_byte(*memory_at(surface.segment, surface_pixel_offset(&surface, (int16_t)AX, (int16_t)DX)));
+    if (is_host(&surface))
+        return host_inside(&surface, x, y) ? *host_pixel(&surface, x, y) : 0;
+    return *memory_at(surface.segment, surface_pixel_offset(&surface, x, y));
 }
 
 /* A line of `count` pixels from `offset` (16-bit) in the segment, `step` apart. As loopne after
@@ -433,27 +424,21 @@ static uint16_t draw_vertical_line(const Surface *surface, int16_t x, int16_t to
     return (uint16_t)((start & 0xff00) | colour);
 }
 
-LIFTED_FAR_POPPING(surface_draw_horizontal_line, 10) /* (int left in AX, int right in DX, int y in BX,
-                                                        char colour, Surface) */
+/* (colour: a char) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_draw_horizontal_line_native(int16_t left, int16_t right, int16_t y, uint16_t colour, Surface surface)
 {
-    Surface surface = surface_argument(1);
-    AX = draw_horizontal_line(&surface, (int16_t)AX, (int16_t)DX, (int16_t)BX, (uint8_t)arg_far(0));
+    return draw_horizontal_line(&surface, left, right, y, (uint8_t)colour);
 }
 
-LIFTED_FAR_POPPING(surface_draw_vertical_line, 10) /* (int x in AX, int top in DX, int bottom in BX,
-                                                      char colour, Surface) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_draw_vertical_line_native(int16_t x, int16_t top, int16_t bottom, uint16_t colour, Surface surface)
 {
-    Surface surface = surface_argument(1);
-    AX = draw_vertical_line(&surface, (int16_t)AX, (int16_t)DX, (int16_t)BX, (uint8_t)arg_far(0));
+    return draw_vertical_line(&surface, x, top, bottom, (uint8_t)colour);
 }
 
 /* The corners in either order (the bottom put back in order in its argument). */
-LIFTED_FAR_POPPING(draw_rectangle_outline, 12) /* (int left in AX, int top in DX, int right in BX, char colour,
-                                                  int bottom, Surface) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t draw_rectangle_outline_native(int16_t left, int16_t top, int16_t right, uint16_t colour_word, int16_t bottom, Surface surface)
 {
-    Surface surface = surface_argument(2);
-    int16_t left = (int16_t)AX, top = (int16_t)DX, right = (int16_t)BX, bottom = (int16_t)arg_far(1);
-    uint8_t colour = (uint8_t)arg_far(0);
+    uint8_t colour = (uint8_t)colour_word;
     if (right < left) {
         int16_t swap = left;
         left = right;
@@ -463,12 +448,12 @@ LIFTED_FAR_POPPING(draw_rectangle_outline, 12) /* (int left in AX, int top in DX
         int16_t swap = top;
         top = bottom;
         bottom = swap;
-        set_arg_far(1, (uint16_t)bottom);
+        set_arg_far(1, (uint16_t)bottom);   /* (in the call's frame, as the original) */
     }
     draw_horizontal_line(&surface, left, right, top, colour);
     draw_horizontal_line(&surface, left, right, bottom, colour);
     draw_vertical_line(&surface, left, top, bottom, colour);
-    AX = draw_vertical_line(&surface, right, top, bottom, colour);
+    return draw_vertical_line(&surface, right, top, bottom, colour);
 }
 
 /* ---- sprites (.SS: docs/FORMATS.md) ---- */
@@ -719,21 +704,18 @@ static void draw_sprite(const Surface *surface, FarPointer sheet, uint16_t index
     draw_sprite_at(&drawing, surface, frame.rows, index & 0x8000, x, y, frame.width, frame.height);
 }
 
-LIFTED_FAR_POPPING(sprite_draw, 6) /* void (int index in AX, int x in DX, Surface *surface in BX, int y,
-                                      SpriteSet far *sheet) */
+/* (surface_at: the surface record's near pointer) */
+NATIVE_FAR_POPPING(AX, DX, BX) void sprite_draw_native(uint16_t index, int16_t x, uint16_t surface_at, int16_t y, FarPointer sheet)
 {
-    Surface surface = surface_record(DS, BX);
-    draw_sprite(&surface, arg_far_pointer(1), AX, (int16_t)DX, (int16_t)arg_far(0), 0, 0, 0);
-    return_nothing();
+    Surface surface = surface_record(DS, surface_at);
+    draw_sprite(&surface, sheet, index, x, y, 0, 0, 0);
 }
 
-/* A sprite's shape in one colour. */
-LIFTED_FAR_POPPING(sprite_draw_silhouette, 8) /* void (int index in AX, int x in DX, Surface *surface in BX,
-                                                 char colour, int y, SpriteSet far *sheet) */
+/* A sprite's shape in one colour (a char). */
+NATIVE_FAR_POPPING(AX, DX, BX) void sprite_draw_silhouette_native(uint16_t index, int16_t x, uint16_t surface_at, uint16_t colour, int16_t y, FarPointer sheet)
 {
-    Surface surface = surface_record(DS, BX);
-    draw_sprite(&surface, arg_far_pointer(2), AX, (int16_t)DX, (int16_t)arg_far(1), 1, (uint8_t)arg_far(0), 0);
-    return_nothing();
+    Surface surface = surface_record(DS, surface_at);
+    draw_sprite(&surface, sheet, index, x, y, 1, (uint8_t)colour, 0);
 }
 
 /* The sprite scaled to `scale` percent (at most 100: pixels are left out), centred on x with its
@@ -772,49 +754,39 @@ static int16_t draw_sprite_scaled(const Surface *surface, FarPointer sheet, uint
     return y;
 }
 
-LIFTED_FAR_POPPING(sprite_draw_scaled, 8) /* void (int index in AX, int x in DX, Surface *surface in BX,
-                                             int scale, int y, SpriteSet far *sheet) */
+/* (the top row in the y argument, in the call's frame, as the original keeps it) */
+NATIVE_FAR_POPPING(AX, DX, BX) void sprite_draw_scaled_native(uint16_t index, int16_t x, uint16_t surface_at, int16_t scale, int16_t y, FarPointer sheet)
 {
-    Surface surface = surface_record(DS, BX);
-    set_arg_far(1, (uint16_t)draw_sprite_scaled(&surface, arg_far_pointer(2), AX, (int16_t)DX, (int16_t)arg_far(1),
-                                                (int16_t)arg_far(0), 0));
-    return_nothing();
+    Surface surface = surface_record(DS, surface_at);
+    set_arg_far(1, (uint16_t)draw_sprite_scaled(&surface, sheet, index, x, y, scale, 0));
 }
 
 /* The same two drawn behind what is on the surface: only over its pixels of colour 0 (segments
  * 0d99 and 0dba). */
-LIFTED_FAR_POPPING(sprite_draw_behind, 6) /* void (int index in AX, int x in DX, Surface *surface in BX, int y,
-                                             SpriteSet far *sheet) */
+NATIVE_FAR_POPPING(AX, DX, BX) void sprite_draw_behind_native(uint16_t index, int16_t x, uint16_t surface_at, int16_t y, FarPointer sheet)
 {
-    Surface surface = surface_record(DS, BX);
-    draw_sprite(&surface, arg_far_pointer(1), AX, (int16_t)DX, (int16_t)arg_far(0), 0, 0, 1);
-    return_nothing();
+    Surface surface = surface_record(DS, surface_at);
+    draw_sprite(&surface, sheet, index, x, y, 0, 0, 1);
 }
 
-LIFTED_FAR_POPPING(sprite_draw_scaled_behind, 8) /* void (int index in AX, int x in DX, Surface *surface in BX,
-                                                    int scale, int y, SpriteSet far *sheet) */
+NATIVE_FAR_POPPING(AX, DX, BX) void sprite_draw_scaled_behind_native(uint16_t index, int16_t x, uint16_t surface_at, int16_t scale, int16_t y, FarPointer sheet)
 {
-    Surface surface = surface_record(DS, BX);
-    set_arg_far(1, (uint16_t)draw_sprite_scaled(&surface, arg_far_pointer(2), AX, (int16_t)DX, (int16_t)arg_far(1),
-                                                (int16_t)arg_far(0), 1));
-    return_nothing();
+    Surface surface = surface_record(DS, surface_at);
+    set_arg_far(1, (uint16_t)draw_sprite_scaled(&surface, sheet, index, x, y, scale, 1));
 }
 
 /* The rectangle a sprite scaled to `scale` percent covers, centred on x with its bottom row at y
- * (as sprite_draw_scaled places it): x, y, width and height into the record (+4 to +10). */
-LIFTED_FAR_POPPING(sprite_scaled_rectangle, 10) /* void (int index in AX, int x in DX, int y in BX,
-                                                   Rectangle far *rectangle, int scale, SpriteSet far *sheet) */
+ * (as sprite_draw_scaled places it): x, y, width and height into the record (+4 to +10). Returns
+ * the top row; the registers left as the original leaves them (DX, CX, BX, ES, DS). */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t sprite_scaled_rectangle_native(uint16_t index, int16_t x, int16_t y, FarPointer rectangle, uint16_t scale, FarPointer sheet)
 {
     PUSH(BP);
     BP = SP;
-    PUSH(BX);
-    PUSH(DX);
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
     PUSH(DI);
     PUSH(SI);
-    int16_t x = (int16_t)DX, y = (int16_t)BX;
-    FarPointer sheet = arg_far_pointer(3), rectangle = arg_far_pointer(0);
-    uint16_t scale = arg_far(2);
-    uint16_t record = (uint16_t)(AX * SPRITE_FRAME_SIZE + sheet.offset + SPRITE_FRAMES);
+    uint16_t record = (uint16_t)(index * SPRITE_FRAME_SIZE + sheet.offset + SPRITE_FRAMES);
     /* (the products' high words dropped, as the original's) */
     uint16_t width = (uint16_t)((uint16_t)(RW(sheet.segment, (uint16_t)(record + SPRITE_FRAME_WIDTH)) * scale) + 50);
     width /= 100;
@@ -823,8 +795,8 @@ LIFTED_FAR_POPPING(sprite_scaled_rectangle, 10) /* void (int index in AX, int x 
     uint16_t height = product / 100;
     set_far_word(rectangle, 10, height);
     set_far_word(rectangle, 4, (uint16_t)(x - (int16_t)(width >> 1)));
-    AX = (uint16_t)(y - height + 1);
-    set_far_word(rectangle, 6, AX);
+    uint16_t top = (uint16_t)(y - height + 1);
+    set_far_word(rectangle, 6, top);
     DX = product % 100;
     CX = 100;
     BX = rectangle.offset;
@@ -834,6 +806,7 @@ LIFTED_FAR_POPPING(sprite_scaled_rectangle, 10) /* void (int index in AX, int x 
     DI = POP();
     SP = BP;
     BP = POP();
+    return top;
 }
 
 /* ---- terrain tiles (TERRAIN.SS in memory: 16x16 pixels a tile, 256 bytes each) ---- */
@@ -848,10 +821,11 @@ static uint16_t terrain_tile_index(uint16_t sprite)
     return sprite;
 }
 
-LIFTED_FAR(terrain_tile_sheet_index) /* int (int sprite) */
+NATIVE_FAR uint16_t terrain_tile_sheet_index_native(uint16_t sprite)
 {
-    AX = terrain_tile_index(arg_far(0));
-    set_arg_far(0, AX);     /* (in its argument) */
+    uint16_t index = terrain_tile_index(sprite);
+    set_arg_far(0, index);  /* (in its argument, in the call's frame, as the original) */
+    return index;
 }
 
 /* A tile drawn at zoom (0 full size, each level half the size, sampling the middle of each
@@ -922,33 +896,40 @@ static void draw_terrain_tile(FarPointer sheet, uint16_t tile, uint16_t surface_
     } while (--rows);
 }
 
-/* (Surface *surface is a near pointer; the tile number goes through terrain_tile_sheet_index,
- * in the argument) */
-static void lifted_terrain_tile(int scaled, int behind)
+/* (surface_at: the surface record's near pointer; the tile number goes through
+ * terrain_tile_sheet_index, in the argument; the scaled ones move x and y in theirs: in the call's
+ * frame, as the original) */
+static void terrain_tile(FarPointer sheet, uint16_t sprite, uint16_t surface_at, int16_t x, int16_t y, int scaled,
+                         uint16_t zoom, int behind)
 {
-    uint16_t tile = terrain_tile_index(arg_far(2));
+    uint16_t tile = terrain_tile_index(sprite);
     set_arg_far(2, tile);
-    int16_t x = (int16_t)arg_far(4), y = (int16_t)arg_far(5);
-    draw_terrain_tile(arg_far_pointer(0), tile, arg_far(3), &x, &y, scaled, scaled ? (uint8_t)arg_far(6) : 0,
-                      behind);
+    draw_terrain_tile(sheet, tile, surface_at, &x, &y, scaled, (uint8_t)zoom, behind);
     if (scaled) {
         set_arg_far(4, (uint16_t)x);
         set_arg_far(5, (uint16_t)y);
     }
-    return_nothing();
 }
 
-LIFTED_FAR(terrain_tile_draw) /* (SpriteSet far *sheet, int tile, Surface *, int x, int y) */
+NATIVE_FAR void terrain_tile_draw_native(FarPointer sheet, uint16_t tile, uint16_t surface_at, int16_t x, int16_t y)
 {
-    lifted_terrain_tile(0, 0);
+    terrain_tile(sheet, tile, surface_at, x, y, 0, 0, 0);
 }
 
-LIFTED_FAR(terrain_tile_draw_behind) { lifted_terrain_tile(0, 1); }
-LIFTED_FAR(terrain_tile_draw_scaled) /* (SpriteSet far *sheet, int tile, Surface *, int x, int y, int zoom) */
+NATIVE_FAR void terrain_tile_draw_behind_native(FarPointer sheet, uint16_t tile, uint16_t surface_at, int16_t x, int16_t y)
 {
-    lifted_terrain_tile(1, 0);
+    terrain_tile(sheet, tile, surface_at, x, y, 0, 0, 1);
 }
-LIFTED_FAR(terrain_tile_draw_scaled_behind) { lifted_terrain_tile(1, 1); }
+
+NATIVE_FAR void terrain_tile_draw_scaled_native(FarPointer sheet, uint16_t tile, uint16_t surface_at, int16_t x, int16_t y, uint16_t zoom)
+{
+    terrain_tile(sheet, tile, surface_at, x, y, 1, zoom, 0);
+}
+
+NATIVE_FAR void terrain_tile_draw_scaled_behind_native(FarPointer sheet, uint16_t tile, uint16_t surface_at, int16_t x, int16_t y, uint16_t zoom)
+{
+    terrain_tile(sheet, tile, surface_at, x, y, 1, zoom, 1);
+}
 
 /* ---- text (.FF fonts: docs/FORMATS.md) ---- */
 
@@ -958,15 +939,15 @@ enum {
     FONT_GLYPHS = 0x82,     /* the offsets (in the font's segment) of their glyphs */
 };
 
-LIFTED_FAR_POPPING(font_set_colors, 2) /* (char background in AX, char text in DX, char 2 in BX, char 3) */
+/* The colours (chars) of a glyph's pixel values 0 to 3. Returns what the original leaves in AX. */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t font_set_colors_native(uint16_t background, uint16_t text, uint16_t colour2, uint16_t colour3)
 {
-    uint16_t stacked = arg_far(0);
-    set_data_byte(FONT_COLORS, (uint8_t)AX);
-    set_data_byte(FONT_COLORS + 1, (uint8_t)DX);
-    set_data_byte(FONT_COLORS + 2, (uint8_t)BX);
-    set_data_byte(FONT_COLORS + 3, (uint8_t)stacked);
-    CX = AX;
-    AX = (uint16_t)((BX & 0xff00) | (stacked & 0xff));
+    set_data_byte(FONT_COLORS, (uint8_t)background);
+    set_data_byte(FONT_COLORS + 1, (uint8_t)text);
+    set_data_byte(FONT_COLORS + 2, (uint8_t)colour2);
+    set_data_byte(FONT_COLORS + 3, (uint8_t)colour3);
+    CX = background;    /* (as the original leaves it) */
+    return (uint16_t)((colour2 & 0xff00) | (colour3 & 0xff));
 }
 
 /* Draws the string with its top left at (x, y), `spacing` pixels between the characters, until
@@ -1065,11 +1046,11 @@ static uint16_t draw_text(const Surface *surface, FarPointer string, FarPointer 
     return (uint16_t)(x + (uint16_t)(position - start));
 }
 
-LIFTED_FAR_POPPING(font_draw_text, 10) /* int (int x in AX, int y in DX, Surface *surface in BX, int spacing,
-                                          char far *string, Font far *font) */
+/* (surface_at: the surface record's near pointer) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t font_draw_text_native(int16_t x, int16_t y, uint16_t surface_at, uint16_t spacing, FarPointer string, FarPointer font)
 {
-    Surface surface = surface_record(DS, BX);
-    AX = draw_text(&surface, arg_far_pointer(1), arg_far_pointer(3), (int16_t)AX, (int16_t)DX, arg_far(0));
+    Surface surface = surface_record(DS, surface_at);
+    return draw_text(&surface, string, font, x, y, spacing);
 }
 
 /* ---- the VGA ---- */
@@ -1077,16 +1058,11 @@ LIFTED_FAR_POPPING(font_draw_text, 10) /* int (int x in AX, int y in DX, Surface
 enum { VGA_SEGMENT = 0xa000, VGA_WIDTH = 320 };
 
 /* Copies a rectangle of the surface to the VGA memory (mode 13h: 320 bytes a row). */
-LIFTED_FAR(surface_copy_to_vga) /* (Surface far *surface, int x, int y, int to_x, int to_y, int width,
-                                   int height) */
+NATIVE_FAR void surface_copy_to_vga_native(FarPointer record, uint16_t x, uint16_t y, uint16_t to_x, uint16_t to_y, uint16_t width, uint16_t height)
 {
-    FarPointer record = arg_far_pointer(0);
     Surface surface = surface_record(record.segment, record.offset);
-    uint16_t x = arg_far(2), y = arg_far(3), to_x = arg_far(4), to_y = arg_far(5);
-    uint16_t width = arg_far(6), height = arg_far(7);
     if (is_host(&surface)) {
         wide_show(&surface, (int16_t)x, (int16_t)y, (int16_t)to_x, (int16_t)to_y, (int16_t)width, (int16_t)height);
-        return_nothing();
         return;
     }
     uint32_t first_row = (uint32_t)y * (uint16_t)surface.width;
@@ -1112,5 +1088,4 @@ LIFTED_FAR(surface_copy_to_vga) /* (Surface far *surface, int x, int y, int to_x
             cursor_advance(&source, (uint16_t)(width + source_skip));
         destination.offset = (uint16_t)(destination.offset + width + destination_skip);
     }
-    return_nothing();
 }

@@ -75,7 +75,7 @@ static inline int16_t text_width_in(uint16_t text, uint16_t font, uint16_t spaci
 static inline void append_far_table_string(uint16_t text, uint16_t index)
 {
     CF(string_table_entry_far, index);
-    CF(crt_far_strcat, text, SS, AX, DX);
+    c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
 }
 
 #endif

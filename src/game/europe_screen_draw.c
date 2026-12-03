@@ -137,18 +137,10 @@ LIFTED_FAR(europe_screen_describe_goods) /* void (int cargo) */
     int16_t centre = (int16_t)(cargo * 0x13 + 0xa);
     int16_t width = (int16_t)(tiny_text_width_of(text) + 1);
     int16_t left = (int16_t)c_clamp((uint16_t)(centre - (width >> 1)), 0, (uint16_t)(0x131 - width));
-    AX = (uint16_t)left;
-    DX = 0xc1;
-    BX = (uint16_t)width;
-    call_far_function_popping(fill_rectangle, 6, 0, 7, SURFACE_ARGS(SCREEN_SURFACE));
-    AX = 0xffff;
-    DX = BX = 0xf;
-    call_far_function_popping(font_set_colors, 1, 0xf);
+    c_fill_rectangle(left, 0xc1, width, 0, 7, surface_record(DS, SCREEN_SURFACE));
+    c_font_set_colors(0xffff, 0xf, 0xf, 0xf);
     FarPointer font = data_far_pointer(TINY_FONT);
-    AX = (uint16_t)(left + 1);
-    DX = 0xc2;
-    BX = SCREEN_SURFACE;
-    call_far_function_popping(font_draw_text, 5, 0, text, SS, font.offset, font.segment);
+    c_font_draw_text((uint16_t)(left + 1), 0xc2, SCREEN_SURFACE, 0, far_pointer(SS, text), font);
     SP = saved;
 }
 
@@ -161,16 +153,16 @@ LIFTED_NEAR(europe_screen_show_title) /* void (int kind) */
     uint16_t number = stack_reserve(0x14);
     int16_t nation = europe_nation();
     call_far_function(string_table_entry_far, 1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
-    call_far_function(crt_far_strcpy, 4, text, SS, AX, DX);
+    c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
     call_far_function(text_append_comma, 1, text);
     call_far_function(string_table_entry_far, 1, data_word((uint16_t)(COUNTRY_NAMES + 2 * nation)));
-    call_far_function(crt_far_strcat, 4, text, SS, AX, DX);
+    c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
     call_far_function(text_append_full_stop, 1, text);
     call_far_function(string_table_entry_far, 1, data_word((uint16_t)(SEASON_NAMES + 2 * data_word(SEASON))));
-    call_far_function(crt_far_strcat, 4, text, SS, AX, DX);
+    c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
     call_far_function(text_append_comma, 1, text);
-    call_far_function(crt_itoa, 3, data_word(YEAR), number, 10);
-    call_far_function(crt_strcat, 2, text, number);
+    c_crt_itoa(data_word(YEAR), number, 10);
+    c_crt_strcat(text, number);
     call_far_function(text_append_full_stop, 1, text);
     call_far_function(text_append_table_string, 2, text, data_word(LABEL_TITLE_TAX));
     call_far_function(text_append_number, 3, text, SS,
@@ -199,11 +191,11 @@ LIFTED_NEAR(europe_screen_draw_market) /* void (int show) */
         draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(cargo + 0x17),
                        (int16_t)(x - (icon_width((int16_t)(cargo + 0x17)) >> 1) + 9), y);
         set_data_byte(text, 0);
-        call_far_function(crt_itoa, 3, call_far_function(european_market_sell_price, 1, (uint16_t)cargo), number, 10);
-        call_far_function(crt_strcat, 2, text, number);
-        call_far_function(crt_strcat, 2, text, EUROPE_PRICE_SEPARATOR);
-        call_far_function(crt_itoa, 3, call_far_function(european_market_buy_price, 1, (uint16_t)cargo), number, 10);
-        call_far_function(crt_strcat, 2, text, number);
+        c_crt_itoa(call_far_function(european_market_sell_price, 1, (uint16_t)cargo), number, 10);
+        c_crt_strcat(text, number);
+        c_crt_strcat(text, EUROPE_PRICE_SEPARATOR);
+        c_crt_itoa(call_far_function(european_market_buy_price, 1, (uint16_t)cargo), number, 10);
+        c_crt_strcat(text, number);
         int16_t width = (int16_t)(tiny_text_width_of(text) + 1);
         call_far_function(tiny_text_draw_colored, 5, text, SS, (uint16_t)(x - (width >> 1) + 9), 0xc2, 0x2f);
         if (call_far_function(european_market_boycotted, 1, (uint16_t)cargo))
@@ -308,11 +300,7 @@ LIFTED_FAR(europe_screen_draw_ship) /* void (int unit, int left, int count, int 
         }
     } else if (level < 3) {
         FarPointer sheet = data_far_pointer(ICON_SPRITES);
-        AX = unit_type_byte(unit_byte(unit, UNIT_TYPE), UNIT_TYPE_ICON);
-        DX = (uint16_t)((width >> 1) + x - 1);
-        BX = SCREEN_SURFACE;
-        call_far_function_popping(sprite_draw_scaled, 4, (uint16_t)(100 >> level), (uint16_t)(height + y - 1),
-                                  sheet.offset, sheet.segment);
+        c_sprite_draw_scaled(unit_type_byte(unit_byte(unit, UNIT_TYPE), UNIT_TYPE_ICON), (uint16_t)((width >> 1) + x - 1), SCREEN_SURFACE, (uint16_t)(100 >> level), (uint16_t)(height + y - 1), sheet);
     }
     if (colour >= 0 && level < 3)
         outline_rectangle((int16_t)(x - 1), (int16_t)(y - 1), (int16_t)(x + width), (int16_t)(height + y), (uint8_t)colour);
@@ -436,7 +424,7 @@ LIFTED_FAR(europe_screen_draw_outbound_ships) /* void (int show) */
     call_far_function(text_append_table_string, 2, text, data_word(LABEL_BOUND_FOR));
     call_far_function(tiny_text_draw_centered, 6, text, SS, 0x48, 0x46, 0x78, 0x45);
     set_data_byte(text, 0);
-    call_far_function(crt_strcat, 2, text, (uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_COUNTRY_NAME));
+    c_crt_strcat(text, (uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_COUNTRY_NAME));
     FarPointer font = data_far_pointer(TINY_FONT);
     call_far_function(tiny_text_draw_centered, 6, text, SS, 0x48, 0x46, (uint16_t)(far_byte(font, 0) + 0x79), 0x45);
     draw_ship_rows(EUROPE_OUTBOUND_POSITION, EUROPE_OUTBOUND_POSITION_2, 0x49, counter);
@@ -455,7 +443,7 @@ LIFTED_FAR(europe_screen_draw_inbound_ships) /* void (int show) */
     uint16_t counter = stack_reserve(2);
     restore_background(1, 0x76, 0x46, 0x33);
     call_far_function(string_table_entry_far, 1, data_word(LABEL_EXPECTED_SOON));
-    call_far_function(crt_far_strcpy, 4, text, SS, AX, DX);
+    c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
     call_far_function(tiny_text_draw_centered, 6, text, SS, 1, 0x46, 0x78, 0x45);
     draw_ship_rows(EUROPE_INBOUND_POSITION, EUROPE_INBOUND_POSITION_2, 2, counter);
     if (show)
@@ -604,33 +592,18 @@ LIFTED_NEAR(europe_screen_draw_button) /* int (int label, int x, int y, int flag
             height = (int16_t)RW(SS, (uint16_t)(locals + 4));
     int16_t text_x = (int16_t)(((width - text_width) >> 1) + x), text_y = (int16_t)(y + 2);
     if (!(flags & 2)) {
-        AX = (uint16_t)x;
-        DX = (uint16_t)(width + x - 1);
-        BX = (uint16_t)(height + y - 1);
-        call_far_function_popping(surface_draw_horizontal_line, 5, dark, SURFACE_ARGS(SCREEN_SURFACE));
-        AX = (uint16_t)(width + x - 1);
-        DX = (uint16_t)y;
-        BX = (uint16_t)(height + y - 1);
-        call_far_function_popping(surface_draw_vertical_line, 5, dark, SURFACE_ARGS(SCREEN_SURFACE));
-        AX = (uint16_t)x;
-        DX = (uint16_t)(width + x - 1);
-        BX = (uint16_t)y;
-        call_far_function_popping(surface_draw_horizontal_line, 5, light, SURFACE_ARGS(SCREEN_SURFACE));
-        AX = (uint16_t)x;
-        DX = (uint16_t)y;
-        BX = (uint16_t)(height + y - 1);
-        call_far_function_popping(surface_draw_vertical_line, 5, light, SURFACE_ARGS(SCREEN_SURFACE));
+        c_surface_draw_horizontal_line(x, (uint16_t)(width + x - 1), (uint16_t)(height + y - 1), dark, surface_record(DS, SCREEN_SURFACE));
+        c_surface_draw_vertical_line((uint16_t)(width + x - 1), y, (uint16_t)(height + y - 1), dark, surface_record(DS, SCREEN_SURFACE));
+        c_surface_draw_horizontal_line(x, (uint16_t)(width + x - 1), y, light, surface_record(DS, SCREEN_SURFACE));
+        c_surface_draw_vertical_line(x, y, (uint16_t)(height + y - 1), light, surface_record(DS, SCREEN_SURFACE));
         if (fill >= 0) {
-            AX = (uint16_t)(x + 1);
-            DX = (uint16_t)(y + 1);
-            BX = (uint16_t)(width - 2);
-            call_far_function_popping(fill_rectangle, 6, (uint8_t)fill, (uint16_t)(height - 2), SURFACE_ARGS(SCREEN_SURFACE));
+            c_fill_rectangle((uint16_t)(x + 1), (uint16_t)(y + 1), (uint16_t)(width - 2), (uint8_t)fill, (uint16_t)(height - 2), surface_record(DS, SCREEN_SURFACE));
         }
     }
     call_far_function(string_table_entry_far, 1, label);
-    call_far_function(crt_far_strcpy, 4, text, SS, AX, DX);
-    if (call_far_function(crt_strlen, 1, text))
-        call_far_function(crt_strcpy, 2, rest, (uint16_t)(text + 1));
+    c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
+    if (c_crt_strlen(text))
+        c_crt_strcpy(rest, (uint16_t)(text + 1));
     else
         set_data_byte(rest, 0);
     set_data_byte((uint16_t)(text + 1), 0);

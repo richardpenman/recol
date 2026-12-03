@@ -75,8 +75,7 @@ static uint32_t largest_dos_block(void)
 
 static uint32_t largest_upper_block(void)
 {
-    call_far_function(xms_largest_upper_block, 0);
-    return result_long();
+    return c_xms_largest_upper_block();
 }
 
 /* ---- memory ---- */
@@ -126,8 +125,8 @@ LIFTED_FAR_POPPING(memory_allocate_named, 4) /* void far *(long size in DX:AX, c
         AX = (uint16_t)size;
         DX = (uint16_t)(size >> 16);
         if ((int32_t)upper_free >= (int32_t)size) {
-            call_far_function(xms_allocate_upper_block, 2, AX, DX);
-            block = result_long();
+            FarPointer upper = c_xms_allocate_upper_block(size);
+            block = (uint32_t)upper.segment << 16 | upper.offset;
             DX = (uint16_t)(DX | AX);
             if (block) {
                 uint32_t left = largest_upper_block();
@@ -162,7 +161,7 @@ LIFTED_FAR_POPPING(memory_free, 4) /* int (void far *block) */
     uint16_t offset = arg_far(0), segment = arg_far(1);
     uint16_t result;
     if (segment >= UPPER_MEMORY_SEGMENT) {
-        result = call_far_function(xms_free_upper_block, 2, offset, segment);
+        result = c_xms_free_upper_block(far_pointer(segment, offset));
     } else {
         ES = segment;
         AX = (uint16_t)(0x4900 | (offset & 0xff));
@@ -349,11 +348,7 @@ static uint16_t area_argument_at(uint16_t entry_sp, int n) { return (uint16_t)(e
 static uint16_t area_argument(uint16_t entry_sp, int n) { return RW(SS, area_argument_at(entry_sp, n)); }
 static uint16_t clip_area(uint16_t entry_sp, uint16_t surface)
 {
-    AX = area_argument_at(entry_sp, AREA_X);
-    DX = area_argument_at(entry_sp, AREA_Y);
-    BX = surface;
-    return call_far_function_popping(surface_clip_rectangle, 2, area_argument_at(entry_sp, AREA_HEIGHT),
-                                     area_argument_at(entry_sp, AREA_WIDTH));
+    return c_surface_clip_rectangle(area_argument_at(entry_sp, AREA_X), area_argument_at(entry_sp, AREA_Y), surface, area_argument_at(entry_sp, AREA_HEIGHT), area_argument_at(entry_sp, AREA_WIDTH));
 }
 
 /* Saves a rectangle of the surface at BX (clipped) to be put back by surface_restore_area: with
@@ -373,15 +368,7 @@ LIFTED_FAR_POPPING(surface_save_area, 8) /* int (int how in AX, Surface *surface
         BX = PRESERVED_SURFACE;
         call_far_function_popping(surface_allocate_named, 1, PRESERVED_SURFACE_NAME);
         if (data_word(PRESERVED_SURFACE + SURFACE_PIXELS) | data_word(PRESERVED_SURFACE + SURFACE_PIXELS + 2)) {
-            AX = area_argument(entry, AREA_X);
-            DX = area_argument(entry, AREA_Y);
-            BX = 0;
-            call_far_function_popping(surface_blit, 11, area_argument(entry, AREA_HEIGHT),
-                                      area_argument(entry, AREA_WIDTH), 0, data_word(PRESERVED_SURFACE),
-                                      data_word(PRESERVED_SURFACE + 2), data_word(PRESERVED_SURFACE + 4),
-                                      data_word(PRESERVED_SURFACE + 6), data_word(surface),
-                                      data_word((uint16_t)(surface + 2)), data_word((uint16_t)(surface + 4)),
-                                      data_word((uint16_t)(surface + 6)));
+            c_surface_blit(area_argument(entry, AREA_X), area_argument(entry, AREA_Y), 0, area_argument(entry, AREA_HEIGHT), area_argument(entry, AREA_WIDTH), 0, surface_record(DS, PRESERVED_SURFACE), surface_record(DS, surface));
             result = 0xffff;
             goto done;
         }
@@ -423,15 +410,7 @@ LIFTED_FAR_POPPING(surface_restore_area, 8) /* int (int how in AX, Surface *surf
     } else if (how != -1) {
         result = (uint16_t)(how + 1);
     } else {
-        AX = 0;
-        DX = 0;
-        BX = area_argument(entry, AREA_X);
-        result = call_far_function_popping(surface_blit, 11, area_argument(entry, AREA_HEIGHT),
-                                           area_argument(entry, AREA_WIDTH), area_argument(entry, AREA_Y),
-                                           data_word(surface), data_word((uint16_t)(surface + 2)),
-                                           data_word((uint16_t)(surface + 4)), data_word((uint16_t)(surface + 6)),
-                                           data_word(PRESERVED_SURFACE), data_word(PRESERVED_SURFACE + 2),
-                                           data_word(PRESERVED_SURFACE + 4), data_word(PRESERVED_SURFACE + 6));
+        result = c_surface_blit(0, 0, area_argument(entry, AREA_X), area_argument(entry, AREA_HEIGHT), area_argument(entry, AREA_WIDTH), area_argument(entry, AREA_Y), surface_record(DS, surface), surface_record(DS, PRESERVED_SURFACE));
         if (!data_word(PRESERVED_SURFACE_KEPT)) {
             BX = PRESERVED_SURFACE;
             result = call_far_function(surface_free, 0);

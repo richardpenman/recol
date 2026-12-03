@@ -34,7 +34,7 @@ LIFTED_FAR_UNCHECKED(report_labor_specialty_detail) /* void (int nation, int spe
     set_local_word(OFF_MAP, 0);
     set_local_word(ON_MAP, 0);
     set_local_word(IN_COLONIES, 0);
-    CF(crt_memset, local_address(PER_COLONY), 0, 0x60);
+    c_crt_memset(local_address(PER_COLONY), 0, 0x60);
     set_local_word(WANTED, specialty == FREE_COLONIST ? NO_SPECIALTY : specialty);
     for (set_local_word(C, 0); local_int(C) < (int16_t)data_word(COLONY_COUNT); local_word_add(C, 1)) {
         CF(colony_select, local_word(C));
@@ -107,7 +107,7 @@ LIFTED_FAR_UNCHECKED(report_labor_specialty_detail) /* void (int nation, int spe
         CF(colony_select, local_word(C));
         if (!array_word(PER_COLONY, local_word(C)))
             continue;
-        CF(crt_strcpy, local_address(TEXT), (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME));
+        c_crt_strcpy(local_address(TEXT), (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME));
         append_colon(local_address(TEXT));
         append_number(local_address(TEXT), array_word(PER_COLONY, local_word(C)));
         draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x61);
@@ -149,7 +149,7 @@ LIFTED_FAR_UNCHECKED(report_labor_advisor) /* void (int nation) */
         draw_table_string_centred(data_word(LABEL_CLICK_TO_ZOOM), 0, 0x140, (uint16_t)(tiny_font_height() + 6), 0x91);
         set_local_word(LEFT, 2);
         set_local_word(TOP, 0x19);
-        CF(crt_memset, local_address(COUNTS), 0, 0x3a);
+        c_crt_memset(local_address(COUNTS), 0, 0x3a);
         for (set_local_word(J, 0); local_int(J) < 0x1d; local_word_add(J, 1)) {
             set_array_word(LEFTS, local_word(J), 0x140);
             set_array_word(TOPS, local_word(J), 0xc8);
