@@ -5,8 +5,9 @@ Each path is a new game (England, the defaults, a fixed seed) to Jamestown at (4
 tests/pack_paths.py founds it, then the cheat mode's Create Unit (Shift-F1, on the view mode's
 cursor; Foreign Unit for the Dutch), Set Human Player (Shift-F5: the Dutch for their moves, then
 the English again) and, in the colony screen, "!" (every building: the fortress, the drydock).
-A unit is chosen from its tile's list (the move mode, a click on the tile, the list's line) and
-moved with the keypad onto the enemy; the battle's odds (shown in the cheat mode), its result and
+A unit is chosen from its tile's list (the move mode, a click on the tile, the list's line; or the
+view mode's cursor moved onto the tile and Activate, A, which works wherever the view is) or is the
+one the game selects, and is moved with the keypad onto the enemy; the battle's odds (shown in the cheat mode), its result and
 what follows are screenshots. Each run must end as its script ends (exit code 0 or 108), take every
 screenshot and reach no call without C nor a failed assertion.
 
@@ -30,6 +31,17 @@ screenshot and reach no call without C nor a failed assertion.
             English frigate beats the Dutch stack (damaged ships limp to Amsterdam); as the Dutch,
             a privateer damages the English frigate (it limps to Jamestown's drydock) and another
             meets a merchantman that eludes it
+  dragoon   the veteran soldier in Jamestown made a dragoon (horses and muskets, the job menu);
+            three Dutch soldiers next to Jamestown attack it at the turn's end (the dragoon
+            defends: they are beaten), the next turn the dragoon attacks the one left (seized)
+  fortified an English soldier in the open given Fortify (F), fortified when next selected (the
+            Dutch computer player's soldiers attack him meanwhile and lose); two turns on a Dutch
+            soldier played by the human attacks him: terrain +50%, fortified +50%
+  sinking   two English frigates, the veteran soldier aboard one; after a turn (the nations'
+            ships counted again: more frigates than colonies, so a beaten one is sunk) a Dutch
+            frigate attacks them: one is sunk with the soldier ("lost to"), the other damaged and
+            sent to London (no drydock); the saved game must hold no English frigate nor soldier
+            left in America
 
 The war of independence's landing of the King's force is tests/pack_paths.py's war.
 
@@ -63,6 +75,7 @@ JAMESTOWN += keys('Escape', 'Escape', wait=3) + keys('s', 's', 's', wait=2) + ke
 # CREATE's lines (Down presses from the first) and CSHIP's
 MILITIA, ARTILLERY, SHIP, ARMED_BRAVES, FOREIGN = 2, 5, 8, 10, 13
 CARAVEL, MERCHANTMAN, PRIVATEER, FRIGATE = 0, 1, 3, 4
+SOLDIER_TYPE, FRIGATE_TYPE = 1, 17      # enum UnitType (src/game/game.h)
 DUTCH = (FOREIGN, 3)
 
 
@@ -135,19 +148,31 @@ def raid_lines():
     return lines
 
 
-def raise_alarm(path, nation, value=100):
-    """In a saved game (src/game/saves.c's blocks), the tribe of `nation` (4 to 11) and its villages
-    alarmed at the English."""
+def saved_game(path):
+    """A saved game's bytes (src/game/saves.c's blocks) and where its records are: (data, the
+    units' offset and count, the villages' offset and count, the tribes' offset)."""
     data = bytearray(open(path, 'rb').read())
     at = data.index(b'\0') + 2 + 2 + 4               # "COLONIZE\0", 0x1a, the version, the map's size
     villages, units, colonies = struct.unpack_from('<HHH', data, at + 0x1a)
     at += 0x8e + 4 * 0x34 + 0x18                     # the header, the players, the nations' views
-    at += colonies * 0xca + units * 0x1c + 4 * 0x13c
+    units_at = at + colonies * 0xca
+    villages_at = units_at + units * 0x1c + 4 * 0x13c
+    return data, units_at, units, villages_at, villages, villages_at + villages * 0x12
+
+
+def saved_units(path):
+    """The units of a saved game: (x, y, type, nation) each."""
+    data, at, count = saved_game(path)[:3]
+    return [(data[u], data[u + 1], data[u + 2], data[u + 3] & 0xf) for u in range(at, at + count * 0x1c, 0x1c)]
+
+
+def raise_alarm(path, nation, value=100):
+    """In a saved game, the tribe of `nation` (4 to 11) and its villages alarmed at the English."""
+    data, _, _, at, villages, tribes = saved_game(path)
     for v in range(villages):
         if data[at + v * 0x12 + 2] == nation:
             struct.pack_into('<H', data, at + v * 0x12 + 0x0a, value)     # VILLAGE_ALARM
-    at += villages * 0x12
-    struct.pack_into('<H', data, at + (nation - 4) * 0x4e + 0x46, value)  # TRIBE_ALARM
+    struct.pack_into('<H', data, tribes + (nation - 4) * 0x4e + 0x46, value)  # TRIBE_ALARM
     open(path, 'wb').write(data)
 
 
@@ -196,15 +221,110 @@ def naval_lines():
     return lines
 
 
+def turns(count, name):
+    """No Orders (Space) for the selected unit, `count` times, a screenshot after each: the turn
+    ends when no unit wants orders, the other nations play, a new turn starts."""
+    lines = []
+    for i in range(count):
+        lines += keys('space', wait=3) + shot('%s%d' % (name, i))
+    return lines
+
+
+# Jamestown's colony screen: its goods row (a cargo every 19 pixels from x = 0), the units on its
+# tile (the colonist working inside first, then the veteran soldier at x = 17)
+HORSES_GOODS, MUSKETS_GOODS, TILE_SOLDIER = (161, 190), (294, 190), (17, 157)
+
+
+def dragoon_lines():
+    """The veteran soldier made a dragoon in the colony screen: 100 horses and 100 muskets (the
+    cheat's "%" on the goods clicked), his job menu (Return), its second page ((More): Up, Return),
+    Dragoon (two lines below Soldier). Three Dutch soldiers next to Jamestown; at the turn's end the
+    Dutch (a computer player) attack Jamestown: the dragoon defends (veteran +50%, colony +50%).
+    The next turn the caravel is passed and the dragoon, the selected unit, attacks the Dutch
+    soldier left beaten into a colonist: he is seized."""
+    lines = JAMESTOWN + keys('v', wait=1) + keys('Down', wait=1) + keys('Return', wait=3)
+    for goods in HORSES_GOODS, MUSKETS_GOODS:
+        lines += ['click %d %d\nwait 2\n' % goods, 'type %\nwait 2\n']
+    lines += ['click %d %d\nwait 2\n' % TILE_SOLDIER] + keys('Return', wait=2) + keys('Up', wait=1) + keys('Return', wait=2)
+    lines += keys('Down', 'Down', wait=1) + keys('Return', wait=2) + shot('dragoon') + EXIT_COLONY
+    lines += keys('v', wait=1) + keys('Right', 'Down', wait=1)                                # (41, 44)
+    for i in range(3):
+        lines += create(*DUTCH, MILITIA)
+    lines += keys('m', wait=1) + turns(5, 'turn')
+    lines += keys('KP_3', wait=3) + shot('attack_odds')
+    for i in range(3):
+        lines += keys('Return', wait=3) + shot('attack_%d' % i)
+    lines.append('quit\n')
+    return lines
+
+
+def fortified_lines():
+    """An English soldier at (40, 44) given Fortify (F): fortified when next selected, in the next
+    turn (the Dutch computer player's soldiers next to him attack him meanwhile, not yet
+    fortified, and lose); two turns later a Dutch soldier made at (41, 44) attacks him, played by
+    the human (Set Human Player): terrain +50%, fortified +50%."""
+    lines = JAMESTOWN + keys('v', wait=1) + keys('Right', 'Down', 'Down', wait=1)              # (41, 44)
+    lines += create(*DUTCH, MILITIA) + create(*DUTCH, MILITIA)
+    lines += keys('Left', wait=1) + create(MILITIA) + keys('a', wait=2) + keys('f', wait=2) + shot('fortify')
+    lines += keys('m', wait=1) + turns(9, 'turn')
+    # a new turn: the view mode's cursor on the selected unit, the caravel at (40, 42)
+    lines += keys('v', wait=1) + keys('Right', 'Down', 'Down', wait=1) + create(*DUTCH, MILITIA)
+    lines += play_as(True) + keys('v', wait=1) + keys('a', wait=2) + keys('KP_4', wait=3) + shot('fortified_odds')
+    for i in range(5):
+        lines += keys('Return', wait=3) + shot('fortified_%d' % i)
+    lines += play_as(False) + shot('english')
+    lines.append('quit\n')
+    return lines
+
+
+def sinking_lines():
+    """Two English frigates at (41, 42); the veteran soldier in Jamestown activated (A in the view
+    mode) boards one (a step onto it). The turns end (the nations' counts of their ships are made
+    again: the English have more frigates than colonies, so a beaten one is sunk rather than
+    damaged). A Dutch frigate made next to them, as the Dutch it attacks: the English frigate on
+    top is sunk with the soldier aboard ("lost to"), the other beaten too, damaged: no drydock in
+    Jamestown, it limps to London. The game is saved for the check of the units lost."""
+    lines = JAMESTOWN + keys('v', wait=1) + keys('Right', wait=1)                           # (41, 42)
+    lines += create(SHIP, FRIGATE) + create(SHIP, FRIGATE)
+    lines += keys('Left', 'Down', wait=1) + keys('a', wait=2) + keys('KP_9', wait=3) + shot('boarded')
+    lines += keys('m', wait=1) + turns(7, 'turn')
+    # the view mode's cursor on the selected unit, a frigate at (41, 42)
+    lines += keys('v', wait=1) + keys('Right', wait=1) + create(*DUTCH, SHIP, FRIGATE)        # (42, 42)
+    lines += play_as(True) + keys('v', wait=1) + keys('a', wait=2) + keys('KP_4', wait=3) + shot('sink_odds')
+    for i in range(5):
+        lines += keys('Return', wait=3) + shot('sink_%d' % i)
+    lines += play_as(False) + shot('english') + save(3)
+    lines.append('quit\n')
+    return lines
+
+
 PATHS = {'village': village_lines, 'raid': None, 'european': european_lines, 'fortress': fortress_lines,
-         'naval': naval_lines}
+         'naval': naval_lines, 'dragoon': dragoon_lines, 'fortified': fortified_lines,
+         'sinking': sinking_lines}
 # the screenshots that must show the battles (on the pack): the path's own checks
 RESULTS = {'village': ['odds0', 'result5'], 'raid': ['turn07', 'turn08'], 'european': ['soldier_0', 'colony_1', 'artillery_0'],
-           'fortress': ['fortress_odds', 'fortress_0'], 'naval': ['frigate_0', 'privateer_odds', 'privateer2_0']}
+           'fortress': ['fortress_odds', 'fortress_0'], 'naval': ['frigate_0', 'privateer_odds', 'privateer2_0'],
+           'dragoon': ['turn0', 'turn1', 'attack_odds', 'attack_0'], 'fortified': ['fortified_odds', 'fortified_0'],
+           'sinking': ['sink_odds', 'sink_0', 'sink_1']}
 
 
 def play(path, binary, folder, work, tag, pack, extra):
     """One path in one build: (good, the screenshots' folder, the standard error)."""
+    if path == 'sinking':
+        good, shots, err = pack_paths.run(binary, folder, work, tag, PATHS[path](), 900, pack, extra)
+        saved = os.path.join(folder, 'COLONY03.SAV')
+        if os.path.exists(saved):
+            # (Europe, where the damaged ship and the docks' colonist are: (236, 236), EUROPE_POSITION)
+            english = [u for u in saved_units(saved) if u[3] == 0 and u[:2] != (236, 236)]
+            frigates = [u for u in english if u[2] == FRIGATE_TYPE]
+            soldiers = [u for u in english if u[2] == SOLDIER_TYPE]
+            print('  %s: English frigates left in America: %d, soldiers: %d' % (tag, len(frigates), len(soldiers)))
+            if pack:    # (on the classic files the battle may go otherwise)
+                good = good and not frigates and not soldiers
+        else:
+            print('  %s: no saved game' % tag)
+            good = False
+        return good, shots, err
     if path != 'raid':
         return pack_paths.run(binary, folder, work, tag, PATHS[path](), 900, pack, extra)
     good, _, err = pack_paths.run(binary, folder, work, tag + '-setup', raid_setup_lines(), 900, pack, extra)
