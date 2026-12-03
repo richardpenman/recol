@@ -21,6 +21,9 @@ A function that takes its first arguments in registers is marked with them, in o
 (_POPPING: it also removes its stack arguments itself, retf n, the entry LIFTED_FAR_POPPING; the
 registers AX, BX, CX, DX (a uint8_t one: only its low byte, AL...), SI, DI; the other arguments
 on the stack.)
+A far pointer result left in ES:DI is marked after the kind, NATIVE_RESULT(ES, DI); a function
+checked only on some calls names the function giving the condition, int when(void), defined in its
+file: NATIVE_FAR_CHECKED_WHEN(when) (the entry LIFTED_FAR_CHECKED_WHEN(NAME, when())).
 From these definitions this writes:
 
   src/game/native.h          each function's prototype, and c_NAME: what C callers call. It
@@ -50,7 +53,8 @@ HEADER = os.path.join(GAME, 'native.h')
 ADAPTERS = os.path.join(GAME, 'native_adapters.c')
 GENERATED = {'native.h', 'native_adapters.c'}
 
-DEFINITION = re.compile(r'^NATIVE_(FAR|NEAR)(_UNCHECKED)?(?:_(REGISTERS|POPPING)\(([\w ,]*)\))?\s+([\w ]+?)\s*\b(\w+)_native'
+DEFINITION = re.compile(r'^NATIVE_(FAR|NEAR)(_UNCHECKED)?(?:_(REGISTERS|POPPING|CHECKED_WHEN)\(([\w ,]*)\))?'
+                        r'(?:\s+NATIVE_RESULT\((\w+), (\w+)\))?\s+([\w ]+?)\s*\b(\w+)_native'
                         r'\s*\(([^)]*)\)\s*(?:/\*.*\*/)?\s*$', re.M)
 WORDS = {'int16_t': 1, 'uint16_t': 1, 'int32_t': 2, 'uint32_t': 2, 'FarPointer': 2, 'Surface': 4}
 REGISTERS = {'AX': 'AL', 'BX': 'BL', 'CX': 'CL', 'DX': 'DL', 'SI': None, 'DI': None}
@@ -58,11 +62,20 @@ RESULTS = {'void', 'int16_t', 'uint16_t', 'int8_t', 'uint8_t', 'int32_t', 'uint3
 
 
 class Function:
-    def __init__(self, kind, unchecked, registers_kind, registers, result, name, params, where):
+    def __init__(self, kind, unchecked, registers_kind, registers, result_segment, result_offset, result, name, params,
+                 where):
         self.far = kind == 'FAR'
         self.unchecked = bool(unchecked)
         self.popping = registers_kind == 'POPPING'
-        self.registers = [r.strip() for r in (registers or '').split(',') if r.strip()]
+        # NATIVE_FAR_CHECKED_WHEN(when): checked only on the calls where the function `when`
+        # (int when(void), defined in the function's file) says so (LIFTED_FAR_CHECKED_WHEN)
+        self.checked_when = registers.strip() if registers_kind == 'CHECKED_WHEN' else None
+        if self.checked_when is not None and (not re.match(r'^\w+$', self.checked_when) or not self.far or self.unchecked):
+            sys.exit('native_glue: %s: %s_native: NATIVE_FAR_CHECKED_WHEN(function) only' % (where, name))
+        self.registers = [] if self.checked_when is not None else \
+            [r.strip() for r in (registers or '').split(',') if r.strip()]
+        # NATIVE_RESULT(ES, DI): a FarPointer result in those registers, not in DX:AX
+        self.result_registers = (result_segment, result_offset) if result_segment else None
         self.result, self.name, self.where = result.strip(), name, where
         self.params = []
         params = params.strip()
@@ -73,6 +86,8 @@ class Function:
                 if not m or (m.group(1) not in WORDS and m.group(1) != 'uint8_t'):
                     sys.exit('native_glue: %s: %s_native: unsupported argument "%s"' % (where, name, param))
                 self.params.append((m.group(1), m.group(2)))
+        if self.result_registers and (self.result != 'FarPointer' or self.result_registers != ('ES', 'DI')):
+            sys.exit('native_glue: %s: %s_native: NATIVE_RESULT(ES, DI) FarPointer only' % (where, name))
         if self.result not in RESULTS:
             sys.exit('native_glue: %s: %s_native: unsupported result "%s"' % (where, name, self.result))
         if registers_kind == 'REGISTERS' and not self.registers:
@@ -99,8 +114,8 @@ class Function:
         return sum(WORDS[type_] for type_, _ in self.stack_params())
 
     def macro(self):
-        return 'LIFTED_%s%s%s' % ('FAR' if self.far else 'NEAR', '_UNCHECKED' if self.unchecked else '',
-                                  '_POPPING' if self.popping else '')
+        return 'LIFTED_%s%s%s%s' % ('FAR' if self.far else 'NEAR', '_UNCHECKED' if self.unchecked else '',
+                                    '_CHECKED_WHEN' if self.checked_when else '', '_POPPING' if self.popping else '')
 
     def signature(self, name, registers=False):
         params = ['%s %s' % p for p in self.params]
@@ -151,15 +166,19 @@ def read(function, type_, word):
     return '(%s)%s(%d)' % (type_, arg, word)
 
 
-def from_registers(result):
+def from_registers(result, result_registers=None):
     """The result as the entry leaves it."""
+    if result_registers:
+        return 'far_pointer(%s, %s)' % result_registers
     return {'int16_t': '(int16_t)AX', 'uint16_t': 'AX', 'int8_t': '(int8_t)AL', 'uint8_t': 'AL',
             'int32_t': '(int32_t)((uint32_t)DX << 16 | AX)', 'uint32_t': '((uint32_t)DX << 16 | AX)',
             'FarPointer': 'far_pointer(DX, AX)'}[result]
 
 
-def to_registers(result, value):
+def to_registers(result, value, result_registers=None):
     """The statement that leaves the result where the entry leaves it (the stub's echo)."""
+    if result_registers:
+        return '%s = %s.segment; %s = %s.offset;' % (result_registers[0], value, result_registers[1], value)
     if result in ('int16_t', 'uint16_t'):
         return 'AX = (uint16_t)%s;' % value
     if result in ('int8_t', 'uint8_t'):
@@ -169,7 +188,9 @@ def to_registers(result, value):
     return 'AX = %s.offset; DX = %s.segment;' % (value, value)
 
 
-def adapter_result(result, call):
+def adapter_result(result, call, result_registers=None):
+    if result_registers:
+        return 'native_result_far_in(&%s, &%s, %s);' % (result_registers[0], result_registers[1], call)
     return {'void': '%s;\n    native_result_void();' % call,
             'int16_t': 'native_result_word((uint16_t)%s);' % call, 'uint16_t': 'native_result_word(%s);' % call,
             'int8_t': 'native_result_byte((uint8_t)%s);' % call, 'uint8_t': 'native_result_byte(%s);' % call,
@@ -185,6 +206,8 @@ def header(functions):
            '#ifndef RECOL_NATIVE_H', '#define RECOL_NATIVE_H', '', '#include "game.h"', '#include "lift.h"', '']
     for f in functions:
         out.append('/* %s (%s) */' % (f.name, f.where.split(':')[0]))
+        if f.checked_when:
+            out.append('int %s(void);' % f.checked_when)
         out.append('%s;' % f.signature(f.name + '_native'))
         out.append('static inline %s' % f.signature('c_' + f.name))
         out.append('{')
@@ -214,11 +237,11 @@ def header(functions):
             out.append('    %s result;' % f.result)
             out.append('    if (%s) {' % routed)
             out.append('        %s();' % f.name)
-            out.append('        result = %s;' % from_registers(f.result))
+            out.append('        result = %s;' % from_registers(f.result, f.result_registers))
             out.append('    } else {')
             out.append('        LIFT_POLL();')
             out.append('        result = %s_native(%s);' % (f.name, args))
-            out.append('        %s' % to_registers(f.result, 'result'))
+            out.append('        %s' % to_registers(f.result, 'result', f.result_registers))
             out.append('    }')
             out.append('    SP = sp;')
             out.append('    return result;')
@@ -244,9 +267,12 @@ def adapters(functions):
             word += WORDS[type_]
         call = '%s_native(%s)' % (f.name, ', '.join(args))
         popped = ', %d' % (2 * f.stack_words()) if f.popping else ''
-        out.append('%s(%s%s) /* %s */' % (f.macro(), f.name, popped, f.signature(f.name + '_native', True)))
+        when = ', %s()' % f.checked_when if f.checked_when else ''
+        result_in = ' in %s:%s' % f.result_registers if f.result_registers else ''
+        out.append('%s(%s%s%s) /* %s%s */' % (f.macro(), f.name, popped, when, f.signature(f.name + '_native', True),
+                                              result_in))
         out.append('{')
-        out.append('    ' + adapter_result(f.result, call))
+        out.append('    ' + adapter_result(f.result, call, f.result_registers))
         out.append('}')
         out.append('')
     return '\n'.join(out)

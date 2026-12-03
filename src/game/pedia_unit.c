@@ -32,10 +32,10 @@ static void draw_unit(int16_t unit, int16_t x, int16_t y)
 /* " (and Veteran Soldier)" ... */
 static void append_and(uint16_t text, uint16_t name_index)
 {
-    text_call(text_append_space, text);
-    text_call(text_append_open_parenthesis, text);
+    c_text_append_space(text);
+    c_text_append_open_parenthesis(text);
     text_table_string(text, data_word(LABEL_AND));
-    text_call(text_append_space, text);
+    c_text_append_space(text);
     text_table_string(text, name_index);
 }
 
@@ -106,11 +106,11 @@ LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void (int type) */
     text_table_string(text, unit_type_name_of(unit));
     if (is_colonist_role(unit)) {
         append_and(text, data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_EXPERT_NAME)));
-        text_call(text_append_close_parenthesis, text);
+        c_text_append_close_parenthesis(text);
     }
     if (unit_byte(unit, UNIT_TYPE) == ARTILLERY) {
         append_and(text, data_word(LABEL_DAMAGED));
-        text_call(text_append_space, text);
+        c_text_append_space(text);
         text_table_string(text, unit_type_name_of(unit));
     }
     tiny_text_colored(text, x, (int16_t)(y + 6), text_colour());
@@ -120,40 +120,40 @@ LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void (int type) */
     /* "Combat: 2   (Attack: +3 Damaged: -2)   Moves: 1   (Cargo Holds: 2)" */
     text_clear(text);
     text_table_string(text, data_word(LABEL_COMBAT));
-    text_call(text_append_colon, text);
+    c_text_append_colon(text);
     append_number(text, type_field(unit, UNIT_TYPE_COMBAT));
     if (unit_byte(unit, UNIT_TYPE) == ARTILLERY) {
         text_spaces(text, 3);
-        text_call(text_append_open_parenthesis, text);
+        c_text_append_open_parenthesis(text);
         text_table_string(text, data_word(LABEL_ATTACK));
-        text_call(text_append_colon, text);
-        text_call(text_append_plus, text);
+        c_text_append_colon(text);
+        c_text_append_plus(text);
         append_number(text, (uint16_t)(type_field(unit, UNIT_TYPE_ATTACK) - type_field(unit, UNIT_TYPE_COMBAT)));
-        text_call(text_append_space, text);
+        c_text_append_space(text);
         text_table_string(text, data_word(LABEL_DAMAGED));
-        text_call(text_append_colon, text);
-        text_call(text_append_minus, text);
+        c_text_append_colon(text);
+        c_text_append_minus(text);
         append_number(text, 2);
-        text_call(text_append_close_parenthesis, text);
+        c_text_append_close_parenthesis(text);
     } else if (unit_byte(unit, UNIT_TYPE) == SOLDIER || unit_byte(unit, UNIT_TYPE) == DRAGOON) {
         text_spaces(text, 3);
-        text_call(text_append_open_parenthesis, text);
+        c_text_append_open_parenthesis(text);
         text_table_string(text, data_word(LABEL_VETERAN));
-        text_call(text_append_colon, text);
+        c_text_append_colon(text);
         append_number(text, (uint16_t)((int16_t)(type_field(unit, UNIT_TYPE_ATTACK) * 3) >> 1));
-        text_call(text_append_close_parenthesis, text);
+        c_text_append_close_parenthesis(text);
     }
     text_spaces(text, 3);
     text_table_string(text, data_word(LABEL_MOVES));
-    text_call(text_append_colon, text);
+    c_text_append_colon(text);
     append_number(text, (uint16_t)(type_field(unit, UNIT_TYPE_MOVES) / 3));
     if (type_field(unit, UNIT_TYPE_CARGO)) {
         text_spaces(text, 3);
-        text_call(text_append_open_parenthesis, text);
+        c_text_append_open_parenthesis(text);
         text_table_string(text, data_word(LABEL_CARGO_HOLDS));
-        text_call(text_append_colon, text);
+        c_text_append_colon(text);
         append_number(text, type_field(unit, UNIT_TYPE_CARGO));
-        text_call(text_append_close_parenthesis, text);
+        c_text_append_close_parenthesis(text);
     }
     tiny_text_colored(text, x, y, text_colour());
 

@@ -1342,14 +1342,13 @@ static void villages_body(void)
             c_crt_strcpy(local_address(PATH), CHOSEN_MAP_NAME);
             c_crt_strcat(local_address(PATH), TRIBE_FILE_SUFFIX);
         }
-        BX = local_address(PATH);
-        if (!CALLF0(game_file_exists))
+        if (!c_game_file_exists(local_address(PATH)))
             from_file = 0;
     }
     for (int16_t tribe = 0; tribe < 8; tribe++) {
         show_voyage();
         if (from_file) {
-            CALLF(string_table_entry_far, data_word((uint16_t)(TRIBE_NAMES + tribe * TRIBE_NAMES_SIZE + TRIBE_NAME_ADJECTIVE)));
+            c_string_table_entry_far(data_word((uint16_t)(TRIBE_NAMES + tribe * TRIBE_NAMES_SIZE + TRIBE_NAME_ADJECTIVE)));
             FarPointer name = far_pointer_result();
             c_crt_far_strcpy(far_pointer(SS, local_address(SECTION)), name);
             c_crt_far_strupr(far_pointer(SS, local_address(SECTION)));

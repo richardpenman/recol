@@ -90,8 +90,8 @@ static void village_delete_body(void)
     if (data_byte(count) == 0) {
         uint16_t tribe = data_word(SELECTED_TRIBE_RECORD);
         set_data_byte((uint16_t)(tribe + TRIBE_FLAGS), (uint8_t)(data_byte((uint16_t)(tribe + TRIBE_FLAGS)) | TRIBE_FLAGS_EXTINCT));
-        CALLF(message_set_table_string, 0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
-        CALLF(message_show_with_advisor, EXTINCT_SECTION, 3);
+        c_message_set_table_string(0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
+        c_message_show_with_advisor(EXTINCT_SECTION, 3);
     } else {
         uint16_t tribe = data_word(SELECTED_TRIBE_RECORD);
         int16_t divisor = (int16_t)(-1 - data_byte(count));
@@ -653,10 +653,10 @@ static void native_unit_choose_direction_body(void)
         colony = (int16_t)CALLF(colony_find_nearest, U16(x), U16(y), U16(occupant), U16(-1));
         if (colony >= 0) {
             CALLF(map_view_redraw_area, U16(x), U16(y), U16(x), U16(y), 0);
-            CALLF(message_set_table_string, 0, c_nation_people_name(nation));
-            CALLF(message_set_string, 1, U16(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME), DS);
-            CALLF(message_set_table_string, 2, c_nation_adjective(nation));
-            CALLF(message_show_with_advisor, INDIAN_SURPRISE_SECTION, 1);
+            c_message_set_table_string(0, c_nation_people_name(nation));
+            c_message_set_string(1, far_pointer(DS, U16(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME)));
+            c_message_set_table_string(2, c_nation_adjective(nation));
+            c_message_show_with_advisor(INDIAN_SURPRISE_SECTION, 1);
         }
     }
     if ((best_flags & (AIM_OCCUPIED | AIM_ATTACK)) || (best_flags & AIM_ALARMED)) {
@@ -886,10 +886,9 @@ static void tribe_process_turn_body(void)
         if (selected_tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_SIDES_WITH_KING)
             sides = 1;
         if (sides && random_number(0, (int16_t)((5 - data_byte(DIFFICULTY)) * 2)) == 0) {
-            CALLF(message_set_table_string, 0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
-            CALLF(message_set_table_string, 1, c_nation_people_name(data_word(SELECTED_TRIBE_NATION)));
-            BX = TORY_TRIBE_SECTION;
-            CALLF0(message_show_game_text);
+            c_message_set_table_string(0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
+            c_message_set_table_string(1, c_nation_people_name(data_word(SELECTED_TRIBE_NATION)));
+            c_message_show_game_text(TORY_TRIBE_SECTION);
             CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), data_word(PLAYER_NATION), 100, 0);
             CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), data_word(TORY_NATION), U16(-100), 0);
             CALLF(tribe_burn_missions, data_word(SELECTED_TRIBE), data_word(PLAYER_NATION));

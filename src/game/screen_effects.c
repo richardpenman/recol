@@ -45,7 +45,7 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
     c_crt_strcpy(local_address(NAME), VOYAGE_PICTURE_PREFIX);
     if (frame < 10)
         c_crt_strcat(local_address(NAME), VOYAGE_PICTURE_ZERO);
-    call_far_function(text_append_number, 3, local_address(NAME), SS, U16(frame));
+    c_text_append_number(far_pointer(SS, local_address(NAME)), frame);
     if (frame == 1)
         call_far_function(screen_clear, 0);
     if (!call_far_function(picture_load, 8, local_address(NAME), SURFACE_WORDS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
@@ -53,19 +53,18 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
         uint16_t nation = data_word(PLAYER_NATION);
         switch (frame) {
         case 2:
-            call_far_function(message_set_table_string, 2, 0,
-                              data_word((uint16_t)(DIFFICULTY_NAMES + 2 * data_byte(DIFFICULTY))));
-            call_far_function(message_set_string, 3, 1, (uint16_t)(PLAYERS + nation * PLAYER_SIZE), DS);
+            c_message_set_table_string(0, data_word((uint16_t)(DIFFICULTY_NAMES + 2 * data_byte(DIFFICULTY))));
+            c_message_set_string(1, far_pointer(DS, (uint16_t)(PLAYERS + nation * PLAYER_SIZE)));
             break;
         case 3:
-            call_far_function(message_set_table_string, 2, 0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
+            c_message_set_table_string(0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
             break;
         case 4:
             WB(SS, local_address(NAME), 0);
             c_text_append_country_name(nation, 0, local_address(NAME));
-            call_far_function(message_set_string, 3, 0, local_address(NAME), SS);
+            c_message_set_string(0, far_pointer(SS, local_address(NAME)));
             call_far_function(text_file_read_section_line, 3, GAME_TEXT_FILE, MY_LEADER_SECTION, data_word(PLAYER_NATION));
-            call_far_function(message_set_string, 3, 1, TEXT_FILE_LINE, DS);
+            c_message_set_string(1, far_pointer(DS, TEXT_FILE_LINE));
             break;
         }
         call_far_function(message_next_without_box, 0);
@@ -73,12 +72,11 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
         set_data_word(MESSAGE_SHOW_LATER, 1);
         set_data_word(MESSAGE_GAME_STYLE, 0);
         c_crt_strcpy(local_address(NAME), VOYAGE_TEXT_PREFIX);
-        call_far_function(text_append_number, 3, local_address(NAME), SS, U16(frame));
+        c_text_append_number(far_pointer(SS, local_address(NAME)), frame);
         uint16_t colour = data_word(MESSAGE_TEXT_COLORS), colour_2 = data_word(MESSAGE_TEXT_COLORS + 6);
         set_data_word(MESSAGE_TEXT_COLORS, 0xe);
         set_data_word(MESSAGE_TEXT_COLORS + 6, 0x36);
-        BX = local_address(NAME);
-        call_far_function(message_show_game_text, 0);
+        c_message_show_game_text(local_address(NAME));
         set_data_word(MESSAGE_TEXT_COLORS, colour);
         set_data_word(MESSAGE_TEXT_COLORS + 6, colour_2);
         if (frame == 1)
@@ -193,11 +191,11 @@ LIFTED_FAR(music_update) /* void (void) */
  * pointer hidden meanwhile). Not checked: the dissolve waits for the clock. */
 LIFTED_FAR_UNCHECKED(screen_show_bytes) /* void (int step) */
 {
-    call_far_function(mouse_pointer_hide, 0);
+    c_mouse_pointer_hide();
     call_far_function(screen_dissolve, 5, data_word(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 6), 0, 0xa000,
                       arg_far(0));
     if (data_word(MOUSE_PRESENT))
-        call_far_function(mouse_pointer_unhide, 0);
+        c_mouse_pointer_unhide();
     result_none();
 }
 

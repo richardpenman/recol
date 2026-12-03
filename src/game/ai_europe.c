@@ -186,7 +186,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
         first = stack_at(europe, europe);
         artillery = (int16_t)CALLF(unit_stack_total, U16(first), STACK_ARTILLERY);
     }
-    int16_t expansion = (int16_t)CALLF(ai_nation_expansion_score, U16(nation));
+    int16_t expansion = (int16_t)c_ai_nation_expansion_score(nation);
     for (unit = first; unit >= 0; unit = next_unit_on_tile(unit))
         if (!is_ship_type(unit_type_of(unit)))
             landsmen = 1;
@@ -376,7 +376,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
                 } else
                     set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) + 1));
             } else if (unit_type_of(unit) == PIONEER) {
-                price36 = (int16_t)(price36 + (int16_t)((int16_t)CALLF(european_market_sell_price, TOOLS) * -100));
+                price36 = (int16_t)(price36 + (int16_t)((int16_t)c_european_market_sell_price(TOOLS) * -100));
                 CALLF(european_market_record_sale, TOOLS, 100);
             } else if (unit_type_of(unit) == SCOUT)
                 set_unit_byte(unit, UNIT_TYPE, DRAGOON);

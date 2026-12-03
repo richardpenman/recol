@@ -44,13 +44,13 @@ static int16_t create_treasure(uint8_t amount)
 static void section_name(uint16_t text, uint16_t prefix, uint16_t number)
 {
     c_crt_strcpy(text, prefix);
-    CALLF(text_append_number, text, SS, number);
+    c_text_append_number(far_pointer(SS, text), number);
 }
 static void set_numbers(int16_t gold, int16_t treasure)
 {
     int32_t hundreds = (int16_t)(treasure * 100);
-    CALLF(message_set_number, 0, U16(gold), U16(gold < 0 ? 0xffff : 0));
-    CALLF(message_set_number, 1, U16(hundreds), U16((uint32_t)hundreds >> 16));
+    c_message_set_number(0, ((uint32_t)(uint16_t)(U16(gold < 0 ? 0xffff : 0)) << 16 | (uint16_t)(U16(gold))));
+    c_message_set_number(1, hundreds);
 }
 
 /* A unit of the playing nation explores the rumour at x, y (the unit's tile). The outcome is
@@ -136,7 +136,7 @@ static void explore_body(void)
             else {
                 tribe = (int16_t)data_word(SELECTED_TRIBE);
                 alarm = (int16_t)(random_number(1, 6) + 5 * (data_byte(DIFFICULTY) - scout + 1));
-                CALLF(message_set_table_string, 0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
+                c_message_set_table_string(0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
                 if (!met_selected_tribe()) {
                     tribe = -1;
                     result = RUMOUR_NOTHING;
@@ -155,7 +155,7 @@ static void explore_body(void)
         }
         if (result == RUMOUR_COLONIST) {
             set_data_byte(MESSAGE_STRINGS, 0);
-            CALLF(message_set_country_name, 0, 0, U16(nation));
+            c_message_set_country_name(0, 0, nation);
         }
         if (result == RUMOUR_UNIT_LOST) {
             if (data_byte((uint16_t)(NATION_PEOPLE + nation)) <= 4 && data_byte((uint16_t)(NATION_COLONY_COUNTS + nation)) <= 2)
@@ -190,10 +190,7 @@ static void explore_body(void)
     }
     if (human) {
         set_data_word(MESSAGE_ADVISOR, 3);
-        AX = text;
-        BX = GAME_TEXT_FILE;
-        DX = 0;
-        answer = (int16_t)CALLF0(message_show);
+        answer = (int16_t)c_message_show(text, GAME_TEXT_FILE, 0);
     }
     if (alarm && tribe >= 0)
         CALLF(tribe_change_alarm, U16(tribe), U16(unit_nation((int16_t)frame_arg(0))), U16(alarm), 0);
@@ -226,13 +223,13 @@ static void explore_body(void)
         set_numbers(gold, treasure);
         section_name(text, BURIAL_SECTION, U16(kind));
         if (human)
-            CALLF(message_show_with_advisor, text, 3);
+            c_message_show_with_advisor(text, 3);
         if (tribe >= 0) {
             if (human)
                 c_music_play_track(0x32);
-            CALLF(message_set_table_string, 0, c_nation_adjective(tribe + 4));
+            c_message_set_table_string(0, c_nation_adjective(tribe + 4));
             if (human)
-                CALLF(message_show_with_advisor, SCREWED_SECTION, 3);
+                c_message_show_with_advisor(SCREWED_SECTION, 3);
             CALLF(tribe_change_alarm, U16(tribe), U16(nation), 100, 0);
         }
     }

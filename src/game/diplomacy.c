@@ -77,12 +77,12 @@ LIFTED_FAR_CHECKED_WHEN(tribe_first_contact, !is_human_european(S16(arg_far(0)))
     uint16_t saved = frame_open(4);
     uint16_t before = c_nations_add_relation_flags(nation, tribe, RELATION_PEACE);
     if (is_human_european(nation)) {
-        CALLF(message_set_table_string, 0, c_nation_people_name(tribe));
-        CALLF(message_set_table_string, 1, c_nation_people_name(nation));
-        CALLF(message_show_with_tribe_leader, INDIAN_PEACE_SECTION, U16(tribe - 4));
+        c_message_set_table_string(0, c_nation_people_name(tribe));
+        c_message_set_table_string(1, c_nation_people_name(nation));
+        c_message_show_with_tribe_leader(INDIAN_PEACE_SECTION, tribe - 4);
         if (S16(c_tribe_alarm(nation - 4, tribe)) < 25) {
-            CALLF(message_set_table_string, 0, c_nation_adjective(tribe));
-            CALLF(message_show_with_tribe_leader, INDIAN_COME_SECTION, U16(tribe - 4));
+            c_message_set_table_string(0, c_nation_adjective(tribe));
+            c_message_show_with_tribe_leader(INDIAN_COME_SECTION, tribe - 4);
         }
     }
     SP = saved;
@@ -102,7 +102,7 @@ LIFTED_FAR(message_set_great_text) /* void (int slot, char *suffix, int line) */
     if (!CALLF(text_file_open_section, GAME_TEXT_FILE, name))
         for (int16_t i = 0; i <= S16(arg_far_at(saved, 2)); i++)
             text = CALLF0(text_file_read_line);
-    CALLF(message_set_string, arg_far_at(saved, 0), text, DS);
+    c_message_set_string(arg_far_at(saved, 0), far_pointer(DS, text));
     CALLF0(text_file_close);
     SP = saved;
     return_nothing();
@@ -120,7 +120,7 @@ LIFTED_FAR(message_set_meekness_text) /* void (int slot, int meek) */
         for (int16_t i = 0; lines > i; i++)
             text = CALLF0(text_file_read_line);
     }
-    CALLF(message_set_string, arg_far_at(saved, 0), text, DS);
+    c_message_set_string(arg_far_at(saved, 0), far_pointer(DS, text));
     CALLF0(text_file_close);
     SP = saved;
     return_nothing();
@@ -265,12 +265,12 @@ static void update_relations(int16_t nation, int16_t other)
         return;
     if (c_nation_relation(other, nation) & 2)
         return;
-    CALLF(message_set_table_string, 0, c_nation_adjective(nation));
-    CALLF(message_set_table_string, 1, c_nation_adjective(other));
+    c_message_set_table_string(0, c_nation_adjective(nation));
+    c_message_set_table_string(1, c_nation_adjective(other));
     if (!CALLF(nation_wants_war_with, U16(nation), U16(other)) && !CALLF(nation_wants_war_with, U16(other), U16(nation))) {
         if (c_nation_relation(nation, other) & RELATION_PEACE)
             return;
-        CALLF(message_show_with_advisor, SIGN_TREATY_SECTION, 2);
+        c_message_show_with_advisor(SIGN_TREATY_SECTION, 2);
         c_nations_add_relation_flags(nation, other, RELATION_PEACE);
         CALLF(nation_units_near_colonies_clear_orders, U16(nation), U16(other));
         CALLF(nation_units_near_colonies_clear_orders, U16(other), U16(nation));
@@ -282,9 +282,9 @@ static void update_relations(int16_t nation, int16_t other)
         (c_nation_relation(nation, other) & RELATION_MET))
         return;
     if (c_nation_relation(nation, other) & RELATION_PEACE)
-        CALLF(message_show_with_advisor, CANCEL_TREATY_SECTION, 2);
+        c_message_show_with_advisor(CANCEL_TREATY_SECTION, 2);
     else
-        CALLF(message_show_with_advisor, DECLARE_WAR_SECTION, 2);
+        c_message_show_with_advisor(DECLARE_WAR_SECTION, 2);
     set_at_peace(nation, other, 0);
     set_at_peace(other, nation, 0);
     c_nations_remove_relation_flags(nation, other, RELATION_PEACE);
@@ -387,20 +387,20 @@ static void check_contacts(int16_t unit, int16_t x, int16_t y)
                         else if (roll == evasion)
                             slowed = (uint8_t)(slowed >> 1);
                         if (!slowed && (is_human_european(mine) || is_human_european(theirs))) {
-                            CALLF(message_set_table_string, 0, unit_type_name_of(unit));
-                            CALLF(message_set_table_string, 1, c_nation_adjective(theirs));
-                            CALLF(message_set_table_string, 2, c_nation_adjective(mine));
-                            CALLF(message_set_table_string, 3, unit_type_name_of(s));
-                            CALLF(message_show_with_advisor, SHIP_RUN_SECTION, 0);
+                            c_message_set_table_string(0, unit_type_name_of(unit));
+                            c_message_set_table_string(1, c_nation_adjective(theirs));
+                            c_message_set_table_string(2, c_nation_adjective(mine));
+                            c_message_set_table_string(3, unit_type_name_of(s));
+                            c_message_show_with_advisor(SHIP_RUN_SECTION, 0);
                         }
                     }
                     if (slowed) {
                         set_unit_byte(unit, UNIT_MOVES_USED, (uint8_t)(unit_byte(unit, UNIT_MOVES_USED) + slowed));
-                        CALLF(message_set_table_string, 0, unit_type_name_of(unit));
-                        CALLF(message_set_table_string, 1, c_nation_adjective(other));
-                        CALLF(message_set_table_string, 2, unit_type_name_of(s));
+                        c_message_set_table_string(0, unit_type_name_of(unit));
+                        c_message_set_table_string(1, c_nation_adjective(other));
+                        c_message_set_table_string(2, unit_type_name_of(s));
                         if (is_human_european(mine))
-                            CALLF(message_show_with_advisor, SHIP_SLOW_SECTION, 0);
+                            c_message_show_with_advisor(SHIP_SLOW_SECTION, 0);
                     }
                 }
             }
@@ -419,11 +419,11 @@ static void check_contacts(int16_t unit, int16_t x, int16_t y)
                         defence = S16(data_word(BUILDINGS + FORT * BUILDING_SIZE + BUILDING_NAME));
                     }
                     if (defence >= 0) {
-                        CALLF(message_set_table_string, 0, unit_type_name_of(unit));
-                        CALLF(message_set_table_string, 1, c_nation_adjective(other));
-                        CALLF(message_set_table_string, 2, U16(defence));
+                        c_message_set_table_string(0, unit_type_name_of(unit));
+                        c_message_set_table_string(1, c_nation_adjective(other));
+                        c_message_set_table_string(2, defence);
                         if (is_human_european(mine))
-                            CALLF(message_show_with_advisor, SHIP_SLOW_SECTION_2, 0);
+                            c_message_show_with_advisor(SHIP_SLOW_SECTION_2, 0);
                     }
                 }
             }
@@ -490,8 +490,8 @@ static int16_t scout_colony(int16_t unit)
     int16_t colony_nation = data_byte((uint16_t)(colony + COLONY_NATION));
     int16_t choice, chose = 0;
     if (is_human_european(nation)) {
-        CALLF(message_set_string, 0, (uint16_t)(colony + COLONY_NAME), DS);
-        choice = S16(CALLF(message_show_with_advisor, SCOUT_COLONY_SECTION, 3));
+        c_message_set_string(0, far_pointer(DS, (uint16_t)(colony + COLONY_NAME)));
+        choice = S16(c_message_show_with_advisor(SCOUT_COLONY_SECTION, 3));
     } else
         choice = 3;
     if (choice != 3)
@@ -500,7 +500,7 @@ static int16_t scout_colony(int16_t unit)
         return chose;
     if (choice == 1) {
         if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
-            CALLF(message_show_with_advisor, NO_MAYORS_SECTION, 1);
+            c_message_show_with_advisor(NO_MAYORS_SECTION, 1);
         else {
             colony = data_word(SELECTED_COLONY_RECORD);
             AX = U16(data_byte(colony + COLONY_X) - unit_byte(unit, UNIT_X));
@@ -517,14 +517,14 @@ static int16_t scout_colony(int16_t unit)
         chance = S16(chance + data_byte(DIFFICULTY) - 2);
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     if (S16(c_random_between(1, 36)) <= chance) {
-        CALLF(message_set_string, 1, (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME), DS);
-        CALLF(message_set_number, 0, 100, 0);
+        c_message_set_string(1, far_pointer(DS, (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME)));
+        c_message_set_number(0, U16(100));
         if (is_human_european(nation)) {
-            CALLF(message_set_table_string, 0, c_nation_adjective(colony_nation));
-            CALLF(message_show_with_advisor, LOST_OUR_SCOUTS_SECTION, 3);
+            c_message_set_table_string(0, c_nation_adjective(colony_nation));
+            c_message_show_with_advisor(LOST_OUR_SCOUTS_SECTION, 3);
         } else if (is_human_european(colony_nation)) {
-            CALLF(message_set_table_string, 0, c_nation_adjective(nation));
-            CALLF(message_show_with_advisor, LOST_THEIR_SCOUTS_SECTION, 3);
+            c_message_set_table_string(0, c_nation_adjective(nation));
+            c_message_show_with_advisor(LOST_THEIR_SCOUTS_SECTION, 3);
         }
         colony = data_word(SELECTED_COLONY_RECORD);
         set_data_word((uint16_t)(colony + COLONY_GOODS + HORSES * 2),
@@ -568,21 +568,20 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
     uint16_t bp = (uint16_t)(SP - 2), text = (uint16_t)(bp - 0x56);
     SP = (uint16_t)(bp - 0x76);
     if (!(c_nation_relation(nation, colony_nation) & RELATION_PEACE)) {
-        BX = TRADE_AT_WAR_SECTION;
-        CALLF0(message_show_game_text);
+        c_message_show_game_text(TRADE_AT_WAR_SECTION);
         SP = saved;
         AX = 1;
         return;
     }
     if (!c_nation_has_founding_father(nation, JAN_DE_WITT)) {
         CALLF(message_set_great_text, 0, LEADER2_SUFFIX, U16(colony_nation));
-        CALLF(message_show_with_european, TRADE_MERCANTILISM_SECTION, U16(colony_nation));
+        c_message_show_with_european(TRADE_MERCANTILISM_SECTION, colony_nation);
         SP = saved;
         AX = 1;
         return;
     }
     if (unit_byte(unit, UNIT_CARGO_COUNT) == 0) {
-        CALLF(message_show_with_european, TRADE_NO_CARGO_SECTION, U16(colony_nation));
+        c_message_show_with_european(TRADE_NO_CARGO_SECTION, colony_nation);
         SP = saved;
         AX = 1;
         return;
@@ -603,12 +602,12 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
             int16_t cargo = S16(CALLF(unit_cargo_type, U16(unit), U16(h)));
             uint16_t amount = CALLF(unit_cargo_amount, U16(unit), U16(h));
             c_crt_itoa(amount, text, 10);
-            CALLF(text_append_space, text);
-            CALLF(text_append_table_string, text, cargo_name(cargo));
+            c_text_append_space(text);
+            c_text_append_table_string(text, cargo_name(cargo));
             CALLF(message_add_element, menu.offset, menu.segment, text, SS, U16(h + 1));
         }
-        CALLF(string_table_entry_far, data_word(LABEL_NOTHING));
-        CALLF(message_add_element, menu.offset, menu.segment, AX, DX, 0x63);
+        FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_NOTHING));
+        CALLF(message_add_element, menu.offset, menu.segment, string_entry.offset, string_entry.segment, 0x63);
         int16_t choice = S16(CALLF(message_run, menu.offset, menu.segment));
         call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
         if (choice == 0 || choice == 0x63) {
@@ -661,19 +660,19 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         }
     }
     if (best < 0) {
-        CALLF(message_set_table_string, 0, cargo_name(cargo));
+        c_message_set_table_string(0, cargo_name(cargo));
         set_message_int16(0, amount);
-        CALLF(message_show_with_european, TRADE_NO_WANT_SECTION, U16(colony_nation));
+        c_message_show_with_european(TRADE_NO_WANT_SECTION, colony_nation);
         SP = saved;
         AX = 1;
         return;
     }
-    CALLF(message_set_table_string, 1, cargo_name(cargo));
+    c_message_set_table_string(1, cargo_name(cargo));
     set_message_int16(1, amount);
-    CALLF(message_set_table_string, 0, cargo_name(best_cargo));
+    c_message_set_table_string(0, cargo_name(best_cargo));
     set_message_int16(0, best_amount);
     set_message_int16(2, price);
-    int16_t choice = S16(CALLF(message_show_with_european, TRADE_WITH_SECTION, U16(colony_nation)));
+    int16_t choice = S16(c_message_show_with_european(TRADE_WITH_SECTION, colony_nation));
     if (choice <= 2) {
         if (choice == 1) {
             CALLF(unit_set_cargo_type, U16(unit), U16(hold), U16(best_cargo));
@@ -707,8 +706,7 @@ static int16_t enter_foreign_colony(int16_t unit, int16_t colony)
         uint8_t colony_nation = data_byte((uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NATION));
         if ((colony_nation >= 4 || !is_human_european(colony_nation)) && colony_nation != data_byte(TORY_NATION) &&
             is_human_european(S16(unit_nation_of(unit)))) {
-            BX = NO_WARS_SECTION;
-            CALLF0(message_show_game_text);
+            c_message_show_game_text(NO_WARS_SECTION);
             done = 1;
         }
     }

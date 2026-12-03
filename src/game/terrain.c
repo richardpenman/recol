@@ -626,19 +626,14 @@ static void draw_terrain(int16_t x, int16_t y, int16_t width, int16_t nation, in
         draw_beyond_map(x, y, right, bottom);
 }
 
-LIFTED_FAR_POPPING(map_view_draw_terrain, 4) /* void (int x: AX, int y: DX, int width: BX, int nation, int height) */
+NATIVE_FAR_POPPING(AX, DX, BX) void map_view_draw_terrain_native(int16_t x, int16_t y, int16_t width, int16_t nation, int16_t height)
 {
     uint64_t profile = plat_profile_start();
     if (zoom_is_fine() && !zoom_full_size())
-        zoom_draw_terrain_reduced(draw_terrain, (int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0),
-                                  (int16_t)arg_far(1));
+        zoom_draw_terrain_reduced(draw_terrain, x, y, width, nation, height);
     else
-        draw_terrain((int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0), (int16_t)arg_far(1));
+        draw_terrain(x, y, width, nation, height);
     plat_profile_stop("map_view_draw_terrain", profile);
-    /* (the functions called may have set these) */
-    lift_result_byte = 0;
-    lift_result_long = 0;
-    return_nothing();
 }
 
 /* ---- the drawing steps, as the original map_view_draw_terrain calls them ----
@@ -647,102 +642,89 @@ LIFTED_FAR_POPPING(map_view_draw_terrain, 4) /* void (int x: AX, int y: DX, int 
  * they are checked when it runs (RECOL_ORIGINAL=map_view_draw_terrain: tests/verify_map_tiles.py).
  * Their frames are the originals' sizes. Near functions: AX, DX and the stack as noted. */
 
-LIFTED_NEAR(map_tile_orthogonal_neighbours_with_flags) /* int (int flags in AX, int max_zoom in DX) */
+NATIVE_NEAR_REGISTERS(AX, DX) uint16_t map_tile_orthogonal_neighbours_with_flags_native(uint16_t flags, int16_t max_zoom)
 {
-    uint16_t flags = AX;
-    int16_t max_zoom = (int16_t)DX;
     frame_enter(2);
-    PUSH(AX);
+    PUSH(flags);
     PUSH(SI);
     uint16_t found = side_neighbours(DRAW_TILE_FLAGS, max_zoom, has_any_bits, flags);
     SI = POP();
     frame_leave();
-    result_word(found);
+    return found;
 }
 
-LIFTED_NEAR(map_tile_neighbours_with_terrain_bits) /* int (int bits in AX, int max_zoom in DX) */
+NATIVE_NEAR_REGISTERS(AX, DX) uint16_t map_tile_neighbours_with_terrain_bits_native(uint16_t bits, int16_t max_zoom)
 {
-    uint16_t bits = AX;
-    int16_t max_zoom = (int16_t)DX;
     frame_enter(2);
-    PUSH(AX);
+    PUSH(bits);
     PUSH(SI);
     uint16_t found = side_neighbours(DRAW_TILE_TERRAIN, max_zoom, has_any_bits, bits);
     SI = POP();
     frame_leave();
-    result_word(found);
+    return found;
 }
 
-LIFTED_NEAR(map_tile_neighbours_with_raised_terrain) /* int (int height bits in AX, int max_zoom in DX) */
+NATIVE_NEAR_REGISTERS(AX, DX) uint16_t map_tile_neighbours_with_raised_terrain_native(uint16_t bits, int16_t max_zoom)
 {
-    uint16_t bits = AX;
-    int16_t max_zoom = (int16_t)DX;
     frame_enter(4);
-    PUSH(AX);
+    PUSH(bits);
     PUSH(SI);
     uint16_t found = side_neighbours(DRAW_TILE_TERRAIN, max_zoom, has_same_height, bits);
     SI = POP();
     frame_leave();
-    result_word(found);
+    return found;
 }
 
-LIFTED_NEAR(map_tile_forest_at_offset) /* int (int unused, int offset) */
+NATIVE_NEAR uint16_t map_tile_forest_at_offset_native(uint16_t unused, uint16_t offset)
 {
-    uint16_t offset = arg_near(1);
     frame_enter(4);
     PUSH(SI);
     uint16_t forest = has_forest(layer_byte(DRAW_TILE_TERRAIN, offset), 0) ? 1 : 0;
     SI = POP();
     frame_leave();
-    result_word(forest);
+    return forest;
 }
 
-LIFTED_NEAR(map_tile_forest_neighbours) /* int (int max_zoom in DX) */
+NATIVE_NEAR_REGISTERS(DX) uint16_t map_tile_forest_neighbours_native(int16_t max_zoom)
 {
-    int16_t max_zoom = (int16_t)DX;
     frame_enter(2);
-    PUSH(AX);
+    PUSH(AX);    /* (whatever the caller left in AX, as the original) */
     uint16_t found = side_neighbours(DRAW_TILE_TERRAIN, max_zoom, has_forest, 0);
     frame_leave();
-    result_word(found);
+    return found;
 }
 
-LIFTED_NEAR(map_tile_neighbour_flags_mask) /* int (int flags in AX, int max_zoom in DX) */
+NATIVE_NEAR_REGISTERS(AX, DX) uint16_t map_tile_neighbour_flags_mask_native(uint16_t flags, int16_t max_zoom)
 {
-    uint8_t flags = (uint8_t)AX;
-    int16_t max_zoom = (int16_t)DX;
     frame_enter(0xa);
-    PUSH(AX);
+    PUSH(flags);
     PUSH(SI);
-    uint16_t found = neighbour_flags(flags, max_zoom);
+    uint16_t found = neighbour_flags((uint8_t)flags, max_zoom);
     SI = POP();
     frame_leave();
-    result_word(found);
+    return found;
 }
 
-LIFTED_NEAR(map_tile_count_land_neighbours) /* int (void) */
+NATIVE_NEAR uint16_t map_tile_count_land_neighbours_native(void)
 {
     frame_enter(0x10);
     PUSH(SI);
     uint16_t count = count_land_neighbours();
     SI = POP();
     frame_leave();
-    result_word(count);
+    return count;
 }
 
-LIFTED_NEAR(map_tile_draw_phys0_sprite) /* void (int sprite in AX) */
+NATIVE_NEAR_REGISTERS(AX) void map_tile_draw_phys0_sprite_native(uint16_t sprite)
 {
-    uint16_t sprite = AX;
     frame_enter(4);
     draw_phys0_sprite(sprite);
     frame_leave();
-    result_none();
 }
 
 /* A PHYS0 sprite on the tile, only where nothing is drawn yet. */
-LIFTED_NEAR(map_tile_draw_phys0_sprite_behind) /* void (int sprite in AX) */
+NATIVE_NEAR_REGISTERS(AX) void map_tile_draw_phys0_sprite_behind_native(uint16_t sprite)
 {
-    uint16_t sprite = AX;
     frame_enter(4);
     FarPointer sheet = data_far_pointer(PHYS0_SPRITES);
     int16_t x = data_int(DRAW_TILE_PIXEL_X), y = data_int(DRAW_TILE_PIXEL_Y);
@@ -753,46 +735,37 @@ LIFTED_NEAR(map_tile_draw_phys0_sprite_behind) /* void (int sprite in AX) */
     else
         c_sprite_draw_scaled_behind(sprite, x, BACKGROUND_SURFACE, data_int(VIEW_SPRITE_SCALE), y, sheet);
     frame_leave();
-    result_none();
 }
 
-LIFTED_NEAR(map_tile_draw_terrain_sprite) /* void (int sprite in AX) */
+NATIVE_NEAR_REGISTERS(AX) void map_tile_draw_terrain_sprite_native(uint16_t sprite)
 {
-    uint16_t sprite = AX;
     frame_enter(4);
     draw_terrain_sprite(sprite, 0);
     frame_leave();
-    result_none();
 }
 
-LIFTED_NEAR(map_tile_draw_terrain_sprite_behind) /* void (int sprite in AX) */
+NATIVE_NEAR_REGISTERS(AX) void map_tile_draw_terrain_sprite_behind_native(uint16_t sprite)
 {
-    uint16_t sprite = AX;
     frame_enter(4);
     draw_terrain_sprite(sprite, 1);
     frame_leave();
-    result_none();
 }
 
-LIFTED_NEAR(map_tile_draw_neighbour_edges) /* void (int tile_hidden, int tile_is_water, int water_edges) */
+NATIVE_NEAR void map_tile_draw_neighbour_edges_native(uint16_t tile_hidden, uint16_t tile_is_water, uint16_t water_edges)
 {
-    int tile_hidden = arg_near(0) != 0, tile_is_water = arg_near(1) != 0, water_edges = arg_near(2) != 0;
     frame_enter(0x2c);
     PUSH(SI);
-    draw_neighbour_edges(tile_hidden, tile_is_water, water_edges);
+    draw_neighbour_edges(tile_hidden != 0, tile_is_water != 0, water_edges != 0);
     SI = POP();
     frame_leave();
-    result_none();
 }
 
-LIFTED_NEAR(map_view_draw_terrain_tile) /* void (int hidden in AX) */
+NATIVE_NEAR_REGISTERS(AX) void map_view_draw_terrain_tile_native(uint16_t hidden)
 {
-    int hidden = AX != 0;
     frame_enter(0x24);
-    PUSH(AX);
+    PUSH(hidden);
     PUSH(SI);
-    draw_terrain_tile(hidden);
+    draw_terrain_tile(hidden != 0);
     SI = POP();
     frame_leave();
-    result_none();
 }

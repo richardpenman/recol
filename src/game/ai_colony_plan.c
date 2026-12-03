@@ -377,7 +377,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
         selected_colony_set_bits(COLONY_AI_FLAGS, 0xa0);
     if (local_int(F_UNMANNED) != 0 || local_int(F_UNPLOWED) != 0)
         selected_colony_set_bits(COLONY_AI_FLAGS, 0x80);
-    set_local_word(F_EXPANSION, CALLF(ai_nation_expansion_score, selected_colony_byte(COLONY_NATION)));
+    set_local_word(F_EXPANSION, c_ai_nation_expansion_score(selected_colony_byte(COLONY_NATION)));
     if (selected_colony_population() < 0x20) {
         uint8_t limit = (uint8_t)(CALLF0(selected_colony_population_limit) + (uint8_t)(local_word(F_HALL_LEVEL) << 1));
         if ((int8_t)limit > (int8_t)selected_colony_byte(COLONY_POPULATION) &&

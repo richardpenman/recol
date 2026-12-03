@@ -139,10 +139,8 @@ static void draw_number_body(void)
     int16_t py = (int16_t)(((int16_t)data_word(VIEW_MARGIN_Y) - (int16_t)data_word(VIEW_TOP) + y) *
                                (int16_t)data_word(VIEW_TILE_PIXELS) + 8);
     set_local_byte(TEXT, 0);
-    CALLF(text_append_number, local_address(TEXT), SS, number);
-    AX = 0;
-    int16_t width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(TEXT), SS, data_word(TINY_FONT),
-                                                        data_word(TINY_FONT + 2)) + 1);
+    c_text_append_number(far_pointer(SS, local_address(TEXT)), number);
+    int16_t width = (int16_t)(c_font_text_width(0, far_pointer(SS, local_address(TEXT)), data_far_pointer(TINY_FONT)) + 1);
     int zoom = (int16_t)data_word(VIEW_ZOOM);
     px = (int16_t)(px + (7 >> zoom));
     py = (int16_t)(py + (6 >> zoom));
@@ -170,8 +168,7 @@ LIFTED_FAR_POPPING(palette_load, 4) /* int (char *name in BX; char far *palette)
     PUSH(BX);
     PUSH(SI);
     int16_t failed = 1;
-    BX = READ_BINARY_MODE;
-    uint16_t file = call_far_function_popping(game_file_open, 2, name, DS);
+    uint16_t file = c_game_file_open(READ_BINARY_MODE, far_pointer(DS, name));
     if (file && c_crt_fread(local_address(BUFFER), 0x300, 1, file)) {
         c_crt_far_memcpy(far_pointer(frame_arg(1), frame_arg(0)), far_pointer(SS, local_address(BUFFER)), 0x300);
         failed = 0;
@@ -215,8 +212,7 @@ static void fade_out_body(void)
     int changed;
     do {
         changed = 0;
-        CALLF0(timer_ticks);
-        int32_t until = (int32_t)((uint32_t)DX << 16 | AX) + (int16_t)local_word(TICKS);
+        int32_t until = (int32_t)c_timer_ticks() + (int16_t)local_word(TICKS);
         for (uint16_t i = 0; i < 0x300; i++) {
             uint8_t value = far_byte(palette, i), step = RB(SS, (uint16_t)(local_address(STEP) + i));
             value = value >= step ? (uint8_t)(value - step) : 0;
@@ -228,8 +224,7 @@ static void fade_out_body(void)
         int32_t now;
         do {
             IRQ_POLL();
-            CALLF0(timer_ticks);
-            now = (int32_t)((uint32_t)DX << 16 | AX);
+            now = (int32_t)c_timer_ticks();
         } while ((int16_t)(now >> 16) < (int16_t)(until >> 16) ||
                  ((int16_t)(now >> 16) == (int16_t)(until >> 16) && (uint16_t)now < (uint16_t)until));
     } while (changed);
@@ -252,8 +247,7 @@ LIFTED_FAR(palette_cycles_load) /* void (void) */
 {
     frame_enter(2);
     set_data_word(PALETTE_CYCLES, 0);
-    BX = CYCLES_FILE_MODE;
-    uint16_t file = call_far_function_popping(game_file_open, 2, CYCLES_FILE_NAME, DS);
+    uint16_t file = c_game_file_open(CYCLES_FILE_MODE, far_pointer(DS, CYCLES_FILE_NAME));
     if (file)
         c_crt_fread(PALETTE_CYCLES, 0x22, 1, file);
     if (file)
@@ -290,7 +284,7 @@ static void sound_initialize_body(uint16_t letter, uint16_t settings, uint16_t n
     if (data_word(SOUND_DRIVER_PATH_GIVEN))
         c_crt_strcpy(local_address(PATH), local_address(NAME));
     else
-        CALLF(game_file_path, local_address(PATH), SS, local_address(NAME), SS);
+        c_game_file_path(far_pointer(SS, local_address(PATH)), far_pointer(SS, local_address(NAME)));
     CALLF0(sound_shutdown);
     uint16_t driver = c_sound_driver_load(far_pointer(SS, local_address(PATH)));
     set_data_word(SOUND_DRIVER_SEGMENT, driver);

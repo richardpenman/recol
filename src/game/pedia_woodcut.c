@@ -46,12 +46,9 @@ void woodcut_show_body(void)
         no_wait = 1;
     }
     c_crt_strcpy(name, WOODCUT_PICTURE_PREFIX);
-    AX = RW(SS, event_arg);
-    DX = 2;
-    call_far_function_popping(text_append_zero_padded_number, 2, name, SS);
-    call_far_function_popping(file_name_add_default_extension, 4, WOODCUT_PICTURE_EXTENSION, DS, name, SS);
-    BX = name;
-    if (!call_far_function(game_file_exists, 0))
+    c_text_append_zero_padded_number(RW(SS, event_arg), 2, far_pointer(SS, name));
+    c_file_name_add_default_extension(far_pointer(DS, WOODCUT_PICTURE_EXTENSION), far_pointer(SS, name));
+    if (!c_game_file_exists(name))
         goto end;
     BX = WOODCUT_FONT_NAME;
     call_far_function(font_load, 0);
@@ -97,8 +94,7 @@ void woodcut_show_body(void)
     c_crt_strcat(text, WOODCUT_YEAR_SEPARATOR);
     c_crt_strcat(text, name);
     c_crt_strcpy(text, name);
-    AX = 0;
-    int16_t width = (int16_t)call_far_function_popping(font_text_width, 4, text, SS, font.offset, font.segment);
+    int16_t width = (int16_t)c_font_text_width(0, far_pointer(SS, text), font);
 
     /* the name plate: wide enough for the text in middle pieces */
     int16_t pieces_width = 0, pieces = 0;

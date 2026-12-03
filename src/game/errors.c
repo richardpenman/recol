@@ -59,8 +59,7 @@ LIFTED_NEAR(error_database_line) /* int (char *file in AX, int number in DX, cha
     PUSH(BX);
     PUSH(SI);
     uint16_t failed = 1;
-    BX = ERROR_DATABASE_MODE;
-    uint16_t stream = call_far_function_popping(game_file_open, 2, file, DS);
+    uint16_t stream = c_game_file_open(ERROR_DATABASE_MODE, far_pointer(DS, file));
     if (stream) {
         int read = 1;
         for (int16_t i = 1; i <= number; i++)
@@ -89,8 +88,7 @@ LIFTED_FAR(error_print_file) /* void (char *file in BX) */
     frame_enter(0x58);
     PUSH(BX);
     PUSH(SI);
-    BX = ERROR_WARNING_MODE;
-    uint16_t stream = call_far_function_popping(game_file_open, 2, file, DS);
+    uint16_t stream = c_game_file_open(ERROR_WARNING_MODE, far_pointer(DS, file));
     if (stream) {
         for (;;) {
             if ((data_byte((uint16_t)(stream + 6)) & FILE_FLAG_EOF) ||
@@ -99,8 +97,7 @@ LIFTED_FAR(error_print_file) /* void (char *file in BX) */
             cut_control_characters(local_address(LINE));
             if (c_crt_strncmp(local_address(LINE), ERROR_WARNING_END, 3) == 0)
                 break;
-            AX = 1;
-            call_far_function_popping(console_write_line, 2, local_address(LINE), SS);
+            c_console_write_line(1, far_pointer(SS, local_address(LINE)));
         }
         c_crt_fclose(stream);
     }
@@ -119,7 +116,7 @@ LIFTED_FAR(program_shutdown) /* void (void) */
         c_sound_driver_shutdown();
     }
     c_timer_uninstall();
-    call_far_function(mouse_initialize, 2, 0, 3);
+    c_mouse_initialize(0, 3);
     AX = 3;
     cpu_int(0x10);
     BP = POP();
@@ -128,8 +125,7 @@ LIFTED_FAR(program_shutdown) /* void (void) */
 
 static void console_line(uint16_t text, uint16_t segment)
 {
-    AX = 1;
-    call_far_function_popping(console_write_line, 2, text, segment);
+    c_console_write_line(1, far_pointer(segment, text));
 }
 static void call_exit_hook(uint16_t at)
 {

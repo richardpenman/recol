@@ -178,20 +178,19 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
             call_far_function(message_set_width, 3, menu.offset, menu.segment, 0xbe);
             /* the title: "<label> <expert name> (<job>):" */
             WB(SS, text, 0);
-            call_far_function(text_append_table_string, 2, text, data_word(LABEL_JOB_MENU_TITLE));
+            c_text_append_table_string(text, data_word(LABEL_JOB_MENU_TITLE));
             int16_t specialty = (int16_t)call_far_function(selected_colony_colonist_specialty, 1, selected_colonist());
-            call_far_function(text_append_space, 1, text);
+            c_text_append_space(text);
             if (specialty == NO_SPECIALTY)
                 specialty = FREE_COLONIST;
-            call_far_function(text_append_table_string, 2, text,
-                              data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_EXPERT_NAME)));
+            c_text_append_table_string(text, data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_EXPERT_NAME)));
             int16_t job_now = (int16_t)call_far_function(selected_colony_colonist_job, 1, selected_colonist());
             if (job_now != specialty && job_now != FREE_COLONIST) {
-                call_far_function(text_append_open_parenthesis, 1, text);
-                call_far_function(text_append_table_string, 2, text, data_word((uint16_t)(JOBS + job_now * JOB_SIZE + JOB_NAME)));
-                call_far_function(text_append_close_parenthesis, 1, text);
+                c_text_append_open_parenthesis(text);
+                c_text_append_table_string(text, data_word((uint16_t)(JOBS + job_now * JOB_SIZE + JOB_NAME)));
+                c_text_append_close_parenthesis(text);
             }
-            call_far_function(text_append_colon, 1, text);
+            c_text_append_colon(text);
             call_far_function(message_add_line, 4, menu.offset, menu.segment, text, SS);
             /* the page's first job */
             int16_t job = first;
@@ -204,17 +203,17 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                 job++;
             int16_t left = per_page;
             if (pages > 1 && page > 0) {
-                call_far_function(string_table_entry_far, 1, data_word(LABEL_MORE));
-                call_far_function(message_add_element, 5, menu.offset, menu.segment, AX, DX, JOB_MENU_OTHER_PAGE);
+                FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_MORE));
+                call_far_function(message_add_element, 5, menu.offset, menu.segment, string_entry.offset, string_entry.segment, JOB_MENU_OTHER_PAGE);
             }
             if (demotable && page == 0 && !RW(SS, outside_argument)) {
-                call_far_function(string_table_entry_far, 1, data_word(LABEL_DEMOTE));
-                call_far_function(message_add_element, 5, menu.offset, menu.segment, AX, DX, JOB_MENU_DEMOTE);
+                FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_DEMOTE));
+                call_far_function(message_add_element, 5, menu.offset, menu.segment, string_entry.offset, string_entry.segment, JOB_MENU_DEMOTE);
             }
             if (RW(SS, outside_argument) && page == 0 && current < first) {
                 /* the job it has now, inside the colony */
                 WB(SS, text, 0);
-                call_far_function(text_append_table_string, 2, text, data_word((uint16_t)(JOBS + current * JOB_SIZE + JOB_NAME)));
+                c_text_append_table_string(text, data_word((uint16_t)(JOBS + current * JOB_SIZE + JOB_NAME)));
                 call_far_function(message_add_element, 5, menu.offset, menu.segment, text, SS, (uint16_t)(current + 1));
                 if ((int16_t)RW(SS, shown_specialty) == current)
                     call_far_function(message_element_set_highlighted, 4, menu.offset, menu.segment, (uint16_t)(current + 1), 1);
@@ -226,30 +225,28 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                     availability = -2;
                 if (availability != 0) {
                     WB(SS, text, 0);
-                    call_far_function(text_append_table_string, 2, text, data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_NAME)));
+                    c_text_append_table_string(text, data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_NAME)));
                     c_crt_strcat(text, PRODUCTION_MENU_SEPARATOR_2);
                     if (job < 0x13 && job != EXPERT_TEACHER) {
                         c_crt_strcat(text, JOB_MENU_EQUALS);
                         if (on_tile && job <= 8) {
-                            call_far_function(text_append_number, 3, text, SS, (uint16_t)made_on_tile[job]);
+                            c_text_append_number(far_pointer(SS, text), made_on_tile[job]);
                             c_crt_strcat(text, JOB_MENU_SLASH);
                         }
-                        call_far_function(text_append_number, 3, text, SS, (uint16_t)made[job]);
-                        call_far_function(text_append_space, 1, text);
-                        call_far_function(text_append_table_string, 2, text,
-                                          data_word((uint16_t)(CARGO_NAMES + 2 * (int16_t)RW(SS, (uint16_t)(cargo_of + 2 * job)))));
+                        c_text_append_number(far_pointer(SS, text), made[job]);
+                        c_text_append_space(text);
+                        c_text_append_table_string(text, data_word((uint16_t)(CARGO_NAMES + 2 * (int16_t)RW(SS, (uint16_t)(cargo_of + 2 * job)))));
                     }
                     items = (int16_t)call_far_function(job_equipment_cargoes, 2, equipment, (uint16_t)job);
                     if (items >= 0 && job != current) {
                         for (int16_t i = 0; i < items; i++) {
                             int16_t cargo = (int16_t)RW(SS, (uint16_t)(equipment + 2 * i));
-                            call_far_function(text_append_space, 1, text);
-                            call_far_function(text_append_open_parenthesis, 1, text);
-                            call_far_function(text_append_number, 3, text, SS, offered[cargo]);
-                            call_far_function(text_append_space, 1, text);
-                            call_far_function(string_table_entry_far, 1, data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
-                            c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
-                            call_far_function(text_append_close_parenthesis, 1, text);
+                            c_text_append_space(text);
+                            c_text_append_open_parenthesis(text);
+                            c_text_append_number(far_pointer(SS, text), offered[cargo]);
+                            c_text_append_space(text);
+                            c_crt_far_strcat(far_pointer(SS, text), c_string_table_entry_far(data_word((uint16_t)(CARGO_NAMES + 2 * cargo))));
+                            c_text_append_close_parenthesis(text);
                         }
                     }
                     uint16_t line = (uint16_t)(job + 1);
@@ -267,8 +264,8 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                 job++;
             } while (left > 0 && job < JOB_MENU_JOBS);
             if (pages > 1 && page == 0) {
-                call_far_function(string_table_entry_far, 1, data_word(LABEL_MORE));
-                call_far_function(message_add_element, 5, menu.offset, menu.segment, AX, DX, JOB_MENU_OTHER_PAGE);
+                FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_MORE));
+                call_far_function(message_add_element, 5, menu.offset, menu.segment, string_entry.offset, string_entry.segment, JOB_MENU_OTHER_PAGE);
             }
             set_data_word(MESSAGE_HELP_AVAILABLE, 1);
             choice = (int16_t)call_far_function(message_run, 2, menu.offset, menu.segment);
@@ -293,9 +290,8 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
     add_to_goods(equipment_stock, -1);
     set_data_word(COLONY_SCREEN_JOB_MENU_OPEN, 0);
     if (choice == JOB_MENU_DEMOTE) {
-        call_far_function(message_set_table_string, 2, 0,
-                          data_word((uint16_t)(JOBS + (int16_t)RW(SS, shown_specialty) * JOB_SIZE + JOB_EXPERT_NAME)));
-        if (call_far_function(message_show_with_advisor, 2, DEMOTE_SECTION, 5) == 1)
+        c_message_set_table_string(0, data_word((uint16_t)(JOBS + (int16_t)RW(SS, shown_specialty) * JOB_SIZE + JOB_EXPERT_NAME)));
+        if (c_message_show_with_advisor(DEMOTE_SECTION, 5) == 1)
             call_far_function(selected_colony_set_colonist_specialty, 2, selected_colonist(), NO_SPECIALTY);
         chosen = current;
     } else if (choice > 0) {

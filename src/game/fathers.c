@@ -86,9 +86,9 @@ LIFTED_FAR(founding_father_independence_name) /* void (int number, char *text) *
     frame_enter(2);
     uint16_t text = frame_arg(1);
     WB(DS, text, 0);
-    CALLF(text_append_table_string, text, data_word(FATHER_CATEGORY_INDEPENDENCE_NAME));
-    CALLF(text_append_space, frame_arg(1));
-    CALLF(text_append_number, frame_arg(1), DS, (uint16_t)(frame_arg(0) - 24));
+    c_text_append_table_string(text, data_word(FATHER_CATEGORY_INDEPENDENCE_NAME));
+    c_text_append_space(frame_arg(1));
+    c_text_append_number(far_pointer(DS, frame_arg(1)), (uint16_t)(frame_arg(0) - 24));
     frame_leave();
     result_none();
 }
@@ -132,7 +132,7 @@ static void draw_fathers_body(void)
         c_crt_strcpy(local_address(NAME), CONGRESS_SPRITE_PREFIX);
         if (local_int(FATHER) < 10)
             c_crt_strcat(local_address(NAME), CONGRESS_SPRITE_ZERO);
-        CALLF(text_append_number, local_address(NAME), SS, local_word(FATHER));
+        c_text_append_number(far_pointer(SS, local_address(NAME)), local_word(FATHER));
         CALLF0(sprite_arena_reset);
         BX = local_address(NAME);
         AX = 0;
@@ -217,7 +217,7 @@ static void add_founding_father_body(void)
             set_data_byte((uint16_t)(FATHER_FIRST_NATION + father), (uint8_t)nation);
     } else {
         CALLF(founding_father_independence_name, U16(nation), local_address(TEXT));
-        CALLF(message_set_string, 1, local_address(TEXT), SS);
+        c_message_set_string(1, far_pointer(SS, local_address(TEXT)));
     }
     if (is_human_european(nation) && father >= 0) {
         set_table_string(0, father_name(father));
@@ -388,14 +388,13 @@ static void choose_next_father_body(void)
                     /* "Thomas Paine (Political Adviser)" */
                     WB(SS, local_address(TEXT), 0);
                     uint16_t father = RW(SS, (uint16_t)(local_address(CANDIDATES) + 2 * local_word(CATEGORY)));
-                    CALLF(text_append_table_string, local_address(TEXT), father_name((int16_t)father));
-                    CALLF(text_append_space, local_address(TEXT));
-                    CALLF(text_append_open_parenthesis, local_address(TEXT));
-                    CALLF(text_append_table_string, local_address(TEXT),
-                          data_word((uint16_t)(FATHER_CATEGORY_NAMES + 2 * local_word(CATEGORY))));
-                    CALLF(text_append_space, local_address(TEXT));
-                    CALLF(text_append_table_string, local_address(TEXT), data_word(LABEL_ADVISER));
-                    CALLF(text_append_close_parenthesis, local_address(TEXT));
+                    c_text_append_table_string(local_address(TEXT), father_name((int16_t)father));
+                    c_text_append_space(local_address(TEXT));
+                    c_text_append_open_parenthesis(local_address(TEXT));
+                    c_text_append_table_string(local_address(TEXT), data_word((uint16_t)(FATHER_CATEGORY_NAMES + 2 * local_word(CATEGORY))));
+                    c_text_append_space(local_address(TEXT));
+                    c_text_append_table_string(local_address(TEXT), data_word(LABEL_ADVISER));
+                    c_text_append_close_parenthesis(local_address(TEXT));
                     CALLF(message_add_element, local_word(MENU), local_word(MENU_SEGMENT), local_address(TEXT), SS, local_word(CATEGORY) + 1);
                 }
             set_data_word(MESSAGE_HELP_AVAILABLE, 1);
@@ -484,7 +483,7 @@ static void add_liberty_bells_body(void)
     }
     if (header_flag(HEADER_FLAG_INDEPENDENCE) && !header_flag(HEADER_FLAG_INTERVENTION | HEADER_FLAG_AMBUSH_HINT) &&
         (int16_t)data_word(selected_nation_field(EUROPEAN_NATION_BELLS_TOWARD_FATHER)) > bells) {
-        CALLF(message_set_country_name, 0, 1, data_word(INTERVENTION_NATION));
+        c_message_set_country_name(0, 1, data_word(INTERVENTION_NATION));
         set_message_number(0, (int16_t)CALLF(nation_liberty_bells_needed, U16(nation)));
         show_advisor(AMBUSH_HINT_SECTION, 1);
         show_advisor(CONSIDER_SECTION, 1);

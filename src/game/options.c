@@ -7,14 +7,11 @@
 /* The options shown with check boxes (message_set_flag n, AX, to DX's truth) and read back. */
 static void set_check_box(uint16_t box, uint16_t on)
 {
-    AX = box;
-    DX = on;
-    CALLF0(message_set_flag);
+    c_message_set_flag(box, on);
 }
 static uint16_t check_box(uint16_t box)
 {
-    AX = box;
-    return CALLF0(message_flag);
+    return c_message_flag(box);
 }
 
 /* GAMEOPTIONS: the boxes for HEADER_FLAGS_HIGH's bits (water colour cycling: the bit set when off)
@@ -29,7 +26,7 @@ static const uint8_t GAME_OPTION_BITS[] = {
  * palette is set back. */
 LIFTED_FAR_UNCHECKED(game_options_dialog) /* void (void) */
 {
-    CALLF0(message_clear_flags);
+    c_message_clear_flags();
     for (unsigned i = 0; i < sizeof GAME_OPTION_BITS; i++)
         set_check_box((uint16_t)(i + 1), (uint16_t)((data_byte(HEADER_FLAGS_HIGH) & GAME_OPTION_BITS[i]) << 8));
     set_check_box(7, !(data_byte(HEADER_FLAGS_HIGH) & OPTION_NO_WATER_CYCLING));
@@ -56,7 +53,7 @@ static const uint16_t COLONY_REPORT_BITS[] = {0x002, 0x001, 0x080, 0x040, 0x020,
 
 LIFTED_FAR_UNCHECKED(colony_report_options_dialog) /* void (void) */
 {
-    CALLF0(message_clear_flags);
+    c_message_clear_flags();
     for (unsigned i = 0; i < 10; i++)
         set_check_box((uint16_t)(i + 1), !(data_word(COLONY_REPORT_OPTIONS) & COLONY_REPORT_BITS[i]));
     show_game_text(COLONY_OPTIONS_SECTION);
@@ -71,7 +68,7 @@ LIFTED_FAR_UNCHECKED(colony_report_options_dialog) /* void (void) */
  * HEADER_TUTORIAL_SHOWN_3's bits 2, 4, 8). Not all on, the sound driver is told (command 1). */
 LIFTED_FAR_UNCHECKED(sound_options_dialog) /* void (void) */
 {
-    CALLF0(message_clear_flags);
+    c_message_clear_flags();
     set_check_box(1, data_word(BACKGROUND_MUSIC_ON));
     set_check_box(2, data_word(EVENT_MUSIC_ON));
     set_check_box(3, data_word(SOUND_EFFECTS_ON));
@@ -149,13 +146,10 @@ LIFTED_FAR_UNCHECKED(music_pick_dialog) /* void (void) */
 LIFTED_FAR_UNCHECKED(debug_flags_dialog) /* void (void) */
 {
     frame_enter_saving(2, 0);
-    CALLF0(message_clear_flags);
+    c_message_clear_flags();
     for (uint16_t bit = 0; bit < 7; bit++)
         set_check_box((uint16_t)(bit + 1), (uint16_t)((1 << bit) & data_word(DEBUG_FLAGS)));
-    AX = DEBUG_OPTIONS_SECTION;
-    BX = DEBUG_FILE_2;
-    DX = 0;
-    CALLF0(message_show);
+    c_message_show(DEBUG_OPTIONS_SECTION, DEBUG_FILE_2, 0);
     set_data_word(DEBUG_FLAGS, 0);
     for (uint16_t bit = 0; bit < 7; bit++)
         if (check_box((uint16_t)(bit + 1)))
@@ -170,10 +164,7 @@ LIFTED_FAR_UNCHECKED(colony_find_by_name) /* void (void) */
 {
     frame_enter_saving(4, 0);
     int16_t found = -1;
-    AX = FIND_CITY_SECTION;
-    BX = GAME_TEXT_FILE;
-    DX = EMPTY_STRING;
-    if (call_far_function_popping(message_show_text_input, 1, 0x17) == 0) {
+    if (c_message_show_text_input(FIND_CITY_SECTION, GAME_TEXT_FILE, EMPTY_STRING, 0x17) == 0) {
         for (int16_t colony = 0; found < 0 && colony < S16(data_word(COLONY_COUNT)); colony++) {
             CALLF(colony_select, U16(colony));
             if (c_crt_stricmp(MESSAGE_INPUT_TEXT, data_word(SELECTED_COLONY_RECORD) + COLONY_NAME))
@@ -190,7 +181,7 @@ LIFTED_FAR_UNCHECKED(colony_find_by_name) /* void (void) */
             uint16_t record = data_word(SELECTED_COLONY_RECORD);
             CALLF(map_view_centre_on, data_byte(record), data_byte((uint16_t)(record + 1)), 0);
         } else {
-            CALLF(message_set_string, 0, MESSAGE_INPUT_TEXT, DS);
+            c_message_set_string(0, far_pointer(DS, MESSAGE_INPUT_TEXT));
             show_game_text(NO_CITY_SECTION);
         }
     }
@@ -201,8 +192,8 @@ LIFTED_FAR_UNCHECKED(colony_find_by_name) /* void (void) */
 /* The version and its date in the messages' strings 0 and 1. */
 LIFTED_FAR(message_set_version_strings) /* void (void) */
 {
-    CALLF(message_set_string, 0, VERSION_STRING, DS);
-    CALLF(message_set_string, 1, VERSION_DATE_STRING, DS);
+    c_message_set_string(0, far_pointer(DS, VERSION_STRING));
+    c_message_set_string(1, far_pointer(DS, VERSION_DATE_STRING));
     result_none();
 }
 
@@ -213,10 +204,7 @@ LIFTED_FAR_UNCHECKED(landfall_ask_country_name) /* void (void) */
     CALLF(first_event_show, 1);
     set_data_word(MESSAGE_ADVISOR, 0);
     uint16_t name = (uint16_t)(PLAYERS + data_word(PLAYING_NATION) * PLAYER_SIZE + PLAYER_COUNTRY_NAME);
-    AX = LANDHO_SECTION;
-    BX = GAME_TEXT_FILE;
-    DX = name;
-    call_far_function_popping(message_show_text_input, 1, 0x17);
+    c_message_show_text_input(LANDHO_SECTION, GAME_TEXT_FILE, name, 0x17);
     c_crt_strcpy((uint16_t)(PLAYERS + data_word(PLAYING_NATION) * PLAYER_SIZE + PLAYER_COUNTRY_NAME), MESSAGE_INPUT_TEXT);
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL)
         show_with_advisor(TUTORIAL2_SECTION, 0);
@@ -229,12 +217,9 @@ LIFTED_FAR_UNCHECKED(debug_test_routine) /* void (void) */
 {
     set_data_byte(HEADER_FLAGS, (uint8_t)(data_byte(HEADER_FLAGS) & 0xf4));
     int16_t units = S16(data_word(UNIT_COUNT)), colonies = S16(data_word(COLONY_COUNT));
-    CALLF(message_set_number, 0, U16(units), U16(units < 0 ? 0xffff : 0));
-    CALLF(message_set_number, 1, U16(colonies), U16(colonies < 0 ? 0xffff : 0));
-    AX = TEST_SECTION;
-    BX = DEBUG_FILE;
-    DX = 0;
-    CALLF0(message_show);
+    c_message_set_number(0, ((uint32_t)(uint16_t)(U16(units < 0 ? 0xffff : 0)) << 16 | (uint16_t)(U16(units))));
+    c_message_set_number(1, ((uint32_t)(uint16_t)(U16(colonies < 0 ? 0xffff : 0)) << 16 | (uint16_t)(U16(colonies))));
+    c_message_show(TEST_SECTION, DEBUG_FILE, 0);
     result_none();
 }
 
@@ -255,10 +240,7 @@ LIFTED_FAR_UNCHECKED(debug_show_memory) /* void (void) */
     set_data_word(MESSAGE_NUMBERS + 14, unused < 0 ? 0xffff : 0);
     set_data_word(MESSAGE_NUMBERS + 16, data_word(0x27b2));
     set_data_word(MESSAGE_NUMBERS + 18, 0);
-    AX = MEMORY_SECTION;
-    BX = DEBUG_FILE_3;
-    DX = 0;
-    CALLF0(message_show);
+    c_message_show(MEMORY_SECTION, DEBUG_FILE_3, 0);
     result_none();
 }
 
@@ -294,16 +276,16 @@ LIFTED_FAR_UNCHECKED(debug_show_strategy) /* void (void) */
     uint16_t text = local_address(0x50);
     for (int16_t region = 1; region < 15; region++) {
         WB(SS, text, 0);
-        CALLF(text_append_number, text, SS, U16(region));
-        CALLF(text_append_full_stop, text);
-        CALLF(text_append_open_parenthesis, text);
-        CALLF(text_append_number, text, SS, data_word((uint16_t)(REGION_TILE_COUNTS + region * 2)));
-        CALLF(text_append_close_parenthesis, text);
-        CALLF(text_append_space, text);
-        CALLF(text_append_number, text, SS, data_byte((uint16_t)(AI_REGION_VALUES + nation * 16 + region)));
-        CALLF(text_append_space, text);
-        CALLF(text_append_binary_byte, text, SS, data_byte((uint16_t)(REGION_FLAGS + region)));
-        CALLF(tiny_text_draw_colored, text, SS, 5, U16(region * 7 + 10), 0x0f);
+        c_text_append_number(far_pointer(SS, text), region);
+        c_text_append_full_stop(text);
+        c_text_append_open_parenthesis(text);
+        c_text_append_number(far_pointer(SS, text), data_word((uint16_t)(REGION_TILE_COUNTS + region * 2)));
+        c_text_append_close_parenthesis(text);
+        c_text_append_space(text);
+        c_text_append_number(far_pointer(SS, text), data_byte((uint16_t)(AI_REGION_VALUES + nation * 16 + region)));
+        c_text_append_space(text);
+        c_text_append_binary_byte(far_pointer(SS, text), data_byte((uint16_t)(REGION_FLAGS + region)));
+        c_tiny_text_draw_colored(far_pointer(SS, text), 5, region * 7 + 10, 0x0f);
     }
     AX = 0;
     DX = 0;

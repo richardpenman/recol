@@ -514,7 +514,7 @@ enum {
 NATIVE_FAR void map_set_occupant_nation_native(int16_t x, int16_t y, int16_t nation)
 {
     if (nation < EUROPEAN_NATION_COUNT && c_map_village_nation(x, y) >= 0) {
-        call_far_function(debug_warning, 4, ILLEGAL_VILLAGE_ENTRY_TEXT, (uint16_t)nation, (uint16_t)x, (uint16_t)y);
+        c_debug_warning(ILLEGAL_VILLAGE_ENTRY_TEXT, nation, x, y);
         call_far_function(game_save_slot, 1, BUG_SAVE_SLOT);
         AX = ILLEGAL_VILLAGE_ENTRY_ERROR;
         DX = ILLEGAL_VILLAGE_ENTRY_SEVERITY;

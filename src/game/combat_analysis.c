@@ -48,10 +48,8 @@ enum { LABEL = 0x6c, VALUE = 0xc8, COUNTS = 0x16 };
 static void emit_line(Analysis *a)
 {
     if (a->drawing) {
-        call_far_function(tiny_text_draw_colored, 5, local_address(LABEL), SS, (uint16_t)a->x, (uint16_t)(a->y + 6),
-                          data_byte(TEXT_COLOR_DEFAULT));
-        call_far_function(tiny_text_draw_right_aligned, 5, local_address(VALUE), SS, (uint16_t)(a->column + 0x50),
-                          (uint16_t)(a->y + 6), data_byte(TEXT_COLOR_HIGHLIGHT));
+        c_tiny_text_draw_colored(far_pointer(SS, local_address(LABEL)), (uint16_t)a->x, (uint16_t)(a->y + 6), data_byte(TEXT_COLOR_DEFAULT));
+        c_tiny_text_draw_right_aligned(far_pointer(SS, local_address(VALUE)), (uint16_t)(a->column + 0x50), (uint16_t)(a->y + 6), data_byte(TEXT_COLOR_HIGHLIGHT));
         a->y = (int16_t)(a->y + 0x14);
         a->x = a->column;
     } else {
@@ -65,11 +63,15 @@ static void percent_line(Analysis *a, uint16_t label, int sign, int16_t value, i
     text_clear(local_address(LABEL));
     text_table_string(local_address(LABEL), label);
     text_clear(local_address(VALUE));
-    if (sign)
-        call_far_function(sign == '+' ? text_append_plus : text_append_minus, 1, local_address(VALUE));
+    if (sign) {
+        if (sign == '+')
+            c_text_append_plus(local_address(VALUE));
+        else
+            c_text_append_minus(local_address(VALUE));
+    }
     append_number(local_address(VALUE), (uint16_t)value);
     if (percent)
-        call_far_function(text_append_percent, 1, local_address(VALUE));
+        c_text_append_percent(local_address(VALUE));
     emit_line(a);
 }
 static void unit_name_label(int16_t unit, uint16_t flags_high)
@@ -111,7 +113,7 @@ static void side_lines(Analysis *a, int16_t unit)
         text_clear(local_address(LABEL));
         text_table_string(local_address(LABEL), data_word(ANALYSIS_VETERAN));
         text_clear(local_address(VALUE));
-        call_far_function(text_append_plus, 1, local_address(VALUE));
+        c_text_append_plus(local_address(VALUE));
         append_number(local_address(VALUE), 1);
         emit_line(a);
     }
@@ -121,14 +123,14 @@ static void side_lines(Analysis *a, int16_t unit)
     if (low & 4) {
         text_clear(local_address(LABEL));
         text_table_string(local_address(LABEL), data_word(ANALYSIS_MOVEMENT));
-        call_far_function(text_append_colon, 1, local_address(LABEL));
-        call_far_function(text_append_space, 1, local_address(LABEL));
+        c_text_append_colon(local_address(LABEL));
+        c_text_append_space(local_address(LABEL));
         uint8_t moves = data_byte((uint16_t)(unit_record + 0xc));
         append_number(local_address(LABEL), moves);
         text_clear(local_address(VALUE));
-        call_far_function(text_append_minus, 1, local_address(VALUE));
+        c_text_append_minus(local_address(VALUE));
         append_number(local_address(VALUE), (uint16_t)((int16_t)(uint16_t)(0x64 * moves) >> 3));
-        call_far_function(text_append_percent, 1, local_address(VALUE));
+        c_text_append_percent(local_address(VALUE));
         emit_line(a);
     }
     if (high & 1)
@@ -156,18 +158,18 @@ static void side_lines(Analysis *a, int16_t unit)
         text_clear(local_address(LABEL));
         text_table_string(local_address(LABEL), data_word(ANALYSIS_REBELS));
         text_clear(local_address(VALUE));
-        call_far_function(text_append_plus, 1, local_address(VALUE));
+        c_text_append_plus(local_address(VALUE));
         append_number(local_address(VALUE), (uint16_t)(0x64 - call_far_function(selected_colony_liberty_percent, 0)));
-        call_far_function(text_append_percent, 1, local_address(VALUE));
+        c_text_append_percent(local_address(VALUE));
         emit_line(a);
     }
     if (flags_2 & 4) {
         text_clear(local_address(LABEL));
         text_table_string(local_address(LABEL), data_word(ANALYSIS_TORIES));
         text_clear(local_address(VALUE));
-        call_far_function(text_append_plus, 1, local_address(VALUE));
+        c_text_append_plus(local_address(VALUE));
         append_number(local_address(VALUE), call_far_function(selected_colony_liberty_percent, 0));
-        call_far_function(text_append_percent, 1, local_address(VALUE));
+        c_text_append_percent(local_address(VALUE));
         emit_line(a);
     }
     if (low & 0x80) {
@@ -234,11 +236,11 @@ static void side_lines(Analysis *a, int16_t unit)
     if (data_byte(HEADER_FLAGS_HIGH) & ANALYSIS_DEBUG) {
         unit_name_label(unit, high);
         text_clear(local_address(VALUE));
-        call_far_function(text_append_plus, 1, local_address(VALUE));
+        c_text_append_plus(local_address(VALUE));
         append_number(local_address(VALUE), a->side == 0 ? frame_arg(10) : frame_arg(11));
         emit_line(a);
         text_clear(local_address(VALUE));
-        call_far_function(text_append_plus, 1, local_address(VALUE));
+        c_text_append_plus(local_address(VALUE));
         append_number(local_address(VALUE), a->side == 0 ? frame_arg(12)
                                                   : (uint16_t)(frame_arg(11) + frame_arg(10)));
         text_clear(local_address(LABEL));
@@ -269,10 +271,9 @@ static void analysis_body(void)
             int16_t box_top = (int16_t)(0x64 - (height >> 1));
             call_far_function(message_draw_frame, 6, 0, 0, 0x35, (uint16_t)box_top, 0xd6, (uint16_t)height);
             top = (int16_t)(box_top + 3);
-            call_far_function(string_table_entry_far, 1, data_word(ANALYSIS_TITLE));
+            c_string_table_entry_far(data_word(ANALYSIS_TITLE));
             FarPointer title = far_pointer_result();
-            call_far_function(tiny_text_draw_centered, 6, title.offset, title.segment, 0x38, 0xd0, (uint16_t)(top + 6),
-                              data_byte(TEXT_COLOR_DEFAULT));
+            c_tiny_text_draw_centered(title, 0x38, 0xd0, (uint16_t)(top + 6), data_byte(TEXT_COLOR_DEFAULT));
             left = 0x38;
             first_y = (int16_t)(top + 0x14);
         }

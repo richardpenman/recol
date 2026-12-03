@@ -105,10 +105,7 @@ static int reveal_map(void) { return data_word(REVEAL_MAP) != 0; }
 /* message_show: the section of a file, the answer (DX: the value shown, the default choice ...). */
 static int16_t show_message(uint16_t section, uint16_t file, uint16_t value)
 {
-    AX = section;
-    BX = file;
-    DX = value;
-    return (int16_t)CALLF0(message_show);
+    return (int16_t)c_message_show(section, file, value);
 }
 
 static void redraw_screen(void) { CALLF0(screen_redraw_all); }
@@ -210,7 +207,7 @@ static void cheat_kill_indians(void)
         /* (the element's value pushed first, under the calls for its text) */
         PUSH((uint16_t)(tribe + 1));
         uint16_t name = c_nation_people_name((uint16_t)(tribe + FIRST_TRIBE_NATION));
-        CALLF(string_table_entry_far, name);
+        c_string_table_entry_far(name);
         FarPointer text = far_pointer_result();
         SP = (uint16_t)(SP + 2);
         CALLF(message_add_element, message.offset, message.segment, text.offset, text.segment, (uint16_t)(tribe + 1));
@@ -433,10 +430,7 @@ void menu_command_execute_body(void)
     case COMMAND_KILL_INDIANS: cheat_kill_indians(); break;
     case COMMAND_ADVANCE_REVOLUTION: cheat_advance_revolution(); break;
     case COMMAND_SOUND_TEST:    /* a sound command typed, played */
-        AX = SOUND_SECTION;
-        BX = SOUND_FILE;
-        DX = 1;
-        if (!CALLF0(message_show_number_input))
+        if (!c_message_show_number_input(SOUND_SECTION, SOUND_FILE, 1))
             sound_effect(data_word(MESSAGE_INPUT_NUMBER));
         break;
     case COMMAND_MEMORY_CHECK: CALLF0(debug_show_memory); break;

@@ -313,10 +313,7 @@ static void selected_unit_move_by_body(void)
         int16_t refusal = (int16_t)data_word(MOVE_REFUSAL), answer;
         switch (refusal) {
         case 1:
-            AX = MOVE_NO_DOCKS_SECTION;
-            BX = GAME_TEXT_FILE;
-            DX = 0;
-            CALLF0(message_show);
+            c_message_show(MOVE_NO_DOCKS_SECTION, GAME_TEXT_FILE, 0);
             result_word_keeping_void(1);
             return;
         case REFUSAL_DISEMBARK:
@@ -334,8 +331,7 @@ static void selected_unit_move_by_body(void)
         case REFUSAL_OFF_THE_MAP:
         case REFUSAL_HIGH_SEAS:
             if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) {
-                BX = MOVE_EUROPE_NOT_LEAVE_SECTION;
-                CALLF0(message_show_game_text);
+                c_message_show_game_text(MOVE_EUROPE_NOT_LEAVE_SECTION);
                 answer = 2;
             } else
                 answer = (int16_t)show_with_advisor(MOVE_SAIL_HOME_SECTION, 0);

@@ -52,15 +52,15 @@ static uint16_t nationality_name(int16_t nation)
 NATIVE_FAR FarPointer text_append_country_name_native(int16_t nation, uint16_t capitalized, uint16_t text)
 {
     if (nation == 3) {
-        call_far_function(text_append_table_string, 2, text, data_word(LABEL_THE));
-        call_far_function(text_append_space, 1, text);
+        c_text_append_table_string(text, data_word(LABEL_THE));
+        c_text_append_space(text);
         if (capitalized == 0) {
             uint8_t first = data_byte(text);
             if (data_byte((uint16_t)(CTYPE_CLASSES + (int8_t)first)) & CTYPE_UPPER)
                 set_data_byte(text, (uint8_t)(first + 0x20));
         }
     }
-    call_far_function(text_append_table_string, 2, text, data_word((uint16_t)(COUNTRY_NAMES + nation * 2)));
+    c_text_append_table_string(text, data_word((uint16_t)(COUNTRY_NAMES + nation * 2)));
     return far_pointer_result();
 }
 
@@ -211,7 +211,7 @@ NATIVE_FAR uint16_t nations_add_relation_flags_native(int16_t nation, int16_t ot
     uint16_t forward = c_nation_set_relation(nation, other, c_nation_relation(nation, other) | flags);
     uint16_t backward = c_nation_set_relation(other, nation, c_nation_relation(other, nation) | flags);
     if ((backward & flags) != (flags & forward))
-        call_far_function(debug_warning, 4, 0x202, forward, backward, flags);
+        c_debug_warning(0x202, forward, backward, flags);
     return forward;
 }
 
@@ -221,7 +221,7 @@ NATIVE_FAR uint16_t nations_remove_relation_flags_native(int16_t nation, int16_t
     uint16_t forward = c_nation_set_relation(nation, other, c_nation_relation(nation, other) & ~flags);
     uint16_t backward = c_nation_set_relation(other, nation, c_nation_relation(other, nation) & ~flags);
     if ((backward & flags) != (forward & flags))
-        call_far_function(debug_warning, 4, 0x212, forward, backward, flags);
+        c_debug_warning(0x212, forward, backward, flags);
     return forward;
 }
 
@@ -229,7 +229,7 @@ NATIVE_FAR uint16_t nations_remove_relation_flags_native(int16_t nation, int16_t
 NATIVE_FAR FarPointer text_append_nation_gold_native(int16_t nation, uint16_t text)
 {
     uint32_t amount = (uint32_t)c_nation_gold(nation);
-    call_far_function(text_append_gold, 4, text, DS, (uint16_t)amount, (uint16_t)(amount >> 16));
+    c_text_append_gold(far_pointer(DS, text), ((uint32_t)(uint16_t)((uint16_t)(amount >> 16)) << 16 | (uint16_t)((uint16_t)amount)));
     return far_pointer_result();
 }
 

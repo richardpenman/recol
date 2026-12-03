@@ -111,8 +111,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
         uint8_t type = data_byte(unit_field(UNIT, UNIT_TYPE));
         if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_ATTACK)) == 0) {
             if (!is_ship_type(type) && human(L(NATION))) {
-                BX = CANNOT_ATTACK_SECTION;
-                CALLF0(message_show_game_text);
+                c_message_show_game_text(CANNOT_ATTACK_SECTION);
             }
             goto finish;
         }
@@ -128,8 +127,8 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
         CALLF(tribe_select, U16(L(DEFENDER_NATION) - 4));
         if ((int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), unit_nation_byte(UNIT)) < ALARM_ANGRY &&
             human(L(NATION)) && !(c_nation_relation(local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_AGGRESSION_ACCEPTED)) {
-            CALLF(message_set_table_string, 0, c_nation_people_name(local_word(DEFENDER_NATION)));
-            if (CALLF(message_show_with_advisor, WHACK_INDIANS_SECTION, 1) != 1)
+            c_message_set_table_string(0, c_nation_people_name(local_word(DEFENDER_NATION)));
+            if (c_message_show_with_advisor(WHACK_INDIANS_SECTION, 1) != 1)
                 goto finish;
             c_nations_add_relation_flags(local_word(NATION), local_word(DEFENDER_NATION), RELATION_AGGRESSION_ACCEPTED);
         }
@@ -167,8 +166,8 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
     if (L(NATION) >= 4)
         goto move;
     if (human(L(NATION)) && (c_nation_relation(local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_PEACE)) {
-        CALLF(message_set_table_string, 0, c_nation_people_name(local_word(DEFENDER_NATION)));
-        if (CALLF(message_show_with_advisor, HAVE_TREATY_SECTION, 1) != 2)
+        c_message_set_table_string(0, c_nation_people_name(local_word(DEFENDER_NATION)));
+        if (c_message_show_with_advisor(HAVE_TREATY_SECTION, 1) != 2)
             goto finish;
     }
     if (L(NATION) < 4 && (c_nation_relation(local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_PEACE) &&
@@ -176,24 +175,21 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
                              L(DEFENDER_NATION))))
         goto finish;
     if (human(L(DEFENDER_NATION)) && (c_nation_relation(local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE)) {
-        CALLF(message_set_table_string, 0, c_nation_people_name(local_word(NATION)));
+        c_message_set_table_string(0, c_nation_people_name(local_word(NATION)));
         c_music_change_mood(4);
-        AX = SNEAK_SECTION;
-        BX = GAME_TEXT_FILE;
-        DX = 0;
-        CALLF0(message_show);
+        c_message_show(SNEAK_SECTION, GAME_TEXT_FILE, 0);
     }
     if ((c_nation_relation(local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_PEACE) ||
         (c_nation_relation(local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE)) {
         if (human(L(NATION))) {
-            CALLF(message_set_table_string, 0, c_nation_people_name(local_word(DEFENDER_NATION)));
-            CALLF(message_set_table_string, 1, c_nation_people_name(local_word(NATION)));
+            c_message_set_table_string(0, c_nation_people_name(local_word(DEFENDER_NATION)));
+            c_message_set_table_string(1, c_nation_people_name(local_word(NATION)));
             c_music_change_mood(4);
-            CALLF(message_show_with_advisor, CANCEL_PEACE_SECTION, 1);
+            c_message_show_with_advisor(CANCEL_PEACE_SECTION, 1);
         } else {
-            CALLF(message_set_table_string, 0, c_nation_adjective(local_word(NATION)));
-            CALLF(message_set_table_string, 1, c_nation_adjective(local_word(DEFENDER_NATION)));
-            CALLF(message_show_with_advisor, DECLARE_WAR_SECTION, 2);
+            c_message_set_table_string(0, c_nation_adjective(local_word(NATION)));
+            c_message_set_table_string(1, c_nation_adjective(local_word(DEFENDER_NATION)));
+            c_message_show_with_advisor(DECLARE_WAR_SECTION, 2);
         }
         if (human(L(NATION)) && (c_nation_relation(local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE))
             or_byte(relations(L(DEFENDER_NATION), L(NATION)), RELATION_ATTACKED);

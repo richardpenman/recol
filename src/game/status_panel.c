@@ -121,11 +121,11 @@ static void draw_named_line(void (*append)(uint16_t text, uint16_t value))
     uint16_t value = frame_arg(0), x_at = frame_arg(1), y_at = frame_arg(2);
     uint16_t text = local_address(0x50);
     set_local_byte(0x50, 0);
-    CALLF(text_append_open_parenthesis, text);
+    c_text_append_open_parenthesis(text);
     append(text, value);
-    CALLF(text_append_close_parenthesis, text);
+    c_text_append_close_parenthesis(text);
     SI = x_at;
-    CALLF(tiny_text_draw, text, SS, data_word(x_at), data_word(y_at));
+    c_tiny_text_draw(far_pointer(SS, text), data_word(x_at), data_word(y_at));
     FarPointer font = data_far_pointer(TINY_FONT);
     ES = font.segment;
     AX = (uint16_t)(far_byte(font, 0) + 1);
@@ -136,11 +136,11 @@ static void draw_named_line(void (*append)(uint16_t text, uint16_t value))
     return_nothing();
 }
 
-static void append_terrain_name(uint16_t text, uint16_t terrain) { CALLF(text_append_terrain_name, text, terrain); }
+static void append_terrain_name(uint16_t text, uint16_t terrain) { c_text_append_terrain_name(text, terrain); }
 
 static void append_other_name(uint16_t text, uint16_t index)
 {
-    CALLF(text_append_table_string, text, data_word((uint16_t)(OTHER_NAMES + index * 2)));
+    c_text_append_table_string(text, data_word((uint16_t)(OTHER_NAMES + index * 2)));
 }
 
 /* (int terrain, int *x, int *y): the terrain type's name (TERRAIN_LAKE: a lake). */
@@ -155,8 +155,7 @@ void status_panel_draw_end_of_turn_body(void)
 {
     frame_enter(2);
     uint16_t colour = data_word(CURSOR_SHOWN) ? 0x0f : 0;
-    call_far_function(string_table_entry_far, 1, data_word(LABEL_END_OF_TURN));
-    call_far_function(tiny_text_draw_colored, 5, AX, DX, PANEL_TEXT_X, data_word(END_OF_TURN_Y), colour);
+    c_tiny_text_draw_colored(c_string_table_entry_far(data_word(LABEL_END_OF_TURN)), PANEL_TEXT_X, data_word(END_OF_TURN_Y), colour);
     if (frame_arg(0)) {
         uint16_t height = tiny_font_height();
         ES = data_word(TINY_FONT + 2);
@@ -225,24 +224,23 @@ static void set_panel_y(int value) { set_local_word(D_Y, value); }
 static int16_t line_height(void) { return (int16_t)(tiny_font_height() + 1); }
 static void next_line(void) { set_panel_y(panel_y() + line_height()); }
 
-static void append_string(uint16_t index) { CALLF(text_append_table_string, text(), index); }
+static void append_string(uint16_t index) { c_text_append_table_string(text(), index); }
 static void append_label(uint16_t label) { append_string(data_word(label)); }
-static void append_space(void) { CALLF(text_append_space, text()); }
-static void panel_append_number(uint16_t value) { CALLF(text_append_number, text(), SS, value); }
-static void append_open(void) { CALLF(text_append_open_parenthesis, text()); }
-static void append_close(void) { CALLF(text_append_close_parenthesis, text()); }
+static void append_space(void) { c_text_append_space(text()); }
+static void panel_append_number(uint16_t value) { c_text_append_number(far_pointer(SS, text()), value); }
+static void append_open(void) { c_text_append_open_parenthesis(text()); }
+static void append_close(void) { c_text_append_close_parenthesis(text()); }
 
 /* The text at (x, y); its right end. */
-static uint16_t draw_text(uint16_t x, int y) { return CALLF(tiny_text_draw, text(), SS, x, U16(y)); }
+static uint16_t draw_text(uint16_t x, int y) { return c_tiny_text_draw(far_pointer(SS, text()), x, y); }
 static void draw_detail(uint16_t x, int y)
 {
-    CALLF(tiny_text_draw_colored, text(), SS, x, U16(y), data_byte(DETAIL_COLOUR));
+    c_tiny_text_draw_colored(far_pointer(SS, text()), x, y, data_byte(DETAIL_COLOUR));
 }
 /* A string of the string table at (x, y). */
 static void draw_string(uint16_t index, uint16_t x, int y)
 {
-    call_far_function(string_table_entry_far, 1, index);
-    CALLF(tiny_text_draw, AX, DX, x, U16(y));
+    c_tiny_text_draw(c_string_table_entry_far(index), x, y);
 }
 static void draw_line(void)
 {
@@ -266,7 +264,7 @@ static void append_cursor_place(void)
     append_space();
     append_open();
     panel_append_number(cursor_x());
-    CALLF(text_append_comma, text());
+    c_text_append_comma(text());
     panel_append_number(cursor_y());
     append_close();
 }
@@ -461,7 +459,7 @@ static void draw_colony(int16_t colony)
     DX = (uint16_t)(panel_x() + 2);
     BX = U16(panel_y());
     call_far_function_popping(colony_draw, 7, 0, 0, UNIT_SCALE, SURFACE_WORDS(SCREEN_SURFACE));
-    CALLF(tiny_text_draw, (uint16_t)(selected_colony() + COLONY_NAME), DS, text_x, U16(panel_y() + 10));
+    c_tiny_text_draw(far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)), text_x, panel_y() + 10);
     set_panel_y(panel_y() + tiny_font_height() + 0x11);
     if (data_byte((uint16_t)(selected_colony() + COLONY_NATION)) != data_byte(VIEWING_NATION) && !data_word(REVEAL_MAP))
         return;
@@ -668,14 +666,13 @@ void status_panel_draw_body(void)
     append_label(LABEL_TREASURY);
     uint16_t nation = (uint16_t)(EUROPEAN_NATIONS +
                                  data_word(other_nation ? PLAYER_NATION : VIEWING_NATION) * EUROPEAN_NATION_SIZE);
-    CALLF(text_append_gold, text(), SS, data_word((uint16_t)(nation + EUROPEAN_NATION_GOLD)),
-          data_word((uint16_t)(nation + EUROPEAN_NATION_GOLD + 2)));
+    c_text_append_gold(far_pointer(SS, text()), ((uint32_t)(uint16_t)(data_word((uint16_t)(nation + EUROPEAN_NATION_GOLD + 2))) << 16 | (uint16_t)(data_word((uint16_t)(nation + EUROPEAN_NATION_GOLD)))));
     append_space();
     append_space();
     append_label(LABEL_TITLE_TAX);
     append_space();
     panel_append_number(U16((int8_t)data_byte((uint16_t)(nation + EUROPEAN_NATION_TAX_RATE))));
-    CALLF(text_append_percent, text());
+    c_text_append_percent(text());
     draw_line();
 
     if (!other_nation) {

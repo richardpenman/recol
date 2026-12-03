@@ -3,6 +3,7 @@
 
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 static void append(FarPointer word)
 {
@@ -62,8 +63,7 @@ LIFTED_FAR_UNCHECKED(status_show) /* void (int kind, long duration) */
     set_data_byte(STATUS_VISIBLE, 1);
     set_data_byte(STATUS_WAIT_FOR_BUTTONS, data_byte(MOUSE_PREVIOUS_BUTTONS));
     set_data_byte(STATUS_KIND, (uint8_t)arg_far(0));
-    uint16_t low = call_far_function(clock_ticks, 0);
-    uint32_t hide = (low | (uint32_t)DX << 16) + (arg_far(1) | (uint32_t)arg_far(2) << 16);
+    uint32_t hide = c_clock_ticks() + (arg_far(1) | (uint32_t)arg_far(2) << 16);
     set_data_word(STATUS_HIDE_TIME, (uint16_t)hide);
     set_data_word(STATUS_HIDE_TIME + 2, (uint16_t)(hide >> 16));
     AX = (uint16_t)hide;
@@ -77,8 +77,7 @@ LIFTED_FAR(status_expire) /* int (void) */
     int expired = 0;
     if (data_byte(STATUS_VISIBLE) && (!data_byte(STATUS_WAIT_FOR_BUTTONS) || !data_word(MOUSE_ACTIVE))) {
         set_data_byte(STATUS_WAIT_FOR_BUTTONS, 0);
-        uint16_t low = call_far_function(clock_ticks, 0);
-        int32_t now = (int32_t)(low | (uint32_t)DX << 16);
+        int32_t now = (int32_t)c_clock_ticks();
         int32_t hide = (int32_t)(data_word(STATUS_HIDE_TIME) | (uint32_t)data_word(STATUS_HIDE_TIME + 2) << 16);
         if (now >= hide) {
             call_far_function(status_hide, 1, 0);
@@ -152,7 +151,7 @@ LIFTED_FAR_CHECKED_WHEN(status_wait, !data_byte(STATUS_VISIBLE) || data_word(MOU
         set_local_word(2, (uint16_t)(until >> 16));
         for (;;) {
             IRQ_POLL();
-            if (c_key_available() || call_far_function(mouse_state, 2, local_address(8), local_address(6)))
+            if (c_key_available() || c_mouse_state(local_address(8), local_address(6)))
                 break;
             if (clock_now() >= until)
                 break;
@@ -189,7 +188,7 @@ LIFTED_FAR(status_append_gold) /* char far *(long gold) */
 {
     frame_enter(0x14);
     set_local_byte(0x14, 0);
-    call_far_function(text_append_gold, 4, local_address(0x14), SS, frame_arg(0), frame_arg(1));
+    c_text_append_gold(far_pointer(SS, local_address(0x14)), ((uint32_t)(uint16_t)(frame_arg(1)) << 16 | (uint16_t)(frame_arg(0))));
     call_far_function(status_append, 2, local_address(0x14), SS);
     uint32_t text = AX | (uint32_t)DX << 16;
     frame_leave();
@@ -213,8 +212,7 @@ LIFTED_FAR(status_draw) /* void (int show, char far *text) */
             far_string_copy(far_pointer(SS, local_address(TEXT)), data_pointer(STATUS_TEXT));
         else
             far_string_copy(far_pointer(SS, local_address(TEXT)), far_pointer(frame_arg(2), frame_arg(1)));
-        call_far_function(tiny_text_draw_centered, 6, local_address(TEXT), SS, data_word(STATUS_AREA_X),
-                          data_word(STATUS_AREA_WIDTH), (uint16_t)(data_word(STATUS_AREA_Y) + 1), local_word(TEXT_COLOUR));
+        c_tiny_text_draw_centered(far_pointer(SS, local_address(TEXT)), data_word(STATUS_AREA_X), data_word(STATUS_AREA_WIDTH), (uint16_t)(data_word(STATUS_AREA_Y) + 1), local_word(TEXT_COLOUR));
         if (frame_arg(0))
             show_status_area();
     }

@@ -93,7 +93,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_use_pioneer_tools, !tools_used_up_shown(S16(arg_far
         if (unit_byte(unit, UNIT_SPECIALTY) == JESUIT_MISSIONARY)
             set_unit_byte(unit, UNIT_TYPE, MISSIONARY);
         if (actions_human(S16(unit_nation_of(unit))))
-            CALLF(message_show_with_advisor, USED_UP_TOOLS_SECTION, 3);
+            c_message_show_with_advisor(USED_UP_TOOLS_SECTION, 3);
     }
     frame_leave();
     result_none();
@@ -203,9 +203,9 @@ static void work_plow_body(void)
         if (amount < 0)
             amount = 0;
         if (amount && actions_human(nation)) {
-            CALLF(message_set_number, 0, U16(amount), U16(amount >> 15));
-            CALLF(message_set_string, 0, U16(selected_colony() + COLONY_NAME), DS);
-            CALLF(message_show_with_advisor, CLEAR_CUT_SECTION, 5);
+            c_message_set_number(0, ((uint32_t)(uint16_t)(U16(amount >> 15)) << 16 | (uint16_t)(U16(amount))));
+            c_message_set_string(0, far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
+            c_message_show_with_advisor(CLEAR_CUT_SECTION, 5);
         }
         uint16_t goods = selected_colony_goods_field(LUMBER);
         set_data_word(goods, (uint16_t)(data_word(goods) + amount));
@@ -300,10 +300,7 @@ static void found_colony_body(void)
     CALLF(nation_next_colony_name, data_word(PLAYING_NATION), name);
     if (actions_human(playing_nation())) {
         set_data_word(MESSAGE_ADVISOR, 5);
-        AX = NAME_COLONY_SECTION;
-        BX = GAME_TEXT_FILE;
-        DX = name;
-        if (call_far_function_popping(message_show_text_input, 1, COLONY_NAME_LENGTH))
+        if (c_message_show_text_input(NAME_COLONY_SECTION, GAME_TEXT_FILE, name, COLONY_NAME_LENGTH))
             return;
         set_data_word(MESSAGE_ADVISOR, 0xffff);
     }

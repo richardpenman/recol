@@ -152,9 +152,9 @@ static uint16_t set_errno_from_dos(uint16_t error)
     return result;
 }
 
-LIFTED_NEAR(crt_dos_map_error) /* register AX: the DOS error */
+NATIVE_NEAR_REGISTERS(AX) uint16_t crt_dos_map_error_native(uint16_t error)
 {
-    AX = set_errno_from_dos(AX);
+    return set_errno_from_dos(error);
 }
 
 /* The library's common endings: -1 (DX too) with errno set, or the result. */
@@ -490,7 +490,8 @@ LIFTED_NEAR(crt_write_flush)
             SI = POP();
             DI = POP();
             if (CF()) {
-                call_near_function(crt_dos_map_error, 0);
+                uint16_t error = AX;
+                c_crt_dos_map_error(error);
                 AX = 0xFFFF;
                 DX = 0xFFFF;
             }
@@ -846,9 +847,8 @@ LIFTED_NEAR(crt_heap_grow) /* registers: BX the heap, CX the size, DI the last f
 /* The heap's free bytes (0d1d:24c6, registers: BX the heap, AX a block size or -1), its free blocks
  * joined first: their total in DX, the largest in CX, and in AX (and DI) how many blocks of the
  * size (with their headers) they could give. */
-LIFTED_NEAR(crt_heap_free_total)
+NATIVE_NEAR_REGISTERS(BX, AX) uint16_t crt_heap_free_total_native(uint16_t heap, uint16_t per)
 {
-    uint16_t heap = BX, per = AX;
     CX = 0xFFFE;
     call_near_function(crt_heap_search, 0);
     uint16_t at = data_word((uint16_t)(heap + 6)), largest = 0, total = 0, count = 0;
@@ -866,7 +866,7 @@ LIFTED_NEAR(crt_heap_free_total)
             if (per != 0xFFFF) {
                 if (!per) {
                     cpu_int(0);     /* (div by 0: the divide error) */
-                    return;
+                    return AX;
                 }
                 count = (uint16_t)(count + word / per);
             }
@@ -875,20 +875,21 @@ LIFTED_NEAR(crt_heap_free_total)
             break;
         at = (uint16_t)(at + word);
     }
-    AX = count;
-    BX = heap;
+    BX = heap;      /* (the registers left as the original leaves them) */
     CX = largest;
     DX = total;
     SI = at;
     DI = count;
+    return count;
 }
 
-/* The room above the heap's end in the data segment's block (0d1d:2510, BX the heap): AX. */
-LIFTED_NEAR(crt_heap_room_to_grow)
+/* The room above the heap's end in the data segment's block (0d1d:2510, BX the heap); the
+ * heap's end - 1 left in DX. */
+NATIVE_NEAR_REGISTERS(BX) uint16_t crt_heap_room_to_grow_native(uint16_t heap)
 {
-    uint16_t above = (uint16_t)(data_word((uint16_t)(BX - 2)) - 2);
-    DX = (uint16_t)(data_word((uint16_t)(BX + 4)) - 1);
-    AX = above > DX ? (uint16_t)(above - DX) : 0;
+    uint16_t above = (uint16_t)(data_word((uint16_t)(heap - 2)) - 2);
+    DX = (uint16_t)(data_word((uint16_t)(heap + 4)) - 1);
+    return above > DX ? (uint16_t)(above - DX) : 0;
 }
 
 /* _memmax: the largest block malloc could give, the heap's free blocks joined first (a search
@@ -2493,30 +2494,34 @@ LIFTED_FAR(crt_fprintf) /* int fprintf(FILE *stream, const char *format, ...) */
 /* _myalloc (0d1d:26dc, registers: AX the size, CX the run-time error if there is no room): malloc
  * with _amblksiz at 1 KB for the while; the block in AX, DS in DX. The start-up's argv and
  * environment tables come from it. */
-LIFTED_NEAR(crt_malloc_or_exit)
+NATIVE_NEAR_REGISTERS(AX, CX) uint16_t crt_malloc_or_exit_native(uint16_t size, uint16_t error)
 {
-    uint16_t bx = BX, es = ES, error = CX, size = AX;
+    uint16_t bx = BX, es = ES;
     uint16_t growth = data_word(BLOCK_SIZE);
     set_data_word(BLOCK_SIZE, 0x400);
-    AX = c_crt_nmalloc(size);
+    uint16_t block = c_crt_nmalloc(size);
     set_data_word(BLOCK_SIZE, growth);
-    CX = error;
+    CX = error;     /* (CX and DX, DS, left as the original leaves them) */
     DX = DS;
-    if (!AX) {
+    if (!block) {
         /* the run-time error's message and the end of the program (_amsg_exit) */
         AX = error;
         BX = size;
         crt_fatal_error();   /* _amsg_exit: does not return */
-        return;
+        return AX;
     }
     BX = bx;
     ES = es;
+    return block;
 }
 
 /* The start-up's and the exit's tables of far functions (SI to DI, a far pointer each), called
  * from the last to the first, the null ones skipped (0d1d:03bd). */
-LIFTED_NEAR(crt_call_far_pointer_table) /* registers: SI the table, DI its end */
+/* (SI and DI kept as the loop's cursors, as the original: the procedures keep them.) */
+NATIVE_NEAR_REGISTERS(SI, DI) void crt_call_far_pointer_table_native(uint16_t table, uint16_t end)
 {
+    SI = table;
+    DI = end;
     while (SI < DI) {
         DI = (uint16_t)(DI - 4);
         AX = data_word(DI) | data_word((uint16_t)(DI + 2));
@@ -2526,7 +2531,6 @@ LIFTED_NEAR(crt_call_far_pointer_table) /* registers: SI the table, DI its end *
             cpu_call_far(data_word((uint16_t)(DI + 2)), data_word(DI));
         }
     }
-    return_nothing();
 }
 
 /* _chkstk (register AX: the bytes of locals): the stack pointer moved down by AX past the return

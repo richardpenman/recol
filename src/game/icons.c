@@ -80,9 +80,7 @@ LIFTED_FAR(icon_row_draw_number) /* void (int number, int x, int y, int colour, 
     if (frame_int(0) > 0) {
         WW(SS, (uint16_t)(BP + 0xa), (uint16_t)(frame_arg(2) + 2));
         c_crt_itoa(frame_arg(0), local_address(TEXT), 10);
-        AX = 0;
-        int16_t width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(TEXT), SS, data_word(TINY_FONT),
-                                                            data_word(TINY_FONT + 2)) - 1);
+        int16_t width = (int16_t)(c_font_text_width(0, far_pointer(SS, local_address(TEXT)), data_far_pointer(TINY_FONT)) - 1);
         set_local_word(TEXT_WIDTH, width);
         if (frame_arg(4))
             surface_fill_rectangle(SCREEN_SURFACE, frame_int(1), frame_int(2), (int16_t)(width + 2), 7, 0);
@@ -185,10 +183,7 @@ LIFTED_FAR_POPPING(icon_row_icon_at, 0xa) /* int (int icon in AX, int count in D
         int16_t height = icon_height(icon);
         int16_t x = (int16_t)(RW(SS, x_argument) + (count - 1) * spacing);
         for (int16_t i = (int16_t)(count - 1); found < 0 && i >= 0; i--) {
-            AX = U16(x);
-            DX = U16(y + 1);
-            BX = U16(x + width - 1);
-            if (call_far_function_popping(mouse_within_bounds, 1, U16(y + height)))
+            if (c_mouse_within_bounds(x, (int16_t)(y + 1), (int16_t)(x + width - 1), (int16_t)(y + height)))
                 found = i;
             x = (int16_t)(x - spacing);
         }
@@ -522,9 +517,7 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
     }
     set_local_byte(LETTER, letter);
     set_local_byte(LETTER_END, 0);
-    AX = 0;
-    int16_t box_width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(LETTER), SS, tiny.offset,
-                                                            tiny.segment) + 3);
+    int16_t box_width = (int16_t)(c_font_text_width(0, far_pointer(SS, local_address(LETTER)), tiny) + 3);
     int16_t box_height = (int16_t)(far_byte(tiny, 0) + 3);
     int16_t icon_w = icon_width((int16_t)icon), drawn_width, height;
     if (scale == 100) {
@@ -716,9 +709,7 @@ void village_draw_body(void) /* void (int village in AX, int x in DX, int y in B
             FarPointer tiny = data_far_pointer(TINY_FONT);
             c_crt_itoa(data_word((uint16_t)(VILLAGES + VILLAGE_ALARM +
                                                    (village * 9 + data_word(VIEWING_NATION)) * 2)), local_address(TEXT), 10);
-            AX = 0;
-            int16_t text_width = (int16_t)(call_far_function_popping(font_text_width, 4, local_address(TEXT), SS, tiny.offset,
-                                                                     tiny.segment) - 1);
+            int16_t text_width = (int16_t)(c_font_text_width(0, far_pointer(SS, local_address(TEXT)), tiny) - 1);
             fill_on_surface(surface, (int16_t)(x + 2), (int16_t)(y + 9), (int16_t)(text_width + 2),
                             (int16_t)(far_byte(tiny, 0) + 1), 0);
             c_font_set_colors(0xffff, 0x0f, 0x0f, 0x0f);

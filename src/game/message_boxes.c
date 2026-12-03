@@ -296,8 +296,7 @@ LIFTED_NEAR_POPPING(message_set_tribe_leader_portrait, 4) /* void (Message far *
         buffer = portrait_name_begin(MESSAGE_PORTRAIT_KING);
         set_data_word(MESSAGE_KING_SHOWN, 1);
         set_data_word(MESSAGE_KING_ANIMATED, 1);
-        call_far_function(clock_ticks, 0);
-        uint32_t time = (AX | (uint32_t)DX << 16) + 0xf0;
+        uint32_t time = c_clock_ticks() + 0xf0;
         set_data_word(MESSAGE_KING_ANIMATION_TIME, (uint16_t)time);
         set_data_word(MESSAGE_KING_ANIMATION_TIME + 2, (uint16_t)(time >> 16));
     } else {
@@ -456,8 +455,7 @@ static uint16_t text_width(FarPointer text, FarPointer style)
             at++;
     }
     FarPointer font = far_pointer_at(style, STYLE_FONT);
-    AX = far_word(style, STYLE_SPACING);
-    uint16_t width = call_far_function_popping(font_text_width, 4, buffer, SS, font.offset, font.segment);
+    uint16_t width = c_font_text_width(far_word(style, STYLE_SPACING), far_pointer(SS, buffer), font);
     SP = entry;
     return width;
 }
@@ -875,9 +873,8 @@ LIFTED_FAR(message_draw_help_hint) /* void (Message far *message) */
     if (font.offset == data_word(TINY_FONT) && font.segment == data_word(TINY_FONT + 2))
         y = (int16_t)(y - 2);
     WB(SS, buffer, 0);
-    call_far_function(text_append_table_string, 2, buffer, data_word(LABEL_F1_FOR_HELP));
-    call_far_function(tiny_text_draw_right_aligned, 5, buffer, SS, (uint16_t)right, (uint16_t)y,
-                      data_byte(MESSAGE_HINT_COLOR));
+    c_text_append_table_string(buffer, data_word(LABEL_F1_FOR_HELP));
+    c_tiny_text_draw_right_aligned(far_pointer(SS, buffer), right, y, data_byte(MESSAGE_HINT_COLOR));
     SP = entry;
 }
 

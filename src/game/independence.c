@@ -206,8 +206,8 @@ static void war_of_succession_body(void)
     }
     int16_t loser = local_int(LOSER), winner = local_int(WINNER);
     c_music_change_mood(3);
-    CALLF(message_set_country_name, 0, 1, U16(loser));
-    CALLF(message_set_string, 1, (uint16_t)(player_record(loser) + PLAYER_COUNTRY_NAME), DS);
+    c_message_set_country_name(0, 1, loser);
+    c_message_set_string(1, far_pointer(DS, (uint16_t)(player_record(loser) + PLAYER_COUNTRY_NAME)));
     set_table_string(2, c_nation_people_name(winner));
     set_table_string(3, c_nation_people_name(loser));
     show_advisor(SUCCESSION_SECTION, 2);
@@ -437,7 +437,7 @@ static void tory_uprising_body(void)
         return;
     }
     CALLF(map_view_redraw_tile, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
-    CALLF(message_set_string, 0, selected_colony_name(), DS);
+    c_message_set_string(0, far_pointer(DS, selected_colony_name()));
     show_advisor(TORY_UPRISING_SECTION, 1);
 }
 
@@ -625,7 +625,7 @@ static void ref_land_invasion_body(void)
     CALLF(unit_set_seen_by, local_word(UNIT), U16(nation));
     CALLF(map_view_centre_on, local_word(LAND_X), local_word(LAND_Y), 0);
     c_music_change_mood(3);
-    CALLF(message_set_string, 0, selected_colony_name(), DS);
+    c_message_set_string(0, far_pointer(DS, selected_colony_name()));
     show_advisor(INVASION_SECTION, 1);
     set_local_word(CLEAR, 0);
     set_local_word(ARTILLERY_LANDED, 0);
@@ -832,7 +832,7 @@ static void foreign_force_arrive_body(void)
         return;
     CALLF(unit_set_seen_by, local_word(UNIT), local_word(NATION));
     CALLF(map_view_centre_on, local_word(LAND_X), local_word(LAND_Y), 0);
-    CALLF(message_set_string, 0, selected_colony_name(), DS);
+    c_message_set_string(0, far_pointer(DS, selected_colony_name()));
     if (!mercenaries) {
         c_music_set_next_mood(3);
         set_table_string(1, c_nation_adjective(data_word(INTERVENTION_NATION)));
@@ -909,11 +909,11 @@ static void intervention_declare_war_body(void)
         set_local_word(BEST, local_word(COLONY));
     }
     c_music_change_mood(3);
-    CALLF(message_set_country_name, 0, 1, data_word(INTERVENTION_NATION));
-    CALLF(message_set_country_name, 1, 0, data_word(PLAYER_NATION));
+    c_message_set_country_name(0, 1, data_word(INTERVENTION_NATION));
+    c_message_set_country_name(1, 0, data_word(PLAYER_NATION));
     CALLF(text_file_read_section_line, GAME_TEXT_FILE, FRIEND_SECTION, data_word(INTERVENTION_NATION));
-    CALLF(message_set_string, 2, TEXT_FILE_LINE, DS);
-    CALLF(message_set_string, 3, (uint16_t)(COLONIES + local_int(BEST) * COLONY_SIZE + COLONY_NAME), DS);
+    c_message_set_string(2, far_pointer(DS, TEXT_FILE_LINE));
+    c_message_set_string(3, far_pointer(DS, (uint16_t)(COLONIES + local_int(BEST) * COLONY_SIZE + COLONY_NAME)));
     set_table_string(4, c_nation_adjective(data_word(INTERVENTION_NATION)));
     show_advisor(INTERVENTION_SECTION, 1);
     set_data_word(HEADER_FLAGS, data_word(HEADER_FLAGS) | HEADER_FLAG_INTERVENTION);
@@ -1056,9 +1056,9 @@ static void declaration_show_body(void)
                 call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
                 set_data_word(TIMER_TICKS + 2, 0);
                 set_data_word(TIMER_TICKS, 0);
-                CALLF0(timer_ticks);
-                set_local_word(START, AX);
-                set_local_word(START_HIGH, DX);
+                uint32_t start = c_timer_ticks();
+                set_local_word(START, (uint16_t)start);
+                set_local_word(START_HIGH, (uint16_t)(start >> 16));
                 do {
                     AX = 0;
                     CALLF0(mouse_poll);
@@ -1071,9 +1071,9 @@ static void declaration_show_body(void)
                     DX = local_word(KEY) ? 0 : 1;
                     AX = 0;
                     CALLF0(wait_for_next_tick);
-                    CALLF0(timer_ticks);
-                    set_local_word(NOW, AX);
-                    set_local_word(NOW_HIGH, DX);
+                    uint32_t now = c_timer_ticks();
+                    set_local_word(NOW, (uint16_t)now);
+                    set_local_word(NOW_HIGH, (uint16_t)(now >> 16));
                     int32_t elapsed = (int32_t)(((uint32_t)local_word(NOW_HIGH) << 16 | local_word(NOW)) -
                                                 ((uint32_t)local_word(START_HIGH) << 16 | local_word(START)));
                     if (elapsed >= 5)
@@ -1192,7 +1192,7 @@ static void declare_independence_body(void)
     c_nations_add_relation_flags(local_word(NATION), data_word(TORY_NATION), 0x22);
     c_nations_remove_relation_flags(local_word(NATION), data_word(TORY_NATION), RELATION_PEACE);
     CALLF(map_view_redraw, 1);
-    CALLF(message_set_string, 0, player_record(local_int(NATION)) + PLAYER_LEADER_NAME, DS);
+    c_message_set_string(0, far_pointer(DS, player_record(local_int(NATION)) + PLAYER_LEADER_NAME));
     show_advisor(INDEPENDENCE_SECTION, 1);
     for (set_local_word(UNIT, data_word(UNIT_COUNT) - 1); local_int(UNIT) >= 0; local_word_add(UNIT, -1))
         if ((unit_byte(local_int(UNIT), UNIT_NATION) & 0x0f) == (uint8_t)local_word(NATION))
@@ -1268,7 +1268,7 @@ static void king_expand_ref_body(void)
         set_data_word(bells, (uint16_t)(data_word(bells) + nation_statistic(NATION_COLONIST_UNITS, nation)));
     } else {
         c_music_set_next_mood(3);
-        CALLF(message_set_string, 0, (uint16_t)(player_record(player_nation()) + PLAYER_COUNTRY_NAME), DS);
+        c_message_set_string(0, far_pointer(DS, (uint16_t)(player_record(player_nation()) + PLAYER_COUNTRY_NAME)));
         set_table_string(1, unit_type_name((uint8_t)local_word(TYPE)));
         set_table_string(2, data_word((uint16_t)(HOME_PORT_NAMES + 2 * player_nation())));
         show_advisor(KING_MOBILIZE_SECTION, 1);
@@ -1322,7 +1322,7 @@ static void mobilize_continental_army_body(void)
             if ((type != SOLDIER && type != DRAGOON) || unit_byte(unit, UNIT_SPECIALTY) != VETERAN_SOLDIER)
                 continue;
             local_word_add(LEFT, -1);
-            CALLF(message_set_string, 0, selected_colony_name(), DS);
+            c_message_set_string(0, far_pointer(DS, selected_colony_name()));
             set_table_string(1, unit_type_name(unit_type_of(unit)));
             set_unit_byte(unit, UNIT_TYPE, unit_type_of(unit) == SOLDIER ? CONTINENTAL_ARMY : CONTINENTAL_CAVALRY);
             local_word_add(CONVERTED, 1);
@@ -1354,9 +1354,9 @@ static void offer_mercenaries(uint16_t text, int32_t price, uint16_t section)
     int32_t treasury = (int32_t)((uint32_t)data_word((uint16_t)(gold + 2)) << 16 | data_word(gold));
     if (treasury < price)
         return;
-    CALLF(message_set_country_name, 0, 0, data_word(MERCENARY_NATION));
+    c_message_set_country_name(0, 0, data_word(MERCENARY_NATION));
     set_message_number(0, price);
-    CALLF(message_set_string, 1, text, SS);
+    c_message_set_string(1, far_pointer(SS, text));
     if (show_advisor(section, 1) != 2)
         return;
     gold = data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_GOLD;
@@ -1414,16 +1414,16 @@ static void war_of_independence_turn_body(void)
     set_local_word(PRICE, (int16_t)(((force_count(MERCENARY_FORCE, FORCE_ARTILLERY) + force_count(MERCENARY_FORCE, FORCE_CAVALRY)) * 2 +
                           force_count(MERCENARY_FORCE, FORCE_REGULARS)) * local_int(PRICE)));
     WB(SS, local_address(TEXT), 0);
-    CALLF(text_append_number, local_address(TEXT), SS, data_word(force_word(MERCENARY_FORCE, FORCE_REGULARS)));
-    CALLF(text_append_space, local_address(TEXT));
-    CALLF(text_append_table_string, local_address(TEXT), unit_type_name(REGULAR));
+    c_text_append_number(far_pointer(SS, local_address(TEXT)), data_word(force_word(MERCENARY_FORCE, FORCE_REGULARS)));
+    c_text_append_space(local_address(TEXT));
+    c_text_append_table_string(local_address(TEXT), unit_type_name(REGULAR));
     if (force_count(MERCENARY_FORCE, FORCE_CAVALRY)) {
-        CALLF(text_append_comma, local_address(TEXT));
-        CALLF(text_append_table_string, local_address(TEXT), unit_type_name(CAVALRY));
+        c_text_append_comma(local_address(TEXT));
+        c_text_append_table_string(local_address(TEXT), unit_type_name(CAVALRY));
     }
     if (force_count(MERCENARY_FORCE, FORCE_ARTILLERY)) {
-        CALLF(text_append_comma, local_address(TEXT));
-        CALLF(text_append_table_string, local_address(TEXT), unit_type_name(ARTILLERY));
+        c_text_append_comma(local_address(TEXT));
+        c_text_append_table_string(local_address(TEXT), unit_type_name(ARTILLERY));
     }
     offer_mercenaries(local_address(TEXT), local_int(PRICE), MERCENARIES_SECTION);
 }
@@ -1461,20 +1461,20 @@ static void mercenaries_offer_body(void)
     set_local_word(PRICE, (int16_t)(((force_count(MERCENARY_FORCE, FORCE_ARTILLERY) + force_count(MERCENARY_FORCE, FORCE_CAVALRY)) * 2 +
                           force_count(MERCENARY_FORCE, FORCE_REGULARS)) * local_int(PRICE)));
     WB(SS, local_address(TEXT), 0);
-    CALLF(text_append_number, local_address(TEXT), SS, data_word(force_word(MERCENARY_FORCE, FORCE_REGULARS)));
-    CALLF(text_append_space, local_address(TEXT));
-    CALLF(text_append_table_string, local_address(TEXT), unit_type_name(DRAGOON));
+    c_text_append_number(far_pointer(SS, local_address(TEXT)), data_word(force_word(MERCENARY_FORCE, FORCE_REGULARS)));
+    c_text_append_space(local_address(TEXT));
+    c_text_append_table_string(local_address(TEXT), unit_type_name(DRAGOON));
     if (force_count(MERCENARY_FORCE, FORCE_CAVALRY)) {
-        CALLF(text_append_comma, local_address(TEXT));
-        CALLF(text_append_table_string, local_address(TEXT), unit_type_name(CAVALRY));
+        c_text_append_comma(local_address(TEXT));
+        c_text_append_table_string(local_address(TEXT), unit_type_name(CAVALRY));
     }
     if (force_count(MERCENARY_FORCE, FORCE_ARTILLERY)) {
-        CALLF(text_append_comma, local_address(TEXT));
+        c_text_append_comma(local_address(TEXT));
         if (force_count(MERCENARY_FORCE, FORCE_ARTILLERY) > 1) {
-            CALLF(text_append_number, local_address(TEXT), SS, data_word(force_word(MERCENARY_FORCE, FORCE_ARTILLERY)));
-            CALLF(text_append_space, local_address(TEXT));
+            c_text_append_number(far_pointer(SS, local_address(TEXT)), data_word(force_word(MERCENARY_FORCE, FORCE_ARTILLERY)));
+            c_text_append_space(local_address(TEXT));
         }
-        CALLF(text_append_table_string, local_address(TEXT), unit_type_name(ARTILLERY));
+        c_text_append_table_string(local_address(TEXT), unit_type_name(ARTILLERY));
     }
     offer_mercenaries(local_address(TEXT), local_int(PRICE), MERCENARIES_SECTION_2);
 }
@@ -1524,12 +1524,12 @@ static void update_rebel_sentiment_body(void)
     if (percent / 10 > (int16_t)data_word(REBEL_PERCENT_ANNOUNCED)) {
         c_music_change_mood(3);
         set_message_number(0, (int16_t)data_word(REBEL_PERCENT));
-        CALLF(message_set_country_name, 0, 0, data_word(PLAYER_NATION));
+        c_message_set_country_name(0, 0, data_word(PLAYER_NATION));
         show_advisor((int16_t)data_word(REBEL_PERCENT) >= 50 ? REBEL_UP_50_SECTION : REBEL_UP_SECTION, 1);
     } else if ((percent + 4) / 10 < (int16_t)data_word(REBEL_PERCENT_ANNOUNCED)) {
         c_music_change_mood(1);
         set_message_number(0, (int16_t)data_word(REBEL_PERCENT));
-        CALLF(message_set_country_name, 0, 0, data_word(PLAYER_NATION));
+        c_message_set_country_name(0, 0, data_word(PLAYER_NATION));
         show_advisor(REBEL_DOWN_SECTION, 1);
     } else {
         return;
@@ -1566,7 +1566,7 @@ static void menu_declare_independence_body(void)
         set_data_byte(MULTIPLAYER_FLAGS, data_byte(MULTIPLAYER_FLAGS) & 0x7f);
         set_data_word(PLAYER_NATION, data_word(PLAYING_NATION));
     }
-    CALLF(message_set_country_name, 0, 0, data_word(PLAYER_NATION));
+    c_message_set_country_name(0, 0, data_word(PLAYER_NATION));
     if (show_advisor(DECLARE_SECTION, 1) == 2)
         CALLF0(nation_declare_independence);
 }

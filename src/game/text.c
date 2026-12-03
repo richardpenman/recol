@@ -21,112 +21,152 @@ FarPointer string_table_entry(uint16_t index)
     return entry;
 }
 
-LIFTED_FAR(string_table_entry_far) /* char far *string_table_entry(int index) */
+NATIVE_FAR FarPointer string_table_entry_far_native(uint16_t index)
 {
-    FarPointer entry = string_table_entry(arg_far(0));
-    AX = entry.offset;
-    DX = entry.segment;
-    lift_result_long = 1;
+    return string_table_entry(index);
 }
 
 /* The appending functions return the buffer, as strcat does. */
-static void append_to_data_buffer(const char *text)
+static uint16_t append_to_data_buffer(uint16_t buffer, const char *text)
 {
-    uint16_t buffer = arg_far(0);
     far_string_append_text(data_pointer(buffer), text);
-    AX = buffer;
+    return buffer;
 }
 
-LIFTED_FAR(text_append_space) { append_to_data_buffer(" "); }
-LIFTED_FAR(text_append_comma) { append_to_data_buffer(", "); }
-LIFTED_FAR(text_append_colon) { append_to_data_buffer(": "); }
-LIFTED_FAR(text_append_full_stop) { append_to_data_buffer(".  "); }
-LIFTED_FAR(text_append_percent) { append_to_data_buffer("%"); }
-LIFTED_FAR(text_append_open_parenthesis) { append_to_data_buffer("("); }
-LIFTED_FAR(text_append_close_parenthesis) { append_to_data_buffer(")"); }
-LIFTED_FAR(text_append_highlight_on) { append_to_data_buffer("{"); }
-LIFTED_FAR(text_append_highlight_off) { append_to_data_buffer("}"); }
-LIFTED_FAR(text_append_plus) { append_to_data_buffer("+"); }
-LIFTED_FAR(text_append_minus) { append_to_data_buffer("-"); }
-LIFTED_FAR(text_append_times) { append_to_data_buffer("x"); }
-
-/* The far appending functions return the buffer as a far pointer (DX:AX). */
-static void return_far_pointer(FarPointer pointer)
+NATIVE_FAR uint16_t text_append_space_native(uint16_t buffer)
 {
-    AX = pointer.offset;
-    DX = pointer.segment;
-    lift_result_long = 1;
+    return append_to_data_buffer(buffer, " ");
 }
 
-/* Makes the string table: an arena ("$STRING", 9) on the block given, into STRING_TABLE_ARENA. */
-LIFTED_FAR(string_table_create) /* (void far *block) */
+NATIVE_FAR uint16_t text_append_comma_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, ", ");
+}
+
+NATIVE_FAR uint16_t text_append_colon_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, ": ");
+}
+
+NATIVE_FAR uint16_t text_append_full_stop_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, ".  ");
+}
+
+NATIVE_FAR uint16_t text_append_percent_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, "%");
+}
+
+NATIVE_FAR uint16_t text_append_open_parenthesis_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, "(");
+}
+
+NATIVE_FAR uint16_t text_append_close_parenthesis_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, ")");
+}
+
+NATIVE_FAR uint16_t text_append_highlight_on_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, "{");
+}
+
+NATIVE_FAR uint16_t text_append_highlight_off_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, "}");
+}
+
+NATIVE_FAR uint16_t text_append_plus_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, "+");
+}
+
+NATIVE_FAR uint16_t text_append_minus_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, "-");
+}
+
+NATIVE_FAR uint16_t text_append_times_native(uint16_t buffer)
+{
+    return append_to_data_buffer(buffer, "x");
+}
+
+
+/* Makes the string table: an arena ("$STRING", 9) on the block given, into STRING_TABLE_ARENA.
+ * Returns what the original leaves in AX (arena_create's result). */
+NATIVE_FAR uint16_t string_table_create_native(FarPointer block)
 {
     AX = 9;
-    call_far_function_popping(arena_create, 6, 0x42, DS, arg_far(0), arg_far(1), STRING_TABLE_ARENA, DS);
+    uint16_t failed = call_far_function_popping(arena_create, 6, 0x42, DS, block.offset, block.segment, STRING_TABLE_ARENA, DS);
     set_data_word(STRING_TABLE_USED, 0);
+    return failed;
 }
 
 /* Adds a copy of a string to the table; returns its index. */
-LIFTED_FAR(string_table_add) /* int (char far *string) */
+NATIVE_FAR uint16_t string_table_add_native(FarPointer string)
 {
-    uint16_t offset = arg_far(0), segment = arg_far(1);
+    uint16_t offset = string.offset, segment = string.segment;
     uint16_t size = (uint16_t)(c_crt_far_strlen(far_pointer(segment, offset)) + 1);
     AX = size;
     DX = (int16_t)size < 0 ? 0xffff : 0;
     call_far_function_popping(arena_allocate, 2, STRING_TABLE_ARENA, DS);
     c_crt_far_strcpy(far_pointer(DX, AX), far_pointer(segment, offset));
-    AX = data_word(STRING_TABLE_USED);
-    set_data_word(STRING_TABLE_USED, (uint16_t)(AX + 1));
+    uint16_t index = data_word(STRING_TABLE_USED);
+    set_data_word(STRING_TABLE_USED, (uint16_t)(index + 1));
+    return index;
 }
 
-/* Appends `count` spaces. */
-LIFTED_FAR(text_append_spaces) /* char *(char *buffer, int count) */
+/* Appends `count` spaces. Returns the buffer (or, with no spaces, AX as the call found it, as
+ * the original). */
+NATIVE_FAR uint16_t text_append_spaces_native(uint16_t buffer, int16_t count)
 {
-    for (int16_t count = (int16_t)arg_far(1); count > 0; count--)
-        call_far_function(text_append_space, 1, arg_far(0));
+    uint16_t result = AX;
+    for (; count > 0; count--)
+        result = c_text_append_space(buffer);
+    return result;
 }
 
 /* Appends the terrain type's name (-1: "Lake"), with "Forest" after a forest type. */
-LIFTED_FAR(text_append_terrain_name) /* char far *(char *buffer, int terrain_type) */
+NATIVE_FAR FarPointer text_append_terrain_name_native(uint16_t buffer, int16_t type)
 {
-    int16_t type = (int16_t)arg_far(1);
     uint16_t name = type >= 0 ? data_word((uint16_t)(TERRAIN_TYPES + type * 16)) : data_word(LABEL_LAKE);
-    call_far_function(text_append_table_string, 2, arg_far(0), name);
+    FarPointer result = c_text_append_table_string(buffer, name);
     if (type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC) {
-        call_far_function(text_append_space, 1, arg_far(0));
-        call_far_function(text_append_table_string, 2, arg_far(0), data_word(OTHER_NAMES));
+        c_text_append_space(buffer);
+        result = c_text_append_table_string(buffer, data_word(OTHER_NAMES));
     }
+    return result;
 }
 
-LIFTED_FAR(text_append_table_string) /* (char *buffer, int string_index) */
+NATIVE_FAR FarPointer text_append_table_string_native(uint16_t buffer, uint16_t index)
 {
-    FarPointer buffer = data_pointer(arg_far(0));
-    far_string_append(buffer, string_table_entry(arg_far(1)));
-    return_far_pointer(buffer);
+    FarPointer text = data_pointer(buffer);
+    far_string_append(text, string_table_entry(index));
+    return text;
 }
 
-LIFTED_FAR(text_append_highlighted_table_string) /* (char *buffer, int string_index) */
+NATIVE_FAR uint16_t text_append_highlighted_table_string_native(uint16_t buffer, uint16_t index)
 {
-    FarPointer buffer = data_pointer(arg_far(0));
-    far_string_append_text(buffer, "{");
-    far_string_append(buffer, string_table_entry(arg_far(1)));
-    far_string_append_text(buffer, "}");
-    AX = buffer.offset;
+    FarPointer text = data_pointer(buffer);
+    far_string_append_text(text, "{");
+    far_string_append(text, string_table_entry(index));
+    far_string_append_text(text, "}");
+    return buffer;
 }
 
-LIFTED_FAR(text_append_number) /* (char far *buffer, int value) */
+NATIVE_FAR FarPointer text_append_number_native(FarPointer buffer, int16_t value)
 {
-    FarPointer buffer = arg_far_pointer(0);
     char digits[8];
-    snprintf(digits, sizeof digits, "%d", (int16_t)arg_far(2));
+    snprintf(digits, sizeof digits, "%d", value);
     far_string_append_text(buffer, digits);
-    return_far_pointer(buffer);
+    return buffer;
 }
 
-LIFTED_FAR(text_append_binary_byte) /* (char far *buffer, int value): 8 binary digits at least */
+/* 8 binary digits at least. */
+NATIVE_FAR FarPointer text_append_binary_byte_native(FarPointer buffer, uint16_t value)
 {
-    FarPointer buffer = arg_far_pointer(0);
-    uint16_t value = arg_far(2);
     char digits[17];
     int length = 0;
     do {    /* itoa(value, digits, 2): the bits of the 16-bit value, without leading zeros */
@@ -139,27 +179,24 @@ LIFTED_FAR(text_append_binary_byte) /* (char far *buffer, int value): 8 binary d
         char digit[2] = {digits[i], 0};
         far_string_append_text(buffer, digit);
     }
-    return_far_pointer(buffer);
+    return buffer;
 }
 
-LIFTED_FAR(text_append_long_number) /* (char far *buffer, long value) */
+NATIVE_FAR FarPointer text_append_long_number_native(FarPointer buffer, int32_t value)
 {
-    FarPointer buffer = arg_far_pointer(0);
-    int32_t value = (int32_t)((uint32_t)arg_far(3) << 16 | arg_far(2));
     char digits[16];
     snprintf(digits, sizeof digits, "%ld", (long)value);
     far_string_append_text(buffer, digits);
-    return_far_pointer(buffer);
+    return buffer;
 }
 
-LIFTED_FAR(text_append_gold) /* (char far *buffer, long amount): the amount and the coin */
+/* The amount and the coin. */
+NATIVE_FAR FarPointer text_append_gold_native(FarPointer buffer, int32_t amount)
 {
-    FarPointer buffer = arg_far_pointer(0);
-    int32_t amount = (int32_t)((uint32_t)arg_far(3) << 16 | arg_far(2));
     char digits[16];
     snprintf(digits, sizeof digits, "%ld$", (long)amount);
     far_string_append_text(buffer, digits);
-    return_far_pointer(buffer);
+    return buffer;
 }
 
 /* ---- drawing text on the screen in the two fonts ---- */
@@ -179,9 +216,7 @@ static void set_colors(uint16_t a, uint16_t d, uint16_t b, uint16_t stacked)
 static int16_t text_width(FarPointer string, uint16_t font)
 {
     FarPointer font_pointer = data_far_pointer(font);
-    AX = 0;
-    return (int16_t)call_far_function_popping(font_text_width, 4, string.offset, string.segment, font_pointer.offset,
-                                              font_pointer.segment);
+    return (int16_t)c_font_text_width(0, string, font_pointer);
 }
 
 static uint16_t draw(FarPointer string, uint16_t font, int16_t x, int16_t y)
@@ -190,75 +225,77 @@ static uint16_t draw(FarPointer string, uint16_t font, int16_t x, int16_t y)
     return c_font_draw_text(x, y, SCREEN_SURFACE, 0, string, font_pointer);
 }
 
-LIFTED_FAR(tiny_text_width) /* int (char far *string) */
+NATIVE_FAR int16_t tiny_text_width_native(FarPointer string)
 {
-    AX = (uint16_t)(text_width(arg_far_pointer(0), TINY_FONT) - 1);
+    return (int16_t)(text_width(string, TINY_FONT) - 1);
 }
 
-LIFTED_FAR(large_text_width) /* int (char far *string) */
+NATIVE_FAR int16_t large_text_width_native(FarPointer string)
 {
-    AX = (uint16_t)(text_width(arg_far_pointer(0), LARGE_FONT) - 1);
+    return (int16_t)(text_width(string, LARGE_FONT) - 1);
 }
 
-LIFTED_FAR(tiny_text_draw) /* (char far *string, int x, int y) in the default colour */
+/* The drawing functions without a result return what the original leaves in AX (font_draw_text's
+ * result). */
+
+/* In the default colour. */
+NATIVE_FAR uint16_t tiny_text_draw_native(FarPointer string, int16_t x, int16_t y)
 {
     set_colors(0xffff, data_byte(DEFAULT_TEXT_COLOR), 0, 0);
-    draw(arg_far_pointer(0), TINY_FONT, (int16_t)arg_far(2), (int16_t)arg_far(3));
+    return draw(string, TINY_FONT, x, y);
 }
 
-LIFTED_FAR(tiny_text_draw_colored) /* (char far *string, int x, int y, int color) */
+NATIVE_FAR uint16_t tiny_text_draw_colored_native(FarPointer string, int16_t x, int16_t y, uint16_t color)
 {
-    uint16_t color = arg_far(4);
     set_colors(0xffff, color, color, color);
-    draw(arg_far_pointer(0), TINY_FONT, (int16_t)arg_far(2), (int16_t)arg_far(3));
+    return draw(string, TINY_FONT, x, y);
 }
 
-LIFTED_FAR(tiny_text_draw_right_aligned) /* int (char far *string, int right, int y, int color): x */
+/* Returns x. */
+NATIVE_FAR int16_t tiny_text_draw_right_aligned_native(FarPointer string, int16_t right, int16_t y, uint16_t color)
 {
-    uint16_t color = arg_far(4);
     set_colors(0xffff, color, color, color);
-    int16_t x = (int16_t)(arg_far(2) - text_width(arg_far_pointer(0), TINY_FONT));
-    draw(arg_far_pointer(0), TINY_FONT, x, (int16_t)arg_far(3));
-    AX = (uint16_t)x;
+    int16_t x = (int16_t)(right - text_width(string, TINY_FONT));
+    draw(string, TINY_FONT, x, y);
+    return x;
 }
 
-LIFTED_FAR(tiny_text_draw_centered) /* (char far *string, int left, int width, int y, int color) */
+NATIVE_FAR uint16_t tiny_text_draw_centered_native(FarPointer string, int16_t left, int16_t width, int16_t y, uint16_t color)
 {
-    FarPointer string = arg_far_pointer(0);
-    int16_t text = (int16_t)call_far_function(tiny_text_width, 2, string.offset, string.segment);
-    int16_t x = (int16_t)(((int16_t)arg_far(3) >> 1) - (text >> 1) + (int16_t)arg_far(2));
+    int16_t text = c_tiny_text_width(string);
+    int16_t x = (int16_t)((width >> 1) - (text >> 1) + left);
     if (x < 0)
         x = 0;
-    call_far_function(tiny_text_draw_colored, 5, string.offset, string.segment, (uint16_t)x, arg_far(4), arg_far(5));
+    return c_tiny_text_draw_colored(string, x, y, color);
 }
 
-LIFTED_FAR(large_text_draw) /* (char far *string, int x, int y) in the default colours */
+/* In the default colours. */
+NATIVE_FAR uint16_t large_text_draw_native(FarPointer string, int16_t x, int16_t y)
 {
     set_colors(0xffff, data_byte(DEFAULT_TEXT_COLOR), data_byte(DEFAULT_SHADOW_COLOR), 0);
-    draw(arg_far_pointer(0), LARGE_FONT, (int16_t)arg_far(2), (int16_t)arg_far(3));
+    return draw(string, LARGE_FONT, x, y);
 }
 
-LIFTED_FAR(large_text_draw_colored) /* (char far *string, int x, int y, int color, int shadow) */
+NATIVE_FAR uint16_t large_text_draw_colored_native(FarPointer string, int16_t x, int16_t y, uint16_t color, uint16_t shadow)
 {
-    set_colors(0xffff, arg_far(4), arg_far(5), 0);
-    draw(arg_far_pointer(0), LARGE_FONT, (int16_t)arg_far(2), (int16_t)arg_far(3));
+    set_colors(0xffff, color, shadow, 0);
+    return draw(string, LARGE_FONT, x, y);
 }
 
-LIFTED_FAR(large_text_draw_right_aligned) /* int (char far *string, int right, int y, int color, int shadow): x */
+/* Returns x. */
+NATIVE_FAR int16_t large_text_draw_right_aligned_native(FarPointer string, int16_t right, int16_t y, uint16_t color, uint16_t shadow)
 {
-    set_colors(0xffff, arg_far(4), arg_far(5), 0);
-    int16_t x = (int16_t)(arg_far(2) - text_width(arg_far_pointer(0), LARGE_FONT));
-    draw(arg_far_pointer(0), LARGE_FONT, x, (int16_t)arg_far(3));
-    AX = (uint16_t)x;
+    set_colors(0xffff, color, shadow, 0);
+    int16_t x = (int16_t)(right - text_width(string, LARGE_FONT));
+    draw(string, LARGE_FONT, x, y);
+    return x;
 }
 
-LIFTED_FAR(large_text_draw_centered) /* (char far *string, int left, int width, int y, int color, int shadow) */
+NATIVE_FAR uint16_t large_text_draw_centered_native(FarPointer string, int16_t left, int16_t width, int16_t y, uint16_t color, uint16_t shadow)
 {
-    FarPointer string = arg_far_pointer(0);
-    int16_t text = (int16_t)call_far_function(large_text_width, 2, string.offset, string.segment);
-    int16_t x = (int16_t)(((int16_t)arg_far(3) >> 1) - (text >> 1) + (int16_t)arg_far(2));
+    int16_t text = c_large_text_width(string);
+    int16_t x = (int16_t)((width >> 1) - (text >> 1) + left);
     if (x < 0)
         x = 0;
-    call_far_function(large_text_draw_colored, 6, string.offset, string.segment, (uint16_t)x, arg_far(4), arg_far(5),
-                      arg_far(6));
+    return c_large_text_draw_colored(string, x, y, color, shadow);
 }

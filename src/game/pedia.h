@@ -40,13 +40,12 @@ static inline int16_t sheet_sprite_word(FarPointer sheet, int16_t sprite, uint16
     return (int16_t)far_word(sheet, (uint16_t)(0x3e + sprite * 12 + field));
 }
 
-static inline void text_spaces(uint16_t text, uint16_t count) { call_far_function(text_append_spaces, 2, text, count); }
-static inline void text_call(RecompFn append, uint16_t text) { call_far_function(append, 1, text); }
+static inline void text_spaces(uint16_t text, uint16_t count) { c_text_append_spaces(text, count); }
 
 /* Text in the tiny font: returns the x after it. */
 static inline uint16_t tiny_text_colored(uint16_t text, int16_t x, int16_t y, uint16_t colour)
 {
-    return call_far_function(tiny_text_draw_colored, 5, text, SS, (uint16_t)x, (uint16_t)y, colour);
+    return c_tiny_text_draw_colored(far_pointer(SS, text), x, y, colour);
 }
 
 static inline void draw_icon_sprite(int16_t sprite, int16_t x, int16_t y)

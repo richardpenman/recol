@@ -68,10 +68,7 @@ static void tribe_declare_war_body(void)
     int16_t tribe = (int16_t)frame_arg(1), nation = (int16_t)frame_arg(2);
     if (is_human_european(nation) && section) {
         set_table_string(0, c_nation_people_name(tribe + 4));
-        AX = section;
-        BX = GAME_TEXT_FILE;
-        DX = 0;
-        CALLF0(message_show);
+        c_message_show(section, GAME_TEXT_FILE, 0);
     }
     c_nations_remove_relation_flags(tribe + 4, nation, RELATION_PEACE);
     CALLF(tribe_burn_missions, U16(tribe), U16(nation));

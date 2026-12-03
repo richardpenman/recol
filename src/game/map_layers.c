@@ -98,20 +98,15 @@ enum { RESULT = 2, VERSION = 4, OPEN_FILE = 6 };   /* the file functions' locals
 /* MAP_FILE_NAME with the extension ".mp", opened in the mode given. */
 static uint16_t open_map_file(uint16_t mode)
 {
-    call_far_function_popping(file_name_set_extension, 6, MAP_FILE_EXTENSION, DS, MAP_FILE_NAME, DS,
-                              MAP_FILE_NAME, DS);
-    BX = mode;
-    return call_far_function_popping(game_file_open, 2, MAP_FILE_NAME, DS);
+    c_file_name_set_extension(far_pointer(DS, MAP_FILE_EXTENSION), far_pointer(DS, MAP_FILE_NAME), far_pointer(DS, MAP_FILE_NAME));
+    return c_game_file_open(mode, far_pointer(DS, MAP_FILE_NAME));
 }
 
 /* A layer read from (written to) the file: MAP_TILE_COUNT bytes; 0 when it could not be. */
-static int transfer_layer(RecompFn transfer, uint16_t layer, uint32_t bytes)
+static int transfer_layer(uint32_t (*transfer)(uint16_t, uint16_t, uint16_t, uint32_t, FarPointer), uint16_t layer,
+                          uint32_t bytes)
 {
-    AX = (uint16_t)bytes;
-    DX = (uint16_t)(bytes >> 16);
-    BX = local_word(OPEN_FILE);
-    call_far_function_popping(transfer, 4, 1, 0, data_word(layer), data_word(U(layer + 2)));
-    return (AX | DX) != 0;
+    return transfer((uint16_t)bytes, (uint16_t)(bytes >> 16), local_word(OPEN_FILE), 1, data_far_pointer(layer)) != 0;
 }
 
 /* Reads the map file: its size, its version (4, or any while MAP_VERSION is negative), then
@@ -142,7 +137,7 @@ LIFTED_FAR(map_load) /* int (void) */
         static const uint16_t layers[] = {MAP_TERRAIN_LAYER, MAP_FLAGS_LAYER, MAP_OCCUPATION_LAYER};
         static const uint16_t errors[] = {MAP_ERROR_TERRAIN, MAP_ERROR_FLAGS, MAP_ERROR_OCCUPATION};
         for (int i = 0; i < 3; i++)
-            if (!transfer_layer(file_read_far_block, layers[i], map_tile_count())) {
+            if (!transfer_layer(c_file_read_far_block, layers[i], map_tile_count())) {
                 set_data_word(MAP_ERROR, errors[i]);
                 goto close;
             }
@@ -183,7 +178,7 @@ LIFTED_FAR(map_save) /* int (void) */
         static const uint16_t layers[] = {MAP_TERRAIN_LAYER, MAP_FLAGS_LAYER, MAP_OCCUPATION_LAYER};
         static const uint16_t errors[] = {MAP_ERROR_TERRAIN, MAP_ERROR_FLAGS, MAP_ERROR_FLAGS};
         for (int i = 0; i < 3; i++)
-            if (!transfer_layer(file_write_far_block, layers[i], map_tile_count())) {
+            if (!transfer_layer(c_file_write_far_block, layers[i], map_tile_count())) {
                 set_data_word(MAP_ERROR, errors[i]);
                 goto close;
             }

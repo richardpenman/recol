@@ -10,8 +10,7 @@ static int running(void) { return data_word(DEMONSTRATION_RUNNING) != 0; }
 /* The mouse pointer: the sprite of MOUSE_ARROW_SPRITES' sheet. */
 LIFTED_FAR(mouse_pointer_set_sprite) /* void (int sprite) */
 {
-    AX = arg_far(0);
-    call_far_function_popping(mouse_pointer_set_image, 2, data_word(MOUSE_ARROW_SPRITES), data_word(MOUSE_ARROW_SPRITES + 2));
+    c_mouse_pointer_set_image(arg_far(0), data_far_pointer(MOUSE_ARROW_SPRITES));
     result_none();
 }
 

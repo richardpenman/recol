@@ -101,7 +101,7 @@ static int16_t plan(void)
     else
         V(0x28) = 5;
     V(0x84) = (int16_t)c_map_special_resource(X, Y);
-    V(0x12) = (int16_t)CALLF(ai_unit_colony_founding_score, U16(NATION), U16(UNIT));
+    V(0x12) = (int16_t)c_ai_unit_colony_founding_score(NATION, UNIT);
     /* V(0x68): the unit should found a colony */
     V(0x68) = unit_type_of(UNIT) == PIONEER || unit_type_of(UNIT) == COLONIST;
     if (unit_byte(UNIT, UNIT_SPECIALTY) == INDIAN_CONVERT)
@@ -112,9 +112,9 @@ static int16_t plan(void)
         if (unit_byte(UNIT, UNIT_ORDERS) == ORDERS_AI_GO_TO &&
             (int16_t)c_map_distance_between(X, Y, unit_byte(UNIT, UNIT_GOTO_X), unit_byte(UNIT, UNIT_GOTO_Y)) > 12)
             V(0x68) = 1;
-        if ((int16_t)CALLF(ai_region_colony_score, U16(NATION), U16(V(0x36))) > 2)
+        if ((int16_t)c_ai_region_colony_score(NATION, V(0x36)) > 2)
             V(0x68) = 1;
-        if ((int16_t)CALLF(ai_find_adjacent_enemy, U16(X), U16(Y), U16(NATION), 0) >= 0)
+        if ((int16_t)c_ai_find_adjacent_enemy(X, Y, NATION, 0) >= 0)
             V(0x68) = 0;
         if (unit_byte(UNIT, UNIT_SPECIALTY) == VETERAN_SOLDIER)
             V(0x68) = 0;
@@ -133,7 +133,7 @@ static int16_t plan(void)
             V(0x68) = 1;
         if (V(0x2c) > 12 && V(0x72) > 2)
             V(0x68) = 1;
-        if ((int16_t)CALLF(ai_find_adjacent_enemy, U16(X), U16(Y), U16(NATION), 0) >= 0 || (int16_t)data_word(YEAR) > 1650)
+        if ((int16_t)c_ai_find_adjacent_enemy(X, Y, NATION, 0) >= 0 || (int16_t)data_word(YEAR) > 1650)
             V(0x68) = 0;
     }
     if (!V(0x32) && unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_ATTACK) > 1 && (int8_t)unit_byte(UNIT, UNIT_HOME_VILLAGE) < 0 && V(0x2c) <= 8 &&
@@ -657,8 +657,8 @@ L_3558:
     V(0xea) = (int16_t)c_ai_goal_priority(NATION, X, Y, 1);
     V(0x66) = (int16_t)CALLF(unit_stack_find_settler, U16(UNIT));
     if (V(0x66) >= 0) {
-        r = (int16_t)CALLF(ai_unit_colony_founding_modifier, U16(NATION), U16(V(0x66)), 0xffff);
-        r = (int16_t)(r + CALLF(ai_nation_expansion_score, U16(NATION)));
+        r = (int16_t)c_ai_unit_colony_founding_modifier(NATION, V(0x66), 0xffff);
+        r = (int16_t)(r + c_ai_nation_expansion_score(NATION));
         V(0x56) = r;
         if (r > 0) {
             V(0x7e) = V(0x80);
@@ -698,7 +698,7 @@ L_37a8:
             V(0x9a) |= 0x20;
     }
     if (V(0x48)) {
-        if ((int16_t)CALLF(ai_region_colony_score, U16(NATION), U16(V(0x5e))) > 0)
+        if ((int16_t)c_ai_region_colony_score(NATION, V(0x5e)) > 0)
             V(0x9a) |= 0x40;
         if (data_byte((uint16_t)(REGION_UNIT_COUNTS + NATION * 16 + V(0x5e))) == 0)
             V(0x9a) |= 0x40;
@@ -803,8 +803,7 @@ L_3ad4:
                 continue;
             V(0xec) = (int16_t)(unit_record(UNIT) + UNIT_TYPE);
             V(0xee) = (int16_t)(UNIT * UNIT_SIZE);
-            DIRECTION = (int16_t)CALLF(ai_settler_best_direction, U16(NATION), U16(X), U16(Y), U16(V(0x9a) & 0x40),
-                                       unit_type_of(UNIT) == ARTILLERY ? 1 : 0);
+            DIRECTION = (int16_t)c_ai_settler_best_direction(NATION, X, Y, V(0x9a) & 0x40, unit_type_of(UNIT) == ARTILLERY ? 1 : 0);
             if ((unit_type_byte(data_byte(U16(V(0xec))), UNIT_TYPE_AI_ROLES) & (uint8_t)V(0x9a)) && DIRECTION != 8) {
                 V(0x76) = 1;
                 set_data_byte((uint16_t)(UNITS + V(0xee) + UNIT_MOVES_USED), 0);
@@ -1154,10 +1153,10 @@ L_4393:
             set_data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD),
                              data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD)) + (uint16_t)V(0xd4));
             if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)) {
-                CALLF(message_set_table_string, 0, c_nation_adjective(NATION));
-                CALLF(message_set_table_string, 1, data_word((uint16_t)(HOME_PORT_NAMES + NATION * 2)));
-                CALLF(message_set_number, 0, U16(V(0xd4)), 0);
-                CALLF(message_show_with_advisor, 0x1786, 2);    /* "LOOTFOREIGN" */
+                c_message_set_table_string(0, c_nation_adjective(NATION));
+                c_message_set_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + NATION * 2)));
+                c_message_set_number(0, U16(V(0xd4)));
+                c_message_show_with_advisor(0x1786, 2);    /* "LOOTFOREIGN" */
             }
             goto L_47b9;
         }
@@ -1173,7 +1172,7 @@ L_4393:
             goto L_5a78;
         }
         set_unit(V(0xa4));
-        if ((int16_t)CALLF(ai_find_adjacent_enemy, U16(X), U16(Y), U16(NATION), 0) == (int16_t)data_word(PLAYER_NATION))
+        if ((int16_t)c_ai_find_adjacent_enemy(X, Y, NATION, 0) == (int16_t)data_word(PLAYER_NATION))
             goto L_47b9;
     }
     if (V(0xac))
@@ -1316,7 +1315,7 @@ L_4d2e:
         goto_debug(0x17ab, 0, 0, 0);     /* "AI17" */
     /* V(0xea): free to explore (no enemy around, or the unit cannot fight) */
     V(0xea) = 0;
-    if ((int16_t)CALLF(ai_find_adjacent_enemy, U16(X), U16(Y), U16(NATION), 1) < 0 ||
+    if ((int16_t)c_ai_find_adjacent_enemy(X, Y, NATION, 1) < 0 ||
         (!is_ship_type(unit_type_of(UNIT)) && unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_ATTACK) == 0))
         V(0xea) = 1;
     if (is_ship_type(unit_type_of(UNIT)) && (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE))

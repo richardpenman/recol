@@ -255,12 +255,10 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
                             wait = !CALLF0(unit_has_moves_left);
                         }
                         if (wait) {     /* half a second */
-                            CALLF0(clock_ticks);
-                            int32_t until = (int32_t)(AX | (uint32_t)DX << 16) + 30;
+                            int32_t until = (int32_t)c_clock_ticks() + 30;
                             for (;;) {
                                 IRQ_POLL();
-                                CALLF0(clock_ticks);
-                                if ((int32_t)(AX | (uint32_t)DX << 16) >= until)
+                                if ((int32_t)c_clock_ticks() >= until)
                                     break;
                             }
                         }

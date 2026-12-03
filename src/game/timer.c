@@ -257,29 +257,31 @@ NATIVE_FAR uint16_t timer_set_callback_native(FarPointer callback)
  * its first 4000 calls only: the game waits by calling it in loops (millions of calls), and a
  * checked call costs copies of the whole memory. */
 static long clock_ticks_calls;
-LIFTED_FAR_CHECKED_WHEN(clock_ticks, ++clock_ticks_calls <= 4000) /* long (void) */
+int clock_ticks_checked(void) { return ++clock_ticks_calls <= 4000; }
+NATIVE_FAR_CHECKED_WHEN(clock_ticks_checked) uint32_t clock_ticks_native(void)
 {
     FarPointer clock = data_far_pointer(CLOCK_SOURCE);
-    ES = clock.segment;
+    ES = clock.segment;   /* (left in ES:BX, as the original leaves it) */
     BX = clock.offset;
-    return_long(far_long(clock, 0));
+    return far_long(clock, 0);
 }
 
 static long bios_timer_ticks_calls;
-LIFTED_FAR_CHECKED_WHEN(bios_timer_ticks, ++bios_timer_ticks_calls <= 4000) /* long (void) */
+int bios_timer_ticks_checked(void) { return ++bios_timer_ticks_calls <= 4000; }
+NATIVE_FAR_CHECKED_WHEN(bios_timer_ticks_checked) uint32_t bios_timer_ticks_native(void)
 {
-    BX = BIOS_DATA_SEGMENT;
-    ES = BX;
+    ES = BIOS_DATA_SEGMENT;   /* (left in ES:BX, as the original leaves it) */
     BX = BIOS_CLOCK;
-    return_long(RW(ES, BX) | (uint32_t)RW(ES, (uint16_t)(BX + 2)) << 16);
+    return RW(ES, BX) | (uint32_t)RW(ES, (uint16_t)(BX + 2)) << 16;
 }
 
 /* The interrupts counted (about 609 a second). Checked on its first 4000 calls only (as
  * clock_ticks: waited on in loops). */
 static long timer_ticks_calls;
-LIFTED_FAR_CHECKED_WHEN(timer_ticks, ++timer_ticks_calls <= 4000) /* long (void) */
+int timer_ticks_checked(void) { return ++timer_ticks_calls <= 4000; }
+NATIVE_FAR_CHECKED_WHEN(timer_ticks_checked) uint32_t timer_ticks_native(void)
 {
-    return_long(data_word(TIMER_TICKS) | (uint32_t)data_word(TIMER_TICKS + 2) << 16);
+    return data_word(TIMER_TICKS) | (uint32_t)data_word(TIMER_TICKS + 2) << 16;
 }
 
 /* The PIT's channel 0 divisor (0: 65536, the BIOS's 18.2 a second). */

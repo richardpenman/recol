@@ -29,25 +29,24 @@ static void copy_from_picture(int16_t x, int16_t y, int16_t width, int16_t heigh
 /* A text drawn centred in the tiny font, its shadow (colour 0) one pixel to the right first. */
 static void draw_shadowed(uint16_t text, int16_t x, int16_t width, int16_t y, uint16_t colour)
 {
-    CF(tiny_text_draw_centered, text, SS, U(x + 1), U(width), U(y), 0);
-    CF(tiny_text_draw_centered, text, SS, U(x), U(width), U(y), colour);
+    c_tiny_text_draw_centered(far_pointer(SS, text), U(x + 1), U(width), U(y), 0);
+    c_tiny_text_draw_centered(far_pointer(SS, text), U(x), U(width), U(y), colour);
 }
 
 /* A string table entry (far) drawn centred in the large font (colour 0xfe, shadow 0xfd). */
 static void draw_large_label(uint16_t label, int16_t x, int16_t width, int16_t y)
 {
-    CF(string_table_entry_far, data_word(label));
-    CF(large_text_draw_centered, AX, DX, U(x), U(width), U(y), 0xfe, 0xfd);
+    c_large_text_draw_centered(c_string_table_entry_far(data_word(label)), U(x), U(width), U(y), 0xfe, 0xfd);
 }
 
 /* "(Click Here When Finished)" in the text local, drawn centred in the tiny font (colour 0xfe). */
 static void draw_click_when_finished(uint16_t text, int16_t x, int16_t width, int16_t y)
 {
     text_clear(text);
-    CF(text_append_open_parenthesis, text);
+    c_text_append_open_parenthesis(text);
     append_table_string(text, data_word(LABEL_CLICK_WHEN_FINISHED));
-    CF(text_append_close_parenthesis, text);
-    CF(tiny_text_draw_centered, text, SS, U(x), U(width), U(y), 0xfe);
+    c_text_append_close_parenthesis(text);
+    c_tiny_text_draw_centered(far_pointer(SS, text), U(x), U(width), U(y), 0xfe);
 }
 
 /* The title of the difficulty and nation screens: two lines of the large font in the left box
@@ -158,7 +157,7 @@ LIFTED_FAR(world_options_draw_title) /* void (void) */
     uint16_t text = local_address(TEXT);
     text_clear(text);
     append_table_string(text, data_word(LABEL_CUSTOMIZE_NEW_WORLD));
-    CF(large_text_draw_centered, text, SS, 0, 0x140, 4, 0xfe, 0xfd);
+    c_large_text_draw_centered(far_pointer(SS, text), 0, 0x140, 4, 0xfe, 0xfd);
     show_rectangle(0, 0, 0x140, 0x10);
     draw_click_when_finished(text, 0, 0x140, 0xbe);
     AX = 0;
@@ -307,10 +306,7 @@ LIFTED_FAR_UNCHECKED(difficulty_choose) /* int (void) */
     frame_enter(0x312);
     set_local_word(RESULT, 1);
     if (load_choice_picture(DIFFICULTY_PICTURE, PALETTE)) {
-        AX = DIFFICULTY_SECTION;
-        BX = GAME_TEXT_FILE;
-        DX = 0;
-        set_local_word(ANSWER, call_far_function(message_show, 0));
+        set_local_word(ANSWER, c_message_show(DIFFICULTY_SECTION, GAME_TEXT_FILE, 0));
         if (local_int(ANSWER) <= 0)
             goto done;
         set_data_byte(DIFFICULTY, U(local_byte(ANSWER) - 1));
@@ -432,10 +428,7 @@ LIFTED_FAR_UNCHECKED(player_nation_choose) /* int (void) */
     set_local_word(RESULT, 1);
     if (load_choice_picture(PLAYER_NATION_PICTURE, PALETTE)) {
         set_data_word(MESSAGE_TRIBE, 4);
-        AX = PLAYER_NATION_SECTION;
-        BX = GAME_TEXT_FILE;
-        DX = 0;
-        set_local_word(ANSWER, call_far_function(message_show, 0));
+        set_local_word(ANSWER, c_message_show(PLAYER_NATION_SECTION, GAME_TEXT_FILE, 0));
         if (local_int(ANSWER) <= 0)
             goto done;
         set_data_word(PLAYER_NATION, U((uint8_t)(local_byte(ANSWER) - 1)));

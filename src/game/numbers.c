@@ -24,7 +24,7 @@ NATIVE_FAR int16_t clamp_native(int16_t low, int16_t value, int16_t high)
  * the recompiler hooks the original the same way: HOOKS in tools/recomp/recomp.py). */
 static void seed_from_clock(void)
 {
-    uint16_t ticks = machine_seed >= 0 ? (uint16_t)machine_seed : call_far_function(bios_timer_ticks, 0);
+    uint16_t ticks = machine_seed >= 0 ? (uint16_t)machine_seed : c_bios_timer_ticks();
     c_crt_srand((uint16_t)(ticks & 0x7fff));
 }
 

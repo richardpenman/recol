@@ -397,7 +397,7 @@ static void mark_units(int16_t nation)
         if (orders == ORDERS_GO_TO || orders == ORDERS_TRADE_ROUTE || orders == ORDERS_SENTRY ||
             (orders >= 10 && unit_byte(unit, UNIT_AI_PLAN) != '1'))
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
-        if ((int16_t)CALLF(ai_find_adjacent_enemy, U16(L(0x34)), U16(L(0x38)), U16(nation), 1) >= 0)
+        if ((int16_t)c_ai_find_adjacent_enemy(L(0x34), L(0x38), nation, 1) >= 0)
             set_unit_byte(unit, UNIT_ORDERS, 10);
         if (c_map_is_water(L(0x34), L(0x38)) && !is_ship_type(unit_type_of(unit)))
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_SENTRY);

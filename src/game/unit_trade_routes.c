@@ -67,7 +67,7 @@ static void follow_trade_route_body(void)
     int16_t count = (int16_t)CALLF(trade_route_stop_cargo_count, 0);
     for (int16_t i = 0; i < count; i++) {
         uint16_t cargo = CALLF(trade_route_stop_cargo, U16(i));
-        if (CALLF(european_market_boycotted, cargo))
+        if (c_european_market_boycotted(cargo))
             continue;
         while ((int16_t)CALLF(unit_find_cargo, U16(unit), cargo) >= 0) {
             if (goal == TRADE_STOP_EUROPE)
@@ -107,8 +107,8 @@ static void follow_trade_route_body(void)
             differ = 1;
     if (!differ) {
         FarPointer name = selected_route();
-        CALLF(message_set_string, 0, name.offset, name.segment);
-        CALLF(message_show_with_advisor, ROUTE_LOOP_SECTION, 0);
+        c_message_set_string(0, name);
+        c_message_show_with_advisor(ROUTE_LOOP_SECTION, 0);
         CALLF(unit_use_up_moves, U16(unit));
     }
 }
@@ -165,13 +165,13 @@ static void unload_all_cargo_body(void)
         int16_t capacity = (int16_t)CALLF0(selected_colony_storage_capacity);
         int16_t stored = (int16_t)data_word(selected_colony_goods_field(cargo));
         if ((int16_t)(stored + amount) > capacity && cargo != 0) {
-            CALLF(message_set_string, 0, U16(selected_colony() + COLONY_NAME), DS);
-            CALLF(message_set_table_string, 1, cargo_name(cargo));
+            c_message_set_string(0, far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
+            c_message_set_table_string(1, cargo_name(cargo));
             stored = (int16_t)data_word(selected_colony_goods_field(cargo));
-            CALLF(message_set_number, 0, U16(stored), U16(stored >> 15));
-            CALLF(message_set_number, 1, U16(capacity), U16(capacity >> 15));
-            CALLF(message_set_number, 2, U16(amount), U16(amount >> 15));
-            if (CALLF(message_show_with_advisor, WAREHOUSE_FULL_SECTION_2, 5) != 2) {
+            c_message_set_number(0, ((uint32_t)(uint16_t)(U16(stored >> 15)) << 16 | (uint16_t)(U16(stored))));
+            c_message_set_number(1, ((uint32_t)(uint16_t)(U16(capacity >> 15)) << 16 | (uint16_t)(U16(capacity))));
+            c_message_set_number(2, ((uint32_t)(uint16_t)(U16(amount >> 15)) << 16 | (uint16_t)(U16(amount))));
+            if (c_message_show_with_advisor(WAREHOUSE_FULL_SECTION_2, 5) != 2) {
                 result_word(1);
                 return;
             }
@@ -187,7 +187,7 @@ static void unload_all_cargo_body(void)
         CALLF(status_append, U16(selected_colony() + COLONY_NAME), DS);
         CALLF(status_show_and_draw, 1, 0x78, 0);
     } else {
-        if (CALLF(european_market_boycotted, cargo) && !CALLF(europe_offer_lift_boycott, cargo)) {
+        if (c_european_market_boycotted(cargo) && !CALLF(europe_offer_lift_boycott, cargo)) {
             result_word(1);
             return;
         }

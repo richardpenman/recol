@@ -30,7 +30,7 @@ static void selected_colony_show_message_body(void)
             }
             CALLF(map_view_redraw_area, frame_arg(3), frame_arg(4), frame_arg(3), frame_arg(4), 0);
         }
-        CALLF(message_set_string, 0, U16(selected_colony() + COLONY_NAME), DS);
+        c_message_set_string(0, far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
         set_data_word(MESSAGE_ADVISOR, advisor);
         message = load_game_message(section);
         if (!far_pointer_is_null(message)) {
@@ -114,7 +114,7 @@ static void selected_colony_complete_production_body(void)
         uint8_t colonies = data_byte((uint16_t)(NATION_COLONY_COUNTS + nation));
         if (what == WAGON_TRAIN &&
             data_byte((uint16_t)(NATION_UNIT_TYPE_COUNTS + nation * UNIT_TYPE_COUNT + WAGON_TRAIN)) >= colonies) {
-            CALLF(message_set_number, 0, colonies, 0);
+            c_message_set_number(0, U16(colonies));
             show_colony_news(NO_MORE_WAGONS_SECTION);
             set_selected_colony_byte(COLONY_FLAGS, (uint8_t)(selected_colony_byte(COLONY_FLAGS) | COLONY_FLAG_CHOOSE_PRODUCTION));
             result_none();
@@ -132,7 +132,7 @@ static void selected_colony_complete_production_body(void)
     }
     set_data_word((uint16_t)(selected_colony() + COLONY_HAMMERS), 0);
     CALLF(production_name, U16((int8_t)selected_colony_byte(COLONY_PRODUCING)));
-    CALLF(message_set_string, 1, AX, DX);
+    c_message_set_string(1, far_pointer(DX, AX));
     if (data_byte(SELECTED_COLONY_IS_PLAYERS)) {
         int grand = kind == PRODUCING_BUILDING &&
                     (what == PRINTING_PRESS || what == NEWSPAPER || what == ARMORY || what == MAGAZINE);
@@ -265,7 +265,7 @@ static void selected_colony_fire_on_ships_body(void)
             continue;
         int16_t tx = (int16_t)(x + direction_dx(d)), ty = (int16_t)(y + direction_dy(d));
         int16_t owner = unit_nation_of(ship);
-        CALLF(message_set_table_string, 3, data_word((uint16_t)(UNIT_TYPES + unit_type_of(ship) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+        c_message_set_table_string(3, data_word((uint16_t)(UNIT_TYPES + unit_type_of(ship) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
         uint16_t viewer = data_word(VIEWING_NATION);
         int shown = c_map_nation_adjacent(x, y, viewer) != 0 ||
                     (unit_byte(ship, UNIT_NATION) & (0x10 << data_byte(VIEWING_NATION)));
@@ -278,9 +278,9 @@ static void selected_colony_fire_on_ships_body(void)
         set_unit_byte(gun, UNIT_MOVES_USED, 0);
         if (shown) {
             CALLF(map_view_redraw_area, U16(x), U16(y), U16(x), U16(y), 0);
-            CALLF(message_set_table_string, 0, fort_name);
-            CALLF(message_set_string, 1, U16(selected_colony() + COLONY_NAME), DS);
-            CALLF(message_set_table_string, 2, c_nation_adjective(owner));
+            c_message_set_table_string(0, fort_name);
+            c_message_set_string(1, far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
+            c_message_set_table_string(2, c_nation_adjective(owner));
             show_with_advisor(FORT_FIRE_SECTION, 0);
         }
         CALLF(unit_attack, U16(gun), U16(tx), U16(ty), U16(shown), 1);
@@ -583,7 +583,7 @@ static void nation_process_turn_body(void)
             int16_t colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
             set_local_word(0xa, U16(colony));
             if (colony >= 0)
-                CALLF(message_set_string, 1, U16(colony_record(colony) + COLONY_NAME), DS);
+                c_message_set_string(1, far_pointer(DS, U16(colony_record(colony) + COLONY_NAME)));
         } else
             set_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
         c_sound_command(REFIT_SOUND);
@@ -608,11 +608,10 @@ static void nation_process_turn_body(void)
         int16_t accepted = 1;
         if (is_human_european(nation)) {
             set_table_string(0, data_word((uint16_t)(DIFFICULTY_NAMES + 2 * data_byte(DIFFICULTY))));
-            CALLF(message_set_string, 1, U16(PLAYERS + nation * PLAYER_SIZE + PLAYER_LEADER_NAME), DS);
+            c_message_set_string(1, far_pointer(DS, U16(PLAYERS + nation * PLAYER_SIZE + PLAYER_LEADER_NAME)));
             set_table_string(2, c_nation_adjective(nation));
             c_music_play_track(KING_FRIGATE_MUSIC);
-            BX = KING_FRIGATE_SECTION;
-            accepted = (int16_t)CALLF0(message_show_game_text);
+            accepted = (int16_t)c_message_show_game_text(KING_FRIGATE_SECTION);
         }
         if (accepted == 1) {
             int16_t place = (int16_t)(nation + EUROPE_OUTBOUND_POSITION_2);
@@ -694,7 +693,7 @@ static void colony_goods_turn(int16_t nation, int16_t before[16], int16_t spoili
             int16_t amount = (int16_t)(selected_colony_goods(cargo) - 50);
             set_selected_colony_goods(cargo, (int16_t)(selected_colony_goods(cargo) - amount));
             net = (int16_t)(net - amount);
-            int16_t price = (int16_t)(CALLF(european_market_sell_price, U16(cargo)) * amount);
+            int16_t price = (int16_t)(c_european_market_sell_price(cargo) * amount);
             int16_t tax = 0, income = price;
             int8_t rate = (int8_t)data_byte((uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_TAX_RATE));
             if (!independence_declared()) {
@@ -775,7 +774,7 @@ static void colony_liberty_turn(int16_t nation, int16_t bells)
     uint16_t text = local_address(TURN_TEXT);
     WB(SS, text, 0);
     c_text_append_country_name(nation, 0, text);
-    CALLF(message_set_string, 1, text, SS);
+    c_message_set_string(1, far_pointer(SS, text));
     uint8_t flags = selected_colony_byte(COLONY_FLAGS);
     if (percent >= 50 && !(flags & COLONY_FLAG_REBEL_MAJORITY)) {
         if (rebels_reported)
@@ -855,7 +854,7 @@ static void colony_training_turn(void)
             c_music_set_next_mood(2);
         int16_t pick = random_number(0, (int16_t)(pupil_count - 1));
         int16_t pupil = pupils[pick];
-        CALLF(message_set_string, 0, U16(selected_colony() + COLONY_NAME), DS);
+        c_message_set_string(0, far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
         int16_t specialty = (int16_t)CALLF(selected_colony_colonist_specialty, U16(pupil));
         uint16_t section;
         if (specialty == PETTY_CRIMINAL) {
@@ -995,7 +994,7 @@ static int colony_production_turn(int16_t nation)
         colony_flags_set(COLONY_FLAG_CHOOSE_PRODUCTION, 1);
         if (is_human_european(nation)) {
             CALLF(production_name, U16((int8_t)selected_colony_byte(COLONY_PRODUCING)));
-            CALLF(message_set_string, 1, AX, DX);
+            c_message_set_string(1, far_pointer(DX, AX));
             colony_news(ALREADY_HAVE_SECTION, 0, 2, 5, 0);
         }
         return 0;
@@ -1005,7 +1004,7 @@ static int colony_production_turn(int16_t nation)
             set_selected_colony_goods(TOOLS, tools);
         else if (report_on(COLONY_REPORT_NO_TOOLS_NEEDED)) {
             CALLF(production_name, U16((int8_t)selected_colony_byte(COLONY_PRODUCING)));
-            CALLF(message_set_string, 1, AX, DX);
+            c_message_set_string(1, far_pointer(DX, AX));
             set_message_number(0, tools);
             set_message_number(1, selected_colony_goods(TOOLS));
             uint16_t text = local_address(TURN_TEXT);
@@ -1108,7 +1107,7 @@ static void colony_cargo_ready_turn(const int16_t before[16], int16_t capacity)
             (colony_byte((int16_t)data_word(SELECTED_COLONY), COLONY_FLAGS) & COLONY_FLAG_COASTAL)) {
             set_message_number(0, selected_colony_goods(cargo));
             set_table_string(0, cargo_name(cargo));
-            CALLF(message_set_string, 1, U16(selected_colony() + COLONY_NAME), DS);
+            c_message_set_string(1, far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
             set_table_string(2, data_word((uint16_t)(HOME_PORT_NAMES + 2 * selected_colony_byte(COLONY_NATION))));
             show_with_advisor(CARGO_READY_TUTORIAL_SECTION, 0);
             set_data_byte(HEADER_TUTORIAL_SHOWN_2, (uint8_t)(data_byte(HEADER_TUTORIAL_SHOWN_2) | TUTORIAL_CARGO_READY));
@@ -1237,11 +1236,10 @@ static int independence_war_check(void)
         }
     }
     if (contest) {
-        CALLF(message_set_string, 0, player_field(player, PLAYER_LEADER_NAME), DS);
-        CALLF(message_set_string, 1, player_field(player, PLAYER_COUNTRY_NAME), DS);
+        c_message_set_string(0, far_pointer(DS, player_field(player, PLAYER_LEADER_NAME)));
+        c_message_set_string(1, far_pointer(DS, player_field(player, PLAYER_COUNTRY_NAME)));
         c_music_change_mood(3);
-        BX = WINNING_SECTION;
-        CALLF0(message_show_game_text);
+        c_message_show_game_text(WINNING_SECTION);
         CALLF(king_audience_show, 1, 2, KING_LOSE_SECTION);
         set_data_byte(HEADER_FLAGS, (uint8_t)(data_byte(HEADER_FLAGS) | HEADER_FLAG_INDEPENDENCE_WON));
         set_data_word(INDEPENDENCE_WON_PENDING, 1);
@@ -1271,13 +1269,12 @@ static int independence_war_check(void)
         lost = 2;
     uint16_t text = local_address(END_TEXT);
     if (lost) {
-        CALLF(message_set_string, 0, player_field(player, PLAYER_COUNTRY_NAME), DS);
-        CALLF(message_set_string, 1, player_field(player, PLAYER_LEADER_NAME), DS);
-        CALLF(message_set_country_name, 2, 0, data_word(INTERVENTION_NATION));
+        c_message_set_string(0, far_pointer(DS, player_field(player, PLAYER_COUNTRY_NAME)));
+        c_message_set_string(1, far_pointer(DS, player_field(player, PLAYER_LEADER_NAME)));
+        c_message_set_country_name(2, 0, data_word(INTERVENTION_NATION));
         c_crt_strcpy(text, LOSING_SECTION);
         WB(SS, (uint16_t)(text + 6), (uint8_t)(RB(SS, (uint16_t)(text + 6)) + lost));
-        BX = text;
-        CALLF0(message_show_game_text);
+        c_message_show_game_text(text);
         set_table_string(0, data_word((uint16_t)(COUNTRY_NAMES + 2 * data_word(PLAYER_NATION))));
         CALLF(king_audience_show, 2, 1, KING_WIN_SECTION);
         CALLF0(sprite_arena_reload);
@@ -1287,10 +1284,10 @@ static int independence_war_check(void)
     if (warned) {
         c_crt_strcpy(text, WARN_SECTION);
         WB(SS, (uint16_t)(text + 4), (uint8_t)(RB(SS, (uint16_t)(text + 4)) + warned));
-        CALLF(message_set_string, 0, player_field(player, PLAYER_COUNTRY_NAME), DS);
-        CALLF(message_set_number, 0, U16(coastal), U16((int32_t)coastal >> 16));
-        CALLF(message_set_number, 1, data_byte((uint16_t)(NATION_COLONY_COUNTS + data_word(PLAYER_NATION))), 0);
-        CALLF(message_set_number, 2, U16(percent), U16((int32_t)percent >> 16));
+        c_message_set_string(0, far_pointer(DS, player_field(player, PLAYER_COUNTRY_NAME)));
+        c_message_set_number(0, coastal);
+        c_message_set_number(1, U16(data_byte((uint16_t)(NATION_COLONY_COUNTS + data_word(PLAYER_NATION)))));
+        c_message_set_number(2, percent);
         show_with_advisor(text, 1);
     }
     return 1;
@@ -1315,14 +1312,13 @@ static void other_independence_check(void)
             percent = 100;
         int16_t needed = (int16_t)((8 - data_byte(DIFFICULTY)) * 10);
         if (percent >= needed) {
-            CALLF(message_set_country_name, 0, 0, U16(nation));
-            CALLF(message_set_string, 1, player_field(nation, PLAYER_COUNTRY_NAME), DS);
-            CALLF(message_set_string, 2, player_field(nation, PLAYER_LEADER_NAME), DS);
+            c_message_set_country_name(0, 0, nation);
+            c_message_set_string(1, far_pointer(DS, player_field(nation, PLAYER_COUNTRY_NAME)));
+            c_message_set_string(2, far_pointer(DS, player_field(nation, PLAYER_LEADER_NAME)));
             CALLF(text_file_read_section_line, OTHER_COUNTRY_NAMES_FILE, OTHER_COUNTRY_NAMES_SECTION, U16(nation));
             c_crt_strcpy(player_field(nation, PLAYER_COUNTRY_NAME), TEXT_FILE_LINE);
-            CALLF(message_set_string, 3, TEXT_FILE_LINE, DS);
-            BX = OTHER_GRANTED_SECTION;
-            CALLF0(message_show_game_text);
+            c_message_set_string(3, far_pointer(DS, TEXT_FILE_LINE));
+            c_message_show_game_text(OTHER_GRANTED_SECTION);
             record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
             set_data_byte((uint16_t)(record + EUROPEAN_NATION_FLAGS),
                           (uint8_t)(data_byte((uint16_t)(record + EUROPEAN_NATION_FLAGS)) | EUROPEAN_NATION_FLAG_NO_WAR));
@@ -1335,20 +1331,20 @@ static void other_independence_check(void)
         }
         uint16_t told = (uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_REBELS_TOLD);
         if (needed - 20 <= percent && data_byte(told) < percent) {
-            CALLF(message_set_country_name, 0, 0, U16(nation));
-            CALLF(message_set_number, 0, U16(percent), U16((int32_t)percent >> 16));
-            CALLF(message_set_number, 1, data_byte((uint16_t)(NATION_PEOPLE + nation)), 0);
-            CALLF(message_set_number, 2, U16(needed), U16((int32_t)needed >> 16));
+            c_message_set_country_name(0, 0, nation);
+            c_message_set_number(0, percent);
+            c_message_set_number(1, U16(data_byte((uint16_t)(NATION_PEOPLE + nation))));
+            c_message_set_number(2, needed);
             set_table_string(1, c_nation_adjective(nation));
             show_with_advisor(OTHER_MIGHT_SECTION, 2);
             set_data_byte((uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_REBELS_TOLD), (uint8_t)percent);
         }
         told = (uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_REBELS_TOLD);
         if (data_byte(told) - 5 > percent) {
-            CALLF(message_set_country_name, 0, 0, U16(nation));
-            CALLF(message_set_number, 0, U16(percent), U16((int32_t)percent >> 16));
-            CALLF(message_set_number, 1, data_byte((uint16_t)(NATION_PEOPLE + nation)), 0);
-            CALLF(message_set_number, 2, U16(needed), U16((int32_t)needed >> 16));
+            c_message_set_country_name(0, 0, nation);
+            c_message_set_number(0, percent);
+            c_message_set_number(1, U16(data_byte((uint16_t)(NATION_PEOPLE + nation))));
+            c_message_set_number(2, needed);
             set_table_string(1, c_nation_adjective(nation));
             show_with_advisor(OTHER_LESS_SECTION, 2);
             set_data_byte((uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_REBELS_TOLD), (uint8_t)percent);
@@ -1374,8 +1370,8 @@ static void game_check_end_conditions_body(void)
             set_data_byte(count, (uint8_t)(data_byte(count) + 1));
     if ((int16_t)data_word(YEAR) >= 1600 && data_byte(count) == 0 && !independence_declared()) {
         set_table_string(0, difficulty_name());
-        CALLF(message_set_string, 1, player_field((int16_t)data_word(PLAYER_NATION), PLAYER_LEADER_NAME), DS);
-        CALLF(message_show_with_king, LOSE_NO_COLONIES_SECTION);
+        c_message_set_string(1, far_pointer(DS, player_field((int16_t)data_word(PLAYER_NATION), PLAYER_LEADER_NAME)));
+        c_message_show_with_king(LOSE_NO_COLONIES_SECTION);
         game_over();
         go_on = 0;
         goto scored;
@@ -1394,10 +1390,10 @@ static void game_check_end_conditions_body(void)
     int16_t year = (int16_t)data_word(YEAR);
     if (data_word(SEASON) == 0 && ((year == 1790 && !independence_declared()) || year == 1840)) {
         set_table_string(0, difficulty_name());
-        CALLF(message_set_string, 1, player_field((int16_t)data_word(PLAYER_NATION), PLAYER_LEADER_NAME), DS);
+        c_message_set_string(1, far_pointer(DS, player_field((int16_t)data_word(PLAYER_NATION), PLAYER_LEADER_NAME)));
         uint16_t text = local_address(END_TEXT);
         c_crt_strcpy(text, SOON_RETIRING_SECTION);
-        CALLF(text_append_number, text, SS, year == 1790 ? 0 : 1);
+        c_text_append_number(far_pointer(SS, text), year == 1790 ? 0 : 1);
         show_with_advisor(text, 1);
     }
     year = (int16_t)data_word(YEAR);
@@ -1412,10 +1408,9 @@ static void game_check_end_conditions_body(void)
             }
         }
         set_table_string(0, difficulty_name());
-        CALLF(message_set_string, 1, player_field((int16_t)data_word(PLAYER_NATION), PLAYER_LEADER_NAME), DS);
-        CALLF(message_set_string, 2, U16(colony_record(biggest) + COLONY_NAME), DS);
-        BX = independence_declared() ? RETIRING_2_SECTION : RETIRING_SECTION;
-        CALLF0(message_show_game_text);
+        c_message_set_string(1, far_pointer(DS, player_field((int16_t)data_word(PLAYER_NATION), PLAYER_LEADER_NAME)));
+        c_message_set_string(2, far_pointer(DS, U16(colony_record(biggest) + COLONY_NAME)));
+        c_message_show_game_text(independence_declared() ? RETIRING_2_SECTION : RETIRING_SECTION);
         CALLF0(game_end_show_score);
         set_data_word(DEMONSTRATION_RUNNING, 0);
     }
@@ -1425,8 +1420,7 @@ scored:
             if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE_WON)
                 set_data_word(REVEAL_MAP, 1);
             CALLF0(screen_redraw_all);
-            BX = SCORED_SECTION;
-            if (CALLF0(message_show_game_text) == 2)
+            if (c_message_show_game_text(SCORED_SECTION) == 2)
                 set_data_word(DEMONSTRATION_RUNNING, 1);
         }
         set_data_byte(HEADER_FLAGS, (uint8_t)(data_byte(HEADER_FLAGS) | HEADER_FLAG_SCORING_COMPLETE));

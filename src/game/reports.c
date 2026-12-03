@@ -278,9 +278,9 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
         append_colon(local_address(TEXT));
         int16_t father = (int16_t)data_word((uint16_t)(record + EUROPEAN_NATION_FATHER_ELECTED));
         if (father >= 0) {
-            CF(text_append_open_parenthesis, local_address(TEXT));
+            c_text_append_open_parenthesis(local_address(TEXT));
             append_table_string(local_address(TEXT), data_word((uint16_t)(FATHERS + father * FATHER_SIZE)));
-            CF(text_append_close_parenthesis, local_address(TEXT));
+            c_text_append_close_parenthesis(local_address(TEXT));
         }
     } else if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INTERVENTION)) {
         append_table_string(local_address(TEXT), c_nation_adjective(data_word(INTERVENTION_NATION)));
@@ -296,13 +296,13 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     set_local_word(HAVE, bells <= local_int(NEEDED) ? bells : local_int(NEEDED));
     if (data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE) {
         append_space(local_address(TEXT));
-        CF(text_append_open_parenthesis, local_address(TEXT));
+        c_text_append_open_parenthesis(local_address(TEXT));
         append_number(local_address(TEXT), (uint16_t)(local_word(NEEDED) - local_word(HAVE)));
         append_space(local_address(TEXT));
         append_table_string(local_address(TEXT), data_word(LABEL_WORD_IN));
         append_space(local_address(TEXT));
         append_number(local_address(TEXT), local_word(NEEDED));
-        CF(text_append_close_parenthesis, local_address(TEXT));
+        c_text_append_close_parenthesis(local_address(TEXT));
     }
     draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
     local_word_add(Y, tiny_font_height() + 2);
@@ -323,7 +323,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     append_table_string(local_address(TEXT), data_word(LABEL_SENTIMENT));
     append_colon(local_address(TEXT));
     append_number(local_address(TEXT), data_word(REBEL_PERCENT));
-    CF(text_append_percent, local_address(TEXT));
+    c_text_append_percent(local_address(TEXT));
     append_space(local_address(TEXT));
     append_space(local_address(TEXT));
     append_space(local_address(TEXT));
@@ -332,7 +332,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     append_table_string(local_address(TEXT), data_word(LABEL_SENTIMENT));
     append_colon(local_address(TEXT));
     append_number(local_address(TEXT), (uint16_t)(0x64 - data_word(REBEL_PERCENT)));
-    CF(text_append_percent, local_address(TEXT));
+    c_text_append_percent(local_address(TEXT));
     local_word_add(Y, 0xc);
     draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
     set_local_word(Y, tiny_font_height() + local_word(Y) + 2);

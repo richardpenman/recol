@@ -45,12 +45,11 @@ static inline uint16_t frame_string(uint16_t offset, const char *text)
 
 static inline int16_t show_with_leader(uint16_t section)
 {
-    return (int16_t)CALLF(message_show_with_tribe_leader, section, data_word(SELECTED_TRIBE));
+    return (int16_t)c_message_show_with_tribe_leader(section, data_word(SELECTED_TRIBE));
 }
 static inline void show_game_text(uint16_t section)
 {
-    BX = section;
-    CALLF0(message_show_game_text);
+    c_message_show_game_text(section);
 }
 /* The mood of the music for the selected tribe (music_change_mood, music_set_next_mood). */
 static inline uint16_t tribe_music_mood(void)

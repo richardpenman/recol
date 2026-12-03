@@ -311,6 +311,12 @@ void lift_no_original(const char *name);
 #define NATIVE_NEAR_REGISTERS(...)
 #define NATIVE_NEAR_POPPING(...)
 #define NATIVE_NEAR_UNCHECKED_REGISTERS(...)
+/* A far function checked only on the calls where `when` (int when(void), in its file) says so
+ * (LIFTED_FAR_CHECKED_WHEN): NATIVE_FAR_CHECKED_WHEN(clock_ticks_checked). */
+#define NATIVE_FAR_CHECKED_WHEN(when)
+/* A FarPointer result left in ES:DI, not in DX:AX (after the kind: NATIVE_FAR_REGISTERS(CX, DX)
+ * NATIVE_RESULT(ES, DI) FarPointer ...). */
+#define NATIVE_RESULT(segment, offset)
 
 /* The return address the original's call pushed (nothing looks at it: zeros, as
  * call_far_function's). */
@@ -353,6 +359,14 @@ static inline void native_result_long(uint32_t value)
     DX = (uint16_t)(value >> 16);
     lift_result_byte = lift_result_void = 0;
     lift_result_long = 1;
+}
+/* A far pointer result in other registers (NATIVE_RESULT(ES, DI)): AX is compared, as the entry
+ * leaves it (the original does not change it), and DI, as always. */
+static inline void native_result_far_in(uint16_t *segment, uint16_t *offset, FarPointer value)
+{
+    *segment = value.segment;
+    *offset = value.offset;
+    lift_result_long = lift_result_byte = lift_result_void = 0;
 }
 static inline void native_result_far(FarPointer value) { native_result_long((uint32_t)value.segment << 16 | value.offset); }
 static inline void native_result_void(void)

@@ -531,8 +531,7 @@ void zoom_cursor_blink(void)
 
 static uint32_t timer_now(void)
 {
-    uint16_t low = call_far_function(timer_ticks, 0);
-    return (uint32_t)DX << 16 | low;
+    return c_timer_ticks();
 }
 
 static void draw_unit_at(uint16_t unit, uint16_t flags, int16_t x, int16_t y)

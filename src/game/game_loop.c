@@ -70,7 +70,7 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
             c_sound_driver_shutdown();
         }
         c_timer_uninstall();
-        call_far_function(mouse_initialize, 2, 0, 0x13);
+        c_mouse_initialize(0, 0x13);
         /* The original calls RTLink's 175D:06B3 here, which puts back the PSP terminate address
          * RTLink saved at start-up. RTLink never runs in reCol, so there is nothing to put back
          * (docs/RTLINK.md, section 4). */
@@ -160,8 +160,8 @@ static void hand_over_to_next_player(int16_t nation)
     DX = 0;
     BX = 0;
     call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
-    CALLF(message_set_table_string, 0, c_nation_original_adjective(nation));
-    CALLF(message_show_with_advisor, MULTINEXT_SECTION, 2);
+    c_message_set_table_string(0, c_nation_original_adjective(nation));
+    c_message_show_with_advisor(MULTINEXT_SECTION, 2);
     show_nation(nation);
     set_local_word(COLONY, CALLF(colony_find_nearest, U16(map_width() >> 1), U16(map_height() >> 1), U16(nation), 0xffff));
     if (local_int(COLONY) >= 0) {
@@ -272,8 +272,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
         CALLF0(screen_redraw_all);
         set_data_word(DEMONSTRATION_RUNNING, 0);
         set_data_word(REVEAL_MAP, 1);
-        BX = GAME_WON_SECTION;
-        set_local_word(ANSWER, CALLF0(message_show_game_text));
+        set_local_word(ANSWER, c_message_show_game_text(GAME_WON_SECTION));
         if (local_word(ANSWER) == 2)        /* play on */
             set_data_word(DEMONSTRATION_RUNNING, 1);
         set_data_byte(HEADER_FLAGS, (uint8_t)(data_byte(HEADER_FLAGS) | 0x10));
@@ -297,7 +296,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
         }
         int16_t humans = nations_turns();
         if (data_word(WAIT_TIMES_OUT) && !data_byte(DEMONSTRATION_MODE) &&
-            call_far_function(mouse_state, 2, local_address(MOUSE_X_LOCAL), local_address(MOUSE_Y_LOCAL)))
+            c_mouse_state(local_address(MOUSE_X_LOCAL), local_address(MOUSE_Y_LOCAL)))
             set_data_word(WAIT_TIMES_OUT, 0);
         if (humans == 0 && !data_word(WAIT_TIMES_OUT) && !data_byte(DEMONSTRATION_MODE)) {
             /* (all computer players: the player still has a turn) */
@@ -309,8 +308,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
             int16_t year = (int16_t)data_word(YEAR);
             if (year >= YEAR_SEASONS_BEGIN) {
                 if (year == YEAR_SEASONS_BEGIN && data_word(SEASON) == 0) {
-                    BX = SEASONS_BEGIN_SECTION;
-                    CALLF0(message_show_game_text);
+                    c_message_show_game_text(SEASONS_BEGIN_SECTION);
                 }
                 set_data_word(SEASON, (uint16_t)(data_word(SEASON) + 1));
                 if ((int16_t)data_word(SEASON) > 1) {
@@ -333,8 +331,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
             demonstration_show();
             if ((data_byte(HEADER_FLAGS) & 1) || (int16_t)data_word(YEAR) > DEMONSTRATION_LAST_YEAR)
                 set_data_byte(AI_DEMONSTRATION_KEEP_GOING, 1);
-            uint16_t low = CALLF0(clock_ticks);
-            int32_t now = (int32_t)(low | (uint32_t)DX << 16);
+            int32_t now = (int32_t)c_clock_ticks();
             if (now >= DEMONSTRATION_TICKS || data_byte(AI_DEMONSTRATION_KEEP_GOING)) {
                 CALLF(game_save_slot, 5);
                 set_data_word(DEMONSTRATION_RUNNING, 0);

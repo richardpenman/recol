@@ -106,10 +106,9 @@ LIFTED_FAR(pedia_sort_entries) /* void (void) */
     do {
         swapped = 0;
         for (int16_t i = start; !swapped && i < (int16_t)(pedia_count() - 1); i++) {
-            call_far_function(string_table_entry_far, 1, pedia_entry_name_index((int16_t)(i + 1)));
+            c_string_table_entry_far(pedia_entry_name_index((int16_t)(i + 1)));
             uint16_t next_offset = AX, next_segment = DX;
-            call_far_function(string_table_entry_far, 1, pedia_entry_name_index(i));
-            if ((int16_t)c_crt_far_stricmp(far_pointer(DX, AX), far_pointer(next_segment, next_offset)) > 0) {
+            if ((int16_t)c_crt_far_stricmp(c_string_table_entry_far(pedia_entry_name_index(i)), far_pointer(next_segment, next_offset)) > 0) {
                 swapped = 1;
                 start = (int16_t)(i - 1 < 0 ? 0 : i - 1);
                 swap_entries(i, (int16_t)(i + 1));
@@ -163,10 +162,9 @@ LIFTED_FAR(pedia_entry_name) /* void (int n, char *text) */
     PUSH(SI);
     int16_t n = (int16_t)RW(SS, (uint16_t)(BP + 6));
     uint16_t text = RW(SS, (uint16_t)(BP + 8));
-    call_far_function(string_table_entry_far, 1, pedia_entry_name_index(n));
-    c_crt_far_strcpy(far_pointer(DS, text), far_pointer(DX, AX));
+    c_crt_far_strcpy(far_pointer(DS, text), c_string_table_entry_far(pedia_entry_name_index(n)));
     if (pedia_entry_kind(n) == 2 && pedia_entry_subtype(n) >= 8 && pedia_entry_subtype(n) < 0x10) {
-        text_call(text_append_space, text);
+        c_text_append_space(text);
         text_table_string(text, data_word(OTHER_NAMES));
     }
     frame_leave();
@@ -239,8 +237,7 @@ LIFTED_FAR(pedia_draw_index) /* void (int selected, int show) */
             continue;
         call_far_function(pedia_entry_name, 2, (uint16_t)i, text);
         FarPointer font = data_far_pointer(TINY_FONT);
-        AX = 0;
-        int16_t width = (int16_t)(call_far_function_popping(font_text_width, 4, text, SS, font.offset, font.segment) + 4);
+        int16_t width = (int16_t)(c_font_text_width(0, far_pointer(SS, text), font) + 4);
         int16_t height = (int16_t)(tiny_font_height() + 1);
         restore_from_background(x, y, 100, height);
         if (selected == i) {
@@ -253,12 +250,10 @@ LIFTED_FAR(pedia_draw_index) /* void (int selected, int show) */
     }
     if ((int16_t)pedia_count() > PEDIA_ROWS * PEDIA_COLUMNS) {
         uint16_t colour = selected == PEDIA_MORE ? highlight_colour() : text_colour();
-        call_far_function(string_table_entry_far, 1, data_word(LABEL_PEDIA_MORE));
-        call_far_function(tiny_text_draw_colored, 5, AX, DX, 5, 5, colour);
+        c_tiny_text_draw_colored(c_string_table_entry_far(data_word(LABEL_PEDIA_MORE)), 5, 5, colour);
     }
     uint16_t colour = selected == PEDIA_EXIT ? highlight_colour() : text_colour();
-    call_far_function(string_table_entry_far, 1, data_word(LABEL_PEDIA_EXIT));
-    call_far_function(tiny_text_draw_right_aligned, 5, AX, DX, 0x13b, 5, colour);
+    c_tiny_text_draw_right_aligned(c_string_table_entry_far(data_word(LABEL_PEDIA_EXIT)), 0x13b, 5, colour);
     if (RW(SS, (uint16_t)(BP + 8)))
         show_rectangle(0, 0, 0x140, 0xc8);
     frame_leave();
@@ -291,8 +286,7 @@ LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
             set_data_word(PEDIA_FIRST_COLUMN, 0);
             call_far_function(pedia_sort_entries, 0);
             call_far_function(screen_draw_wood_panel, 0);
-            call_far_function(string_table_entry_far, 1, data_word(LABEL_PEDIA_TITLE));
-            call_far_function(tiny_text_draw_centered, 6, AX, DX, 0, 0x140, 5, 0xf);
+            c_tiny_text_draw_centered(c_string_table_entry_far(data_word(LABEL_PEDIA_TITLE)), 0, 0x140, 5, 0xf);
             running = 1;
             call_far_function(pedia_draw_index, 2, 0, 1);
             call_far_function(mouse_reset_events, 0);

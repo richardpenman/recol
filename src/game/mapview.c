@@ -515,10 +515,7 @@ static void draw_view(int16_t nation)
             c_surface_fill(0, surface_record(DS, BACKGROUND_SURFACE));
         }
     }
-    AX = data_word(VIEW_LEFT);
-    DX = data_word(VIEW_TOP);
-    BX = data_word(VIEW_WIDTH);
-    call_far_function_popping(map_view_draw_terrain, 2, (uint16_t)nation, data_word(VIEW_HEIGHT));
+    c_map_view_draw_terrain(data_word(VIEW_LEFT), data_word(VIEW_TOP), data_word(VIEW_WIDTH), nation, data_word(VIEW_HEIGHT));
 }
 
 /* map_view_draw_area: redraws a rectangle of tiles (clipped to the view: left clipped in the
@@ -526,10 +523,7 @@ static void draw_view(int16_t nation)
 static void draw_area(TileArea *area, int show)
 {
     clip_area(area);
-    AX = (uint16_t)area->x;
-    DX = (uint16_t)area->y;
-    BX = (uint16_t)area->width;
-    call_far_function_popping(map_view_draw_terrain, 2, (uint16_t)nation_drawn_for(), (uint16_t)area->height);
+    c_map_view_draw_terrain((uint16_t)area->x, (uint16_t)area->y, (uint16_t)area->width, nation_drawn_for(), (uint16_t)area->height);
     TileRect view = tile_rect(data_int(VIEW_LEFT), data_int(VIEW_TOP), data_int(VIEW_WIDTH), data_int(VIEW_HEIGHT));
     draw_villages(&view);
     view = tile_rect(data_int(VIEW_LEFT), data_int(VIEW_TOP), data_int(VIEW_WIDTH), data_int(VIEW_HEIGHT));
@@ -566,8 +560,7 @@ static void redraw(int show)
                         data_pointer((uint16_t)(PLAYERS + data_int(VIEWING_NATION) * PLAYER_SIZE + PLAYER_COUNTRY_NAME)));
         int16_t font_height = far_byte(data_far_pointer(TINY_FONT), 0);
         int16_t y = (int16_t)(((int16_t)(data_int(VIEW_MARGIN_Y) * data_int(VIEW_TILE_PIXELS)) + font_height) >> 1);
-        call_far_function(tiny_text_draw_centered, 6, name, SS, 0, data_word(VIEW_PIXEL_WIDTH),
-                          (uint16_t)(y + VIEW_SCREEN_TOP), 15);
+        c_tiny_text_draw_centered(far_pointer(SS, name), 0, data_word(VIEW_PIXEL_WIDTH), (uint16_t)(y + VIEW_SCREEN_TOP), 15);
         SP = saved_sp;
     }
     minimap_redraw_all(show, nation_drawn_for());
@@ -841,14 +834,12 @@ LIFTED_FAR_CHECKED_WHEN(map_view_dissolve, dissolve_quick()) /* void (void) */
         if (last != 0) {
             for (;;) {
                 IRQ_POLL();
-                call_far_function(timer_ticks, 0);
-                int32_t passed = (int32_t)(((uint32_t)DX << 16 | AX) - last);
+                int32_t passed = (int32_t)(c_timer_ticks() - last);
                 if (passed >= 1)
                     break;
             }
         }
-        call_far_function(timer_ticks, 0);
-        last = (uint32_t)DX << 16 | AX;
+        last = c_timer_ticks();
     } while (++step != 0);
     SP = BP;
     BP = POP();

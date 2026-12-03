@@ -62,8 +62,7 @@ LIFTED_FAR(colony_at) /* int (int x, int y) */
                 found = colony;
         }
         if (found < 0) {
-            BX = 0x350;     /* "COLONYFLAG" in GAME.TXT */
-            call_far_function(message_show_game_text, 0);
+            c_message_show_game_text(0x350);     /* "COLONYFLAG" in GAME.TXT */
         }
     }
     AX = (uint16_t)found;
@@ -306,8 +305,8 @@ LIFTED_FAR(production_name) /* char far *(int item) */
         name = data_word(LABEL_NOTHING);
         break;
     }
-    uint16_t offset = call_far_function(string_table_entry_far, 1, name);
-    return_long((uint32_t)DX << 16 | offset);
+    FarPointer entry = c_string_table_entry_far(name);
+    return_long((uint32_t)entry.segment << 16 | entry.offset);
 }
 
 /* The hammers a production number costs (*tools, when not NULL, gets the tools): a building's

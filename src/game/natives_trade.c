@@ -190,10 +190,10 @@ static void selected_village_compute_trade_values_body(void)
         else if (traded < 0)
             set_supply(cargo, (int16_t)(supply(cargo) + (int16_t)(traded + 50) / 100 * 2));
         if ((data_byte(DEBUG_FLAGS) & 4) && (supply(cargo) != 0 || demand(cargo) != 0)) {
-            CALLF(string_table_entry_far, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
+            c_string_table_entry_far(data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
             FarPointer name = far_pointer_result();
             CALLF(crt_sprintf, text, TRADE_DEBUG_FORMAT, name.offset, name.segment, U16(supply(cargo)), U16(demand(cargo)));
-            CALLF(tiny_text_draw_colored, text, SS, 1, U16((cargo + 1) << 3), 15);
+            c_tiny_text_draw_colored(far_pointer(SS, text), 1, (cargo + 1) << 3, 15);
         }
         int16_t has = supply(cargo);
         int16_t value = (int16_t)(supply(cargo) - (demand(cargo) >> 1));
@@ -313,8 +313,8 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                     cargo = (int16_t)CALLF(unit_cargo_type, U16(unit), U16(index));
                     amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), U16(index));
                     c_crt_itoa(amount, text, 10);
-                    CALLF(text_append_space, text);
-                    CALLF(text_append_table_string, text, cargo_name(cargo));
+                    c_text_append_space(text);
+                    c_text_append_table_string(text, cargo_name(cargo));
                     add_message_line(menu, far_pointer(SS, text), U16(index + 1));
                 }
                 add_message_line(menu, table_string(data_word(LABEL_NOTHING)), 0x63);
@@ -551,7 +551,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
             price = 50;
         set_table_string(0, cargo_name(cargo));
         set_data_long(MESSAGE_NUMBERS + 8, (int16_t)data_word(HOLD_AMOUNT));
-        CALLF(message_set_number, 3, (uint16_t)gold_of_nation(nation), (uint16_t)((uint32_t)gold_of_nation(nation) >> 16));
+        c_message_set_number(3, gold_of_nation(nation));
         set_table_string(1, data_word(is_ship_type(unit_type_of(unit)) ? LABEL_SHIP_HOLD : LABEL_WAGON_TRAIN_HOLD));
         for (int i = 0; i < 5; i++)
             WB(SS, (uint16_t)(section + i), (uint8_t)"BUY0"[i]);

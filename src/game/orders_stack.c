@@ -35,7 +35,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, disband_refused()) /* void (void)
                 goto done;
             }
         }
-        CALLF(message_set_table_string, 0, unit_type_name(unit_type_of(unit)));
+        c_message_set_table_string(0, unit_type_name(unit_type_of(unit)));
         if (show_game_text(SURE_DISBAND_SECTION) != 1)
             goto done;
         CALLF(unit_delete, U16(unit));
@@ -60,7 +60,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, disband_refused()) /* void (void)
         goto done;
     int16_t colony = colony_on(cursor_x, cursor_y);
     if (colony >= 0) {
-        CALLF(message_set_string, 0, U16(COLONIES + colony * COLONY_SIZE + COLONY_NAME), DS);
+        c_message_set_string(0, far_pointer(DS, U16(COLONIES + colony * COLONY_SIZE + COLONY_NAME)));
         if (show_game_text(SURE_DISBAND_COLONY_SECTION) == 1) {
             CALLF(colony_delete, U16(colony));
             redraw_map_view();
@@ -91,16 +91,16 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, has_no_cargo()) /* void (void)
         set_data_word(MESSAGE_ADVISOR, 0);
         FarPointer message = load_game_message(OVERBOARD_SECTION);
         if (!far_pointer_is_null(message)) {
-            CALLF(string_table_entry_far, data_word(LABEL_NOTHING));
-            CALLF(message_add_element, message.offset, message.segment, AX, DX, 99);
+            FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_NOTHING));
+            CALLF(message_add_element, message.offset, message.segment, string_entry.offset, string_entry.segment, 99);
             uint16_t line = local_address(0x50);
             for (int16_t hold = 0; hold < unit_byte(unit, UNIT_CARGO_COUNT); hold++) {
                 uint16_t cargo = CALLF(unit_cargo_type, U16(unit), U16(hold));
                 WB(SS, line, 0);
                 uint16_t amount = CALLF(unit_cargo_amount, U16(unit), U16(hold));
-                CALLF(text_append_number, line, SS, amount);
-                CALLF(text_append_space, line);
-                CALLF(text_append_table_string, line, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
+                c_text_append_number(far_pointer(SS, line), amount);
+                c_text_append_space(line);
+                c_text_append_table_string(line, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
                 CALLF(message_add_element, message.offset, message.segment, line, SS, U16(hold + 1));
             }
             int16_t chosen = S16(call_far_function_popping(message_run, 2, message.offset, message.segment));
@@ -215,11 +215,9 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
         int16_t unit = first, count = 0;
         uint16_t line = 1;
         do {
-            CALLF(string_table_entry_far, data_word((uint16_t)(NATIONALITY_NAMES + unit_nation_of(unit) * 2)));
-            c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
-            CALLF(text_append_space, text);
-            CALLF(string_table_entry_far, unit_type_name(unit_type_of(unit)));
-            c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
+            c_crt_far_strcpy(far_pointer(SS, text), c_string_table_entry_far(data_word((uint16_t)(NATIONALITY_NAMES + unit_nation_of(unit) * 2))));
+            c_text_append_space(text);
+            c_crt_far_strcat(far_pointer(SS, text), c_string_table_entry_far(unit_type_name(unit_type_of(unit))));
             if (S16(CALLF(unit_job, U16(unit))) >= 0) {
                 c_crt_strcat(text, OPEN_PARENTHESIS);
                 uint8_t job = (uint8_t)CALLF(unit_job, U16(unit));
@@ -232,8 +230,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
                 else
                     name = data_word((uint16_t)(JOBS + (int8_t)specialty * JOB_SIZE + JOB_NAME));
                 set_local_word(0x54, name);
-                CALLF(string_table_entry_far, name);
-                c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
+                c_crt_far_strcat(far_pointer(SS, text), c_string_table_entry_far(name));
                 c_crt_strcat(text, CLOSE_PARENTHESIS);
             }
             CALLF(message_add_icon, message.offset, message.segment, data_word(ICON_SPRITES),

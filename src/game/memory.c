@@ -374,12 +374,8 @@ LIFTED_FAR_POPPING(surface_save_area, 8) /* int (int how in AX, Surface *surface
         }
     }
     if (how != -2) {
-        AX = area_argument(entry, AREA_X);
-        DX = area_argument(entry, AREA_Y);
-        BX = surface;
-        int16_t slot = (int16_t)call_far_function_popping(surface_area_write_temp_file, 2,
-                                                          area_argument(entry, AREA_HEIGHT),
-                                                          area_argument(entry, AREA_WIDTH));
+        int16_t slot = (int16_t)c_surface_area_write_temp_file(area_argument(entry, AREA_X), area_argument(entry, AREA_Y), surface,
+                                                              area_argument(entry, AREA_HEIGHT), area_argument(entry, AREA_WIDTH));
         if (slot >= 0)
             result = (uint16_t)(-10 - slot);
     }
@@ -401,12 +397,7 @@ LIFTED_FAR_POPPING(surface_restore_area, 8) /* int (int how in AX, Surface *surf
     if (how < -19) {
         result = (uint16_t)(how + 19);      /* (what the original leaves in AX) */
     } else if (how <= -10) {
-        AX = (uint16_t)-(how + 10);
-        DX = data_word(PRESERVED_SURFACE_KEPT);
-        BX = surface;
-        result = call_far_function_popping(surface_area_read_temp_file, 4, area_argument(entry, AREA_HEIGHT),
-                                           area_argument(entry, AREA_WIDTH), area_argument(entry, AREA_Y),
-                                           area_argument(entry, AREA_X));
+        result = c_surface_area_read_temp_file((uint16_t)-(how + 10), data_word(PRESERVED_SURFACE_KEPT), surface, area_argument(entry, AREA_HEIGHT), area_argument(entry, AREA_WIDTH), area_argument(entry, AREA_Y), area_argument(entry, AREA_X));
     } else if (how != -1) {
         result = (uint16_t)(how + 1);
     } else {

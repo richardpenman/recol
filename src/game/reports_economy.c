@@ -19,8 +19,7 @@ static void horizontal_line(uint16_t left, uint16_t right, uint16_t y, uint16_t 
 static uint16_t text_width_less_1(uint16_t text)
 {
     FarPointer font = data_far_pointer(TINY_FONT);
-    AX = 0;
-    return (uint16_t)(call_far_function_popping(font_text_width, 4, text, SS, font.offset, font.segment) - 1);
+    return (uint16_t)(c_font_text_width(0, far_pointer(SS, text), font) - 1);
 }
 
 /* The title, the 16 goods' icons over the columns, the grid's lines. */
@@ -66,7 +65,7 @@ LIFTED_FAR_UNCHECKED(report_economic_colony_goods) /* void (int nation) */
         uint16_t record = data_word(SELECTED_COLONY_RECORD);
         if (data_byte((uint16_t)(record + COLONY_NATION)) != (uint8_t)nation)
             continue;
-        CF(tiny_text_draw_colored, (uint16_t)(record + COLONY_NAME), DS, local_word(X), (uint16_t)(local_word(Y) + 2), 0x92);
+        c_tiny_text_draw_colored(far_pointer(DS, (uint16_t)(record + COLONY_NAME)), local_word(X), (uint16_t)(local_word(Y) + 2), 0x92);
         set_local_word(CARGO_X, 0x55);
         for (set_local_word(CARGO, 0); local_int(CARGO) < 0x10; local_word_add(CARGO, 1)) {
             set_local_word(AMOUNT, data_word((uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_GOODS + 2 * local_word(CARGO))));
@@ -121,7 +120,7 @@ static void long_amount_text(uint16_t text, uint16_t value, uint16_t suffix, uin
         append_table_string(suffix, data_word(LABEL_THOUSANDS));
     }
     text_clear(text);
-    CF(text_append_long_number, text, SS, RW(SS, value), RW(SS, (uint16_t)(value + 2)));
+    c_text_append_long_number(far_pointer(SS, text), ((uint32_t)(uint16_t)(RW(SS, (uint16_t)(value + 2))) << 16 | (uint16_t)(RW(SS, value))));
     c_crt_strcat(text, suffix);
     if (suffix_end)
         c_crt_strcat(text, suffix_end);
@@ -202,15 +201,15 @@ LIFTED_FAR_UNCHECKED(report_economic_advisor) /* void (int nation) */
         draw_tiny(local_address(TEXT), (uint16_t)(local_word(COLUMN) - local_word(WIDTH) + 0x4a), text_y, local_word(COLOUR));
         /* the prices */
         text_clear(local_address(TEXT));
-        int16_t price = (int16_t)CF(european_market_sell_price, cargo);
-        CF(text_append_gold, local_address(TEXT), SS, (uint16_t)price, price < 0 ? 0xffff : 0);
+        int16_t price = (int16_t)c_european_market_sell_price(cargo);
+        c_text_append_gold(far_pointer(SS, local_address(TEXT)), price);
         set_local_word(COLOUR, 0x61);
         set_local_word(WIDTH, text_width_less_1(local_address(TEXT)));
         local_word_add(COLUMN, 0x64);
         draw_tiny(local_address(TEXT), (uint16_t)(local_word(COLUMN) - local_word(WIDTH) + 0x1d), text_y, 0x61);
         text_clear(local_address(TEXT));
-        price = (int16_t)CF(european_market_buy_price, cargo);
-        CF(text_append_gold, local_address(TEXT), SS, (uint16_t)price, price < 0 ? 0xffff : 0);
+        price = (int16_t)c_european_market_buy_price(cargo);
+        c_text_append_gold(far_pointer(SS, local_address(TEXT)), price);
         set_local_word(WIDTH, text_width_less_1(local_address(TEXT)));
         local_word_add(COLUMN, 0x32);
         draw_tiny(local_address(TEXT), (uint16_t)(local_word(COLUMN) - local_word(WIDTH) + 0x1e), text_y, 0x61);

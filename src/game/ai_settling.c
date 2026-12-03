@@ -31,9 +31,9 @@ static int16_t expansion_score(int16_t nation)
     return score < 0 ? 0 : score;
 }
 
-LIFTED_FAR(ai_nation_expansion_score) /* int (int nation) */
+NATIVE_FAR int16_t ai_nation_expansion_score_native(int16_t nation)
 {
-    AX = (uint16_t)expansion_score((int16_t)arg_far(0));
+    return expansion_score(nation);
 }
 
 /* A land region's worth for a colony: +1 for room (a colony or village per 12 tiles), -1 when
@@ -56,9 +56,9 @@ static int16_t region_colony_score(int16_t nation, int16_t region)
     return score;
 }
 
-LIFTED_FAR(ai_region_colony_score) /* int (int nation, int region) */
+NATIVE_FAR int16_t ai_region_colony_score_native(int16_t nation, int16_t region)
 {
-    AX = (uint16_t)region_colony_score((int16_t)arg_far(0), (int16_t)arg_far(1));
+    return region_colony_score(nation, region);
 }
 
 /* Against the unit founding a colony where it stands (0 or less): far from the nation's
@@ -95,18 +95,17 @@ static int16_t founding_modifier(int16_t nation, int16_t unit, int16_t region)
     return modifier > 0 ? 0 : modifier;
 }
 
-LIFTED_FAR(ai_unit_colony_founding_modifier) /* int (int nation, int unit, int region) */
+NATIVE_FAR int16_t ai_unit_colony_founding_modifier_native(int16_t nation, int16_t unit, int16_t region)
 {
-    AX = (uint16_t)founding_modifier((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    return founding_modifier(nation, unit, region);
 }
 
-LIFTED_FAR(ai_unit_colony_founding_score) /* int (int nation, int unit) */
+NATIVE_FAR int16_t ai_unit_colony_founding_score_native(int16_t nation, int16_t unit)
 {
-    int16_t nation = (int16_t)arg_far(0), unit = (int16_t)arg_far(1);
     int16_t region = (int16_t)c_map_land_region(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
     int16_t score = (int16_t)(founding_modifier(nation, unit, region) + region_colony_score(nation, region) +
                               expansion_score(nation));
-    AX = (uint16_t)(score < 0 ? 0 : score);
+    return score < 0 ? 0 : score;
 }
 
 /* The unit of the stack that can found colonies (unit type role 0x40) of the highest type. */
@@ -126,9 +125,8 @@ LIFTED_FAR(unit_stack_find_settler) /* int (int unit) */
  * free land tile around (or its own) whose land is best and whose neighbours are free (with
  * `regions`, their region's worth and visibility count too). A tile of the nation's with a lone
  * unit is free when that unit is artillery and `artillery` is not set, or the other way round. */
-LIFTED_FAR(ai_settler_best_direction) /* int (int nation, int x, int y, int regions, int artillery) */
+NATIVE_FAR int16_t ai_settler_best_direction_native(int16_t nation, int16_t cx, int16_t cy, int16_t regions, int16_t artillery)
 {
-    int16_t nation = (int16_t)arg_far(0), cx = (int16_t)arg_far(1), cy = (int16_t)arg_far(2);
     int16_t best = -1, best_direction = 8;
     for (int16_t d = 0; d < 9; d++) {
         int16_t y = (int16_t)(direction_dy(d) + cy);
@@ -139,8 +137,8 @@ LIFTED_FAR(ai_settler_best_direction) /* int (int nation, int x, int y, int regi
             if ((int16_t)c_map_settlement_nation(x, y) < 0 && nation == owner) {
                 int16_t unit = stack_at(x, y);
                 if (CALLF(unit_stack_total, U16(unit), STACK_UNITS) == 1) {
-                    int artillery = unit_type_of(unit) == ARTILLERY;
-                    if (artillery != (int16_t)arg_far(4))
+                    int is_artillery = unit_type_of(unit) == ARTILLERY;
+                    if (is_artillery != artillery)
                         free = 1;
                 }
             }
@@ -163,7 +161,7 @@ LIFTED_FAR(ai_settler_best_direction) /* int (int nation, int x, int y, int regi
             if (occupant >= 0 && occupant < EUROPEAN_NATION_COUNT && is_human_player(occupant) &&
                 (c_nation_relation(nation, occupant) & RELATION_PEACE))
                 continue;
-            if (!arg_far(3))
+            if (!regions)
                 continue;
             int16_t region = (int16_t)c_map_land_region(x, y);
             int16_t worth = (int16_t)(region_colony_score(nation, region) << 4);
@@ -175,7 +173,7 @@ LIFTED_FAR(ai_settler_best_direction) /* int (int nation, int x, int y, int regi
             best_direction = d;
         }
     }
-    AX = (uint16_t)best_direction;
+    return best_direction;
 }
 
 /* The other nation, if the nation is to treat it as an enemy: a European nation always; a tribe
@@ -197,18 +195,16 @@ static int16_t enemy_nation(int16_t nation, int16_t other, int16_t natives, int1
     return hostile ? other : -1;
 }
 
-LIFTED_FAR(ai_enemy_nation) /* int (int nation, int other, int natives, int unit) */
+NATIVE_FAR int16_t ai_enemy_nation_native(int16_t nation, int16_t other, int16_t natives, int16_t unit)
 {
-    AX = (uint16_t)enemy_nation((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3));
+    return enemy_nation(nation, other, natives, unit);
 }
 
 /* An enemy (ai_enemy_nation) next to x, y on the same element (at sea, only warships count),
  * or -1; AI_ADJACENT_EUROPEAN_SETTLEMENT gets the first European nation with a settlement
  * next to it. */
-LIFTED_FAR(ai_find_adjacent_enemy) /* int (int x, int y, int nation, int natives) */
+NATIVE_FAR int16_t ai_find_adjacent_enemy_native(int16_t x0, int16_t y0, int16_t nation, int16_t natives)
 {
-    int16_t x0 = (int16_t)arg_far(0), y0 = (int16_t)arg_far(1), nation = (int16_t)arg_far(2);
-    int16_t natives = (int16_t)arg_far(3);
     uint16_t water = c_map_is_water(x0, y0);
     int16_t result = -1;
     set_data_word(AI_ADJACENT_EUROPEAN_SETTLEMENT, 0xffff);
@@ -239,5 +235,5 @@ LIFTED_FAR(ai_find_adjacent_enemy) /* int (int x, int y, int nation, int natives
                 set_data_word(AI_ADJACENT_EUROPEAN_SETTLEMENT, (uint16_t)result);
         }
     }
-    AX = (uint16_t)result;
+    return result;
 }

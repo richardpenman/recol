@@ -23,7 +23,7 @@ LIFTED_FAR(report_naval_title) /* void (int nation) */
             set_local_word(HEADER_Y, 0x1b);
             set_local_word(LEFT, 2);
         }
-        CF(tiny_text_draw_centered, local_address(TEXT), SS, columns[column][1], columns[column][2], 0x1b, 0x92);
+        c_tiny_text_draw_centered(far_pointer(SS, local_address(TEXT)), columns[column][1], columns[column][2], 0x1b, 0x92);
     }
     for (set_local_word(I, 1); local_int(I) <= 3; local_word_add(I, 1)) {
         c_surface_draw_vertical_line((uint16_t)(local_word(I) * 0x50 + local_word(LEFT)), 0x19, 0xb4, 0x77, surface_record(DS, SCREEN_SURFACE));
@@ -88,7 +88,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
         set_local_word(TILE_Y, data_byte(unit_field(unit, UNIT_Y)));
         text_clear(local_address(TEXT));
         CF(text_append_tile_location, local_address(TEXT), local_word(TILE_X), local_word(TILE_Y), data_byte(unit_field(unit, UNIT_NATION)) & 0xf, 0);
-        CF(tiny_text_draw_centered, local_address(TEXT), SS, (uint16_t)(local_word(X) + 0xa0), 0x50, local_word(TEXT_Y), 0x61);
+        c_tiny_text_draw_centered(far_pointer(SS, local_address(TEXT)), (uint16_t)(local_word(X) + 0xa0), 0x50, local_word(TEXT_Y), 0x61);
         /* where it is going */
         set_local_word(COLUMN, local_word(X) + 0xf0);
         uint8_t orders = data_byte(unit_field(unit, UNIT_ORDERS));
@@ -109,7 +109,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
             shown = 0;
         }
         if (shown)
-            CF(tiny_text_draw_centered, local_address(TEXT), SS, local_word(COLUMN), 0x4c, local_word(TEXT_Y), 0x61);
+            c_tiny_text_draw_centered(far_pointer(SS, local_address(TEXT)), local_word(COLUMN), 0x4c, local_word(TEXT_Y), 0x61);
         local_word_add(Y, 0x14);
         local_word_add(ROWS, 1);
         if (local_int(ROWS) < 7)

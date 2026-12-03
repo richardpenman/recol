@@ -19,22 +19,21 @@
 #define CF0(function) call_far_function(function, 0)
 #define U(value) ((uint16_t)(value))
 
-static inline void append_table_string(uint16_t text, uint16_t index) { CF(text_append_table_string, text, index); }
-static inline void append_space(uint16_t text) { CF(text_append_space, text); }
-static inline void append_colon(uint16_t text) { CF(text_append_colon, text); }
+static inline void append_table_string(uint16_t text, uint16_t index) { c_text_append_table_string(text, index); }
+static inline void append_space(uint16_t text) { c_text_append_space(text); }
+static inline void append_colon(uint16_t text) { c_text_append_colon(text); }
 
 /* tiny_text_draw_colored: returns the x after the text. */
 static inline uint16_t draw_tiny(uint16_t text, uint16_t x, uint16_t y, uint16_t colour)
 {
-    return CF(tiny_text_draw_colored, text, SS, x, y, colour);
+    return c_tiny_text_draw_colored(far_pointer(SS, text), x, y, colour);
 }
 static inline uint16_t tiny_width(uint16_t text) { return CF(tiny_text_width, text, SS, 0); }
 /* A string table entry (far) drawn centred in the tiny font. */
 static inline void draw_table_string_centred(uint16_t index, uint16_t left, uint16_t width, uint16_t y,
                                              uint16_t colour)
 {
-    CF(string_table_entry_far, index);
-    CF(tiny_text_draw_centered, AX, DX, left, width, y, colour);
+    c_tiny_text_draw_centered(c_string_table_entry_far(index), left, width, y, colour);
 }
 
 /* The end of most reports: the OK button, the whole screen shown, a key or a click awaited. */

@@ -77,6 +77,32 @@ callers did) before it calls `NAME_native` or the entry, so the registers are as
 paths. `native_callers.py` takes the register assignments just before such a call as its
 arguments.
 
+A far pointer result the original leaves in ES:DI rather than DX:AX is marked after the kind:
+
+```c
+NATIVE_FAR_REGISTERS(CX, DX) NATIVE_RESULT(ES, DI) FarPointer vga_pixel_address_native(uint16_t x, uint16_t y)
+```
+
+(the entry puts it in ES:DI with `native_result_far_in`, and the check compares AX, which the
+original leaves as it was, and DI as always; `c_NAME` sets ES:DI as the entry does.)
+
+### Checked on some calls only
+
+A function whose entry was `LIFTED_FAR_CHECKED_WHEN(name, condition)` names a function of its
+file that gives the condition, `int when(void)`:
+
+```c
+static long clock_ticks_calls;
+int clock_ticks_checked(void) { return ++clock_ticks_calls <= 4000; }
+NATIVE_FAR_CHECKED_WHEN(clock_ticks_checked) uint32_t clock_ticks_native(void)
+```
+
+The entry is `LIFTED_FAR_CHECKED_WHEN(clock_ticks, clock_ticks_checked())` as before: the
+condition is evaluated at the entry, where `arg_far` reads the call's arguments, so a condition on
+the arguments works too. `c_NAME` routes the call to the entry whenever `RECOL_VERIFY` names the
+function (the entry then checks the calls the condition picks and runs the others unchecked), so
+the calls checked are the same as before.
+
 A native function may still use the call's frame on the emulated stack, which `c_NAME` makes as
 the original's call did (`SP` is the same in both paths): the uninitialised words below it, and
 the arguments some functions write back in place where no caller reads them again (the clipped
@@ -187,15 +213,30 @@ What is left as it is for now (the entry stays a `LIFTED_` macro written by hand
 
 - functions that write their arguments in place, which the caller's stack then holds
   (`set_arg_far`: `map_offset_within_radius`, `terrain_type_shown`, `tribe_select`,
-  `village_select`), until the stack below `SP` no longer matters (the frame above);
-- register routines whose results are not in AX/DX (the carry flag, ES:DI, SI: `vga_pixel_address`,
-  the near heap's routines of `crt_io.c`), or which read their arguments from their caller's
-  frame through BP (`crt_output_*`);
+  `village_select`, `unit_stack_find_settler`; `message_expand_text` advances its source
+  argument), until the stack below `SP` no longer matters (the frame above);
+- register routines whose results are in the carry flag, SI or CX (the near heap's routines of
+  `crt_io.c`, `crt_sopen_attribute`), or which read their arguments from their caller's frame
+  through BP (`crt_output_*`, `crt_write_flush`, `screen_show_merge_pointer`,
+  `screen_show_copy_rows`) or move their caller's stack (`crt_chkstk`);
+- the mouse pointer's routines of `mouse.c` that the original reaches by jumps, which return for
+  their caller (`mouse_pointer_redraw`, `_erase`, `_draw`, `_show`, `_hide_if_in_area`,
+  `_erase_vga`, `_draw_vga`), and those called with the original's return address on the mouse
+  handler's own stack (`vga_copy_rows`, `mouse_pointer_compose`: `near_call_at`), whose
+  arguments are in AH/AL, DS:SI and ES:DI;
 - variadic functions whose callers push different counts (`crt_sprintf`, `crt_printf`,
   `crt_fprintf`; `crt_sopen` keeps one caller through the machine, which passes three words);
-- `LIFTED_FAR_CHECKED_WHEN` (the condition looks at `arg_far`) and `LIFTED_INTERRUPT`;
-- calls that push more words than the signature has (two callers of `random_seed` push a long):
-  they keep calling through the machine, which still works (the entry is there).
+- `LIFTED_INTERRUPT` (`timer_interrupt`, `crt_divide_error_handler`, `critical_error_handler`);
+- calls that push more words than the signature has (two callers of `random_seed` push a long,
+  `reports.h`'s `tiny_width` pushes three words to `tiny_text_width`): they keep calling through
+  the machine, which still works (the entry is there);
+- `widescreen.c`'s entries, which wrap the bodies of other files' replacements (`status_panel_*`,
+  `picture_load*`, `form_draw_bar`, `message_run`, `map_cursor_blink`, ...): those bodies read
+  their arguments from the frame, leave their results in the registers with their own check flags,
+  and `picture_load` writes its arguments in place; they go with those files;
+- `memory.c` and `tribes.c`, not reached in the third slice: `memory.c` keeps its sizes in DX:AX
+  and calls `error_report` (not native); `tribes.c`'s bodies keep the original's frames
+  (`frame_enter_saving`) and say what the check compares themselves (`result_word_keeping_void`).
 
 ### `tools/native_callers.py`
 
@@ -222,15 +263,16 @@ its C makes direct calls only, and its callers' conversion removes the most call
 machine. `python tools/native_progress.py --order` lists the files still to convert: first those
 whose callees (the functions of `re/names.txt` they name that other files define) are all native,
 then by the number of callees still to convert; among equals the most called first. After the
-second slice (1 and 2 below done but for the functions listed above as left for now):
+third slice (1 to 3 below done but for the functions listed above as left for now):
 
 | order | files | why |
 |---|---|---|
 | 1 | `draw.c`, `keyboard.c`, `sound_driver.c`, `ai_goals.c`, `sort.c`, `system.c` | no callees left (done) |
 | 2 | `crt.c`, `sound.c`, `crt_io.c`, `timer.c`, `vga.c` | the C library and the machine (done) |
-| 3 | `text.c` (450 calls in), `messages.c`, `strings.c`, `input.c`, `mouse.c`, `screen.c` | the text and the screen, once the C library is native |
-| 4 | `units.c`, `colonies.c`, `europe.c`, `tribes.c`, ... | the game's records |
-| 5 | the screens, the AI's turns, `independence.c`, `ai_colony_plan.c` | the callers at the top, last |
+| 3 | `text.c`, `messages.c`, `strings.c`, `mouse.c`, `surface_tools.c`, `madspack_files.c`, `terrain.c`, `game_files.c`, `files.c`, `europe.c`, `ai_settling.c` | the text, the files and the screen's tools (done) |
+| 4 | `text_files.c`, `madspack_fab.c`, `memory.c`, `nations.c`, `hardware.c`, `status.c`, `input.c`, `screen.c`, `tribes.c` | no callees left or one or two (next) |
+| 5 | `units.c`, `colonies.c`, ..., `widescreen.c` | the game's records |
+| 6 | the screens, the AI's turns, `independence.c`, `ai_colony_plan.c` | the callers at the top, last |
 
 The files with the most emulated-register and stack references (`mouse.c`, `crt_io.c`,
 `madspack_fab.c`, `message_boxes.c`, `ai_nation_plan.c`) are register routines or keep the
@@ -255,13 +297,13 @@ with the counts at the commit before the first conversion (`1016b74`) and the pe
 since. `--files` gives each file's counts. (Macros that hide a reference, such as a file's own
 `L(offset)` for `local_int`, count once, at their definition.)
 
-| | before (`1016b74`) | after the first slice | after the second |
-|---|---|---|---|
-| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) |
-| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) |
-| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) |
-| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) |
-| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) |
+| | before (`1016b74`) | after the first slice | after the second | after the third |
+|---|---|---|---|---|
+| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) | 369 (27.7%) |
+| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) | 8,395 (12.6% removed) |
+| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) | 8,004 (7.0% removed) |
+| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) | 3,140 (46.3% removed) |
+| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) | 19,539 (18.8% removed) |
 
 The first slice: `map.c` (40 of its 42 functions: the map's layers, the tiles' nations, regions
 and terrain, the view's layout and clipping), `distances.c` (5), `nations.c` (20 of 22: relations,
@@ -280,3 +322,16 @@ in the carry flag or SI (the near heap's, `crt_dos_map_error`, `crt_write_flush`
 `crt_sopen_attribute`, `crt_malloc_or_exit`, `crt_call_far_pointer_table`, `crt_chkstk`), those
 that work in their caller's frame (`crt_output_*`, `crt_output`) and the variadic `crt_sprintf`,
 `crt_printf` and `crt_fprintf`.
+
+The third slice (135 functions; some 920 calls through the machine became direct C calls), with
+`NATIVE_FAR_CHECKED_WHEN` and `NATIVE_RESULT(ES, DI)`: `timer.c` (the three clocks), `vga.c`
+(`vga_pixel_address`), `text.c` (all 33: the appending functions, the string table, the tiny and
+large texts' widths and drawing), `messages.c` (16 of 17: the message variants, flags, strings and
+numbers, the text and number inputs), `mouse.c` (18 of 29: the pointer's hide, show, hold and
+release, the hot spot and image, the mouse's state, the driver's callbacks, screen_show's
+settings), `terrain.c` (all 14), `strings.c` (all 11), `madspack_files.c` (all 7), `files.c` (7 of
+8: the far blocks read, the strings, the temporary files, the console), `ai_settling.c` (7 of 8),
+`game_files.c` (5), `europe.c` (5), `crt_io.c` (5 more: `crt_dos_map_error`, `crt_malloc_or_exit`,
+`crt_call_far_pointer_table`, `crt_heap_free_total`, `crt_heap_room_to_grow`), `surface_tools.c`
+(2) and `screen.c`'s `far_pointer_normalize`. `file_write_far_block` and `file_read_far_block`
+take their size's two words in AX and DX (`size_low`, `size_high`), as their callers set them.

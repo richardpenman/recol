@@ -71,7 +71,7 @@ static void names_load_body(void)
     enum { POINTER_SEGMENT = 0x0c, POINTER = 0x0e, BEST = 0x0a, I = 0x08, NATION = 0x06, CARGO = 0x04 };
     frame_enter(0xe);
     save_si_di();
-    CF(string_table_create, STRING_TABLE_SIZE, 0);
+    c_string_table_create(far_pointer(0, STRING_TABLE_SIZE));
 
     open_section(NAMES_TEXT_FILE, NAMES_SEASONS_SECTION);
     read_names(SEASON_NAMES, 2);

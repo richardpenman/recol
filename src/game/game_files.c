@@ -3,18 +3,15 @@
 #include "frame.h"
 
 /* The seed the opening passes on: none in this version. */
-LIFTED_FAR(random_initial_seed) /* int (void) */
+NATIVE_FAR uint16_t random_initial_seed_native(void)
 {
-    result_word(0);
+    return 0;
 }
 
 /* Appends the number (AX) with `digits` digits (DX), zeros in front, to the text: as many "0"
  * appended, then the digits added to them from the left. Returns the text. */
-LIFTED_FAR_POPPING(text_append_zero_padded_number, 4) /* char far *(int number in AX, int digits in DX,
-                                                          char far *text) */
+NATIVE_FAR_POPPING(AX, DX) FarPointer text_append_zero_padded_number_native(int16_t number, int16_t digits, FarPointer text)
 {
-    int16_t number = (int16_t)AX, digits = (int16_t)DX;
-    FarPointer text = arg_far_pointer(0);
     int16_t power = 1;
     for (int16_t i = 0; i < digits; i++) {
         if (i > 0)
@@ -34,46 +31,42 @@ LIFTED_FAR_POPPING(text_append_zero_padded_number, 4) /* char far *(int number i
             at++;
         } while (c_crt_far_strlen(text) > at);
     }
-    return_far(text);
+    return text;
 }
 
 /* The path of one of the game's files: in the game's folder when one was given (a leading "*"
  * dropped from the name). Returns the path. */
-LIFTED_FAR(game_file_path) /* char far *(char far *path, char far *name) */
+NATIVE_FAR FarPointer game_file_path_native(FarPointer path, FarPointer name)
 {
-    FarPointer path = arg_far_pointer(0), name = arg_far_pointer(2);
     if (far_byte(name, 0) == '*')
         name.offset++;
     if (!data_word(GAME_FOLDER_SET))
         c_crt_far_strcpy(path, name);
     else
-        call_far_function_popping(file_path_join, 6, name.offset, name.segment, GAME_FOLDER, DS, path.offset,
-                                  path.segment);
-    return_far(path);
+        c_file_path_join(name, far_pointer(DS, GAME_FOLDER), path);
+    return path;
 }
 
 /* Opens one of the game's files (fopen, the mode in BX). */
-LIFTED_FAR_POPPING(game_file_open, 4) /* FILE *(char far *name, char *mode in BX) */
+NATIVE_FAR_POPPING(BX) uint16_t game_file_open_native(uint16_t mode, FarPointer name)
 {
     enum { PATH = 0x50 };
-    uint16_t mode = BX;
-    FarPointer name = arg_far_pointer(0);
     frame_enter(0x50);
-    PUSH(BX);
+    PUSH(mode);
     PUSH(SI);
-    call_far_function(game_file_path, 4, local_address(PATH), SS, name.offset, name.segment);
+    c_game_file_path(far_pointer(SS, local_address(PATH)), name);
     uint16_t file = c_crt_fopen(local_address(PATH), mode);
     SI = POP();
     frame_leave();
-    result_word(file);
+    return file;
 }
 
 /* Whether one of the game's files (BX) can be opened. (The frame as the original's: the path
  * goes to DOS from the callee's frame.) */
-LIFTED_FAR(game_file_exists) /* int (char *name in BX) */
+NATIVE_FAR_REGISTERS(BX) uint16_t game_file_exists_native(uint16_t name)
 {
     frame_enter(0);
-    uint16_t exists = call_far_function(game_file_test_open, 1, BX);
+    uint16_t exists = c_game_file_test_open(name);
     frame_leave();
-    result_word(exists);
+    return exists;
 }

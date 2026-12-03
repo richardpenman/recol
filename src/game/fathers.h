@@ -32,10 +32,7 @@ static inline uint8_t father_weight(int16_t father, int16_t era)
 /* A GAME.TXT message (message_show) or menu (message_load: its record, a far pointer). */
 static inline uint16_t show_game_message(uint16_t section)
 {
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    return call_far_function(message_show, 0);
+    return c_message_show(section, GAME_TEXT_FILE, 0);
 }
 
 #endif

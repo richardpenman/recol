@@ -10,10 +10,10 @@
 #include "europe_screen.h"
 #include "helpers.h"
 
-static int16_t nth_ship(int16_t n) { return (int16_t)call_far_function(europe_nth_ship, 1, (uint16_t)n); }
+static int16_t nth_ship(int16_t n) { return (int16_t)c_europe_nth_ship(n); }
 static int16_t selected_ship(void) { return nth_ship((int16_t)data_word(EUROPE_SCREEN_SELECTED_SHIP)); }
 static int16_t nth_dock_unit(int16_t n) { return (int16_t)call_far_function(europe_nth_dock_unit, 1, (uint16_t)n); }
-static int boycotted(int16_t cargo) { return call_far_function(european_market_boycotted, 1, (uint16_t)cargo) != 0; }
+static int boycotted(int16_t cargo) { return c_european_market_boycotted(cargo) != 0; }
 /* Boycotted goods: the offer to pay the arrears; whether the goods may be traded now. */
 static int tradable(int16_t cargo)
 {
@@ -113,10 +113,9 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
     uint16_t no_sailing = arg_far(1);
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x50);
-    call_far_function(message_set_table_string, 2, 0,
-                      data_word((uint16_t)(UNIT_TYPES + unit_byte(ship, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+    c_message_set_table_string(0, data_word((uint16_t)(UNIT_TYPES + unit_byte(ship, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
     set_data_byte(text, 0);
-    call_far_function(message_set_string, 3, 1, text, SS);
+    c_message_set_string(1, far_pointer(SS, text));
     FarPointer message = load_game_message(EUROPE_SHIP_CLICK_SECTION);
     if (message.segment | message.offset) {
         set_far_byte(message, 0xa, (uint8_t)(far_byte(message, 0xa) | 3));
@@ -158,7 +157,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
                         break;
                 }
                 if (some_boycotted)
-                    call_far_function(message_show_with_advisor, 2, SOME_BOYCOTT_SECTION, 2);
+                    c_message_show_with_advisor(SOME_BOYCOTT_SECTION, 2);
             }
         }
     }
@@ -248,7 +247,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship_cargo) /* void (void) */
         set_data_word(EUROPE_DRAGGED_HOLD, (uint8_t)hold);
         uint8_t amount = (uint8_t)call_far_function(unit_cargo_amount, 2, (uint16_t)ship, (uint16_t)hold);
         set_data_word(EUROPE_DRAGGED_AMOUNT, amount);
-        uint16_t price = call_far_function(european_market_sell_price, 1, (uint16_t)cargo);
+        uint16_t price = c_european_market_sell_price(cargo);
         call_far_function(europe_screen_status_trade, 4, (uint16_t)cargo, price, 0, amount);
         call_far_function(europe_screen_drag_goods, 2, (uint16_t)cargo, data_word(EUROPE_DRAGGED_AMOUNT));
     }
@@ -405,7 +404,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
             set_data_word(EUROPE_DRAG_FROM_MARKET, 1);
             set_data_word(EUROPE_DRAGGED_CARGO, (uint8_t)cargo);
             set_data_word(EUROPE_DRAGGED_AMOUNT, 100);
-            uint16_t price = call_far_function(european_market_buy_price, 1, (uint16_t)cargo);
+            uint16_t price = c_european_market_buy_price(cargo);
             call_far_function(europe_screen_status_trade, 4, (uint16_t)cargo, price, 1, 100);
             call_far_function(europe_screen_drag_goods, 2, (uint16_t)cargo, data_word(EUROPE_DRAGGED_AMOUNT));
         }
@@ -462,12 +461,12 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
         return_nothing();
         return;
     }
-    int16_t buy_muskets = (int16_t)(call_far_function(european_market_buy_price, 1, MUSKETS) * 50);
-    int16_t buy_tools = (int16_t)(call_far_function(european_market_buy_price, 1, TOOLS) * 100);
-    int16_t buy_horses = (int16_t)(call_far_function(european_market_buy_price, 1, HORSES) * 50);
-    int16_t sell_muskets = (int16_t)(call_far_function(european_market_sell_price, 1, MUSKETS) * 50);
-    int16_t sell_tools = (int16_t)(call_far_function(european_market_sell_price, 1, TOOLS) * 100);
-    int16_t sell_horses = (int16_t)(call_far_function(european_market_sell_price, 1, HORSES) * 50);
+    int16_t buy_muskets = (int16_t)(c_european_market_buy_price(MUSKETS) * 50);
+    int16_t buy_tools = (int16_t)(c_european_market_buy_price(TOOLS) * 100);
+    int16_t buy_horses = (int16_t)(c_european_market_buy_price(HORSES) * 50);
+    int16_t sell_muskets = (int16_t)(c_european_market_sell_price(MUSKETS) * 50);
+    int16_t sell_tools = (int16_t)(c_european_market_sell_price(TOOLS) * 100);
+    int16_t sell_horses = (int16_t)(c_european_market_sell_price(HORSES) * 50);
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x50);
     message = load_game_message(EUROPE_ARM_SECTION);
@@ -954,11 +953,10 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
         call_far_function(status_show_and_draw, 3, 1, 0x78, 0);
     }
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) && !(data_byte(HEADER_TUTORIAL_SHOWN) & TUTORIAL_EUROPE)) {
-        call_far_function(message_set_table_string, 2, 0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
-        call_far_function(message_set_country_name, 3, 1, 0, (uint16_t)europe_nation());
-        call_far_function(message_set_string, 3, 2, (uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_COUNTRY_NAME), DS);
-        BX = EUROPE_TUTORIAL_SECTION;
-        call_far_function(message_show_game_text, 0);
+        c_message_set_table_string(0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
+        c_message_set_country_name(1, 0, europe_nation());
+        c_message_set_string(2, far_pointer(DS, (uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_COUNTRY_NAME)));
+        c_message_show_game_text(EUROPE_TUTORIAL_SECTION);
         set_data_byte(HEADER_TUTORIAL_SHOWN, data_byte(HEADER_TUTORIAL_SHOWN) | TUTORIAL_EUROPE);
     }
     if (data_byte(QUIT_REQUESTED)) {

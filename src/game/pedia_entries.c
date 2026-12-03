@@ -37,10 +37,7 @@ LIFTED_FAR(pedia_show_text) /* void (char *section) */
     set_data_byte(MESSAGE_NEXT_FLAGS, (uint8_t)(data_byte(MESSAGE_NEXT_FLAGS) | 0x20));
     set_data_word(MESSAGE_FONT, data_word(TINY_FONT));
     set_data_word(MESSAGE_FONT + 2, data_word(TINY_FONT + 2));
-    BX = PEDIA_MESSAGE_FILE;
-    AX = RW(SS, (uint16_t)(BP + 6));
-    DX = 0;
-    call_far_function(message_show, 0);
+    c_message_show(RW(SS, (uint16_t)(BP + 6)), PEDIA_MESSAGE_FILE, 0);
     AX = data_word(LARGE_FONT);
     DX = data_word(LARGE_FONT + 2);
     set_data_word(MESSAGE_FONT, AX);
@@ -54,24 +51,23 @@ int16_t pedia_draw_title(void)
 {
     call_far_function(screen_draw_wood_panel, 0);
     uint16_t colour = highlight_colour();
-    call_far_function(string_table_entry_far, 1, data_word(LABEL_PEDIA_TITLE));
-    call_far_function(tiny_text_draw_centered, 6, AX, DX, 0, 0x140, 5, colour);
+    c_tiny_text_draw_centered(c_string_table_entry_far(data_word(LABEL_PEDIA_TITLE)), 0, 0x140, 5, colour);
     return (int16_t)(tiny_font_height() + 7);
 }
 
 void pedia_heading_open(uint16_t text, uint16_t name_index)
 {
     text_clear(text);
-    text_call(text_append_open_parenthesis, text);
+    c_text_append_open_parenthesis(text);
     text_table_string(text, name_index);
 }
 
 uint16_t pedia_heading_close(uint16_t text, uint16_t kind, int16_t y)
 {
-    text_call(text_append_colon, text);
+    c_text_append_colon(text);
     call_far_function(pedia_append_text, 2, text, kind);
-    text_call(text_append_close_parenthesis, text);
-    call_far_function(tiny_text_draw_centered, 6, text, SS, 0, 0x140, (uint16_t)y, highlight_colour());
+    c_text_append_close_parenthesis(text);
+    c_tiny_text_draw_centered(far_pointer(SS, text), 0, 0x140, y, highlight_colour());
     return tiny_font_height();
 }
 
@@ -87,7 +83,7 @@ void pedia_show_page(uint16_t text, uint16_t section, uint16_t number, int16_t y
     c_crt_strcpy(text, section);
     append_number(text, number);
     set_data_word(MESSAGE_NEXT_Y, (uint16_t)y);
-    call_far_function(message_set_table_string, 2, 0, name_index);
+    c_message_set_table_string(0, name_index);
     pedia_show_page_text(text);
 }
 
@@ -124,12 +120,12 @@ LIFTED_FAR(pedia_draw_cargo_row) /* void (int cargo, int job, int y) */
     text_clear(text);
     text_table_string(text, name);
     if (job >= 0) {
-        text_call(text_append_space, text);
-        text_call(text_append_open_parenthesis, text);
+        c_text_append_space(text);
+        c_text_append_open_parenthesis(text);
         text_table_string(text, data_word(LABEL_WITH));
-        text_call(text_append_space, text);
+        c_text_append_space(text);
         text_table_string(text, job_expert_name(job));
-        text_call(text_append_close_parenthesis, text);
+        c_text_append_close_parenthesis(text);
     }
     tiny_text_colored(text, x, (int16_t)(y + 4), text_colour());
     frame_leave();

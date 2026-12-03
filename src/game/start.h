@@ -52,10 +52,7 @@ static inline FarPointer load_message(uint16_t file, uint16_t section)
 /* message_show of a section of a text file (DX: 0): the answer. */
 static inline uint16_t show_message(uint16_t file, uint16_t section)
 {
-    AX = section;
-    BX = file;
-    DX = 0;
-    return CF0(message_show);
+    return c_message_show(section, file, 0);
 }
 static inline uint16_t run_message(FarPointer message)
 {
@@ -66,16 +63,13 @@ static inline uint16_t run_message(FarPointer message)
  * spacing argument. */
 static inline int16_t text_width_in(uint16_t text, uint16_t font, uint16_t spacing)
 {
-    AX = spacing;
-    return (int16_t)call_far_function_popping(font_text_width, 4, text, SS, data_word(font),
-                                              data_word((uint16_t)(font + 2)));
+    return (int16_t)c_font_text_width(spacing, far_pointer(SS, text), data_far_pointer(font));
 }
 
 /* Appends a string table entry reached by a far pointer (string_table_entry_far). */
 static inline void append_far_table_string(uint16_t text, uint16_t index)
 {
-    CF(string_table_entry_far, index);
-    c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
+    c_crt_far_strcat(far_pointer(SS, text), c_string_table_entry_far(index));
 }
 
 #endif

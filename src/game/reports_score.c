@@ -14,9 +14,9 @@
 static uint16_t shadow_colour(void) { return data_byte(TEXT_COLOR_SHADOW); }
 static uint16_t large_font_height(void) { return far_byte(data_far_pointer(LARGE_FONT), 0); }
 
-static void append_plus(uint16_t text) { CF(text_append_plus, text); }
-static void append_open(uint16_t text) { CF(text_append_open_parenthesis, text); }
-static void append_close(uint16_t text) { CF(text_append_close_parenthesis, text); }
+static void append_plus(uint16_t text) { c_text_append_plus(text); }
+static void append_open(uint16_t text) { c_text_append_open_parenthesis(text); }
+static void append_close(uint16_t text) { c_text_append_close_parenthesis(text); }
 static void append_label(uint16_t text, uint16_t label) { append_table_string(text, data_word(label)); }
 
 /* The whole screen shown (screen_show_rectangle with AX = DX = BX = 0). */
@@ -120,7 +120,7 @@ static void report_score_body(void)
         append_table_string(text, data_word(U(SEASON_NAMES + 2 * data_word(SEASON))));
         append_space(text);
         append_number(text, data_word(YEAR));
-        CF(tiny_text_draw_centered, text, SS, 0, 0x140, local_word(Y), highlight_colour());
+        c_tiny_text_draw_centered(far_pointer(SS, text), 0, 0x140, local_word(Y), highlight_colour());
         local_word_add(Y, tiny_font_height() + 1);
     }
     set_local_word(Y, 0x18);
@@ -222,8 +222,7 @@ static void report_score_body(void)
             append_colon(text);
             append_open(text);
             record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
-            CF(text_append_gold, text, SS, data_word(U(record + EUROPEAN_NATION_GOLD)),
-               data_word(U(record + EUROPEAN_NATION_GOLD + 2)));
+            c_text_append_gold(far_pointer(SS, text), ((uint32_t)(uint16_t)(data_word(U(record + EUROPEAN_NATION_GOLD + 2))) << 16 | (uint16_t)(data_word(U(record + EUROPEAN_NATION_GOLD)))));
             append_close(text);
             append_space(text);
             append_plus(text);
@@ -323,7 +322,7 @@ static void report_score_body(void)
             append_colon(text);
             append_plus(text);
             append_number(text, local_word(INDEPENDENCE));
-            CF(text_append_percent, text);
+            c_text_append_percent(text);
             set_local_word(X, draw_tiny(text, local_word(X), local_word(Y), text_colour()) + 0x14);
         }
     }
@@ -458,13 +457,13 @@ static void exploits_body(void)
     /* EXPLOITS (GAME.TXT): 3 lines with the country's name and the score */
     set_local_word(Y, 5);
     CF(text_file_open_section, GAME_TEXT_FILE, EXPLOITS_SECTION);
-    CF(message_set_string, 0, U(player_record(data_word(PLAYER_NATION)) + PLAYER_COUNTRY_NAME), DS);
+    c_message_set_string(0, far_pointer(DS, U(player_record(data_word(PLAYER_NATION)) + PLAYER_COUNTRY_NAME)));
     int32_t result = local_int(RESULT);
-    CF(message_set_number, 0, U(result), U((uint32_t)result >> 16));
+    c_message_set_number(0, ((uint32_t)(uint16_t)(U((uint32_t)result >> 16)) << 16 | (uint16_t)(U(result))));
     for (set_local_word(I, 0); local_int(I) < 3; local_word_add(I, 1)) {
         CF0(text_file_read_line);
         CF(message_expand_text, TEXT_FILE_LINE, text);
-        CF(tiny_text_draw_centered, text, SS, 0, 0x140, local_word(Y), 0xfc);
+        c_tiny_text_draw_centered(far_pointer(SS, text), 0, 0x140, local_word(Y), 0xfc);
         local_word_add(Y, tiny_font_height() + 1);
     }
     /* SCORE: the ranks up to the player's, upward from the bottom */
@@ -477,7 +476,7 @@ static void exploits_body(void)
         CF0(text_file_read_line);
         c_crt_strcpy(text, CF0(text_file_read_field));
         c_crt_strcpy(local_address(LINE), CF0(text_file_read_field));
-        CF(tiny_text_draw_centered, text, SS, 0xa0, 0xa0, local_word(Y), local_byte(COLOUR));
+        c_tiny_text_draw_centered(far_pointer(SS, text), 0xa0, 0xa0, local_word(Y), local_byte(COLOUR));
     }
     CF0(text_file_close);
     /* the rank's second field with the player's last name */
@@ -486,10 +485,10 @@ static void exploits_body(void)
         AX = player_record(data_word(PLAYER_NATION));
         set_local_word(SURNAME, AX);
     }
-    CF(message_set_string, 0, AX, DS);
+    c_message_set_string(0, far_pointer(DS, AX));
     CF(message_expand_text, local_address(LINE), text);
     set_local_word(Y, 0x8e);
-    CF(tiny_text_draw_centered, text, SS, 0x22, 0x8c, 0x8e, 0xfc);
+    c_tiny_text_draw_centered(far_pointer(SS, text), 0x22, 0x8c, 0x8e, 0xfc);
     show_whole_screen();
     if (local_word(SHEET_SEGMENT) | local_word(SHEET)) {
         FarPointer sheet = far_pointer(local_word(SHEET_SEGMENT), local_word(SHEET));
@@ -610,8 +609,7 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
     }
     if (CF(picture_load_into_surface, HALL_OF_FAME_PICTURE_NAME, SURFACE_ARGS(SCREEN_SURFACE), 0))
         goto close;
-    CF(string_table_entry_far, data_word(LABEL_HALL_OF_FAME));
-    CF(large_text_draw_centered, AX, DX, 0, 0x140, 3, text_colour(), shadow_colour());
+    c_large_text_draw_centered(c_string_table_entry_far(data_word(LABEL_HALL_OF_FAME)), 0, 0x140, 3, text_colour(), shadow_colour());
     set_local_word(Y, 0x10);
     set_local_word(LEFT, 0xa);
     for (set_local_word(I, 0); local_int(I) < 5; local_word_add(I, 1)) {
@@ -631,7 +629,7 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
         /* "1. Conquistador Name of the (Free) English" */
         text_clear(text);
         append_number(text, local_word(PLACE) + 1);
-        CF(text_append_full_stop, text);
+        c_text_append_full_stop(text);
         append_table_string(text, data_word(U(DIFFICULTY_NAMES + 2 * RW(SS, FIELD(i, HALL_DIFFICULTY)))));
         append_space(text);
         c_crt_strcat(text, FIELD(i, HALL_NAME));
@@ -643,7 +641,7 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
             append_space(text);
         }
         append_table_string(text, c_nation_original_adjective(RW(SS, FIELD(i, HALL_NATION))));
-        CF(large_text_draw_colored, text, SS, local_word(LEFT), local_word(Y), local_word(COLOUR), shadow_colour());
+        c_large_text_draw_colored(far_pointer(SS, text), local_word(LEFT), local_word(Y), local_word(COLOUR), shadow_colour());
         local_word_add(Y, large_font_height() + 2);
         set_local_word(INDENT, local_word(LEFT) + 0xf);
         /* "President, United States" / "General, Continental Army" / "Leader, English Colonies",
@@ -651,14 +649,14 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
         text_clear(text);
         if (RW(SS, FIELD(i, HALL_WON))) {
             append_label(text, LABEL_PRESIDENT);
-            CF(text_append_comma, text);
+            c_text_append_comma(text);
             CF(text_file_read_section_line, NAMES_FILE_NAME, INDEPENDENT_SECTION, RW(SS, FIELD(i, HALL_NATION)));
             c_crt_strcat(text, TEXT_FILE_LINE);
         } else if (RW(SS, FIELD(i, HALL_DECLARED))) {
             append_label(text, LABEL_GENERAL);
         } else {
             append_label(text, LABEL_LEADER);
-            CF(text_append_comma, text);
+            c_text_append_comma(text);
             append_table_string(text, c_nation_original_adjective(RW(SS, FIELD(i, HALL_NATION))));
             append_space(text);
             append_label(text, LABEL_COLONIES);
@@ -670,11 +668,11 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
         append_space(text);
         SI = U(i * HALL_RECORD_SIZE);
         append_number(text, RW(SS, FIELD(i, HALL_YEAR)));
-        CF(text_append_full_stop, text);
+        c_text_append_full_stop(text);
         append_label(text, LABEL_SCORE);
         append_colon(text);
         append_number(text, RW(SS, FIELD(i, HALL_SCORE)));
-        CF(large_text_draw_colored, text, SS, local_word(INDENT), local_word(Y), local_word(COLOUR), shadow_colour());
+        c_large_text_draw_colored(far_pointer(SS, text), local_word(INDENT), local_word(Y), local_word(COLOUR), shadow_colour());
         local_word_add(Y, large_font_height() + 2);
         /* "--- Colonization_Rating: 85% ---" */
         text_clear(text);
@@ -682,9 +680,9 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
         append_label(text, LABEL_COLONIZATION_RATING);
         append_colon(text);
         append_number(text, RW(SS, FIELD(i, HALL_RATING)));
-        CF(text_append_percent, text);
+        c_text_append_percent(text);
         c_crt_strcat(text, HALL_OF_FAME_RATING_AFTER);
-        CF(large_text_draw_centered, text, SS, 0, 0x140, local_word(Y), local_word(COLOUR), shadow_colour());
+        c_large_text_draw_centered(far_pointer(SS, text), 0, 0x140, local_word(Y), local_word(COLOUR), shadow_colour());
         local_word_add(Y, large_font_height() + 1);
     }
     show_whole_screen();

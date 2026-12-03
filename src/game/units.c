@@ -54,14 +54,11 @@ LIFTED_FAR(unit_stack_at) /* int (int x in AX, int y in DX): the first unit on t
     found = first_on_tile(found);
     if (found < 0 && inner) {
         /* the map says there are units, but none is there: "UNITFLAG" in GAME.TXT */
-        call_far_function(message_set_number, 3, 0, (uint16_t)x, x < 0 ? 0xffff : 0);
-        call_far_function(message_set_number, 3, 1, (uint16_t)y, y < 0 ? 0xffff : 0);
+        c_message_set_number(0, x);
+        c_message_set_number(1, y);
         uint16_t name = c_nation_adjective(unit_nation_at(x, y));
-        call_far_function(message_set_table_string, 2, 0, name);
-        AX = 0x1ea;     /* "UNITFLAG" */
-        DX = 0;
-        BX = 0x87c;     /* "GAME" */
-        call_far_function(message_show, 0);
+        c_message_set_table_string(0, name);
+        c_message_show(0x1ea, 0x87c, 0);     /* "UNITFLAG" in "GAME" */
     }
     AX = (uint16_t)found;
 }
@@ -245,8 +242,7 @@ LIFTED_FAR(unit_create) /* int (int type, int nation, int x, int y) */
     if (unit_count >= MAXIMUM_UNIT_COUNT ||
         (nation < EUROPEAN_NATION_COUNT && data_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation)) > 200)) {
         if (is_human_european(nation)) {
-            BX = 0x1f3;     /* "TOOMANYUNITS" in GAME.TXT */
-            call_far_function(message_show_game_text, 0);
+            c_message_show_game_text(0x1f3);     /* "TOOMANYUNITS" in GAME.TXT */
         }
         AX = 0xffff;
         return;

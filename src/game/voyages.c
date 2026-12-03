@@ -252,18 +252,18 @@ LIFTED_FAR_CHECKED_WHEN(voyage_land_arriving_ships, data_byte(PLAYING_NATION) !=
 static void cash_treasure(int16_t unit)
 {
     uint16_t gold = (uint16_t)(100 * unit_byte(unit, UNIT_SPECIALTY));
-    CALLF(message_set_number, 0, gold, 0);
+    c_message_set_number(0, U16(gold));
     int16_t playing = playing_nation();
     int8_t rate = (int8_t)data_byte((uint16_t)(nation_record(playing) + EUROPEAN_NATION_TAX_RATE));
     if (rate > 50)
         rate = 50;
     int32_t tax_rate = rate;
     int32_t tax = c_crt_long_divide(c_crt_long_multiply(tax_rate, gold), 100);
-    CALLF(message_set_number, 1, U16(tax_rate), U16((uint32_t)tax_rate >> 16));
+    c_message_set_number(1, tax_rate);
     uint32_t net = (uint16_t)(gold - (uint16_t)tax);
-    CALLF(message_set_number, 2, U16(net), 0);
-    CALLF(message_set_table_string, 0, c_nation_adjective(unit_nation_of(unit)));
-    CALLF(message_set_table_string, 1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * unit_nation_of(unit))));
+    c_message_set_number(2, U16(net));
+    c_message_set_table_string(0, c_nation_adjective(unit_nation_of(unit)));
+    c_message_set_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * unit_nation_of(unit))));
     uint16_t record = nation_record(playing);
     set_data_long((uint16_t)(record + EUROPEAN_NATION_GOLD),
                      (int32_t)((uint32_t)data_long((uint16_t)(record + EUROPEAN_NATION_GOLD)) + net));
@@ -271,7 +271,7 @@ static void cash_treasure(int16_t unit)
                      (int32_t)((uint32_t)data_long((uint16_t)(record + EUROPEAN_NATION_TRADE_INCOME)) + net));
     set_data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND), data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND)) + tax);
     c_music_play_track(TREASURE_MUSIC);
-    CALLF(message_show_with_advisor, LOOT_CASH_SECTION, 2);
+    c_message_show_with_advisor(LOOT_CASH_SECTION, 2);
     CALLF(unit_delete, U16(unit));
 }
 

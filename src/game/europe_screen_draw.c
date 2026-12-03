@@ -91,7 +91,7 @@ LIFTED_FAR(europe_count_dock_units) /* void (void) */
 /* The ships in port (and those under repair), the selection on the first, the units on the docks. */
 LIFTED_FAR(europe_count_units) /* void (void) */
 {
-    set_data_word(EUROPE_SHIP_COUNT, call_near_function(europe_count_ships, 1, EUROPE_DAMAGED_SHIP_COUNT));
+    set_data_word(EUROPE_SHIP_COUNT, c_europe_count_ships(EUROPE_DAMAGED_SHIP_COUNT));
     set_data_word(EUROPE_SCREEN_SHIP_CURSOR, 0);
     set_data_word(EUROPE_SCREEN_SELECTED_SHIP, 0);
     call_far_function(europe_count_dock_units, 0);
@@ -119,21 +119,21 @@ LIFTED_FAR(europe_screen_describe_goods) /* void (int cargo) */
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x50);
     set_data_byte(text, 0);
-    call_far_function(text_append_table_string, 2, text, data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
-    call_far_function(text_append_space, 1, text);
-    call_far_function(text_append_open_parenthesis, 1, text);
-    if (call_far_function(european_market_boycotted, 1, (uint16_t)cargo)) {
-        call_far_function(text_append_table_string, 2, text, data_word(LABEL_BOYCOTTED));
+    c_text_append_table_string(text, data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
+    c_text_append_space(text);
+    c_text_append_open_parenthesis(text);
+    if (c_european_market_boycotted(cargo)) {
+        c_text_append_table_string(text, data_word(LABEL_BOYCOTTED));
     } else {
-        call_far_function(text_append_table_string, 2, text, data_word(LABEL_BIDDING));
-        call_far_function(text_append_space, 1, text);
-        call_far_function(text_append_number, 3, text, SS, call_far_function(european_market_sell_price, 1, (uint16_t)cargo));
-        call_far_function(text_append_comma, 1, text);
-        call_far_function(text_append_table_string, 2, text, data_word(LABEL_ASKING));
-        call_far_function(text_append_space, 1, text);
-        call_far_function(text_append_number, 3, text, SS, call_far_function(european_market_buy_price, 1, (uint16_t)cargo));
+        c_text_append_table_string(text, data_word(LABEL_BIDDING));
+        c_text_append_space(text);
+        c_text_append_number(far_pointer(SS, text), c_european_market_sell_price(cargo));
+        c_text_append_comma(text);
+        c_text_append_table_string(text, data_word(LABEL_ASKING));
+        c_text_append_space(text);
+        c_text_append_number(far_pointer(SS, text), c_european_market_buy_price(cargo));
     }
-    call_far_function(text_append_close_parenthesis, 1, text);
+    c_text_append_close_parenthesis(text);
     int16_t centre = (int16_t)(cargo * 0x13 + 0xa);
     int16_t width = (int16_t)(tiny_text_width_of(text) + 1);
     int16_t left = (int16_t)c_clamp((uint16_t)(centre - (width >> 1)), 0, (uint16_t)(0x131 - width));
@@ -152,26 +152,22 @@ LIFTED_NEAR(europe_screen_show_title) /* void (int kind) */
     uint16_t text = stack_reserve(0x50);
     uint16_t number = stack_reserve(0x14);
     int16_t nation = europe_nation();
-    call_far_function(string_table_entry_far, 1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
-    c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
-    call_far_function(text_append_comma, 1, text);
-    call_far_function(string_table_entry_far, 1, data_word((uint16_t)(COUNTRY_NAMES + 2 * nation)));
-    c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
-    call_far_function(text_append_full_stop, 1, text);
-    call_far_function(string_table_entry_far, 1, data_word((uint16_t)(SEASON_NAMES + 2 * data_word(SEASON))));
-    c_crt_far_strcat(far_pointer(SS, text), far_pointer(DX, AX));
-    call_far_function(text_append_comma, 1, text);
+    c_crt_far_strcpy(far_pointer(SS, text), c_string_table_entry_far(data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation))));
+    c_text_append_comma(text);
+    c_crt_far_strcat(far_pointer(SS, text), c_string_table_entry_far(data_word((uint16_t)(COUNTRY_NAMES + 2 * nation))));
+    c_text_append_full_stop(text);
+    c_crt_far_strcat(far_pointer(SS, text), c_string_table_entry_far(data_word((uint16_t)(SEASON_NAMES + 2 * data_word(SEASON)))));
+    c_text_append_comma(text);
     c_crt_itoa(data_word(YEAR), number, 10);
     c_crt_strcat(text, number);
-    call_far_function(text_append_full_stop, 1, text);
-    call_far_function(text_append_table_string, 2, text, data_word(LABEL_TITLE_TAX));
-    call_far_function(text_append_number, 3, text, SS,
-                      (uint16_t)(int16_t)(int8_t)selected_nation_byte(EUROPEAN_NATION_TAX_RATE));
-    call_far_function(text_append_percent, 1, text);
-    call_far_function(text_append_space, 1, text);
-    call_far_function(text_append_space, 1, text);
-    call_far_function(text_append_table_string, 2, text, data_word(LABEL_TREASURY));
-    call_far_function(text_append_space, 1, text);
+    c_text_append_full_stop(text);
+    c_text_append_table_string(text, data_word(LABEL_TITLE_TAX));
+    c_text_append_number(far_pointer(SS, text), (uint16_t)(int16_t)(int8_t)selected_nation_byte(EUROPEAN_NATION_TAX_RATE));
+    c_text_append_percent(text);
+    c_text_append_space(text);
+    c_text_append_space(text);
+    c_text_append_table_string(text, data_word(LABEL_TREASURY));
+    c_text_append_space(text);
     c_text_append_nation_gold(nation, text);
     call_far_function(status_draw, 3, kind, text, SS);
     SP = saved;
@@ -191,14 +187,14 @@ LIFTED_NEAR(europe_screen_draw_market) /* void (int show) */
         draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(cargo + 0x17),
                        (int16_t)(x - (icon_width((int16_t)(cargo + 0x17)) >> 1) + 9), y);
         set_data_byte(text, 0);
-        c_crt_itoa(call_far_function(european_market_sell_price, 1, (uint16_t)cargo), number, 10);
+        c_crt_itoa(c_european_market_sell_price(cargo), number, 10);
         c_crt_strcat(text, number);
         c_crt_strcat(text, EUROPE_PRICE_SEPARATOR);
-        c_crt_itoa(call_far_function(european_market_buy_price, 1, (uint16_t)cargo), number, 10);
+        c_crt_itoa(c_european_market_buy_price(cargo), number, 10);
         c_crt_strcat(text, number);
         int16_t width = (int16_t)(tiny_text_width_of(text) + 1);
-        call_far_function(tiny_text_draw_colored, 5, text, SS, (uint16_t)(x - (width >> 1) + 9), 0xc2, 0x2f);
-        if (call_far_function(european_market_boycotted, 1, (uint16_t)cargo))
+        c_tiny_text_draw_colored(far_pointer(SS, text), (uint16_t)(x - (width >> 1) + 9), 0xc2, 0x2f);
+        if (c_european_market_boycotted(cargo))
             draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, 0x38, (int16_t)(x + 5), (int16_t)(y + 3));
         if (data_byte(EUROPE_SCREEN_SELECTED_GOODS) == cargo) {
             uint8_t colour = 0xa;
@@ -210,8 +206,7 @@ LIFTED_NEAR(europe_screen_draw_market) /* void (int show) */
             outline_rectangle((int16_t)(x - 1), (int16_t)(y - 2), (int16_t)(x + 0x12), (int16_t)(y + 0x12), colour);
         }
     }
-    call_far_function(string_table_entry_far, 1, data_word(LABEL_COLONY_EXIT));
-    call_far_function(tiny_text_draw_colored, 5, AX, DX, 0x132, 0xb3, 0xf);
+    c_tiny_text_draw_colored(c_string_table_entry_far(data_word(LABEL_COLONY_EXIT)), 0x132, 0xb3, 0xf);
     if (show)
         show_rectangle(0, 0xb3, 0x140, 0x15);
     SP = saved;
@@ -333,37 +328,33 @@ LIFTED_NEAR(europe_screen_draw_docks) /* void (int show) */
              height_p = (uint16_t)(locals + 6), counter = (uint16_t)(locals + 8);
     restore_background(0x8f, 0x76, 0x51, 0x3c);
     if (data_word(EUROPE_SHIP_COUNT) == 0) {
-        call_far_function(string_table_entry_far, 1, data_word(LABEL_PORT_EMPTY));
-        call_far_function(tiny_text_draw_centered, 6, AX, DX, 0x8f, 0x51, 0x78, 0x45);
+        c_tiny_text_draw_centered(c_string_table_entry_far(data_word(LABEL_PORT_EMPTY)), 0x8f, 0x51, 0x78, 0x45);
         for (int16_t hold = 0; hold < 6; hold++) {
             call_far_function(europe_cargo_slot_position, 5, (uint16_t)hold, x_p, y_p, width_p, height_p);
             draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, 0x7b, (int16_t)RW(SS, x_p), (int16_t)RW(SS, y_p));
         }
     } else {
-        int16_t ship = (int16_t)call_far_function(europe_nth_ship, 1, data_word(EUROPE_SCREEN_SELECTED_SHIP));
+        int16_t ship = (int16_t)c_europe_nth_ship(data_word(EUROPE_SCREEN_SELECTED_SHIP));
         set_data_byte(text, 0);
-        call_far_function(text_append_table_string, 2, text, data_word(LABEL_PORT_SHIP));
-        call_far_function(text_append_colon, 1, text);
+        c_text_append_table_string(text, data_word(LABEL_PORT_SHIP));
+        c_text_append_colon(text);
         int type = unit_byte(ship, UNIT_TYPE);
         if (type != MERCHANTMAN) {
-            call_far_function(text_append_space, 1, text);
-            call_far_function(text_append_table_string, 2, text,
-                              data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+            c_text_append_space(text);
+            c_text_append_table_string(text, data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
         }
-        call_far_function(tiny_text_draw_centered, 6, text, SS, 0x8f, 0x51, 0x78, 0x45);
+        c_tiny_text_draw_centered(far_pointer(SS, text), 0x8f, 0x51, 0x78, 0x45);
         type = unit_byte(ship, UNIT_TYPE);
         if (type == MERCHANTMAN) {     /* (a longer name: on a second line) */
             set_data_byte(text, 0);
-            call_far_function(text_append_table_string, 2, text,
-                              data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+            c_text_append_table_string(text, data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
             FarPointer font = data_far_pointer(TINY_FONT);
-            call_far_function(tiny_text_draw_centered, 6, text, SS, 0x8f, 0x51,
-                              (uint16_t)(far_byte(font, 0) + 0x79), 0x45);
+            c_tiny_text_draw_centered(far_pointer(SS, text), 0x8f, 0x51, (uint16_t)(far_byte(font, 0) + 0x79), 0x45);
         }
         int16_t left = 0x92;
         WW(SS, counter, 0);
         for (int16_t n = 0; n < (int16_t)data_word(EUROPE_SHIP_COUNT); n++) {
-            int16_t unit = (int16_t)call_far_function(europe_nth_ship, 1, (uint16_t)n);
+            int16_t unit = (int16_t)c_europe_nth_ship(n);
             int16_t colour = -1;
             if (n == (int16_t)data_word(EUROPE_SCREEN_SELECTED_SHIP) || n == (int16_t)data_word(EUROPE_SCREEN_SHIP_CURSOR)) {
                 if (n == (int16_t)data_word(EUROPE_SCREEN_SELECTED_SHIP))
@@ -377,7 +368,7 @@ LIFTED_NEAR(europe_screen_draw_docks) /* void (int show) */
             }
             call_far_function(europe_screen_draw_ship, 6, (uint16_t)unit, (uint16_t)left, 5, 2, counter, (uint16_t)colour);
         }
-        ship = (int16_t)call_far_function(europe_nth_ship, 1, data_word(EUROPE_SCREEN_SELECTED_SHIP));
+        ship = (int16_t)c_europe_nth_ship(data_word(EUROPE_SCREEN_SELECTED_SHIP));
         for (int16_t hold = 0; hold < 6; hold++) {
             call_far_function(europe_cargo_slot_position, 5, (uint16_t)hold, x_p, y_p, width_p, height_p);
             int16_t x = (int16_t)RW(SS, x_p), y = (int16_t)RW(SS, y_p);
@@ -421,12 +412,12 @@ LIFTED_FAR(europe_screen_draw_outbound_ships) /* void (int show) */
     uint16_t counter = stack_reserve(2);
     restore_background(0x48, 0x76, 0x46, 0x33);
     set_data_byte(text, 0);
-    call_far_function(text_append_table_string, 2, text, data_word(LABEL_BOUND_FOR));
-    call_far_function(tiny_text_draw_centered, 6, text, SS, 0x48, 0x46, 0x78, 0x45);
+    c_text_append_table_string(text, data_word(LABEL_BOUND_FOR));
+    c_tiny_text_draw_centered(far_pointer(SS, text), 0x48, 0x46, 0x78, 0x45);
     set_data_byte(text, 0);
     c_crt_strcat(text, (uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_COUNTRY_NAME));
     FarPointer font = data_far_pointer(TINY_FONT);
-    call_far_function(tiny_text_draw_centered, 6, text, SS, 0x48, 0x46, (uint16_t)(far_byte(font, 0) + 0x79), 0x45);
+    c_tiny_text_draw_centered(far_pointer(SS, text), 0x48, 0x46, (uint16_t)(far_byte(font, 0) + 0x79), 0x45);
     draw_ship_rows(EUROPE_OUTBOUND_POSITION, EUROPE_OUTBOUND_POSITION_2, 0x49, counter);
     if (show)
         show_rectangle(0x48, 0x76, 0x46, 0x33);
@@ -442,9 +433,8 @@ LIFTED_FAR(europe_screen_draw_inbound_ships) /* void (int show) */
     uint16_t text = stack_reserve(0x52);
     uint16_t counter = stack_reserve(2);
     restore_background(1, 0x76, 0x46, 0x33);
-    call_far_function(string_table_entry_far, 1, data_word(LABEL_EXPECTED_SOON));
-    c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
-    call_far_function(tiny_text_draw_centered, 6, text, SS, 1, 0x46, 0x78, 0x45);
+    c_crt_far_strcpy(far_pointer(SS, text), c_string_table_entry_far(data_word(LABEL_EXPECTED_SOON)));
+    c_tiny_text_draw_centered(far_pointer(SS, text), 1, 0x46, 0x78, 0x45);
     draw_ship_rows(EUROPE_INBOUND_POSITION, EUROPE_INBOUND_POSITION_2, 2, counter);
     if (show)
         show_rectangle(1, 0x76, 0x46, 0x33);
@@ -553,8 +543,7 @@ LIFTED_FAR(europe_screen_draw_dock_units) /* void (int show) */
 /* A button's text width, and its width (37) and height (the tiny font's + 3). AX: the height. */
 LIFTED_NEAR(europe_screen_button_size) /* int (int label, int *text_width, int *width, int *height) */
 {
-    call_far_function(string_table_entry_far, 1, arg_near(0));
-    set_data_word(arg_near(1), call_far_function(tiny_text_width, 2, AX, DX));
+    set_data_word(arg_near(1), c_tiny_text_width(c_string_table_entry_far(arg_near(0))));
     FarPointer font = data_far_pointer(TINY_FONT);
     AX = (uint16_t)(far_byte(font, 0) - 1);
     set_data_word(arg_near(2), 0x25);
@@ -600,15 +589,14 @@ LIFTED_NEAR(europe_screen_draw_button) /* int (int label, int x, int y, int flag
             c_fill_rectangle((uint16_t)(x + 1), (uint16_t)(y + 1), (uint16_t)(width - 2), (uint8_t)fill, (uint16_t)(height - 2), surface_record(DS, SCREEN_SURFACE));
         }
     }
-    call_far_function(string_table_entry_far, 1, label);
-    c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
+    c_crt_far_strcpy(far_pointer(SS, text), c_string_table_entry_far(label));
     if (c_crt_strlen(text))
         c_crt_strcpy(rest, (uint16_t)(text + 1));
     else
         set_data_byte(rest, 0);
     set_data_byte((uint16_t)(text + 1), 0);
-    uint16_t next = call_far_function(tiny_text_draw_colored, 5, text, SS, (uint16_t)text_x, (uint16_t)text_y, first_colour);
-    call_far_function(tiny_text_draw_colored, 5, rest, SS, next, (uint16_t)text_y, rest_colour);
+    uint16_t next = c_tiny_text_draw_colored(far_pointer(SS, text), text_x, text_y, first_colour);
+    c_tiny_text_draw_colored(far_pointer(SS, rest), next, text_y, rest_colour);
     AX = (uint16_t)height;
     SP = saved;
 }
@@ -683,8 +671,7 @@ LIFTED_FAR(europe_screen_redraw) /* void (void) */
     call_near_function(europe_screen_draw_market, 1, 1);
     call_near_function(europe_screen_show_title, 1, 1);
     call_far_function(europe_screen_draw_dock_units, 1, 1);
-    call_far_function(clock_ticks, 0);
-    uint32_t time = ((uint32_t)DX << 16 | AX) + 20;
+    uint32_t time = c_clock_ticks() + 20;
     set_data_word(EUROPE_SCREEN_BLINK_TIME, (uint16_t)time);
     set_data_word((uint16_t)(EUROPE_SCREEN_BLINK_TIME + 2), (uint16_t)(time >> 16));
     return_nothing();
@@ -752,9 +739,7 @@ LIFTED_FAR(europe_screen_area_at_mouse) /* int (void) */
 LIFTED_FAR(europe_screen_drag_goods) /* void (int cargo, int amount) */
 {
     FarPointer sheet = data_far_pointer(ICON_SPRITES);
-    AX = (uint16_t)(((int16_t)arg_far(1) >= 100 ? 0x17 : 0x27) + arg_far(0));
-    DX = 0;
-    call_far_function_popping(mouse_pointer_set_image_centred, 2, sheet.offset, sheet.segment);
+    c_mouse_pointer_set_image_centred((uint16_t)(((int16_t)arg_far(1) >= 100 ? 0x17 : 0x27) + arg_far(0)), 0, sheet);
     set_data_word(EUROPE_SCREEN_DRAGGING, 1);
     set_data_word(EUROPE_SCREEN_MOUSE_AREA, EUROPE_AREA_DRAGGED_GOODS);
 }
@@ -762,9 +747,7 @@ LIFTED_FAR(europe_screen_drag_goods) /* void (int cargo, int amount) */
 static void drag_ship(int16_t unit, uint16_t label, uint16_t area)
 {
     FarPointer sheet = data_far_pointer(ICON_SPRITES);
-    AX = unit_type_byte(unit_byte(unit, UNIT_TYPE), UNIT_TYPE_ICON);
-    DX = 1;
-    call_far_function_popping(mouse_pointer_set_image_centred, 2, sheet.offset, sheet.segment);
+    c_mouse_pointer_set_image_centred(unit_type_byte(unit_byte(unit, UNIT_TYPE), UNIT_TYPE_ICON), 1, sheet);
     set_data_word(EUROPE_SCREEN_DRAGGING, 1);
     set_data_word(EUROPE_SCREEN_MOUSE_AREA, area);
     call_far_function(europe_screen_status_ship, 2, (uint16_t)unit, label);
@@ -786,8 +769,7 @@ LIFTED_FAR(europe_screen_end_drag) /* void (void) */
 {
     if (data_word(EUROPE_SCREEN_DRAGGING)) {
         FarPointer arrow = data_far_pointer(MOUSE_ARROW_SPRITES);
-        AX = 1;
-        call_far_function_popping(mouse_pointer_set_image, 2, arrow.offset, arrow.segment);
+        c_mouse_pointer_set_image(1, arrow);
         set_data_word(EUROPE_SCREEN_DRAGGING, 0);
     }
     return_nothing();

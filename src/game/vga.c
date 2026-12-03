@@ -123,7 +123,7 @@ NATIVE_FAR uint16_t wait_vertical_retrace_native(void)
 NATIVE_FAR uint16_t palette_cycle_reset_native(uint16_t cycling)
 {
     frame_enter(6);
-    uint32_t now = call_far_function(clock_ticks, 0) | (uint32_t)DX << 16;
+    uint32_t now = c_clock_ticks();
     int16_t i;
     for (i = 0; i < 8; i++) {
         BX = (uint16_t)(i << 2);
@@ -159,7 +159,7 @@ static void cycle_step_body(void)
         return;
     if (data_word(PALETTE_READING))
         return;
-    uint32_t now = call_far_function(clock_ticks, 0) | (uint32_t)DX << 16;
+    uint32_t now = c_clock_ticks();
     int changed = 0;
     FarPointer palette = data_far_pointer(PALETTE_CYCLE_PALETTE);
     for (int16_t i = 0; (int16_t)data_word(PALETTE_CYCLES) > i; i++) {
@@ -245,15 +245,11 @@ NATIVE_FAR uint16_t video_set_mode_native(uint16_t mode, uint16_t set)
     return AX;
 }
 
-/* ES:DI the address of pixel (CX, DX) in mode 0x13 (DX: y * 256). */
-LIFTED_FAR(vga_pixel_address) /* char far *(int x in CX, int y in DX) in ES:DI */
+/* The address of pixel (x, y) in mode 0x13, in ES:DI. */
+NATIVE_FAR_REGISTERS(CX, DX) NATIVE_RESULT(ES, DI) FarPointer vga_pixel_address_native(uint16_t x, uint16_t y)
 {
-    DI = VGA_SEGMENT;
-    ES = DI;
-    DX = (uint16_t)(DX << 6);
-    DI = DX;
-    DX = (uint16_t)(DX << 2);
-    DI = (uint16_t)(DI + DX + CX);
+    DX = (uint16_t)(y << 8);   /* (left in DX, y * 256, as the original leaves it) */
+    return far_pointer(VGA_SEGMENT, (uint16_t)((y << 6) + (y << 8) + x));
 }
 
 /* The BIOS's equipment word told of a colour (0x20: 80 columns) or monochrome (mode 7) display. */

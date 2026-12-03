@@ -572,10 +572,9 @@ LIFTED_FAR_POPPING(madspack_read_memory, 8) /* int (int far *count, void far *to
         }
     }
     set_local_word(2, AX);
-    call_far_function_popping(far_pointer_normalize, 2, data_word(MADSPACK_INPUT_POINTER),
-                              data_word(MADSPACK_INPUT_POINTER + 2));
-    set_data_word(MADSPACK_INPUT_POINTER, AX);
-    set_data_word(MADSPACK_INPUT_POINTER + 2, DX);
+    FarPointer input = c_far_pointer_normalize(data_far_pointer(MADSPACK_INPUT_POINTER));
+    set_data_word(MADSPACK_INPUT_POINTER, input.offset);
+    set_data_word(MADSPACK_INPUT_POINTER + 2, input.segment);
     AX = local_word(2);
     lift_result_long = 0;
     SI = POP();
@@ -613,10 +612,10 @@ LIFTED_FAR_POPPING(madspack_write_memory, 8) /* int (int far *count, void far *f
             set_data_word(MADSPACK_OUTPUT_POINTER, DX);
         }
     }
-    call_far_function_popping(far_pointer_normalize, 2, data_word(MADSPACK_OUTPUT_POINTER),
-                              data_word(MADSPACK_OUTPUT_POINTER + 2));
-    set_data_word(MADSPACK_OUTPUT_POINTER, AX);
-    set_data_word(MADSPACK_OUTPUT_POINTER + 2, DX);
+    FarPointer output = c_far_pointer_normalize(data_far_pointer(MADSPACK_OUTPUT_POINTER));
+    set_data_word(MADSPACK_OUTPUT_POINTER, output.offset);
+    set_data_word(MADSPACK_OUTPUT_POINTER + 2, output.segment);
+    AX = output.offset;
     lift_result_long = 0;
     SI = POP();
     DI = POP();
@@ -649,11 +648,7 @@ LIFTED_FAR_POPPING(madspack_read_file, 8) /* int (int far *count, void far *to) 
     ES = frame_arg(1);
     SI = limited_count(MADSPACK_INPUT_LIMIT, RW(ES, BX));
     if (SI) {
-        AX = 1;
-        DX = 0;
-        BX = data_word(MADSPACK_INPUT_FILE);
-        call_far_function_popping(file_read_far_block, 4, SI, 0, frame_arg(2), frame_arg(3));
-        SI = AX;
+        SI = (uint16_t)c_file_read_far_block(1, 0, data_word(MADSPACK_INPUT_FILE), SI, far_pointer(frame_arg(3), frame_arg(2)));
         if ((int32_t)data_unsigned_long(MADSPACK_INPUT_LIMIT) > 0)
             set_data_long(MADSPACK_INPUT_LIMIT, data_unsigned_long(MADSPACK_INPUT_LIMIT) - SI);
         AX = 0;
@@ -675,13 +670,9 @@ LIFTED_FAR_POPPING(madspack_write_file, 8) /* int (int far *count, void far *fro
     ES = frame_arg(1);
     SI = limited_count(MADSPACK_OUTPUT_LIMIT, RW(ES, BX));
     if (SI) {
-        AX = SI;
-        DX = 0;
-        set_local_word(4, AX);
-        set_local_word(2, DX);
-        BX = data_word(MADSPACK_OUTPUT_FILE);
-        call_far_function_popping(file_write_far_block, 4, 1, 0, frame_arg(2), frame_arg(3));
-        if (!(DX | AX))
+        set_local_word(4, SI);
+        set_local_word(2, 0);
+        if (!c_file_write_far_block(SI, 0, data_word(MADSPACK_OUTPUT_FILE), 1, far_pointer(frame_arg(3), frame_arg(2))))
             SI = 0;
         else {
             if ((int32_t)data_unsigned_long(MADSPACK_OUTPUT_LIMIT) > 0)

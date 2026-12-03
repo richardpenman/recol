@@ -13,8 +13,7 @@ static uint16_t draw_colony_and_name(uint16_t x, uint16_t y)
     BX = y;
     call_far_function_popping(colony_draw, 7, 0, 1, 0x64, SURFACE_ARGS(SCREEN_SURFACE));
     uint16_t text_y = (uint16_t)(y + 7);
-    CF(tiny_text_draw_colored, (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME), DS, (uint16_t)(x + 0x17),
-       text_y, 0x92);
+    c_tiny_text_draw_colored(far_pointer(DS, (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME)), (uint16_t)(x + 0x17), text_y, 0x92);
     return text_y;
 }
 
@@ -111,7 +110,7 @@ LIFTED_FAR_UNCHECKED(report_colony_liberty) /* void (int nation) */
         set_local_word(COLUMN, icon_width(0x7c) + 0x70);
         text_clear(local_address(TEXT));
         append_number(local_address(TEXT), CF0(selected_colony_liberty_percent));
-        CF(text_append_percent, local_address(TEXT));
+        c_text_append_percent(local_address(TEXT));
         draw_tiny(local_address(TEXT), (uint16_t)(local_word(COLUMN) + 3), text_y, 0x92);
         /* the press */
         set_local_word(COLUMN, 0x96);

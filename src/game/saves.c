@@ -73,13 +73,10 @@ static const struct {
 
 /* The DOS file of a block: file_write_far_block / file_read_far_block (size in DX:AX, the FILE
  * in BX): nonzero when it went. */
-static int far_block(RecompFn function, uint16_t stream, FarPointer buffer, uint32_t size)
+static int far_block(uint32_t (*function)(uint16_t, uint16_t, uint16_t, uint32_t, FarPointer), uint16_t stream,
+                     FarPointer buffer, uint32_t size)
 {
-    AX = (uint16_t)size;
-    DX = (uint16_t)(size >> 16);
-    BX = stream;
-    call_far_function_popping(function, 4, 1, 0, buffer.offset, buffer.segment);
-    return (AX | DX) != 0;
+    return function((uint16_t)size, (uint16_t)(size >> 16), stream, 1, buffer) != 0;
 }
 
 static uint16_t block_size(int i)
@@ -99,9 +96,7 @@ LIFTED_FAR(save_file_name) /* char *(char *name, int slot) */
     BP = SP;
     uint16_t name = frame_arg(0);
     c_crt_strcpy(name, SAVE_FILE_PREFIX);
-    AX = frame_arg(1);
-    DX = 2;
-    call_far_function_popping(text_append_zero_padded_number, 2, name, DS);
+    c_text_append_zero_padded_number(frame_arg(1), 2, far_pointer(DS, name));
     c_crt_strcat(name, SAVE_FILE_SUFFIX);
     frame_leave();
     result_word(AX);
@@ -120,9 +115,7 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
     uint16_t status = data_word(MAP_LARGE) ? SAVE_NO_MEMORY : SAVE_FAILED;
     uint16_t stream = c_crt_fopen(name, FILE_MODE_WRITE);
     if (stream) {
-        AX = stream;
-        BX = SAVE_FILE_SIGNATURE;
-        CF0(file_write_string);
+        c_file_write_string(stream, SAVE_FILE_SIGNATURE);
         set_local_word(VERSION, data_word(SAVE_VERSION));
         if (!c_crt_fwrite(local_address(VERSION), 2, 1, stream))
             goto close;
@@ -131,18 +124,18 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
                 !c_crt_fwrite(SAVED_BLOCKS[i].address, block_size(i), 1, stream))
                 goto close;
         for (int i = 0; i < 4; i++)
-            if (!far_block(file_write_far_block, stream, data_far_pointer(MAP_LAYERS[i]),
+            if (!far_block(c_file_write_far_block, stream, data_far_pointer(MAP_LAYERS[i]),
                            data_word(MAP_LAYER_BYTES) | (uint32_t)data_word(MAP_LAYER_BYTES + 2) << 16))
                 goto close;
         for (int i = 0; i < 4; i++)
-            if (!far_block(file_write_far_block, stream, data_pointer(SAVED_GRIDS[i].address), SAVED_GRIDS[i].size))
+            if (!far_block(c_file_write_far_block, stream, data_pointer(SAVED_GRIDS[i].address), SAVED_GRIDS[i].size))
                 goto close;
         c_random_reseed(data_word(GAME_RANDOM_SEED));
         /* four bytes of the frame that nothing sets (game_load_file skips them) */
-        if (!far_block(file_write_far_block, stream, far_pointer(SS, local_address(SPARE)), 4) ||
-            !far_block(file_write_far_block, stream, data_pointer(WORLD_RANDOM_SEED), 4) ||
-            !far_block(file_write_far_block, stream, data_pointer(RUMOUR_SEED), 2) ||
-            !far_block(file_write_far_block, stream, far_pointer(TRADE_ROUTES_SEGMENT, 0), TRADE_ROUTES_SIZE))
+        if (!far_block(c_file_write_far_block, stream, far_pointer(SS, local_address(SPARE)), 4) ||
+            !far_block(c_file_write_far_block, stream, data_pointer(WORLD_RANDOM_SEED), 4) ||
+            !far_block(c_file_write_far_block, stream, data_pointer(RUMOUR_SEED), 2) ||
+            !far_block(c_file_write_far_block, stream, far_pointer(TRADE_ROUTES_SEGMENT, 0), TRADE_ROUTES_SIZE))
             goto close;
         status = SAVE_OK;
     close:
@@ -160,9 +153,7 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
  * map's size is read to `size` (width, height). */
 static int check_save_file(uint16_t stream, uint16_t signature, uint16_t version, uint16_t size)
 {
-    AX = stream;
-    BX = signature;
-    if (!CF0(file_read_string))
+    if (!c_file_read_string(stream, signature))
         return -1;
     if (c_crt_strcmp(SAVE_FILE_SIGNATURE, signature))
         return LOAD_NOT_A_SAVE;
@@ -261,16 +252,16 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
             !c_crt_fread(SAVED_BLOCKS[i].address, block_size(i), 1, stream))
             goto end;
     for (int i = 0; i < 4; i++)
-        if (!far_block(file_read_far_block, stream, data_far_pointer(MAP_LAYERS[i]),
+        if (!far_block(c_file_read_far_block, stream, data_far_pointer(MAP_LAYERS[i]),
                        data_word(MAP_LAYER_BYTES) | (uint32_t)data_word(MAP_LAYER_BYTES + 2) << 16))
             goto end;
     for (int i = 0; i < 4; i++)
-        if (!far_block(file_read_far_block, stream, data_pointer(SAVED_GRIDS[i].address), SAVED_GRIDS[i].size))
+        if (!far_block(c_file_read_far_block, stream, data_pointer(SAVED_GRIDS[i].address), SAVED_GRIDS[i].size))
             goto end;
-    if (!far_block(file_read_far_block, stream, far_pointer(SS, local_address(SPARE)), 4) ||
-        !far_block(file_read_far_block, stream, data_pointer(WORLD_RANDOM_SEED), 4) ||
-        !far_block(file_read_far_block, stream, data_pointer(RUMOUR_SEED), 2) ||
-        !far_block(file_read_far_block, stream, far_pointer(TRADE_ROUTES_SEGMENT, 0), TRADE_ROUTES_SIZE))
+    if (!far_block(c_file_read_far_block, stream, far_pointer(SS, local_address(SPARE)), 4) ||
+        !far_block(c_file_read_far_block, stream, data_pointer(WORLD_RANDOM_SEED), 4) ||
+        !far_block(c_file_read_far_block, stream, data_pointer(RUMOUR_SEED), 2) ||
+        !far_block(c_file_read_far_block, stream, far_pointer(TRADE_ROUTES_SEGMENT, 0), TRADE_ROUTES_SIZE))
         goto end;
 
     /* the sound options are kept in the header */
@@ -368,7 +359,7 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
                 append_table_string(text, data_word(LABEL_OF_THE));
                 append_space(text);
                 append_table_string(text, data_word(U(NATIONALITY_NAMES + 2 * nation)));
-                CF(text_append_comma, text);
+                c_text_append_comma(text);
                 append_far_table_string(text, data_word(U(SEASON_NAMES + 2 * local_word(U(HEADER_READ - (SEASON - GAME_HEADER))))));
                 append_space(text);
                 append_number(text, local_word(U(HEADER_READ - (YEAR - GAME_HEADER))));
@@ -433,12 +424,12 @@ LIFTED_FAR_UNCHECKED(game_save_dialog) /* void (void) */
                 append_space(text);
                 append_table_string(text, data_word(U(NATIONALITY_NAMES + 2 * nation)));
                 append_space(text);
-                CF(text_append_open_parenthesis, text);
+                c_text_append_open_parenthesis(text);
                 append_far_table_string(text, data_word(U(SEASON_NAMES + 2 * data_word(SEASON))));
                 append_space(text);
                 append_number(text, data_word(YEAR));
-                CF(text_append_close_parenthesis, text);
-                CF(message_set_string, 1, text, SS);
+                c_text_append_close_parenthesis(text);
+                c_message_set_string(1, far_pointer(SS, text));
                 section = SAVE_GOOD_SECTION;
             } else if (local_word(STATUS) == SAVE_NO_MEMORY) {
                 section = SAVE_MEMORY_SECTION;

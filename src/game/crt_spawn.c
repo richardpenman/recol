@@ -711,7 +711,8 @@ no_memory:
     AX = 8;
 fail:
     cpu_set_cf(1);
-    call_near_function(crt_dos_map_error, 0);
+    uint16_t error = AX;
+    c_crt_dos_map_error(error);
     AX = 0xffff;
     DX = 0xffff;
     SP = BP;

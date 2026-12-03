@@ -75,7 +75,7 @@ enum {
     COMBAT_UNIT_TAXED = 0x40,           /* its loss lowers its nation's tax (AI_PURCHASES's byte 1) */
 };
 
-static inline void set_message_string(uint16_t slot, uint16_t text) { CALLF(message_set_string, slot, text, DS); }
+static inline void set_message_string(uint16_t slot, uint16_t text) { c_message_set_string(slot, far_pointer(DS, text)); }
 
 static inline uint16_t village_alarm_field(int16_t village, int16_t nation)
 {

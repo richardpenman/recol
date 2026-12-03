@@ -25,9 +25,9 @@ static int europe_nation_is_human(void)
     return nation < EUROPEAN_NATION_COUNT && data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0;
 }
 
-static void set_message_table_string(uint16_t slot, uint16_t index) { call_far_function(message_set_table_string, 2, slot, index); }
+static void set_message_table_string(uint16_t slot, uint16_t index) { c_message_set_table_string(slot, index); }
 
-static int16_t sell_price(int16_t cargo) { return (int16_t)call_far_function(european_market_sell_price, 1, (uint16_t)cargo); }
+static int16_t sell_price(int16_t cargo) { return (int16_t)c_european_market_sell_price(cargo); }
 
 static void label(uint16_t number) { call_far_function(status_append_message_label, 1, number); }
 static void status_text(uint16_t string) { call_far_function(status_append, 2, string, DS); }
@@ -42,30 +42,27 @@ static uint16_t short_duration(void) { return data_word(MOUSE_PREVIOUS_BUTTONS) 
  * the player cancelled. */
 static int16_t ask_amount(uint16_t section, int16_t amount)
 {
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = (uint16_t)amount;
-    uint16_t cancelled = call_far_function(message_show_number_input, 0);
+    uint16_t cancelled = c_message_show_number_input(section, GAME_TEXT_FILE, amount);
     if (cancelled)
         return -1;
     int16_t number = (int16_t)c_clamp(data_word(MESSAGE_INPUT_NUMBER), cancelled, amount);
     return number < amount ? number : amount;
 }
 
-static void text_space(uint16_t text) { call_far_function(text_append_space, 1, text); }
-static void text_colon(uint16_t text) { call_far_function(text_append_colon, 1, text); }
-static void text_number(uint16_t text, int16_t number) { call_far_function(text_append_number, 3, text, SS, (uint16_t)number); }
+static void text_space(uint16_t text) { c_text_append_space(text); }
+static void text_colon(uint16_t text) { c_text_append_colon(text); }
+static void text_number(uint16_t text, int16_t number) { c_text_append_number(far_pointer(SS, text), number); }
 static void text_gold(uint16_t text, int32_t gold)
 {
-    call_far_function(text_append_gold, 4, text, SS, (uint16_t)gold, (uint16_t)((uint32_t)gold >> 16));
+    c_text_append_gold(far_pointer(SS, text), gold);
 }
 static void receipt_draw_centered(uint16_t text)
 {
-    call_far_function(large_text_draw_centered, 7, text, SS, 0, 320, data_word(EUROPE_SCREEN_RECEIPT_Y), 0x30, 0x36);
+    c_large_text_draw_centered(far_pointer(SS, text), 0, 320, data_word(EUROPE_SCREEN_RECEIPT_Y), 0x30, 0x36);
 }
 static void receipt_draw_right(uint16_t text, int16_t right)
 {
-    call_far_function(large_text_draw_right_aligned, 6, text, SS, (uint16_t)right, data_word(EUROPE_SCREEN_RECEIPT_Y), 0x30, 0x36);
+    c_large_text_draw_right_aligned(far_pointer(SS, text), right, data_word(EUROPE_SCREEN_RECEIPT_Y), 0x30, 0x36);
 }
 /* "<Bought/Sold> <amount> <goods> at <price>/ton", centred on the receipt's line. */
 static void receipt_first_line(uint16_t text, uint16_t verb, int16_t amount, int16_t cargo, int16_t price)
@@ -259,7 +256,7 @@ static int adjust_prices(int simulate)
                         set_message_table_string(0, cargo_name(cargo));
                         set_message_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
                         set_message_number(0, sell_price(cargo));
-                        call_far_function(message_show_with_advisor, 2, PRICE_UP_SECTION, 2);
+                        c_message_show_with_advisor(PRICE_UP_SECTION, 2);
                     }
                 }
             }
@@ -275,7 +272,7 @@ static int adjust_prices(int simulate)
                         set_message_table_string(0, cargo_name(cargo));
                         set_message_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
                         set_message_number(0, sell_price(cargo));
-                        call_far_function(message_show_with_advisor, 2, PRICE_DOWN_SECTION, 2);
+                        c_message_show_with_advisor(PRICE_DOWN_SECTION, 2);
                     }
                 }
             }
@@ -461,8 +458,7 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
             set_message_table_string(0, cargo_name(cargo));
             set_message_number(0, buy_price(cargo));
             set_message_number(1, (int32_t)data_unsigned_long((uint16_t)(selected_nation_record() + EUROPEAN_NATION_GOLD)));
-            BX = NOT_ENOUGH_GOLD_SECTION;
-            call_far_function(message_show_game_text, 0);
+            c_message_show_game_text(NOT_ENOUGH_GOLD_SECTION);
             break;
         }
         int16_t paid = (int16_t)call_far_function(european_market_buy, 3, (uint16_t)ship, (uint16_t)cargo, (uint16_t)amount);
@@ -681,12 +677,12 @@ static void offer_lift_boycott(void)
     set_message_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
     int16_t cost = (int16_t)((uint16_t)buy_price(cargo) * 500);
     set_message_number(0, cost);
-    if (call_far_function(message_show_with_advisor, 2, LIFT_BOYCOTT_SECTION, 2) == 2) {
+    if (c_message_show_with_advisor(LIFT_BOYCOTT_SECTION, 2) == 2) {
         uint16_t record = selected_nation_record();
         int32_t gold = (int32_t)data_unsigned_long((uint16_t)(record + EUROPEAN_NATION_GOLD));
         if (gold < cost) {
             set_message_number(0, gold);
-            call_far_function(message_show_with_advisor, 2, LIFT_BOYCOTT_UNAFFORDABLE_SECTION, 2);
+            c_message_show_with_advisor(LIFT_BOYCOTT_UNAFFORDABLE_SECTION, 2);
             AX = 0;
             return;
         }
@@ -813,8 +809,7 @@ static void tax_rate_body(void)
             c_sound_command(0x3e);
         }
         set_data_word(MESSAGE_TRIBE, MESSAGE_KING);
-        BX = section;
-        call_far_function(message_show_game_text, 0);
+        c_message_show_game_text(section);
         return_nothing();
         return;
     }
@@ -825,7 +820,7 @@ static void tax_rate_body(void)
     c_crt_strcpy(text, (uint16_t)(colony_record + COLONY_NAME));
     text_space(text);
     text_table_string(text, cargo_name(chosen));
-    call_far_function(message_set_string, 3, 3, text, SS);
+    c_message_set_string(3, far_pointer(SS, text));
     set_data_word(MESSAGE_TRIBE, MESSAGE_KING);
     AX = section;
     BX = GAME_TEXT_FILE;
@@ -854,10 +849,10 @@ static void tax_rate_body(void)
             add_data_long((uint16_t)(colony_record + COLONY_LIBERTY_NUMERATOR), amount);
             set_message_number(0, amount);
             set_message_table_string(0, cargo_name(chosen));
-            call_far_function(message_set_string, 3, 1, (uint16_t)(colony_record + COLONY_NAME), DS);
+            c_message_set_string(1, far_pointer(DS, (uint16_t)(colony_record + COLONY_NAME)));
             set_message_table_string(2, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
             c_sound_command(0x56);
-            call_far_function(message_show_with_advisor, 2, TEA_PARTY_SECTION, 1);
+            c_message_show_with_advisor(TEA_PARTY_SECTION, 1);
             uint16_t boycott_address = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_BOYCOTTS);
             set_data_word(boycott_address, (uint16_t)(data_word(boycott_address) | (1u << (chosen & 31))));
         }

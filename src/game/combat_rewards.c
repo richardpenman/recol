@@ -104,14 +104,13 @@ LIFTED_FAR_UNCHECKED(unit_cash_treasure) /* void (int unit, int nation) */
     } else {
         set_table_string(0, data_word((uint16_t)(DIFFICULTY_NAMES + data_byte(DIFFICULTY) * 2)));
         set_message_string(1, (uint16_t)(PLAYERS + nation * PLAYER_SIZE));
-        CALLF(message_set_country_name, 2, 0, U16(nation));
+        c_message_set_country_name(2, 0, nation);
         int16_t tax = (int8_t)data_byte(nation_field(nation, EUROPEAN_NATION_TAX_RATE));
         set_message_number(0, tax);
         c_crt_strcpy(section, COMBAT_KINGGALLEON_SECTION);
         c_crt_strcat(section, has_father(nation, HERNAN_CORTES) ? COMBAT_KINGGALLEON_CORTES : COMBAT_KINGGALLEON_OTHERS);
         c_music_play_track(0x3e);
-        BX = section;
-        if (CALLF0(message_show_game_text) != 1) {
+        if (c_message_show_game_text(section) != 1) {
             SP = saved;
             return;
         }

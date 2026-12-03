@@ -5,63 +5,59 @@
 #include "lift.h"
 #include "native.h"
 
-static void show_game_text(uint16_t section)
+static uint16_t show_game_text(uint16_t section)
 {
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    call_far_function(message_show, 0);     /* the answer stays in AX */
+    return c_message_show(section, GAME_TEXT_FILE, 0);
 }
 
-LIFTED_FAR_UNCHECKED(message_show_game_text) /* int (char *section in BX) */
+NATIVE_FAR_UNCHECKED_REGISTERS(BX) uint16_t message_show_game_text_native(uint16_t section)
 {
-    show_game_text(BX);
+    return show_game_text(section);
 }
 
-LIFTED_FAR_UNCHECKED(message_show_with_tribe_leader) /* int (char *section, int tribe) */
+NATIVE_FAR_UNCHECKED uint16_t message_show_with_tribe_leader_native(uint16_t section, uint16_t tribe)
 {
-    set_data_word(MESSAGE_TRIBE, arg_far(1));
-    show_game_text(arg_far(0));
+    set_data_word(MESSAGE_TRIBE, tribe);
+    return show_game_text(section);
 }
 
-LIFTED_FAR_UNCHECKED(message_show_with_king) /* int (char *section) */
+NATIVE_FAR_UNCHECKED uint16_t message_show_with_king_native(uint16_t section)
 {
     set_data_word(MESSAGE_TRIBE, MESSAGE_KING);
-    show_game_text(arg_far(0));
+    return show_game_text(section);
 }
 
-LIFTED_FAR_UNCHECKED(message_show_with_advisor) /* int (char *section, int advisor) */
+NATIVE_FAR_UNCHECKED uint16_t message_show_with_advisor_native(uint16_t section, uint16_t advisor)
 {
-    set_data_word(MESSAGE_ADVISOR, arg_far(1));
-    show_game_text(arg_far(0));
+    set_data_word(MESSAGE_ADVISOR, advisor);
+    return show_game_text(section);
 }
 
-LIFTED_FAR_UNCHECKED(message_show_with_european) /* int (char *section, int nation) */
+NATIVE_FAR_UNCHECKED uint16_t message_show_with_european_native(uint16_t section, uint16_t nation)
 {
-    set_data_word(MESSAGE_EUROPEAN, arg_far(1));
-    show_game_text(arg_far(0));
+    set_data_word(MESSAGE_EUROPEAN, nation);
+    return show_game_text(section);
 }
 
 /* The bit of flag n: the 8086 shifts by (n - 1) mod 32, which leaves nothing from 17 on. */
 static uint16_t flag_bit(uint16_t n) { return (uint16_t)(1u << ((n - 1) & 31)); }
 
 /* Sixteen flags, numbered from 1 (what they record is not known yet). */
-LIFTED_FAR(message_clear_flags) /* void (void) */
+NATIVE_FAR void message_clear_flags_native(void)
 {
     set_data_word(MESSAGE_FLAGS, 0);
-    return_nothing();
 }
 
-LIFTED_FAR(message_set_flag) /* void (int flag in AX, int on in DX) */
+NATIVE_FAR_REGISTERS(AX, DX) void message_set_flag_native(uint16_t flag, uint16_t on)
 {
-    uint16_t bit = flag_bit(AX);
-    set_data_word(MESSAGE_FLAGS, DX ? data_word(MESSAGE_FLAGS) | bit : data_word(MESSAGE_FLAGS) & (uint16_t)~bit);
-    return_nothing();
+    uint16_t bit = flag_bit(flag);
+    set_data_word(MESSAGE_FLAGS, on ? data_word(MESSAGE_FLAGS) | bit : data_word(MESSAGE_FLAGS) & (uint16_t)~bit);
 }
 
-LIFTED_FAR(message_flag) /* int (int flag in AX): its bit, not 0 or 1 */
+/* Its bit, not 0 or 1. */
+NATIVE_FAR_REGISTERS(AX) uint16_t message_flag_native(uint16_t flag)
 {
-    AX = (uint16_t)(flag_bit(AX) & data_word(MESSAGE_FLAGS));
+    return (uint16_t)(flag_bit(flag) & data_word(MESSAGE_FLAGS));
 }
 
 static FarPointer message_string(uint16_t slot)
@@ -69,58 +65,55 @@ static FarPointer message_string(uint16_t slot)
     return data_pointer((uint16_t)(MESSAGE_STRINGS + slot * MESSAGE_STRING_SIZE));
 }
 
-static void set_string(uint16_t slot, FarPointer text)
+static FarPointer set_string(uint16_t slot, FarPointer text)
 {
     FarPointer destination = message_string(slot);
     far_string_copy(destination, text);
-    return_long((uint32_t)destination.segment << 16 | destination.offset);
+    return destination;
 }
 
-LIFTED_FAR(message_set_string) /* char far *(int slot, char far *text) */
+NATIVE_FAR FarPointer message_set_string_native(uint16_t slot, FarPointer text)
 {
-    set_string(arg_far(0), arg_far_pointer(1));
+    return set_string(slot, text);
 }
 
-LIFTED_FAR(message_set_table_string) /* char far *(int slot, int string_index) */
+NATIVE_FAR FarPointer message_set_table_string_native(uint16_t slot, uint16_t index)
 {
-    set_string(arg_far(0), string_table_entry(arg_far(1)));
+    return set_string(slot, string_table_entry(index));
 }
 
 /* The country's name ("England", "the Netherlands"), made in a buffer on the stack as the
  * original does. */
-LIFTED_FAR(message_set_country_name) /* char far *(int slot, int capitalized, int nation) */
+NATIVE_FAR FarPointer message_set_country_name_native(uint16_t slot, uint16_t capitalized, uint16_t nation)
 {
-    uint16_t slot = arg_far(0), capitalized = arg_far(1), nation = arg_far(2);
     SP = (uint16_t)(SP - 0x50);
     uint16_t buffer = SP;
     WB(SS, buffer, 0);
     c_text_append_country_name(nation, capitalized, buffer);
-    set_string(slot, far_pointer(SS, buffer));
+    FarPointer string = set_string(slot, far_pointer(SS, buffer));
     SP = (uint16_t)(SP + 0x50);
+    return string;
 }
 
-LIFTED_FAR(message_set_number) /* void (int slot, long number) */
+NATIVE_FAR void message_set_number_native(uint16_t slot, int32_t number)
 {
-    uint16_t entry = (uint16_t)(MESSAGE_NUMBERS + arg_far(0) * 4);
-    set_data_word(entry, arg_far(1));
-    set_data_word((uint16_t)(entry + 2), arg_far(2));
-    return_nothing();
+    uint16_t entry = (uint16_t)(MESSAGE_NUMBERS + slot * 4);
+    set_data_word(entry, (uint16_t)number);
+    set_data_word((uint16_t)(entry + 2), (uint16_t)((uint32_t)number >> 16));
 }
 
 /* A warning from DEBUG.TXT ("DANGER, WILL ROBINSON! Warning! ...") with a text and three
  * numbers. Not checked: it waits for the player. */
-LIFTED_FAR_UNCHECKED(debug_warning) /* int (char *text, int a, int b, int c) */
+NATIVE_FAR_UNCHECKED uint16_t debug_warning_native(uint16_t text, int16_t a, int16_t b, int16_t c)
 {
-    set_string(0, data_pointer(arg_far(0)));
+    set_string(0, data_pointer(text));
+    int16_t numbers[3] = {a, b, c};
     for (int i = 0; i < 3; i++) {
-        int32_t number = (int16_t)arg_far(1 + i);
+        int32_t number = numbers[i];
         set_data_word((uint16_t)(MESSAGE_NUMBERS + i * 4), (uint16_t)number);
         set_data_word((uint16_t)(MESSAGE_NUMBERS + i * 4 + 2), (uint16_t)((uint32_t)number >> 16));
     }
-    AX = DEBUG_WARNING_SECTION;
-    BX = DEBUG_TEXT_FILE;
-    DX = 0;
-    call_far_function(message_show, 0);
+    return c_message_show(DEBUG_WARNING_SECTION, DEBUG_TEXT_FILE, 0);
 }
 
 /* Loads the message (message_load: AX the section, BX the file, DX ...), runs it (the player's
@@ -140,40 +133,39 @@ static uint16_t load_and_run(void)
     return answer;
 }
 
-LIFTED_FAR_UNCHECKED(message_show) /* int (char *section in AX, char *file in BX, ... in DX) */
+/* (message_load takes the section, the file and `extra` in AX, BX and DX, as the call leaves
+ * them.) */
+NATIVE_FAR_UNCHECKED_REGISTERS(AX, BX, DX) uint16_t message_show_native(uint16_t section, uint16_t file, uint16_t extra)
 {
-    AX = load_and_run();
+    return load_and_run();
 }
 
-/* A message with a text field: `default_text` (DX) shown in it, at most `length` characters; the
- * text typed is left at MESSAGE_INPUT_TEXT. */
-LIFTED_FAR_UNCHECKED_POPPING(message_show_text_input, 2) /* int (char *section in AX, char *file in BX,
-                                                            char *default_text in DX, int length) */
+/* A message with a text field: `default_text` shown in it, at most `length` characters; the
+ * text typed is left at MESSAGE_INPUT_TEXT. (message_load takes the section and the file in AX
+ * and BX, as the call leaves them, and 0 in DX.) */
+NATIVE_FAR_UNCHECKED_POPPING(AX, BX, DX) uint16_t message_show_text_input_native(uint16_t section, uint16_t file, uint16_t default_text, uint16_t length)
 {
     set_data_word(MESSAGE_INPUT_MODE, 1);
-    set_data_word(MESSAGE_INPUT_LENGTH, arg_far(0));
-    set_data_word(MESSAGE_INPUT_DEFAULT, DX);
+    set_data_word(MESSAGE_INPUT_LENGTH, length);
+    set_data_word(MESSAGE_INPUT_DEFAULT, default_text);
     DX = 0;
     uint16_t answer = load_and_run();
     set_data_word(MESSAGE_INPUT_MODE, 0);
-    AX = answer;
+    return answer;
 }
 
-/* The same for a number (DX the one first shown, 5 digits at most): the number typed in
+/* The same for a number (the one first shown, 5 digits at most): the number typed in
  * MESSAGE_INPUT_NUMBER. */
-LIFTED_FAR_UNCHECKED(message_show_number_input) /* int (char *section in AX, char *file in BX, int number in DX) */
+NATIVE_FAR_UNCHECKED_REGISTERS(AX, BX, DX) uint16_t message_show_number_input_native(uint16_t section, uint16_t file, uint16_t number)
 {
-    uint16_t section = AX, file = BX, entry = SP;
+    uint16_t entry = SP;
     uint16_t buffer = (uint16_t)(entry - 2 - 0x14);    /* where the original has it */
     SP = (uint16_t)(entry - 2 - 0x16 - 10);
-    c_crt_itoa(DX, buffer, 10);
-    AX = section;
-    BX = file;
-    DX = buffer;
-    uint16_t answer = call_far_function_popping(message_show_text_input, 1, 5);
+    c_crt_itoa(number, buffer, 10);
+    uint16_t answer = c_message_show_text_input(section, file, buffer, 5);
     set_data_word(MESSAGE_INPUT_NUMBER, c_crt_atoi(MESSAGE_INPUT_TEXT));
     SP = entry;
-    AX = answer;
+    return answer;
 }
 
 /* The message's parameters put into a text: %STRINGn (MESSAGE_STRINGS), %NUMBERn, %HEXn (the

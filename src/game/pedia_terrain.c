@@ -15,7 +15,7 @@ static int16_t draw_yield(uint16_t text, int16_t job, uint8_t yield, int16_t x, 
 {
     text_clear(text);
     text_table_string(text, data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_NAME)));
-    text_call(text_append_colon, text);
+    c_text_append_colon(text);
     uint16_t amount = yield;
     if (job == 0 || job == 8)
         amount++;
@@ -28,8 +28,8 @@ static int16_t draw_yield(uint16_t text, int16_t job, uint8_t yield, int16_t x, 
     text_table_string(text, data_word(job <= 3 ? LABEL_PLOW : job < 8 ? LABEL_ROAD : LABEL_COAST));
     c_crt_strcat(text, PEDIA_SLASH);
     text_table_string(text, data_word(LABEL_RIVER));
-    text_call(text_append_colon, text);
-    text_call(text_append_plus, text);
+    c_text_append_colon(text);
+    c_text_append_plus(text);
     append_number(text, (uint16_t)((job == 5) + (job == 4) + 1));
     return (int16_t)tiny_text_colored(text, x, (int16_t)(y + 6), text_colour());
 }
@@ -47,14 +47,14 @@ static int16_t draw_resource_bonus(uint16_t text, int16_t resource, int16_t job,
     x = (int16_t)(x + 0x12);
     text_clear(text);
     text_table_string(text, resource == 4 ? data_word(LABEL_PRIME) : data_word((uint16_t)(RESOURCE_NAMES + 2 * resource)));
-    text_call(text_append_colon, text);
+    c_text_append_colon(text);
     if (bonus < 0) {
-        text_call(text_append_times, text);
+        c_text_append_times(text);
         append_number(text, 2);
     } else {
         if (job == 5)
             bonus = (int16_t)(bonus << 1);
-        text_call(text_append_plus, text);
+        c_text_append_plus(text);
         append_number(text, (uint16_t)bonus);
         if (job == 8 || job == 0) {
             c_crt_strcat(text, PEDIA_SLASH_2);
@@ -70,12 +70,12 @@ static int16_t draw_expert_bonus(uint16_t text, int16_t job, int16_t x, int16_t 
     text_clear(text);
     text_spaces(text, 4);
     text_table_string(text, data_word(LABEL_EXPERT));
-    text_call(text_append_colon, text);
+    c_text_append_colon(text);
     if (job == 0 || job == 8) {
-        text_call(text_append_plus, text);
+        c_text_append_plus(text);
         append_number(text, 3);
     } else {
-        text_call(text_append_times, text);
+        c_text_append_times(text);
         append_number(text, 2);
     }
     return (int16_t)tiny_text_colored(text, x, (int16_t)(y + 6), text_colour());
@@ -97,12 +97,12 @@ LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void (int terrain) */
     uint16_t text = (uint16_t)(BP - 0x7c), name = (uint16_t)(BP - 0x2c);
     int16_t y = pedia_draw_title();
     text_clear(text);
-    text_call(text_append_open_parenthesis, text);
+    c_text_append_open_parenthesis(text);
     text_clear(name);
     text_table_string(name, data_word((uint16_t)(TERRAIN_TYPES + terrain * 16)));
     int forest = terrain >= TERRAIN_FIRST_FORESTED && terrain < 0x10;
     if (forest) {
-        text_call(text_append_space, name);
+        c_text_append_space(name);
         text_table_string(name, data_word(OTHER_NAMES));
     }
     c_crt_strcat(text, name);
@@ -181,14 +181,14 @@ LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void (int terrain) */
     /* "Move Cost: 1    Defense or Ambush Bonus: +50%" */
     text_clear(text);
     text_table_string(text, data_word(LABEL_MOVE_COST));
-    text_call(text_append_colon, text);
+    c_text_append_colon(text);
     append_number(text, data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + TERRAIN_TYPE_MOVE_COST)));
     text_spaces(text, 4);
     text_table_string(text, data_word(LABEL_DEFENCE_BONUS));
-    text_call(text_append_colon, text);
-    text_call(text_append_plus, text);
+    c_text_append_colon(text);
+    c_text_append_plus(text);
     append_number(text, (uint16_t)(0x19 * data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + TERRAIN_TYPE_DEFENCE))));
-    text_call(text_append_percent, text);
+    c_text_append_percent(text);
     tiny_text_colored(text, x, (int16_t)(line_y + 6), text_colour());
     line_y = (int16_t)(line_y + 0x17);
     y = line_y < picture_bottom ? picture_bottom : line_y;
@@ -196,7 +196,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void (int terrain) */
     c_crt_strcpy(text, PEDIA_SECTION_TERRAIN);
     append_number(text, (uint16_t)terrain);
     set_data_word(MESSAGE_NEXT_Y, (uint16_t)y);
-    call_far_function(message_set_string, 3, 0, name, SS);
+    c_message_set_string(0, far_pointer(SS, name));
     pedia_show_page_text(text);
     frame_leave();
 }

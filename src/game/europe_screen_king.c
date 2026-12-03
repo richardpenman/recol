@@ -31,10 +31,7 @@ static void set_record_gold(int32_t gold)
 /* message_show of a GAME.TXT section: the answer. */
 static int16_t show_message(uint16_t section)
 {
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    return (int16_t)call_far_function(message_show, 0);
+    return (int16_t)c_message_show(section, GAME_TEXT_FILE, 0);
 }
 
 static void add_element(FarPointer message, FarPointer text, uint16_t line)
@@ -59,13 +56,13 @@ static void set_menu_options(FarPointer message, int list)
  * there; num: a buffer for the number. */
 static void append_cost(uint16_t text, uint16_t num, uint16_t separator, int16_t price)
 {
-    call_far_function(text_append_space, 1, text);
+    c_text_append_space(text);
     c_crt_strcat(text, separator);
-    call_far_function(text_append_table_string, 2, text, data_word(LABEL_COST));
-    call_far_function(text_append_space, 1, text);
+    c_text_append_table_string(text, data_word(LABEL_COST));
+    c_text_append_space(text);
     c_crt_itoa(price, num, 10);
     c_crt_strcat(text, num);
-    call_far_function(text_append_table_string, 2, text, data_word(LABEL_COST_END));
+    c_text_append_table_string(text, data_word(LABEL_COST_END));
 }
 
 static int16_t expert_price(int specialty) { return (int16_t)data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_EXPERT_PRICE)); }
@@ -105,7 +102,7 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
             if (page * PER_PAGE > index || (page + 1) * PER_PAGE <= index)
                 continue;
             WB(SS, text, 0);
-            call_far_function(text_append_table_string, 2, text, job_expert_name(specialty));
+            c_text_append_table_string(text, job_expert_name(specialty));
             int16_t price = expert_price(specialty);
             append_cost(text, num, COST_SEPARATOR, price);
             add_element(message, far_pointer(SS, text), (uint16_t)(specialty + 2));
@@ -303,8 +300,7 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
             section = LOST_CITY_RECRUIT_SECTION;
         } else if (chosen) {
             set_data_word(MESSAGE_ADVISOR, 4);
-            call_far_function(message_set_table_string, 2, 0,
-                              data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
+            c_message_set_table_string(0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
             section = RECRUIT_CHOOSE_SECTION;
         } else {
             set_data_word(MESSAGE_ADVISOR, 2);
@@ -316,9 +312,9 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
         set_menu_options(message, !is_free && !chosen);
         if (!is_free && !chosen) {
             WB(SS, text, 0);
-            call_far_function(text_append_open_parenthesis, 1, text);
-            call_far_function(text_append_table_string, 2, text, data_word(LABEL_NO_SPECIALTY));
-            call_far_function(text_append_close_parenthesis, 1, text);
+            c_text_append_open_parenthesis(text);
+            c_text_append_table_string(text, data_word(LABEL_NO_SPECIALTY));
+            c_text_append_close_parenthesis(text);
             add_element(message, far_pointer(SS, text), 0);
         }
         for (int16_t i = 0; i < DOCK_RECRUIT_COUNT; i++) {
@@ -326,7 +322,7 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
             if (specialty == NO_SPECIALTY)
                 specialty = FREE_COLONIST;
             WB(SS, text, 0);
-            call_far_function(text_append_table_string, 2, text, job_expert_name(specialty));
+            c_text_append_table_string(text, job_expert_name(specialty));
             add_element(message, far_pointer(SS, text), (uint16_t)(i + 1));
             if (record_gold() < price)
                 disable_element(message, (uint16_t)(i + 1));
@@ -421,9 +417,9 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
             price = (int16_t)(price + (int16_t)record_word(EUROPEAN_NATION_ARTILLERY_BOUGHT) * 100);
             set_record_word(EUROPEAN_NATION_ARTILLERY_BOUGHT, (uint16_t)(record_word(EUROPEAN_NATION_ARTILLERY_BOUGHT) + 1));
         }
-        call_far_function(message_set_table_string, 2, 0, unit_type_word(type, UNIT_TYPE_NAME));
+        c_message_set_table_string(0, unit_type_word(type, UNIT_TYPE_NAME));
         set_message_number(0, price);
-        if (call_far_function(message_show_with_advisor, 2, REALLY_BUY_SECTION, 2) != 1)
+        if (c_message_show_with_advisor(REALLY_BUY_SECTION, 2) != 1)
             break;
         set_record_gold(record_gold() - price);
         uint16_t place = (uint16_t)europe_position();
@@ -553,12 +549,12 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
         units = (int16_t)(6 - difficulty());
     if ((int16_t)((5 - difficulty()) * 500) <= fund)
         fund = (int16_t)((5 - difficulty()) * 500);
-    call_far_function(message_set_table_string, 2, 0, data_word((uint16_t)(DIFFICULTY_NAMES + 2 * difficulty())));
-    call_far_function(message_set_string, 3, 1, (uint16_t)(PLAYERS + nation * PLAYER_SIZE), DS);
-    call_far_function(message_set_table_string, 2, 2, c_nation_adjective(enemy));
+    c_message_set_table_string(0, data_word((uint16_t)(DIFFICULTY_NAMES + 2 * difficulty())));
+    c_message_set_string(1, far_pointer(DS, (uint16_t)(PLAYERS + nation * PLAYER_SIZE)));
+    c_message_set_table_string(2, c_nation_adjective(enemy));
     set_message_number(0, fund);
     set_message_number(1, units);
-    call_far_function(message_show_with_king, 1, KING_NEW_WAR_SECTION);
+    c_message_show_with_king(KING_NEW_WAR_SECTION);
     set_record_gold(record_gold() + fund);
     for (int16_t i = 0; i < units; i++) {
         uint16_t place = (uint16_t)(nation + EUROPE_POSITION);
@@ -606,8 +602,8 @@ LIFTED_FAR_UNCHECKED(king_raise_tax) /* int (void) */
     bonus = (int16_t)(bonus * 5 + hundreds + data_byte((uint16_t)(NATION_TAX_FACTOR + nation)) +
                       (int16_t)data_word(TURN) / 30);
     roll = (int16_t)(roll + bonus);
-    call_far_function(message_set_table_string, 2, 0, data_word((uint16_t)(DIFFICULTY_NAMES + 2 * difficulty())));
-    call_far_function(message_set_string, 3, 1, (uint16_t)(PLAYERS + nation * PLAYER_SIZE), DS);
+    c_message_set_table_string(0, data_word((uint16_t)(DIFFICULTY_NAMES + 2 * difficulty())));
+    c_message_set_string(1, far_pointer(DS, (uint16_t)(PLAYERS + nation * PLAYER_SIZE)));
     int16_t change;
     uint16_t name = 0;
     int16_t line = -1;
@@ -648,12 +644,12 @@ LIFTED_FAR_UNCHECKED(king_raise_tax) /* int (void) */
         far_string_copy(far_pointer(SS, section), data_pointer(KING_NAVIGATION_ACT_SECTION));
     } else {
         change = random_number(5, 8);
-        call_far_function(message_set_string, 3, 2, (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME), DS);
+        c_message_set_string(2, far_pointer(DS, (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME)));
         far_string_copy(far_pointer(SS, section), data_pointer(KING_STAMP_ACT_SECTION));
     }
     if (name) {
         call_far_function(text_file_read_section_line, 3, GAME_TEXT_FILE, name, (uint16_t)line);
-        call_far_function(message_set_string, 3, 2, TEXT_FILE_LINE, DS);
+        c_message_set_string(2, far_pointer(DS, TEXT_FILE_LINE));
     }
     set_record_word(EUROPEAN_NATION_TAX_CHANGE, (uint16_t)change);
     call_far_function(nation_change_tax_rate, 2, section, (uint16_t)change);
@@ -704,12 +700,12 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
                 if (is_human_european(nation)) {
                     if (specialty == NO_SPECIALTY)
                         specialty = FREE_COLONIST;
-                    call_far_function(message_set_table_string, 2, 0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
-                    call_far_function(message_set_table_string, 2, 1, job_expert_name(specialty));
-                    call_far_function(message_show_with_advisor, 2, UNREST_SECTION, 4);
+                    c_message_set_table_string(0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
+                    c_message_set_table_string(1, job_expert_name(specialty));
+                    c_message_show_with_advisor(UNREST_SECTION, 4);
                     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) &&
                         !(data_byte(HEADER_TUTORIAL_SHOWN_2) & TUTORIAL_IMMIGRANT)) {
-                        call_far_function(message_show_with_advisor, 2, IMMIGRANT_TUTORIAL_SECTION, 0);
+                        c_message_show_with_advisor(IMMIGRANT_TUTORIAL_SECTION, 0);
                         set_data_byte(HEADER_TUTORIAL_SHOWN_2, data_byte(HEADER_TUTORIAL_SHOWN_2) | TUTORIAL_IMMIGRANT);
                     }
                 }

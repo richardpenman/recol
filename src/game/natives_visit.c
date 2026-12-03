@@ -204,12 +204,11 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
         if (is_human_european(nation)) {
             CALLF(map_view_redraw, 0);
             CALLF0(map_view_dissolve);
-            CALLF0(clock_ticks);
-            uint32_t until = ((uint32_t)DX << 16 | AX) + 60;
+            uint32_t until = c_clock_ticks() + 60;
             for (;;) {
-                CALLF0(clock_ticks);
-                int32_t now_high = (int16_t)DX, until_high = (int16_t)(until >> 16);
-                if (now_high > until_high || (now_high == until_high && AX >= (uint16_t)until))
+                uint32_t now = c_clock_ticks();
+                int32_t now_high = (int16_t)(now >> 16), until_high = (int16_t)(until >> 16);
+                if (now_high > until_high || (now_high == until_high && (uint16_t)now >= (uint16_t)until))
                     break;
             }
         }
@@ -223,7 +222,7 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
         int16_t gift = (int16_t)(a + b + c);
         gift = (int16_t)((int16_t)(random_number(1, 6) * gift) << 2);
         gift = (int16_t)((selected_tribe_byte(TRIBE_LEVEL) + 1) * gift);
-        CALLF(message_set_number, 0, U16(gift), U16(gift < 0 ? 0xffff : 0));
+        c_message_set_number(0, ((uint32_t)(uint16_t)(U16(gift < 0 ? 0xffff : 0)) << 16 | (uint16_t)(U16(gift))));
         if (is_human_european(nation))
             show_with_leader(CHIEF_GIFT_SECTION);
         set_gold_of_nation(nation, gold_of_nation(nation) + gift);
@@ -308,7 +307,7 @@ static void unit_establish_mission_body(void)
                                     U16(nation), U16(-1));
     set_table_string(0, data_word((uint16_t)(MISSION_NATION_NAMES + nation * 2)));
     if (colony >= 0)
-        CALLF(message_set_string, 1, U16(COLONIES + colony * COLONY_SIZE + COLONY_NAME), DS);
+        c_message_set_string(1, far_pointer(DS, U16(COLONIES + colony * COLONY_SIZE + COLONY_NAME)));
     else
         set_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + nation * 2)));
     set_table_string(2, data_word((uint16_t)(SEASON_NAMES + data_word(SEASON) * 2)));
@@ -486,7 +485,7 @@ static void unit_demand_tribute_body(void)
     } else if (!yields && alarm >= 50) {
         if (is_human_european(nation)) {
             set_table_string(0, data_word((uint16_t)(DIFFICULTY_NAMES + data_byte(DIFFICULTY) * 2)));
-            CALLF(message_set_string, 1, U16(PLAYERS + nation * PLAYER_SIZE), DS);
+            c_message_set_string(1, far_pointer(DS, U16(PLAYERS + nation * PLAYER_SIZE)));
             set_table_string(2, people_name(tribe_nation));
             show_with_leader(EXTORT_NO_SECTION);
         }
@@ -519,9 +518,9 @@ static void unit_demand_tribute_body(void)
             amount = 10;
         set_table_string(0, data_word((uint16_t)(DIFFICULTY_NAMES + data_byte(DIFFICULTY) * 2)));
         set_table_string(1, people_name(tribe_nation));
-        CALLF(message_set_number, 0, U16(amount), U16(amount < 0 ? 0xffff : 0));
+        c_message_set_number(0, ((uint32_t)(uint16_t)(U16(amount < 0 ? 0xffff : 0)) << 16 | (uint16_t)(U16(amount))));
         set_table_string(2, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
-        CALLF(message_set_string, 3, U16(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME), DS);
+        c_message_set_string(3, far_pointer(DS, U16(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME)));
         if (is_human_european(nation))
             show_with_leader(EXTORT_STUFF_SECTION);
         stored = (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_GOODS + cargo * 2);
@@ -612,7 +611,7 @@ static void unit_incite_natives_body(void)
             goto done;
         }
         set_table_string(0, people_name(target));
-        CALLF(message_set_number, 0, (uint16_t)price, (uint16_t)((uint32_t)price >> 16));
+        c_message_set_number(0, price);
         if (show_with_leader(WAR_PATH_PRICE_SECTION) != 1)
             goto done;
         if (gold_of_nation(nation) < price) {

@@ -29,8 +29,8 @@ static uint16_t read_raw_line(void)
 {
     if (!c_crt_fgets(TEXT_FILE_LINE, TEXT_FILE_LINE_SIZE, data_word(TEXT_FILE)))
         return 0;
-    call_far_function_popping(string_cut_at_newline, 2, TEXT_FILE_LINE, DS);
-    call_far_function_popping(string_trim, 2, TEXT_FILE_LINE, DS);
+    c_string_cut_at_newline(far_pointer(DS, TEXT_FILE_LINE));
+    c_string_trim(far_pointer(DS, TEXT_FILE_LINE));
     return 1;
 }
 
@@ -63,9 +63,8 @@ LIFTED_FAR(text_file_open_section) /* int (char *file, char *section) */
     if (file) {
         call_far_function(text_file_close, 0);
         far_string_copy(far_pointer(SS, name), data_pointer(file));
-        call_far_function_popping(file_name_add_default_extension, 4, TEXT_FILE_EXTENSION, DS, name, SS);
-        BX = TEXT_FILE_MODE;
-        uint16_t handle = call_far_function_popping(game_file_open, 2, name, SS);
+        c_file_name_add_default_extension(far_pointer(DS, TEXT_FILE_EXTENSION), far_pointer(SS, name));
+        uint16_t handle = c_game_file_open(TEXT_FILE_MODE, far_pointer(SS, name));
         set_data_word(TEXT_FILE, handle);
         if (!handle)
             goto done;
@@ -80,8 +79,8 @@ LIFTED_FAR(text_file_open_section) /* int (char *file, char *section) */
                 one_more_try = 0;
                 set_data_byte(TEXT_FILE_LINE, 0);
             }
-            call_far_function_popping(string_cut_at_newline, 2, TEXT_FILE_LINE, DS);
-            call_far_function_popping(string_trim, 2, TEXT_FILE_LINE, DS);
+            c_string_cut_at_newline(far_pointer(DS, TEXT_FILE_LINE));
+            c_string_trim(far_pointer(DS, TEXT_FILE_LINE));
         } while (!data_strings_equal(TEXT_FILE_LINE, heading));
         set_data_word(TEXT_FILE_CURSOR, (uint16_t)(TEXT_FILE_LINE + far_string_length(data_pointer(TEXT_FILE_LINE))));
     }
@@ -120,27 +119,27 @@ LIFTED_FAR(text_file_read_field) /* char *(void) */
         from++;
     set_data_word(TEXT_FILE_CURSOR, from);
     set_data_byte(to, 0);
-    call_far_function_popping(string_trim, 2, TEXT_FILE_FIELD, DS);
+    c_string_trim(far_pointer(DS, TEXT_FILE_FIELD));
     AX = TEXT_FILE_FIELD;
 }
 
 LIFTED_FAR(text_file_read_number) /* int (void) */
 {
-    BX = call_far_function(text_file_read_field, 0);
-    call_far_function(string_parse_number, 0);
+    uint16_t field = call_far_function(text_file_read_field, 0);
+    c_string_parse_number(field);   /* (its result left in AX) */
 }
 
 /* The next line or field added to the string table: its index. */
 LIFTED_FAR(text_file_read_line_to_string_table) /* int (void) */
 {
     call_far_function(text_file_read_line, 0);
-    call_far_function(string_table_add, 2, TEXT_FILE_LINE, DS);
+    c_string_table_add(far_pointer(DS, TEXT_FILE_LINE));
 }
 
 LIFTED_FAR(text_file_read_field_to_string_table) /* int (void) */
 {
     call_far_function(text_file_read_field, 0);
-    call_far_function(string_table_add, 2, TEXT_FILE_FIELD, DS);
+    c_string_table_add(far_pointer(DS, TEXT_FILE_FIELD));
 }
 
 /* A field of '0's and '1's ("01101") read as a binary number (a byte). */

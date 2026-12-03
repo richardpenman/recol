@@ -19,19 +19,18 @@ LIFTED_FAR_POPPING(screen_show_rectangle, 6) /* void (int x in AX, int y in DX, 
         if (y + height == 200)
             height = (uint16_t)(wide_height() - y);
     }
-    call_far_function(mouse_pointer_hold, 0);
+    c_mouse_pointer_hold();
     int hidden = call_far_function(mouse_pointer_hide_if_in_area, 0) != 0;
     c_surface_copy_to_vga(far_pointer(DS, SCREEN_SURFACE), x, y, to_x, to_y, width, height);
     if (hidden)
         call_far_function(mouse_pointer_show, 0);
-    call_far_function(mouse_pointer_release, 0);
+    c_mouse_pointer_release();
     return_nothing();
 }
 
 /* A far pointer with its offset below 16 (segment + offset / 16). */
-LIFTED_FAR_POPPING(far_pointer_normalize, 4) /* char far *(char far *pointer) */
+NATIVE_FAR_POPPING() FarPointer far_pointer_normalize_native(FarPointer pointer)
 {
-    uint16_t offset = arg_far(0), segment = arg_far(1);
-    BX = (uint16_t)(offset >> 4);
-    return_long((uint32_t)(uint16_t)(segment + BX) << 16 | (offset & 0x0f));
+    BX = (uint16_t)(pointer.offset >> 4);   /* (left in BX, as the original leaves it) */
+    return far_pointer((uint16_t)(pointer.segment + BX), pointer.offset & 0x0f);
 }

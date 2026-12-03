@@ -55,8 +55,9 @@ static void call_keeping_registers(RecompFn routine)
     ES = es;
 }
 
-/* One hide undone (the pointer drawn when the count comes back to 0). */
-LIFTED_FAR(mouse_pointer_unhide) /* void (void) */
+/* One hide undone (the pointer drawn when the count comes back to 0). (Without a pointer, the
+ * level set to AL as the call found it, as the original.) */
+NATIVE_FAR void mouse_pointer_unhide_native(void)
 {
     if (pointer_drawn()) {
         uint8_t level = data_byte(MOUSE_POINTER_LEVEL);
@@ -75,11 +76,10 @@ LIFTED_FAR(mouse_pointer_unhide) /* void (void) */
             set_data_byte(MOUSE_POINTER_LEVEL, (uint8_t)(level + 1));
     } else
         set_data_byte(MOUSE_POINTER_LEVEL, (uint8_t)AX);
-    return_nothing();
 }
 
 /* The pointer hidden (erased at the first hide). */
-LIFTED_FAR(mouse_pointer_hide) /* void (void) */
+NATIVE_FAR void mouse_pointer_hide_native(void)
 {
     if (pointer_drawn()) {
         uint8_t level = data_byte(MOUSE_POINTER_LEVEL);
@@ -91,33 +91,30 @@ LIFTED_FAR(mouse_pointer_hide) /* void (void) */
         cpu_int(0x33);
         set_data_byte(MOUSE_POINTER_LEVEL, (uint8_t)(data_byte(MOUSE_POINTER_LEVEL) - 1));
     }
-    return_nothing();
 }
 
-LIFTED_FAR(mouse_pointer_set_hot_spot) /* void (int x, int y) */
+NATIVE_FAR void mouse_pointer_set_hot_spot_native(uint16_t x, uint16_t y)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame) */
     BP = SP;
-    AX = RW(SS, (uint16_t)(BP + 6)) & 0xf;
-    BX = RW(SS, (uint16_t)(BP + 8)) & 0xf;
+    AX = x & 0xf;   /* (left in AX and BX, as the original leaves them) */
+    BX = y & 0xf;
     set_data_word(MOUSE_HOT_SPOT_X, AX);
     set_data_word(MOUSE_HOT_SPOT_Y, BX);
     BP = POP();
-    return_nothing();
 }
 
 /* The pointer left where it is while the game draws (the driver's moves kept for the release). */
-LIFTED_FAR(mouse_pointer_hold) /* void (void) */
+NATIVE_FAR void mouse_pointer_hold_native(void)
 {
     if (pointer_drawn()) {
         set_data_byte(MOUSE_HELD_EVENT, 0);
         set_data_byte(MOUSE_POINTER_HELD, 0xff);
     }
-    return_nothing();
 }
 
 /* Released: a move made meanwhile is handled now (the pointer drawn there, unless hidden). */
-LIFTED_FAR(mouse_pointer_release) /* void (void) */
+NATIVE_FAR void mouse_pointer_release_native(void)
 {
     if (pointer_drawn()) {
         uint8_t level = data_byte(MOUSE_POINTER_LEVEL);
@@ -127,29 +124,29 @@ LIFTED_FAR(mouse_pointer_release) /* void (void) */
         DX = data_word(MOUSE_HELD_Y);
         set_data_byte(MOUSE_POINTER_HELD, 0);
         if (data_byte(MOUSE_HELD_EVENT) && level == 0)
-            call_far_function(mouse_event_handler, 0);
+            c_mouse_event_handler(data_word(MOUSE_HELD_X), data_word(MOUSE_HELD_Y));
         set_data_byte(MOUSE_POINTER_LEVEL, (uint8_t)BX);
     }
-    return_nothing();
 }
 
-/* The driver's position (CX, DX) shifted to the screen's; kept unless the game draws the pointer. */
-LIFTED_NEAR(mouse_store_position) /* void (int x in CX, int y in DX) */
+/* The driver's position (x, y) shifted to the screen's (left in CX, DX); kept unless the game
+ * draws the pointer. */
+NATIVE_NEAR_REGISTERS(CX, DX) void mouse_store_position_native(uint16_t x, uint16_t y)
 {
-    uint16_t x = (uint16_t)(CX >> (data_byte(MOUSE_SHIFT_X) & 0x1f));
-    DX = (uint16_t)(DX >> (data_byte(MOUSE_SHIFT_Y) & 0x1f));
-    CX = x;
+    CX = (uint16_t)(x >> (data_byte(MOUSE_SHIFT_X) & 0x1f));
+    DX = (uint16_t)(y >> (data_byte(MOUSE_SHIFT_Y) & 0x1f));
     if (!pointer_drawn()) {
         set_data_word(MOUSE_POINTER_X, CX);
         set_data_word(MOUSE_POINTER_Y, DX);
     }
-    return_nothing();
 }
 
-/* The pointer's position into *x, *y; the buttons down. */
-LIFTED_FAR(mouse_state) /* int (int *x, int *y) */
+/* The pointer's position into *x_at, *y_at (also left in CX, DX); the buttons down. (Without a
+ * driver and with the pointer not drawn by the game, the position is CX, DX as the call found
+ * them, as the original.) */
+NATIVE_FAR uint16_t mouse_state_native(uint16_t x_at, uint16_t y_at)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame) */
     BP = SP;
     BX = 0;
     uint16_t x = CX, y = DX;
@@ -162,7 +159,8 @@ LIFTED_FAR(mouse_state) /* int (int *x, int *y) */
     if (data_word(MOUSE_DRIVER_PRESENT)) {
         AX = 3;
         cpu_int(0x33);
-        call_near_function(mouse_store_position, 0);
+        uint16_t driver_x = CX, driver_y = DX;
+        c_mouse_store_position(driver_x, driver_y);
     }
     if (!pointer_drawn()) {
         x = CX;
@@ -170,17 +168,16 @@ LIFTED_FAR(mouse_state) /* int (int *x, int *y) */
     }
     CX = x;
     DX = y;
-    set_data_word(RW(SS, (uint16_t)(BP + 6)), x);
-    set_data_word(RW(SS, (uint16_t)(BP + 8)), y);
-    AX = (uint16_t)(BX | data_word(MOUSE_BUTTONS_PRESSED));
+    set_data_word(x_at, x);
+    set_data_word(y_at, y);
     BP = POP();
+    return (uint16_t)(BX | data_word(MOUSE_BUTTONS_PRESSED));
 }
 
-LIFTED_FAR(mouse_pointer_hold_if_drawn) /* void (void) */
+NATIVE_FAR void mouse_pointer_hold_if_drawn_native(void)
 {
     if (pointer_drawn() && data_byte(MOUSE_POINTER_LEVEL) == 0)
-        call_far_function(mouse_pointer_hold, 0);
-    return_nothing();
+        c_mouse_pointer_hold();
 }
 
 /* Rows copied: AH rows of AL bytes from DS:SI to ES:DI, the rows BX and DX apart. */
@@ -221,46 +218,43 @@ LIFTED_NEAR(mouse_pointer_compose) /* void (void) */
     AX = (uint16_t)((AX & 0xff00) | value);
 }
 
-LIFTED_FAR(screen_show_set_source) /* void (char far *source, int width) */
+NATIVE_FAR void screen_show_set_source_native(FarPointer source, uint16_t width)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame) */
     BP = SP;
-    set_data_word(SHOW_SOURCE_OFFSET, RW(SS, (uint16_t)(BP + 6)));
-    set_data_word(SHOW_SOURCE_SEGMENT, RW(SS, (uint16_t)(BP + 8)));
-    AX = RW(SS, (uint16_t)(BP + 0xa));
+    set_data_word(SHOW_SOURCE_OFFSET, source.offset);
+    set_data_word(SHOW_SOURCE_SEGMENT, source.segment);
+    AX = width;     /* (left in AX, as the original leaves it) */
     set_data_word(SHOW_SOURCE_WIDTH, AX);
     BP = POP();
-    return_nothing();
 }
 
-LIFTED_FAR(screen_show_set_clip) /* void (int left, int top, int right, int bottom) */
+/* (Leaves CX, DX and AX as the original does: left, top * 256 and bottom.) */
+NATIVE_FAR void screen_show_set_clip_native(uint16_t left, uint16_t top, uint16_t right, uint16_t bottom)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame) */
     BP = SP;
     uint16_t es = ES, di = DI;
-    CX = RW(SS, (uint16_t)(BP + 6));
-    set_data_word(SHOW_CLIP_LEFT, CX);
-    DX = RW(SS, (uint16_t)(BP + 8));
-    set_data_word(SHOW_CLIP_TOP, DX);
-    set_data_word(SHOW_CLIP_RIGHT, RW(SS, (uint16_t)(BP + 0xa)));
-    AX = RW(SS, (uint16_t)(BP + 0xc));
+    set_data_word(SHOW_CLIP_LEFT, left);
+    set_data_word(SHOW_CLIP_TOP, top);
+    set_data_word(SHOW_CLIP_RIGHT, right);
+    AX = bottom;
     set_data_word(SHOW_CLIP_BOTTOM, AX);
-    call_far_function(vga_pixel_address, 0);
-    set_data_word(SHOW_SCREEN_ADDRESS, DI);
-    set_data_word(SHOW_SCREEN_COLUMN, CX);
+    FarPointer address = c_vga_pixel_address(left, top);
+    set_data_word(SHOW_SCREEN_ADDRESS, address.offset);
+    set_data_word(SHOW_SCREEN_COLUMN, left);
     DI = di;
     ES = es;
     BP = POP();
-    return_nothing();
 }
 
-LIFTED_FAR(screen_show_set_origin) /* void (int x, int y) */
+/* (Leaves BX and DX:AX as the original does: x, and the product with the source's offset.) */
+NATIVE_FAR void screen_show_set_origin_native(uint16_t x, uint16_t y)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame) */
     BP = SP;
-    BX = RW(SS, (uint16_t)(BP + 6));
+    BX = x;
     set_data_word(SHOW_ORIGIN_X, BX);
-    uint16_t y = RW(SS, (uint16_t)(BP + 8));
     set_data_word(SHOW_ORIGIN_Y, y);
     uint32_t product = (uint32_t)y * data_word(SHOW_SOURCE_WIDTH);
     DX = (uint16_t)(product >> 16);
@@ -269,7 +263,6 @@ LIFTED_FAR(screen_show_set_origin) /* void (int x, int y) */
     AX = (uint16_t)(AX + data_word(SHOW_SOURCE_OFFSET));
     set_data_word(SHOW_ORIGIN_ADDRESS, AX);
     BP = POP();
-    return_nothing();
 }
 
 /* The video mode set, the pointer's surface record (16 x 16 at MOUSE_POINTER_IMAGE), the mouse
@@ -286,13 +279,12 @@ enum {
     MOUSE_PROCEDURES = 0x07da,          /* 5 words: erase, draw, merge, show, redraw (mode 0x13's) */
 };
 
-LIFTED_FAR(mouse_initialize) /* int (int install, int video_mode) */
+NATIVE_FAR uint16_t mouse_initialize_native(uint16_t install, uint16_t mode)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame) */
     BP = SP;
     SP = (uint16_t)(SP - 2);
     uint16_t bx = BX, cx = CX, dx = DX, es = ES;
-    uint16_t install = RW(SS, (uint16_t)(BP + 6)), mode = RW(SS, (uint16_t)(BP + 8));
     c_video_set_mode(mode, 0);
     set_data_word(MOUSE_POINTER_SURFACE, 0x10);
     set_data_word(MOUSE_POINTER_SURFACE + 2, 0x10);
@@ -360,13 +352,13 @@ LIFTED_FAR(mouse_initialize) /* int (int install, int video_mode) */
             cpu_int(0x33);
         }
     }
-    AX = data_word(MOUSE_DRIVER_PRESENT);
     ES = es;
     DX = dx;
     CX = cx;
     BX = bx;
     SP = BP;
     BP = POP();
+    return data_word(MOUSE_DRIVER_PRESENT);
 }
 
 /* ---- the driver's callback and the pointer drawn by the game (mode 0x13) ----
@@ -464,16 +456,16 @@ static void handler_leave(void)
 
 /* The driver's call (CX, DX the position): kept while the pointer is held; else the pointer moved
  * (drawn there if shown, its position kept if hidden). */
-LIFTED_FAR(mouse_driver_callback) /* void (int x in CX, int y in DX) */
+NATIVE_FAR_REGISTERS(CX, DX) void mouse_driver_callback_native(uint16_t x, uint16_t y)
 {
     if (!handler_enter())
         return;
     if (data_byte(MOUSE_POINTER_HELD)) {
         set_data_byte(MOUSE_HELD_EVENT, 0xff);
-        set_data_word(MOUSE_HELD_X, CX);
-        set_data_word(MOUSE_HELD_Y, DX);
+        set_data_word(MOUSE_HELD_X, x);
+        set_data_word(MOUSE_HELD_Y, y);
     } else {
-        AX = CX;
+        AX = x;
         CL = data_byte(MOUSE_SHIFT_X);
         AX = (uint16_t)(AX >> (CL & 0x1f));
         uint8_t level = data_byte(MOUSE_POINTER_LEVEL);
@@ -481,18 +473,19 @@ LIFTED_FAR(mouse_driver_callback) /* void (int x in CX, int y in DX) */
             handler_move_pointer();
         else if (level != 0x80) {
             set_data_word(MOUSE_POINTER_X, AX);
-            set_data_word(MOUSE_POINTER_Y, DX);
+            set_data_word(MOUSE_POINTER_Y, y);
         }
     }
     handler_leave();
 }
 
 /* The pointer moved to (CX, DX) (mouse_pointer_release: the move made while it was held). */
-LIFTED_FAR(mouse_event_handler) /* void (int x in CX, int y in DX) */
+/* (The registers restored as they were, the handler's.) */
+NATIVE_FAR_REGISTERS(CX, DX) void mouse_event_handler_native(uint16_t x, uint16_t y)
 {
     if (!handler_enter())
         return;
-    AX = CX;
+    AX = x;      /* (and y in DX, for handler_move_pointer) */
     CL = data_byte(MOUSE_SHIFT_X);
     AX = (uint16_t)(AX >> (CL & 0x1f));
     handler_move_pointer();
@@ -809,20 +802,21 @@ LIFTED_FAR(screen_show_copy_rows) /* void (rows and columns in AX, saved at SI, 
     ES = POP();
 }
 
-/* Whether the mouse (MOUSE_X, MOUSE_Y) is in the rectangle. */
-LIFTED_FAR_POPPING(mouse_within_bounds, 2) /* int (int left in AX, int top in DX, int right in BX, int bottom) */
+/* Whether the mouse (MOUSE_X, MOUSE_Y) is in the rectangle. (Leaves MOUSE_X in CX, and MOUSE_Y
+ * in BX past the columns' test, as the original does.) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t mouse_within_bounds_native(int16_t left, int16_t top, int16_t right, int16_t bottom)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame) */
     BP = SP;
     CX = data_word(MOUSE_X);
     uint16_t inside = 0;
-    if ((int16_t)AX <= (int16_t)CX && (int16_t)BX >= (int16_t)CX) {
+    if (left <= (int16_t)CX && right >= (int16_t)CX) {
         BX = data_word(MOUSE_Y);
-        if ((int16_t)DX <= (int16_t)BX && (int16_t)frame_arg(0) >= (int16_t)BX)
+        if (top <= (int16_t)BX && bottom >= (int16_t)BX)
             inside = 1;
     }
-    AX = inside;
     BP = POP();
+    return inside;
 }
 
 /* ---- the pointer's image: a sprite drawn into a 16 x 16 surface ---- */
@@ -840,15 +834,18 @@ static void pointer_set_image(uint16_t image, int16_t hot_x, int16_t hot_y, uint
 {
     int same = hot_x == (int16_t)data_word(POINTER_HOT_SPOT_X) && hot_y == (int16_t)data_word(POINTER_HOT_SPOT_Y);
     if (same) {
-        call_far_function(mouse_pointer_hold_if_drawn, 0);
+        c_mouse_pointer_hold_if_drawn();
     } else {
         set_data_word(POINTER_HOT_SPOT_X, U16(hot_x));
         set_data_word(POINTER_HOT_SPOT_Y, U16(hot_y));
-        call_far_function(mouse_pointer_hide, 0);
-        call_far_function(mouse_pointer_set_hot_spot, 2, local_word(hot_x_local), local_word(hot_y_local));
+        c_mouse_pointer_hide();
+        c_mouse_pointer_set_hot_spot(local_word(hot_x_local), local_word(hot_y_local));
     }
     c_surface_copy_rectangle(0, 0, 0x10, 0x10, surface_record(DS, MOUSE_POINTER_SURFACE), surface_words(local_word(image), local_word((uint16_t)(image - 2)), local_word((uint16_t)(image - 4)), local_word((uint16_t)(image - 6))));
-    call_far_function(same ? mouse_pointer_redraw : mouse_pointer_unhide, 0);
+    if (same)
+        call_far_function(mouse_pointer_redraw, 0);
+    else
+        c_mouse_pointer_unhide();
 }
 
 /* A surface record in the frame (at `record`: height, width, pixels) over the pixels at `pixels`,
@@ -875,18 +872,18 @@ static void frame_surface_fill(uint16_t record, uint16_t pixels)
 /* The pointer's image: sprite `index` of the sheet, drawn into a 17 x 17 surface whose last row and
  * column mark the hot spot (the last row whose column 16 is drawn, the last column whose row 16
  * is). */
-LIFTED_FAR_POPPING(mouse_pointer_set_image, 4) /* void (int index in AX, SpriteSet far *sheet) */
+NATIVE_FAR_POPPING(AX) void mouse_pointer_set_image_native(uint16_t index, FarPointer sheet)
 {
     enum { INDEX = 0x134, PIXELS = 0x132, SURFACE = 0x10, HOT_Y = 8, HOT_X = 6 };
     frame_enter(PIXELS);
-    PUSH(AX);
+    PUSH(index);
     PUSH(DI);
     PUSH(SI);
     frame_surface(SURFACE, 0x11, PIXELS);
     frame_surface_fill(SURFACE, PIXELS);
     set_local_word(HOT_X, 0);
     set_local_word(HOT_Y, 0);
-    c_sprite_draw(local_word(INDEX), 0, local_address(SURFACE), 0, far_pointer(frame_arg(1), frame_arg(0)));
+    c_sprite_draw(local_word(INDEX), 0, local_address(SURFACE), 0, sheet);
     set_local_word(2, 0);
     set_local_word(4, local_address(PIXELS) + 0x10);
     uint16_t hot_y = 0, hot_x = 0;
@@ -907,24 +904,23 @@ LIFTED_FAR_POPPING(mouse_pointer_set_image, 4) /* void (int index in AX, SpriteS
 /* The pointer's image: sprite `index` of the sheet in a 16 x 16 surface, its hot spot at its
  * middle; with `shadow`, over its silhouette in colour 0 (the sprite drawn 2 pixels to the
  * right). */
-LIFTED_FAR_POPPING(mouse_pointer_set_image_centred, 4) /* void (int index in AX, int shadow in DX,
-                                                          SpriteSet far *sheet) */
+NATIVE_FAR_POPPING(AX, DX) void mouse_pointer_set_image_centred_native(uint16_t index, uint16_t shadow, FarPointer sheet)
 {
     enum { SHADOW = 0x110, INDEX = 0x112, PIXELS = 0x10e, SURFACE = 0xe, SPRITE_X = 4, HOT_X = 6, HOT_Y = 2 };
     frame_enter(PIXELS);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH(shadow);
+    PUSH(index);
     PUSH(DI);
     PUSH(SI);
     frame_surface(SURFACE, 0x10, PIXELS);
     set_local_word(SPRITE_X, 0);
     frame_surface_fill(SURFACE, PIXELS);
-    SI = frame_arg(0);
+    SI = sheet.offset;
     if (local_word(SHADOW)) {
-        c_sprite_draw_silhouette(local_word(INDEX), 0, local_address(SURFACE), 0, 0, far_pointer(frame_arg(1), SI));
+        c_sprite_draw_silhouette(local_word(INDEX), 0, local_address(SURFACE), 0, 0, far_pointer(sheet.segment, SI));
         set_local_word(SPRITE_X, 2);
     }
-    DI = frame_arg(1);
+    DI = sheet.segment;
     c_sprite_draw(local_word(INDEX), local_int(SPRITE_X), local_address(SURFACE), 0, far_pointer(DI, SI));
     AX = (uint16_t)(local_word(INDEX) * 12);
     ES = DI;
@@ -940,11 +936,9 @@ LIFTED_FAR_POPPING(mouse_pointer_set_image_centred, 4) /* void (int index in AX,
 }
 
 /* The screen_show settings for the whole screen surface (SCREEN_SURFACE). */
-LIFTED_FAR(screen_show_init) /* void (void) */
+NATIVE_FAR void screen_show_init_native(void)
 {
-    call_far_function(screen_show_set_source, 3, data_word(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 6),
-                      data_word(SCREEN_SURFACE + 2));
-    call_far_function(screen_show_set_clip, 4, 0, 0, (uint16_t)(data_word(SCREEN_SURFACE + 2) - 1),
-                      (uint16_t)(data_word(SCREEN_SURFACE) - 1));
-    call_far_function(screen_show_set_origin, 2, 0, 0);
+    c_screen_show_set_source(data_far_pointer(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 2));
+    c_screen_show_set_clip(0, 0, (uint16_t)(data_word(SCREEN_SURFACE + 2) - 1), (uint16_t)(data_word(SCREEN_SURFACE) - 1));
+    c_screen_show_set_origin(0, 0);
 }

@@ -134,8 +134,7 @@ LIFTED_FAR(selected_colony_job_change_problem) /* int (int colonist, int job) */
 /* Copies a string table entry into `text` in capitals. */
 static void copy_upper(uint16_t text, uint16_t string_index)
 {
-    call_far_function(string_table_entry_far, 1, string_index);
-    c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
+    c_crt_far_strcpy(far_pointer(SS, text), c_string_table_entry_far(string_index));
     c_crt_strupr(text);
 }
 
@@ -155,8 +154,8 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
     uint16_t section = 0, advisor = 5;
     int ask = 0;
     switch (problem) {
-    case PROBLEM_LEAVING_ONE: BX = ONE_LEAVE_SECTION; call_far_function(message_show_game_text, 0); break;
-    case PROBLEM_ENTERING_ONE: BX = ONE_ENTER_SECTION; call_far_function(message_show_game_text, 0); break;
+    case PROBLEM_LEAVING_ONE: c_message_show_game_text(ONE_LEAVE_SECTION); break;
+    case PROBLEM_ENTERING_ONE: c_message_show_game_text(ONE_ENTER_SECTION); break;
     case PROBLEM_ABANDON:
         c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
         c_crt_strcpy(text, ABANDON_SECTION);
@@ -165,7 +164,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
         ask = 1;
         break;
     case PROBLEM_FULL:
-        call_far_function(message_set_string, 3, 0, (uint16_t)(selected_colony() + COLONY_NAME), DS);
+        c_message_set_string(0, far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
         section = FULL_SECTION;
         break;
     case PROBLEM_GRADUATE:
@@ -197,7 +196,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
     case PROBLEM_NOT_A_TEACHER: section = NOT_A_TEACHER_SECTION; break;
     case PROBLEM_NEEDS_COLLEGE: case PROBLEM_NEEDS_UNIVERSITY:
         specialty = (int16_t)call_far_function(selected_colony_colonist_specialty, 1, (uint16_t)colonist);
-        call_far_function(message_set_table_string, 2, 0, job_name_index(specialty));
+        c_message_set_table_string(0, job_name_index(specialty));
         section = problem == PROBLEM_NEEDS_COLLEGE ? NEEDS_COLLEGE_SECTION : NEEDS_UNIVERSITY_SECTION;
         break;
     case PROBLEM_SIEGE: section = SIEGE_SECTION; advisor = 1; break;
@@ -205,10 +204,10 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
     case PROBLEM_MORE_THAN_THREE: section = MORE_THAN_THREE_SECTION; break;
     }
     if (ask) {
-        if (call_far_function(message_show_with_advisor, 2, text, 5) == 1)
+        if (c_message_show_with_advisor(text, 5) == 1)
             problem = PROBLEM_NONE;
     } else if (section) {
-        call_far_function(message_show_with_advisor, 2, section, advisor);
+        c_message_show_with_advisor(section, advisor);
     }
     if (problem != PROBLEM_NONE)
         goto done;
@@ -216,7 +215,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
         uint16_t tile_x = data_word(COLONY_SCREEN_JOB_TILE_X), tile_y = data_word(COLONY_SCREEN_JOB_TILE_Y);
         int16_t tribe = (int8_t)data_byte((uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + 5 * tile_x + tile_y));
         if (tribe >= 0 && (c_nation_relation(tribe, selected_colony_byte(COLONY_NATION)) & RELATION_PEACE)) {
-            call_far_function(message_set_table_string, 2, 0, c_nation_adjective(tribe));
+            c_message_set_table_string(0, c_nation_adjective(tribe));
             uint16_t record = selected_colony();
             int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + tile_y - 2);
             int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + tile_x - 2);
@@ -225,7 +224,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
             int16_t price = (int16_t)call_far_function(village_land_price, 4, data_word(SELECTED_VILLAGE),
                                                        selected_colony_byte(COLONY_NATION), (uint16_t)map_x, (uint16_t)map_y);
             int32_t long_price = price;
-            call_far_function(message_set_number, 3, 1, (uint16_t)long_price, (uint16_t)((uint32_t)long_price >> 16));
+            c_message_set_number(1, long_price);
             set_data_word(MESSAGE_TRIBE, data_word(SELECTED_TRIBE));
             AX = INDIAN_LAND_SECTION;
             BX = GAME_TEXT_FILE;
@@ -248,7 +247,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
                     tile_y = data_word(COLONY_SCREEN_JOB_TILE_Y);
                     set_data_byte((uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + 5 * tile_x + tile_y), 0xff);
                     call_far_function(selected_colony_set_tile_worked, 3, tile_x, tile_y, 1);
-                    call_far_function(message_show_with_tribe_leader, 2, INDIAN_BRIBE_SECTION, data_word(SELECTED_TRIBE));
+                    c_message_show_with_tribe_leader(INDIAN_BRIBE_SECTION, data_word(SELECTED_TRIBE));
                 }
                 /* (otherwise the land is taken) */
             }
@@ -262,8 +261,8 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
     }
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) && !(data_byte(HEADER_TUTORIAL_SHOWN_2) & TUTORIAL_STOCKADE) &&
         (int8_t)selected_colony_byte(COLONY_POPULATION) >= 3 && !call_far_function(current_colony_has_building, 1, STOCKADE)) {
-        call_far_function(message_set_string, 3, 0, (uint16_t)(selected_colony() + COLONY_NAME), DS);
-        call_far_function(message_show_with_advisor, 2, STOCKADE_TUTORIAL_SECTION, 1);
+        c_message_set_string(0, far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
+        c_message_show_with_advisor(STOCKADE_TUTORIAL_SECTION, 1);
         set_data_byte(HEADER_TUTORIAL_SHOWN_2, data_byte(HEADER_TUTORIAL_SHOWN_2) | TUTORIAL_STOCKADE);
     }
     if (current >= 0x13)

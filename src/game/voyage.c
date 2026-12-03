@@ -40,7 +40,7 @@ LIFTED_FAR_UNCHECKED(voyage_step) /* int (void) */
     }
     SP = (uint16_t)(SP - 4);        /* the mouse position, which is not used */
     uint16_t position = SP;
-    uint16_t buttons = call_far_function(mouse_state, 2, position, (uint16_t)(position + 2));
+    uint16_t buttons = c_mouse_state(position, (uint16_t)(position + 2));
     SP = (uint16_t)(SP + 4);
     if (buttons) {
         set_data_word(VOYAGE_DONE, 1);

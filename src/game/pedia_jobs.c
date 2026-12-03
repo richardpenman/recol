@@ -155,7 +155,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_building) /* void (int building) */
     if (previous >= 0) {
         text_clear(text);
         text_table_string(text, data_word(LABEL_PREREQUISITE));
-        text_call(text_append_colon, text);
+        c_text_append_colon(text);
         text_table_string(text, building_name(previous));
         tiny_text_colored(text, x, y, text_colour());
         y = (int16_t)(y + 0x14);

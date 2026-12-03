@@ -104,19 +104,22 @@ static void read_far_block_body(void)
     return_long((uint32_t)c_crt_long_divide((int32_t)local_long(READ), (int32_t)local_long(SIZE)));
 }
 
-LIFTED_FAR_POPPING(file_read_far_block, 8) /* long (long size in DX:AX, FILE *stream in BX, long count,
-                                              void far *to) */
+/* (The body works in the call's frame, as the original: the count and the destination read
+ * there, the destination advanced in place; the size's words and the stream also in DX, AX, BX.) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint32_t file_read_far_block_native(uint16_t size_low, uint16_t size_high, uint16_t stream, uint32_t count, FarPointer to)
 {
     frame_enter(0x10e);
-    PUSH(BX);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH(stream);
+    PUSH(size_high);
+    PUSH(size_low);
     PUSH(DI);
     PUSH(SI);
     read_far_block_body();
+    uint32_t items = (uint32_t)DX << 16 | AX;
     SI = POP();
     DI = POP();
     frame_leave();
+    return items;
 }
 
 /* DOS's critical error handler while game_file_test_open opens the file (interrupt 24h): a drive
@@ -135,13 +138,13 @@ LIFTED_INTERRUPT(critical_error_handler) /* interrupt 24h: AH the allowed answer
 
 /* Whether the game file (game_file_path) can be opened: -1 or 0. DOS's critical error handler is
  * the game's meanwhile (a missing disk fails at once). */
-LIFTED_FAR(game_file_test_open) /* int (char *name) */
+NATIVE_FAR uint16_t game_file_test_open_native(uint16_t name)
 {
     enum { NAME = 0x53, PATH = 0xa4, RESULT = 2 };
     frame_enter(PATH);
     AX = DS;
     ES = AX;
-    uint16_t from = frame_arg(0), to = local_address(NAME);
+    uint16_t from = name, to = local_address(NAME);
     CX = 0x4f;
     uint8_t byte;
     do {
@@ -152,7 +155,7 @@ LIFTED_FAR(game_file_test_open) /* int (char *name) */
     AX = (uint16_t)((AX & 0xff00) | byte);
     BX = local_address(NAME);
     CX = local_address(PATH);
-    call_far_function(game_file_path, 4, CX, DS, BX, DS);
+    c_game_file_path(far_pointer(DS, CX), far_pointer(DS, BX));
     AX = 0x3524;
     cpu_int(0x21);
     AX = ES;
@@ -182,22 +185,23 @@ LIFTED_FAR(game_file_test_open) /* int (char *name) */
     AX = 0x2524;
     cpu_int(0x21);
     DS = POP();
-    AX = local_word(RESULT);
+    uint16_t result = local_word(RESULT);
     frame_leave();
+    return result;
 }
 
 /* A NUL-terminated string (79 characters at most) read into the buffer, and one more character
  * skipped; the buffer. */
-LIFTED_FAR(file_read_string) /* char *(FILE *stream in AX, char *buffer in BX) */
+NATIVE_FAR_REGISTERS(AX, BX) uint16_t file_read_string_native(uint16_t stream, uint16_t buffer)
 {
     enum { CURSOR = 2, BUFFER = 8 };
     frame_enter(6);
-    PUSH(BX);
+    PUSH(buffer);
     PUSH(DI);
     PUSH(SI);
-    set_local_word(CURSOR, BX);
+    set_local_word(CURSOR, buffer);
     SI = 0;
-    DI = AX;
+    DI = stream;
     while ((int16_t)SI < 0x4f) {
         CX = c_crt_getc(DI);
         BX = local_word(CURSOR);
@@ -208,20 +212,20 @@ LIFTED_FAR(file_read_string) /* char *(FILE *stream in AX, char *buffer in BX) *
             break;
     }
     c_crt_getc(DI);
-    AX = local_word(BUFFER);
     SI = POP();
     DI = POP();
     frame_leave();
+    return buffer;
 }
 
 /* The string written with its NUL, then a ^Z. */
-LIFTED_FAR(file_write_string) /* void (FILE *stream in AX, char *string in BX) */
+NATIVE_FAR_REGISTERS(AX, BX) void file_write_string_native(uint16_t stream, uint16_t string)
 {
     frame_enter(6);
     PUSH(DI);
     PUSH(SI);
-    SI = BX;
-    DI = AX;
+    SI = string;
+    DI = stream;
     do {
         AX = (uint16_t)(int8_t)data_byte(SI++);
         set_local_word(6, AX);
@@ -237,9 +241,7 @@ LIFTED_FAR(file_write_string) /* void (FILE *stream in AX, char *string in BX) *
 static void temp_file_name(uint16_t name, uint16_t slot)
 {
     c_crt_strcpy(local_address(name), TEMP_FILE_NAME);
-    AX = slot;
-    DX = 1;
-    call_far_function_popping(text_append_zero_padded_number, 2, local_address(name), SS);
+    c_text_append_zero_padded_number(slot, 1, far_pointer(SS, local_address(name)));
 }
 
 /* `rows` rows of `bytes` bytes of the surface from (x, y) written to a free temporary file: its
@@ -281,11 +283,7 @@ static void write_temp_file_body(void)
         /* (the HD layer keeps the rows' shadows meanwhile) */
         hd_stash(data_byte(TEMP_FILE_SLOT), SI, (int16_t)frame_arg(0), &mem[LIN(segment, offset)],
                  (int16_t)frame_arg(1));
-        AX = frame_arg(1);
-        DX = (int16_t)AX < 0 ? 0xffff : 0;
-        BX = DI;
-        call_far_function_popping(file_write_far_block, 4, 1, 0, offset, segment);
-        if (!(DX | AX))
+        if (!c_file_write_far_block(frame_arg(1), (int16_t)frame_arg(1) < 0 ? 0xffff : 0, DI, 1, far_pointer(segment, offset)))
             goto close;
     }
     set_local_word(RESULT, data_byte(TEMP_FILE_SLOT));
@@ -295,19 +293,21 @@ close:
     AX = local_word(RESULT);
 }
 
-LIFTED_FAR_POPPING(surface_area_write_temp_file, 4) /* int (int x in AX, int y in DX, Surface *surface in BX,
-                                                       int rows, int bytes) */
+/* (The body works in the call's frame: the arguments read there.) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_area_write_temp_file_native(int16_t x, int16_t y, uint16_t surface, uint16_t rows, uint16_t bytes)
 {
     frame_enter(0x2c);
-    PUSH(DX);
-    PUSH(AX);
-    PUSH(BX);
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
+    PUSH(surface);
     PUSH(DI);
     PUSH(SI);
     write_temp_file_body();
+    uint16_t slot = AX;
     SI = POP();
     DI = POP();
     frame_leave();
+    return slot;
 }
 
 /* The temporary file of a slot read back into `rows` rows of `bytes` bytes of the surface from
@@ -323,11 +323,7 @@ static void read_temp_file_body(void)
         set_local_word(STREAM, DI);
         FarPointer pixel = c_surface_pixel_address(frame_int(3), (int16_t)(frame_arg(2) + SI), local_word(SURFACE));
         uint16_t offset = pixel.offset, segment = pixel.segment;
-        AX = frame_arg(1);
-        DX = (int16_t)AX < 0 ? 0xffff : 0;
-        BX = DI;
-        call_far_function_popping(file_read_far_block, 4, 1, 0, offset, segment);
-        if (!(DX | AX))
+        if (!c_file_read_far_block(frame_arg(1), (int16_t)frame_arg(1) < 0 ? 0xffff : 0, DI, 1, far_pointer(segment, offset)))
             break;
         hd_unstash(local_word(SLOT), SI, &mem[LIN(segment, offset)], (int16_t)frame_arg(1));
     }
@@ -339,33 +335,36 @@ static void read_temp_file_body(void)
     }
 }
 
-LIFTED_FAR_POPPING(surface_area_read_temp_file, 8) /* void (int slot in AX, int keep in DX, Surface *surface in
-                                                      BX, int rows, int bytes, int y, int x) */
+/* (The body works in the call's frame: the arguments read there.) Returns what the original leaves
+ * in AX (surface_restore_area's result). */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_area_read_temp_file_native(uint16_t slot, uint16_t keep, uint16_t surface, uint16_t rows, uint16_t bytes, int16_t y, int16_t x)
 {
     frame_enter(0x2a);
-    PUSH(DX);
-    PUSH(AX);
-    PUSH(BX);
+    PUSH(keep);
+    PUSH(slot);
+    PUSH(surface);
     PUSH(DI);
     PUSH(SI);
     read_temp_file_body();
+    uint16_t ax = AX;
     SI = POP();
     DI = POP();
     frame_leave();
+    return ax;
 }
 
 /* The string written to the console (standard output), with a new line if asked. */
-LIFTED_FAR_POPPING(console_write_line, 4) /* void (int new_line in AX, char far *text) */
+NATIVE_FAR_POPPING(AX) void console_write_line_native(uint16_t new_line, FarPointer text)
 {
     frame_enter(2);
-    PUSH(AX);
-    uint16_t length = c_crt_far_strlen(far_pointer(frame_arg(1), frame_arg(0)));
+    PUSH(new_line);
+    uint16_t length = c_crt_far_strlen(text);
     set_local_word(2, length);
     PUSH(DS);
     CX = local_word(2);
     BX = 1;
-    DX = frame_arg(0);
-    DS = frame_arg(1);
+    DX = text.offset;
+    DS = text.segment;
     AH = 0x40;
     cpu_int(0x21);
     DS = POP();

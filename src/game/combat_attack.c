@@ -731,12 +731,12 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         if (is_human_european(nation)) {
             set_table_string(0, adjective(defender_nation));
             set_table_string(1, adjective(nation));
-            CALLF(message_show_with_tribe_leader, COMBAT_INDIANBOW_SECTION, data_word(SELECTED_TRIBE));
+            c_message_show_with_tribe_leader(COMBAT_INDIANBOW_SECTION, data_word(SELECTED_TRIBE));
         }
     }
     goto done;
 bad_defence:
-    CALLF(debug_warning, COMBAT_BAD_DEFENSE_TEXT, U16(x), U16(y), U16(code));
+    c_debug_warning(COMBAT_BAD_DEFENSE_TEXT, x, y, code);
     last_result = c_map_is_inner_tile(x, y);
     if (last_result) {
         /* nothing defends the tile: whatever is there is removed */

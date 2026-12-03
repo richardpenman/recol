@@ -251,7 +251,7 @@ static inline void set_selected_colony_goods(int16_t cargo, int amount) { set_da
 /* The selected colony's production of a cargo (selected_colony_compute_production). */
 static inline int16_t production_of(int16_t cargo) { return (int16_t)data_word((uint16_t)(PRODUCTION + 2 * cargo)); }
 static inline uint16_t cargo_name(int16_t cargo) { return data_word((uint16_t)(CARGO_NAMES + 2 * cargo)); }
-static inline int16_t buy_price(int16_t cargo) { return (int16_t)CALLF(european_market_buy_price, U16(cargo)); }
+static inline int16_t buy_price(int16_t cargo) { return (int16_t)c_european_market_buy_price(cargo); }
 static inline uint16_t job_name_index(int16_t job) { return data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_NAME)); }
 static inline uint16_t job_expert_name(int16_t job) { return data_word((uint16_t)(JOBS + job * JOB_SIZE + JOB_EXPERT_NAME)); }
 static inline FarPointer selected_route(void) { return data_far_pointer(SELECTED_TRADE_ROUTE); }
@@ -302,39 +302,38 @@ static inline void add_message_line(FarPointer message, FarPointer text, uint16_
 }
 static inline FarPointer table_string(uint16_t index)
 {
-    CALLF(string_table_entry_far, index);
+    c_string_table_entry_far(index);
     return far_pointer_result();
 }
-static inline void set_table_string(uint16_t slot, uint16_t index) { CALLF(message_set_table_string, slot, index); }
+static inline void set_table_string(uint16_t slot, uint16_t index) { c_message_set_table_string(slot, index); }
 static inline void set_message_number(uint16_t slot, int32_t number)
 {
-    CALLF(message_set_number, slot, (uint16_t)number, (uint16_t)((uint32_t)number >> 16));
+    c_message_set_number(slot, number);
 }
 static inline void set_message_int16(uint16_t slot, int16_t number)
 {
-    CALLF(message_set_number, slot, U16(number), number < 0 ? 0xffff : 0);
+    c_message_set_number(slot, number);
 }
 static inline uint16_t show_advisor(uint16_t section, uint16_t advisor)
 {
-    return CALLF(message_show_with_advisor, section, advisor);
+    return c_message_show_with_advisor(section, advisor);
 }
 static inline int16_t show_with_advisor(uint16_t section, uint16_t advisor)
 {
-    return (int16_t)CALLF(message_show_with_advisor, section, advisor);
+    return (int16_t)c_message_show_with_advisor(section, advisor);
 }
 static inline void text_clear(uint16_t text) { WB(SS, text, 0); }
 static inline void text_table_string(uint16_t text, uint16_t index)
 {
-    call_far_function(text_append_table_string, 2, text, index);
+    c_text_append_table_string(text, index);
 }
-static inline void append_number(uint16_t text, uint16_t value) { call_far_function(text_append_number, 3, text, SS, value); }
+static inline void append_number(uint16_t text, uint16_t value) { c_text_append_number(far_pointer(SS, text), value); }
 /* The tiny font's height (its first byte). */
 static inline uint8_t tiny_font_height(void) { return far_byte(data_far_pointer(TINY_FONT), 0); }
 static inline int16_t tiny_text_width_of(uint16_t text)
 {
     FarPointer font = data_far_pointer(TINY_FONT);
-    AX = 0;
-    return (int16_t)call_far_function_popping(font_text_width, 4, text, SS, font.offset, font.segment);
+    return (int16_t)c_font_text_width(0, far_pointer(SS, text), font);
 }
 /* The colours of the texts (the Colonizopedia's, the reports'). */
 static inline uint8_t text_colour(void) { return data_byte(TEXT_COLOR_DEFAULT); }
@@ -365,8 +364,7 @@ static inline int16_t random_number(int16_t low, int16_t high)
 static inline int16_t random_up_to(int16_t high) { return (int16_t)c_random_between(0, high); }
 static inline int32_t clock_now(void)
 {
-    uint16_t low = call_far_function(clock_ticks, 0);
-    return (int32_t)(low | (uint32_t)DX << 16);
+    return (int32_t)c_clock_ticks();
 }
 static inline void free_memory(FarPointer block)
 {
@@ -390,7 +388,7 @@ static inline uint16_t drum_sound(uint8_t note)
 }
 static inline void goto_debug(uint16_t format, int16_t a, int16_t b, int16_t c)
 {
-    CALLF(debug_warning, format, U16(a), U16(b), U16(c));
+    c_debug_warning(format, a, b, c);
 }
 
 #endif

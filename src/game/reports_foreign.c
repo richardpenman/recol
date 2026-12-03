@@ -27,7 +27,7 @@ LIFTED_FAR_UNCHECKED(report_foreign_affairs) /* void (int nation) */
     frame_enter(0x72);
     PUSH(SI);
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) {
-        CF(message_show_with_advisor, FOREIGN_NOT_AVAILABLE_SECTION, 1);
+        c_message_show_with_advisor(FOREIGN_NOT_AVAILABLE_SECTION, 1);
         SI = POP();
         frame_leave();
         return;
@@ -66,7 +66,7 @@ LIFTED_FAR_UNCHECKED(report_foreign_affairs) /* void (int nation) */
             local_word_add(Y, height + 1);
             text_clear(local_address(TEXT));
             append_table_string(local_address(TEXT), data_word(LABEL_WITHDRAWN));
-            CF(tiny_text_draw_centered, local_address(TEXT), SS, 0, 0x140, local_word(Y), 0x91);
+            c_tiny_text_draw_centered(far_pointer(SS, local_address(TEXT)), 0, 0x140, local_word(Y), 0x91);
             set_local_word(Y, local_word(BAND_TOP) + 0x2d);
             continue;
         }

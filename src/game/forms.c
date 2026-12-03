@@ -138,8 +138,7 @@ static uint16_t text_width(FarPointer style, FarPointer text)
             break;
         }
     FarPointer font = far_pointer_at(style, STYLE_FONT);
-    AX = far_word(style, 0);
-    uint16_t width = call_far_function_popping(font_text_width, 4, buffer, SS, font.offset, font.segment);
+    uint16_t width = c_font_text_width(far_word(style, 0), far_pointer(SS, buffer), font);
     SP = entry;
     return width;
 }

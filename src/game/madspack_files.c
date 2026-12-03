@@ -18,16 +18,15 @@ static uint16_t call_stored_procedure(uint16_t at, int count, const uint16_t *ar
     return AX;
 }
 
-LIFTED_FAR_POPPING(madspack_set_compression, 4) /* void (int compression in AX, MadspackFile far *file) */
+NATIVE_FAR_POPPING(AX) void madspack_set_compression_native(uint8_t compression, FarPointer file)
 {
-    set_far_byte(arg_far_pointer(0), MADSPACK_ENTRY_COMPRESSION, (uint8_t)AX);
+    set_far_byte(file, MADSPACK_ENTRY_COMPRESSION, compression);
 }
 
 /* Closes the file (a file opened for writing gets its header written first): 0, or 1 when that
  * failed. */
-LIFTED_FAR_POPPING(madspack_close, 4) /* int (MadspackFile far *file) */
+NATIVE_FAR_POPPING() uint16_t madspack_close_native(FarPointer file)
 {
-    FarPointer file = arg_far_pointer(0);
     uint16_t failed = 0;
     if (far_word(file, MADSPACK_OPEN)) {
         uint8_t in_memory = far_byte(file, MADSPACK_IN_MEMORY);
@@ -37,47 +36,45 @@ LIFTED_FAR_POPPING(madspack_close, 4) /* int (MadspackFile far *file) */
         } else {
             if (!far_word(file, MADSPACK_READ_ONLY)) {
                 c_crt_rewind(far_word(file, MADSPACK_FILE));
-                AX = MADSPACK_HEADER_SIZE;
-                DX = 0;
-                BX = far_word(file, MADSPACK_FILE);
-                call_far_function_popping(file_write_far_block, 4, 1, 0, (uint16_t)(file.offset + MADSPACK_HEADER),
-                                          file.segment);
-                failed = !(AX | DX);
+                failed = !c_file_write_far_block(MADSPACK_HEADER_SIZE, 0, far_word(file, MADSPACK_FILE), 1,
+                                                 far_pointer(file.segment, (uint16_t)(file.offset + MADSPACK_HEADER)));
             }
             c_crt_fclose(far_word(file, MADSPACK_FILE));
         }
     }
     set_far_word(file, MADSPACK_OPEN, 0);
-    AX = failed;
+    return failed;
 }
 
-/* A buffer for the transfers (0: they allocate one), and the procedure giving it back. */
-LIFTED_FAR(madspack_set_work_buffer) /* void (void far *buffer, void (far *release)(void)) */
+/* A buffer for the transfers (0: they allocate one), and the procedure giving it back. Returns
+ * the procedure (the original leaves it in DX:AX). */
+NATIVE_FAR FarPointer madspack_set_work_buffer_native(FarPointer buffer, FarPointer release)
 {
-    set_data_word(MADSPACK_WORK_BUFFER, arg_far(0));
-    set_data_word(MADSPACK_WORK_BUFFER + 2, arg_far(1));
-    set_data_word(MADSPACK_WORK_BUFFER_RELEASE, arg_far(2));
-    set_data_word(MADSPACK_WORK_BUFFER_RELEASE + 2, arg_far(3));
-    AX = arg_far(2);
-    DX = arg_far(3);
+    set_data_word(MADSPACK_WORK_BUFFER, buffer.offset);
+    set_data_word(MADSPACK_WORK_BUFFER + 2, buffer.segment);
+    set_data_word(MADSPACK_WORK_BUFFER_RELEASE, release.offset);
+    set_data_word(MADSPACK_WORK_BUFFER_RELEASE + 2, release.segment);
+    return release;
 }
 
-LIFTED_FAR(madspack_release_work_buffer) /* void (void) */
+/* Returns what the original leaves in AX (the procedure's words or'ed, or what it returns). */
+NATIVE_FAR uint16_t madspack_release_work_buffer_native(void)
 {
     uint16_t offset = data_word(MADSPACK_WORK_BUFFER_RELEASE), segment = data_word(MADSPACK_WORK_BUFFER_RELEASE + 2);
     AX = (uint16_t)(segment | offset);
     if (!AX)
-        return;
+        return AX;
     uint16_t entry = SP;
     PUSH(BP);       /* (the original's frame) */
     PUSH(DI);
     call_stored_procedure(MADSPACK_WORK_BUFFER_RELEASE, 0, 0);
     SP = entry;
+    return AX;
 }
 
 /* A stored entry: the input copied to the output a buffer at a time while the input limit is
  * positive: 0, or 4 when a read came short. */
-LIFTED_FAR(madspack_copy_stored) /* int (void) */
+NATIVE_FAR uint16_t madspack_copy_stored_native(void)
 {
     uint16_t entry = SP;
     uint16_t count = (uint16_t)(entry - 4);    /* the original's [bp - 2] */
@@ -105,15 +102,14 @@ LIFTED_FAR(madspack_copy_stored) /* int (void) */
     SP = entry;
     SI = si;
     DI = di;
-    AX = failed;
+    return failed;
 }
 
 /* Moves the entry's data with the coder for its compression: AX 0 compressing, 1 decompressing
  * (DX: 0 to the output procedure, 1 to a file, 2 from memory), above: a stored copy. The coder's
  * result. */
-LIFTED_FAR(madspack_run_method) /* int (int method in AX, int target in DX) */
+NATIVE_FAR_REGISTERS(AX, DX) uint16_t madspack_run_method_native(uint16_t method, uint16_t target)
 {
-    uint16_t method = AX, target = DX;
     uint16_t entry = SP;
     uint16_t count = (uint16_t)(entry - 4);     /* the original's [bp - 2] */
     SP = (uint16_t)(entry - 8);
@@ -143,27 +139,24 @@ LIFTED_FAR(madspack_run_method) /* int (int method in AX, int target in DX) */
                                  data_word(input), data_word((uint16_t)(input + 2))};
         call_stored_procedure(procedure, 6, arguments);
     } else {
-        call_far_function(madspack_copy_stored, 0);
+        c_madspack_copy_stored();
     }
     SP = entry;
+    return AX;
 }
 
 /* fwrite for a far buffer, in pieces of at most 0xf000 bytes (the buffer argument advanced in
- * place): `count` items of `size` bytes (DX:AX) to the stream at BX. The items written. */
-LIFTED_FAR_POPPING(file_write_far_block, 8) /* long (long size in DX:AX, FILE *stream in BX, long count,
-                                               void far *buffer) */
+ * place, in the call's frame: no caller reads it again): `count` items of `size` bytes (its low
+ * and high words in AX and DX) to the stream at BX. The items written. */
+NATIVE_FAR_POPPING(AX, DX, BX) uint32_t file_write_far_block_native(uint16_t size_low, uint16_t size_high, uint16_t stream, uint32_t count, FarPointer buffer)
 {
     enum { FILE_FLAGS = 6, FILE_HANDLE = 7, FILE_BUFFERED = 4, ARG_BUFFER = 2, PIECE = 0xf000 };
-    uint32_t size = AX | (uint32_t)DX << 16;
-    uint16_t stream = BX;
-    if (!size) {
-        AX = 0;
-        lift_result_long = 1;
-        return;
-    }
+    uint32_t size = size_low | (uint32_t)size_high << 16;
+    (void)buffer;   /* (read from the frame, where it advances) */
+    if (!size)
+        return 0;
     if (!(data_byte((uint16_t)(stream + FILE_FLAGS)) & FILE_BUFFERED))
         c_crt_setbuf(stream, 0);
-    uint32_t count = arg_far(0) | (uint32_t)arg_far(1) << 16;
     uint32_t total = size;
     if (count != 1) {
         total = (uint32_t)c_crt_long_multiply((int32_t)size, (int32_t)count);
@@ -191,10 +184,7 @@ LIFTED_FAR_POPPING(file_write_far_block, 8) /* long (long size in DX:AX, FILE *s
         } while ((int32_t)requested < (int32_t)total);
     }
     SP = entry;
-    if (written == size) {
-        return_long(1);
-        return;
-    }
-    c_crt_long_divide((int32_t)written, (int32_t)size);
-    lift_result_long = 1;
+    if (written == size)
+        return 1;
+    return (uint32_t)c_crt_long_divide((int32_t)written, (int32_t)size);
 }

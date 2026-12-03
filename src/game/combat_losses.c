@@ -31,16 +31,16 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
         CALLF0(message_load);
         FarPointer message = far_pointer_result();
         if (!far_pointer_is_null(message)) {
-            CALLF(string_table_entry_far, data_word(LABEL_NOTHING));
+            c_string_table_entry_far(data_word(LABEL_NOTHING));
             FarPointer nothing = far_pointer_result();
             CALLF(message_add_element, message.offset, message.segment, nothing.offset, nothing.segment, 99);
             for (int16_t i = 0; i < count; i++) {
                 int16_t cargo = (int16_t)CALLF(unit_cargo_type, U16(loser), U16(i));
                 WB(SS, text, 0);
                 int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(loser), U16(i));
-                CALLF(text_append_number, text, SS, U16(amount));
-                CALLF(text_append_space, text);
-                CALLF(text_append_table_string, text, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
+                c_text_append_number(far_pointer(SS, text), amount);
+                c_text_append_space(text);
+                c_text_append_table_string(text, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
                 CALLF(message_add_element, message.offset, message.segment, text, SS, U16(i + 1));
             }
             choice = (int16_t)CALLF(message_run, message.offset, message.segment);

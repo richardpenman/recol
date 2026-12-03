@@ -71,10 +71,10 @@ LIFTED_FAR_UNCHECKED(report_labor_specialty_detail) /* void (int nation, int spe
     draw_table_string_centred(data_word(LABEL_LABOR_ADVISER_REPORT), 0, 0x140, 5, 0x90);
     set_local_word(TOP, tiny_font_height() + 6);
     text_clear(local_address(TEXT));
-    CF(text_append_open_parenthesis, local_address(TEXT));
+    c_text_append_open_parenthesis(local_address(TEXT));
     append_table_string(local_address(TEXT), job_expert_name((int16_t)specialty));
-    CF(text_append_close_parenthesis, local_address(TEXT));
-    CF(tiny_text_draw_centered, local_address(TEXT), SS, 0, 0x140, local_word(TOP), 0x91);
+    c_text_append_close_parenthesis(local_address(TEXT));
+    c_tiny_text_draw_centered(far_pointer(SS, local_address(TEXT)), 0, 0x140, local_word(TOP), 0x91);
     draw_specialty_icon(specialty, 2, 0x18);
     text_clear(local_address(TEXT));
     append_table_string(local_address(TEXT), job_expert_name((int16_t)specialty));
@@ -191,8 +191,7 @@ LIFTED_FAR_UNCHECKED(report_labor_advisor) /* void (int nation) */
             text_clear(local_address(TEXT));
             append_table_string(local_address(TEXT), job_expert_name((int16_t)s));
             FarPointer font = data_far_pointer(TINY_FONT);
-            AX = 0;
-            set_local_word(TEXT_WIDTH, call_far_function_popping(font_text_width, 4, local_address(TEXT), SS, font.offset, font.segment) - 1);
+            set_local_word(TEXT_WIDTH, c_font_text_width(0, far_pointer(SS, local_address(TEXT)), font) - 1);
             set_local_word(TEXT_Y, local_word(Y) + 1);
             draw_tiny(local_address(TEXT), (uint16_t)(DI + 0xc), local_word(TEXT_Y), 0x92);
             set_local_word(NUMBER_Y, tiny_font_height() + local_word(TEXT_Y) + 1);

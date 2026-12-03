@@ -10,10 +10,7 @@
  * the player cancelled. */
 static int16_t ask_amount(uint16_t section, int16_t amount)
 {
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = (uint16_t)amount;
-    uint16_t cancelled = call_far_function(message_show_number_input, 0);
+    uint16_t cancelled = c_message_show_number_input(section, GAME_TEXT_FILE, amount);
     if (cancelled)
         return -1;
     return (int16_t)c_clamp(data_word(MESSAGE_INPUT_NUMBER), cancelled, amount);
@@ -73,8 +70,8 @@ LIFTED_FAR_UNCHECKED(colony_load_cargo) /* int (int unit, int cargo, int load, i
             if (stock <= amount)
                 amount = stock;
             if (ask) {
-                call_far_function(message_set_table_string, 2, 0, cargo_name(cargo));
-                call_far_function(message_set_table_string, 2, 1, unit_type_name_of(unit));
+                c_message_set_table_string(0, cargo_name(cargo));
+                c_message_set_table_string(1, unit_type_name_of(unit));
                 set_message_int16(0, amount);
                 int16_t typed = ask_amount(LOAD_AMOUNT_SECTION, amount);
                 if (typed >= 0 && typed <= amount)
@@ -118,9 +115,9 @@ LIFTED_FAR_UNCHECKED(colony_unload_cargo) /* int (int unit, int cargo, int ask) 
         return;
     }
     if (arg_far(2)) {
-        call_far_function(message_set_table_string, 2, 0, cargo_name(cargo));
-        call_far_function(message_set_table_string, 2, 1, unit_type_name_of(unit));
-        call_far_function(message_set_string, 3, 2, (uint16_t)(selected_colony() + COLONY_NAME), DS);
+        c_message_set_table_string(0, cargo_name(cargo));
+        c_message_set_table_string(1, unit_type_name_of(unit));
+        c_message_set_string(2, far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
         set_message_int16(0, (int16_t)data_word(HOLD_AMOUNT));
         int16_t typed = ask_amount(UNLOAD_AMOUNT_SECTION, (int16_t)data_word(HOLD_AMOUNT));
         if (typed < 0) {
@@ -139,12 +136,12 @@ LIFTED_FAR_UNCHECKED(colony_unload_cargo) /* int (int unit, int cargo, int ask) 
     uint16_t record = selected_colony();
     int16_t stock = (int16_t)data_word((uint16_t)(record + COLONY_GOODS + 2 * cargo));
     if ((int16_t)(stock + data_word(HOLD_AMOUNT)) > capacity && cargo != FOOD && data_word(COLONY_SCREEN_OPEN)) {
-        call_far_function(message_set_string, 3, 0, (uint16_t)(record + COLONY_NAME), DS);
-        call_far_function(message_set_table_string, 2, 1, cargo_name(cargo));
+        c_message_set_string(0, far_pointer(DS, (uint16_t)(record + COLONY_NAME)));
+        c_message_set_table_string(1, cargo_name(cargo));
         set_message_int16(0, (int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo)));
         set_message_int16(1, capacity);
         set_message_int16(2, (int16_t)data_word(HOLD_AMOUNT));
-        if (call_far_function(message_show_with_advisor, 2, WAREHOUSE_FULL_SECTION, 5) != 2) {
+        if (c_message_show_with_advisor(WAREHOUSE_FULL_SECTION, 5) != 2) {
             AX = 1;
             return;
         }
@@ -184,9 +181,9 @@ LIFTED_FAR_UNCHECKED(colony_screen_transfer_goods_amount) /* int (int from, int 
         amount = (int16_t)call_far_function(unit_cargo_amount, 2, (uint16_t)from, (uint16_t)hold);
     if (ask) {
         cargo = (int16_t)call_far_function(unit_cargo_type, 2, (uint16_t)from, (uint16_t)hold);
-        call_far_function(message_set_table_string, 2, 0, cargo_name(cargo));
-        call_far_function(message_set_table_string, 2, 1, unit_type_name_of(from));
-        call_far_function(message_set_table_string, 2, 2, unit_type_name_of(to));
+        c_message_set_table_string(0, cargo_name(cargo));
+        c_message_set_table_string(1, unit_type_name_of(from));
+        c_message_set_table_string(2, unit_type_name_of(to));
         set_message_int16(0, amount);
         int16_t typed = ask_amount(TRANSFER_AMOUNT_SECTION, amount);
         if (typed < 0)

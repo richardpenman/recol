@@ -63,7 +63,7 @@ LIFTED_FAR(screen_clear) /* void (void) */
 
 static uint16_t read_mouse(void)
 {
-    uint16_t buttons = call_far_function(mouse_state, 2, MOUSE_X, MOUSE_Y);
+    uint16_t buttons = c_mouse_state(MOUSE_X, MOUSE_Y);
     set_data_word(MOUSE_BUTTONS, buttons);
     return buttons;
 }
@@ -86,9 +86,9 @@ LIFTED_FAR(mouse_poll) /* void (void) */
     set_data_word(MOUSE_PREVIOUS_X, data_word(MOUSE_X));
     set_data_word(MOUSE_PREVIOUS_Y, data_word(MOUSE_Y));
     uint16_t buttons = read_mouse();
-    uint16_t time = call_far_function(clock_ticks, 0);
-    set_data_word(MOUSE_POLL_TIME, time);
-    set_data_word(MOUSE_POLL_TIME + 2, DX);
+    uint32_t time = c_clock_ticks();
+    set_data_word(MOUSE_POLL_TIME, (uint16_t)time);
+    set_data_word(MOUSE_POLL_TIME + 2, (uint16_t)(time >> 16));
     int released = data_word(MOUSE_HELD) && !buttons;
     int pressed = buttons && !data_word(MOUSE_PREVIOUS_BUTTONS);
     set_data_word(MOUSE_RELEASED, (uint16_t)released);
@@ -113,8 +113,8 @@ LIFTED_FAR_UNCHECKED(wait_for_next_tick) /* void (int wait in DX) */
     if (DX)
         for (;;) {
             IRQ_POLL();     /* let the timer interrupt run, as the recompiled loops do */
-            uint16_t low = call_far_function(clock_ticks, 0);
-            if (low != data_word(MOUSE_POLL_TIME) || DX != data_word(MOUSE_POLL_TIME + 2))
+            uint32_t now = c_clock_ticks();
+            if ((uint16_t)now != data_word(MOUSE_POLL_TIME) || (uint16_t)(now >> 16) != data_word(MOUSE_POLL_TIME + 2))
                 break;
         }
     return_nothing();
@@ -126,8 +126,7 @@ LIFTED_FAR_UNCHECKED(wait_for_key_or_click) /* int (void) */
 {
     int waiting = 1;
     uint16_t key = 0;
-    uint16_t start_low = call_far_function(clock_ticks, 0), start_high = DX;
-    uint32_t start = start_low | (uint32_t)start_high << 16;
+    uint32_t start = c_clock_ticks();
     call_far_function(mouse_reset_events, 0);
     while (waiting) {
         IRQ_POLL();
@@ -144,8 +143,7 @@ LIFTED_FAR_UNCHECKED(wait_for_key_or_click) /* int (void) */
         DX = (uint16_t)waiting;
         call_far_function(wait_for_next_tick, 0);
         if (data_word(WAIT_TIMES_OUT)) {
-            uint16_t low = call_far_function(clock_ticks, 0);
-            if ((int32_t)(low | (uint32_t)DX << 16) >= (int32_t)(start + WAIT_TICKS))
+            if ((int32_t)c_clock_ticks() >= (int32_t)(start + WAIT_TICKS))
                 waiting = 0;
         }
     }

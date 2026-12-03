@@ -36,7 +36,7 @@ static int next_to_own_colony(int16_t x, int16_t y, int16_t nation)
 }
 static void set_unit_type_string(int16_t unit)
 {
-    CALLF(message_set_table_string, 0, unit_type_name(unit_type_of(unit)));
+    c_message_set_table_string(0, unit_type_name(unit_type_of(unit)));
 }
 
 /* The cargo a special resource makes (a hint of what the site's colony will make), or -1. */
@@ -86,7 +86,7 @@ static int colony_site_hint(int16_t x, int16_t y)
         good++;
     if (cargo < 0 || good < 5)
         return 0;
-    CALLF(message_set_table_string, 0, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
+    c_message_set_table_string(0, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
     show_with_advisor(TUTORIAL3_SECTION, 3);
     or_byte(HEADER_TUTORIAL_SHOWN_3, SHOWN_COLONY_SITE);
     return 1;
@@ -149,7 +149,7 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
         unit_byte(unit, UNIT_CARGO_COUNT) == 0 && S16(data_word((uint16_t)(unit_record(unit) + UNIT_PREVIOUS_ON_TILE))) < 0 &&
         S16(data_word((uint16_t)(unit_record(unit) + UNIT_NEXT_ON_TILE))) < 0) {
         set_unit_type_string(unit);
-        CALLF(message_set_table_string, 1, data_word((uint16_t)(HOME_PORT_NAMES + nation * 2)));
+        c_message_set_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + nation * 2)));
         show_with_advisor(TUTORIAL11_SECTION, 0);
         or_byte(HEADER_TUTORIAL_SHOWN_2, SHOWN_SHIP_HOME);
         goto done;
@@ -169,7 +169,7 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
     if (turn < 40 && !given(HEADER_TUTORIAL_SHOWN, SHOWN_COLONIST_IN_COLONY) && type == COLONIST) {
         int16_t colony = colony_on(x, y);
         if (colony >= 0) {
-            CALLF(message_set_string, 0, U16(COLONIES + colony * COLONY_SIZE + COLONY_NAME), DS);
+            c_message_set_string(0, far_pointer(DS, U16(COLONIES + colony * COLONY_SIZE + COLONY_NAME)));
             show_with_advisor(TUTORIAL15_SECTION, 5);
             or_byte(HEADER_TUTORIAL_SHOWN, SHOWN_COLONIST_IN_COLONY);
             goto done;
@@ -185,7 +185,7 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
                 met = 1;
         if (met) {
             int16_t shown = (int8_t)specialty == NO_SPECIALTY ? FREE_COLONIST : (int8_t)specialty;
-            CALLF(message_set_table_string, 0, data_word((uint16_t)(JOBS + shown * JOB_SIZE + JOB_NAME)));
+            c_message_set_table_string(0, data_word((uint16_t)(JOBS + shown * JOB_SIZE + JOB_NAME)));
             show_with_advisor(TUTORIAL8_SECTION, 5);
             or_byte(HEADER_TUTORIAL_SHOWN_2, SHOWN_LEARN);
             goto done;

@@ -11,6 +11,7 @@
  * the original start-up. */
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 #include "dos/machine.h"
 
 enum {
@@ -69,9 +70,7 @@ static void call_library_near(uint16_t offset, uint16_t from)
 /* The exit's tables of far procedures (SI to DI), through crt_call_far_pointer_table. */
 static void call_table(uint16_t start, uint16_t end)
 {
-    SI = start;
-    DI = end;
-    call_near_function(crt_call_far_pointer_table, 0);
+    c_crt_call_far_pointer_table(start, end);
 }
 
 /* ---- the run-time errors ---- */
@@ -291,13 +290,8 @@ LIFTED_FAR(crt_setenvp) /* void (void) */
     }
     ES = env;
     count++;    /* (with the null pointer) */
-    AX = (uint16_t)((bytes + 1) & ~1u);
-    CX = NO_ROOM_FOR_ENVIRONMENT;
-    call_near_function(crt_malloc_or_exit, 0);
-    uint16_t strings = AX;
-    AX = (uint16_t)(count * 2);
-    call_near_function(crt_malloc_or_exit, 0);
-    uint16_t array = AX;
+    uint16_t strings = c_crt_malloc_or_exit((uint16_t)((bytes + 1) & ~1u), NO_ROOM_FOR_ENVIRONMENT);
+    uint16_t array = c_crt_malloc_or_exit((uint16_t)(count * 2), NO_ROOM_FOR_ENVIRONMENT);
     set_data_word(CRT_ENVIRON, array);
     uint16_t from = 0, to = strings, slot = array;
     for (uint16_t left = (uint16_t)(count - 1); left; left--) {

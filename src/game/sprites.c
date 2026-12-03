@@ -152,7 +152,7 @@ LIFTED_FAR(font_load) /* Font far *(char *name in BX) */
     if (block && !font)
         call_far_function_popping(memory_free, 2, (uint16_t)block, (uint16_t)(block >> 16));
     if (RW(SS, (uint16_t)(record + MADSPACK_RECORD_OPEN)))
-        call_far_function_popping(madspack_close, 2, record, SS);
+        c_madspack_close(far_pointer(SS, record));
     SP = entry;
     return_long(font);
 }
@@ -280,8 +280,7 @@ static void sprite_sheet_load_body(void)
     set_far_word(sheet, 0x2a, local_word(SHEET_LONG - 2));
     for (int i = 0; i < 16; i++)
         set_far_word(sheet, (uint16_t)(8 + 2 * i), local_word((uint16_t)(SHEET_WORDS - 2 * i)));
-    call_far_function_popping(far_pointer_normalize, 2, (uint16_t)(sprites_size + sheet.offset), sheet.segment);
-    FarPointer pixels = far_pointer_result(), next = pixels;
+    FarPointer pixels = c_far_pointer_normalize(far_pointer(sheet.segment, (uint16_t)(sprites_size + sheet.offset))), next = pixels;
     for (int16_t i = 0; (int16_t)far_word(sheet, 4) > i; i++) {
         FarPointer record = far_pointer_add(index, (uint16_t)(i * SHEET_SPRITE_RECORD));
         uint16_t sprite = (uint16_t)(SHEET_SPRITES + i * SHEET_SPRITE_SIZE);
@@ -292,8 +291,7 @@ static void sprite_sheet_load_body(void)
         if (pixels_too) {
             set_far_word(sheet, sprite, next.offset);
             set_far_word(sheet, (uint16_t)(sprite + 2), next.segment);
-            call_far_function_popping(far_pointer_normalize, 2, (uint16_t)(next.offset + far_word(record, 4)), next.segment);
-            next = far_pointer_result();
+            next = c_far_pointer_normalize(far_pointer(next.segment, (uint16_t)(next.offset + far_word(record, 4))));
         } else {
             set_far_word(sheet, sprite, 0);
             set_far_word(sheet, (uint16_t)(sprite + 2), 0);
@@ -305,7 +303,7 @@ static void sprite_sheet_load_body(void)
     hd_sheet_loaded(LIN(sheet.segment, sheet.offset), (const char *)&mem[LIN(SS, short_name)]);
 done:
     if (local_word(SHEET_RECORD))
-        call_far_function_popping(madspack_close, 2, (uint16_t)(BP - SHEET_RECORD), SS);
+        c_madspack_close(far_pointer(SS, (uint16_t)(BP - SHEET_RECORD)));
     if (!far_pointer_is_null(index))
         call_far_function_popping(memory_free, 2, index.offset, index.segment);
     if (!far_pointer_is_null(sheet) &&
@@ -361,7 +359,7 @@ static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette
     uint16_t size = (uint16_t)(BP - PICTURE_HEIGHT);
     SI = 1;
     c_crt_strcpy(name, RW(SS, (uint16_t)(BP + 6)));
-    call_far_function_popping(file_name_add_default_extension, 4, extension, DS, name, SS);
+    c_file_name_add_default_extension(far_pointer(DS, extension), far_pointer(SS, name));
     AX = 0;
     BX = mode;
     if (call_far_function_popping(madspack_open, 4, name, SS, record, SS))
@@ -398,7 +396,7 @@ static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette
         if (!(AX | DX))
             return SI;
     }
-    call_far_function_popping(madspack_close, 2, record, SS);
+    c_madspack_close(far_pointer(SS, record));
     SI = 0;
     return SI;
 }

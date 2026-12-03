@@ -87,8 +87,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_population) /* void (void) */
             set_data_word(COLONY_SCREEN_DRAG_ARMED, 0);
     }
     if (data_word(MOUSE_PREVIOUS_BUTTONS) && !data_word(MOUSE_RIGHT_PRESS) && data_word(COLONY_SCREEN_DRAG_ARMED)) {
-        call_far_function(clock_ticks, 0);
-        int32_t now = (int32_t)((uint32_t)DX << 16 | AX);
+        int32_t now = (int32_t)c_clock_ticks();
         int32_t due = (int32_t)((uint32_t)data_word((uint16_t)(COLONY_SCREEN_DRAG_TIME + 2)) << 16 |
                                 data_word(COLONY_SCREEN_DRAG_TIME));
         if (now >= due)
@@ -442,7 +441,7 @@ static void free_message(FarPointer *message)
 static int16_t run_unit_menu(int16_t unit, uint16_t text, uint16_t section, uint16_t options, int16_t lines,
                              int (*shown)(int16_t unit, int16_t line), FarPointer *message)
 {
-    call_far_function(message_set_string, 3, 1, text, SS);
+    c_message_set_string(1, far_pointer(SS, text));
     AX = section;
     BX = GAME_TEXT_FILE;
     DX = 0;
@@ -470,8 +469,7 @@ static int16_t run_unit_menu(int16_t unit, uint16_t text, uint16_t section, uint
 static void set_menu_title(int16_t unit)
 {
     uint8_t type = data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE));
-    call_far_function(message_set_table_string, 2, 0,
-                      data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+    c_message_set_table_string(0, data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
 }
 
 static uint8_t unit_orders(int16_t unit) { return data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_ORDERS)); }
@@ -506,10 +504,10 @@ LIFTED_FAR_UNCHECKED(colony_screen_ship_options) /* void (void) */
         set_far_byte(far_pointer(SS, text), 0, 0);
         if (data_byte((uint16_t)(record + UNIT_TYPE)) == TREASURE) {
             uint32_t value = (uint32_t)data_byte((uint16_t)(record + UNIT_TOOLS)) * 100;
-            call_far_function(text_append_space, 1, text);
-            call_far_function(text_append_open_parenthesis, 1, text);
-            call_far_function(text_append_gold, 4, text, SS, (uint16_t)value, (uint16_t)(value >> 16));
-            call_far_function(text_append_close_parenthesis, 1, text);
+            c_text_append_space(text);
+            c_text_append_open_parenthesis(text);
+            c_text_append_gold(far_pointer(SS, text), ((uint32_t)(uint16_t)((uint16_t)(value >> 16)) << 16 | (uint16_t)((uint16_t)value)));
+            c_text_append_close_parenthesis(text);
         }
         switch (run_unit_menu(ship, text, COLONY_UNIT_SECTION, SHIP_OPTIONS_SECTION, 6, ship_option_shown, &message)) {
         case 1:
@@ -565,11 +563,10 @@ LIFTED_FAR_UNCHECKED(colony_screen_unit_options) /* void (void) */
         if (call_far_function(unit_can_join_colony, 1, (uint16_t)unit) &&
             (int8_t)data_byte((uint16_t)(record + UNIT_SPECIALTY)) != NO_SPECIALTY) {
             int8_t specialty = (int8_t)data_byte((uint16_t)(record + UNIT_SPECIALTY));
-            call_far_function(text_append_space, 1, text);
-            call_far_function(text_append_open_parenthesis, 1, text);
-            call_far_function(text_append_table_string, 2, text,
-                              data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_EXPERT_NAME)));
-            call_far_function(text_append_close_parenthesis, 1, text);
+            c_text_append_space(text);
+            c_text_append_open_parenthesis(text);
+            c_text_append_table_string(text, data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_EXPERT_NAME)));
+            c_text_append_close_parenthesis(text);
         }
         switch (run_unit_menu(unit, text, COLONY_UNIT_SECTION_2, UNIT_OPTIONS_SECTION, 5, unit_option_shown, &message)) {
         case 1:
@@ -593,8 +590,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_unit_options) /* void (void) */
 /* After a press, held long enough: the colonist is picked up. */
 static int drag_due(void)
 {
-    call_far_function(clock_ticks, 0);
-    int32_t now = (int32_t)((uint32_t)DX << 16 | AX);
+    int32_t now = (int32_t)c_clock_ticks();
     int32_t due = (int32_t)((uint32_t)data_word((uint16_t)(COLONY_SCREEN_DRAG_TIME + 2)) << 16 |
                             data_word(COLONY_SCREEN_DRAG_TIME));
     return now >= due;
@@ -823,16 +819,14 @@ LIFTED_FAR_UNCHECKED(colony_screen_custom_house_dialog) /* void (void) */
     FarPointer message = far_pointer(DX, AX);
     if (message.segment | message.offset) {
         for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++) {
-            call_far_function(string_table_entry_far, 1, data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
-            call_far_function(message_add_element, 5, message.offset, message.segment, AX, DX, (uint16_t)(cargo + 1));
-            DX = call_far_function(selected_colony_exports, 1, (uint16_t)cargo);
-            AX = (uint16_t)(cargo + 1);
-            call_far_function(message_set_flag, 0);
+            FarPointer string_entry = c_string_table_entry_far(data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
+            call_far_function(message_add_element, 5, message.offset, message.segment, string_entry.offset, string_entry.segment, (uint16_t)(cargo + 1));
+            uint16_t exported = call_far_function(selected_colony_exports, 1, (uint16_t)cargo);
+            c_message_set_flag((uint16_t)(cargo + 1), exported);
         }
         call_far_function(message_run, 2, message.offset, message.segment);
         for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++) {
-            AX = (uint16_t)(cargo + 1);
-            uint16_t on = call_far_function(message_flag, 0);
+            uint16_t on = c_message_flag((uint16_t)(cargo + 1));
             call_far_function(selected_colony_set_export, 2, (uint16_t)cargo, on);
         }
     }
@@ -865,14 +859,13 @@ LIFTED_FAR(colony_screen_describe_building) /* void (int building, int x, int y,
     uint16_t text = stack_reserve(0x50);
     set_far_byte(far_pointer(SS, text), 0, 0);
     if (building < 0) {
-        call_far_function(text_append_table_string, 2, text, data_word(LABEL_EMPTY_LOT));
+        c_text_append_table_string(text, data_word(LABEL_EMPTY_LOT));
     } else {
         if (call_far_function(current_colony_has_building, 1, (uint16_t)building))
-            call_far_function(text_append_table_string, 2, text,
-                              data_word((uint16_t)(BUILDINGS + building * BUILDING_SIZE + BUILDING_NAME)));
+            c_text_append_table_string(text, data_word((uint16_t)(BUILDINGS + building * BUILDING_SIZE + BUILDING_NAME)));
         if (layout == 3) {
-            call_far_function(text_append_space, 1, text);
-            call_far_function(text_append_table_string, 2, text, data_word(LABEL_BUILDING_LOT));
+            c_text_append_space(text);
+            c_text_append_table_string(text, data_word(LABEL_BUILDING_LOT));
         }
     }
     int16_t width = (int16_t)(tiny_text_width_of(text) - 1 + 2);
@@ -892,13 +885,13 @@ LIFTED_FAR(colony_screen_describe_goods) /* void (int cargo) */
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x50);
     set_far_byte(far_pointer(SS, text), 0, 0);
-    call_far_function(text_append_table_string, 2, text, data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
-    call_far_function(text_append_space, 1, text);
-    call_far_function(text_append_open_parenthesis, 1, text);
-    call_far_function(text_append_number, 3, text, SS, data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo)));
-    call_far_function(text_append_space, 1, text);
-    call_far_function(text_append_table_string, 2, text, data_word(LABEL_GOODS_UNITS));
-    call_far_function(text_append_close_parenthesis, 1, text);
+    c_text_append_table_string(text, data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
+    c_text_append_space(text);
+    c_text_append_open_parenthesis(text);
+    c_text_append_number(far_pointer(SS, text), data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo)));
+    c_text_append_space(text);
+    c_text_append_table_string(text, data_word(LABEL_GOODS_UNITS));
+    c_text_append_close_parenthesis(text);
     int16_t centre = (int16_t)(cargo * 0x13 + 0xa);
     int16_t width = (int16_t)(tiny_text_width_of(text) - 1 + 2);
     int16_t x = (int16_t)c_clamp((uint16_t)(centre - (width >> 1)), 0, (uint16_t)(0x131 - width));
@@ -928,23 +921,23 @@ LIFTED_FAR(colony_screen_describe_tile) /* void (int tile) */
     int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + x - 2);
     int16_t type = (int16_t)c_map_terrain_type(map_x, map_y);
     if (type == TERRAIN_OCEAN && (uint8_t)c_map_region(map_x, map_y) != 1)
-        call_far_function(text_append_table_string, 2, text, data_word(LABEL_LAKE));
+        c_text_append_table_string(text, data_word(LABEL_LAKE));
     else
-        call_far_function(text_append_terrain_name, 2, text, (uint16_t)type);
+        c_text_append_terrain_name(text, type);
     if (c_map_terrain(map_x, map_y) & TERRAIN_RIVER) {
         c_crt_strcat(text, DESCRIPTION_SEPARATOR_RIVER);
         int major = (c_map_terrain(map_x, map_y) & TERRAIN_MAJOR_RIVER) != 0;
-        call_far_function(text_append_table_string, 2, text, data_word(major ? OTHER_NAMES + 4 : OTHER_NAMES + 6));
+        c_text_append_table_string(text, data_word(major ? OTHER_NAMES + 4 : OTHER_NAMES + 6));
     }
     /* (the original compares the map position, not the tile, with 2, 2) */
     if ((c_map_flags(map_x, map_y) & (TILE_ROAD | TILE_HAS_SETTLEMENT)) ||
         (map_x == 2 && map_y == 2)) {
         c_crt_strcat(text, DESCRIPTION_SEPARATOR_ROAD);
-        call_far_function(text_append_table_string, 2, text, data_word(LABEL_ROAD));
+        c_text_append_table_string(text, data_word(LABEL_ROAD));
     }
     if (c_map_flags(map_x, map_y) & TILE_PLOWED) {
         c_crt_strcat(text, DESCRIPTION_SEPARATOR_PLOWED);
-        call_far_function(text_append_table_string, 2, text, data_word(LABEL_PLOWED));
+        c_text_append_table_string(text, data_word(LABEL_PLOWED));
     }
     int16_t pixel_y = (int16_t)(y * 0x18 + 8);
     int16_t width = (int16_t)(tiny_text_width_of(text) - 1 + 2);

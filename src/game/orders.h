@@ -13,8 +13,7 @@ static inline int tutorial_on(void) { return data_byte(HEADER_FLAGS) & HEADER_FL
 
 static inline int16_t show_game_text(uint16_t section)
 {
-    BX = section;
-    return (int16_t)CALLF0(message_show_game_text);
+    return (int16_t)c_message_show_game_text(section);
 }
 static inline void redraw_map_view(void) { CALLF(map_view_redraw, 1); }
 static inline int16_t colony_on(int16_t x, int16_t y) { return (int16_t)CALLF(colony_at, U16(x), U16(y)); }

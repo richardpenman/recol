@@ -44,8 +44,7 @@ static void madspack_open_body(void)
     uint16_t reading = c_crt_strchr(lower, 'r') != 0;
     set_far_byte(file, MADSPACK_IN_MEMORY, 0);
     set_far_word(file, MADSPACK_UNKNOWN_08, 0xffff);
-    BX = local_word(MODE);
-    uint16_t stream = call_far_function_popping(game_file_open, 2, name.offset, name.segment);
+    uint16_t stream = c_game_file_open(local_word(MODE), name);
     set_far_word(file, MADSPACK_FILE, stream);
     if (stream) {
         set_far_word(file, MADSPACK_NEXT_ENTRY, 0);
@@ -54,20 +53,13 @@ static void madspack_open_body(void)
         if (reading) {
             uint16_t position = (uint16_t)(BP - POSITION);
             c_crt_fgetpos(stream, position);
-            AX = MADSPACK_HEADER_FIRST_BYTES;
-            DX = 0;
-            BX = stream;
-            call_far_function_popping(file_read_far_block, 4, 1, 0, (uint16_t)(file.offset + MADSPACK_HEADER),
-                                      file.segment);
-            ok = (DX | AX) != 0 &&
+            ok = c_file_read_far_block(MADSPACK_HEADER_FIRST_BYTES, 0, stream, 1,
+                                       far_pointer(file.segment, (uint16_t)(file.offset + MADSPACK_HEADER))) != 0 &&
                  c_crt_far_strncmp(far_pointer(file.segment, (uint16_t)(file.offset + MADSPACK_HEADER)), far_pointer(DS, MADSPACK_SIGNATURE), MADSPACK_SIGNATURE_LENGTH) == 0;
             if (ok) {
-                AX = (uint16_t)(far_word(file, MADSPACK_ENTRY_COUNT) * MADSPACK_ENTRY_RECORD);
-                DX = 0;
-                BX = far_word(file, MADSPACK_FILE);
-                call_far_function_popping(file_read_far_block, 4, 1, 0, (uint16_t)(file.offset + MADSPACK_ENTRIES),
-                                          file.segment);
-                ok = (DX | AX) != 0;
+                ok = c_file_read_far_block((uint16_t)(far_word(file, MADSPACK_ENTRY_COUNT) * MADSPACK_ENTRY_RECORD), 0,
+                                           far_word(file, MADSPACK_FILE), 1,
+                                           far_pointer(file.segment, (uint16_t)(file.offset + MADSPACK_ENTRIES))) != 0;
             }
             if (ok) {
                 uint32_t at = RW(SS, position) | (uint32_t)RW(SS, (uint16_t)(position + 2)) << 16;
@@ -89,12 +81,8 @@ static void madspack_open_body(void)
             c_crt_far_strcpy(far_pointer(file.segment, (uint16_t)(file.offset + MADSPACK_HEADER)), far_pointer(DS, MADSPACK_NEW_SIGNATURE));
             WW(SS, (uint16_t)(BP - NAME_COPY), (uint16_t)(file.offset + MADSPACK_HEADER));
             WW(SS, (uint16_t)(BP - NAME_COPY + 2), file.segment);
-            AX = MADSPACK_HEADER_SIZE;
-            DX = 0;
-            BX = far_word(file, MADSPACK_FILE);
-            call_far_function_popping(file_write_far_block, 4, 1, 0, (uint16_t)(file.offset + MADSPACK_HEADER),
-                                      file.segment);
-            ok = (DX | AX) != 0;
+            ok = c_file_write_far_block(MADSPACK_HEADER_SIZE, 0, far_word(file, MADSPACK_FILE), 1,
+                                        far_pointer(file.segment, (uint16_t)(file.offset + MADSPACK_HEADER))) != 0;
             if (ok)
                 set_far_long(file, MADSPACK_TOTAL_SIZE, 0);
         }
@@ -223,18 +211,14 @@ static void madspack_transfer_body(void)
         set_data_long(MADSPACK_BUFFER, data_unsigned_long(MADSPACK_WORK_BUFFER));
     if (moved) {
         if (method == 1 && to_file == 0) {
-            AX = (uint16_t)method;
-            DX = target;
-            uint16_t error = call_far_function(madspack_run_method, 0);
+            uint16_t error = c_madspack_run_method(method, target);
             if (error) {
                 set_data_long(result, 0);
                 report_error(MADSPACK_ERROR_CODER_FAILED, error, (uint16_t)(method * 1000 + target));
             }
         } else {
             while ((int32_t)data_unsigned_long(limit_left) > 0) {
-                AX = (uint16_t)method;
-                DX = 0;
-                if (call_far_function(madspack_run_method, 0)) {
+                if (c_madspack_run_method((uint16_t)method, 0)) {
                     set_data_long(result, 0);
                     report_error(MADSPACK_ERROR_CODER_FAILED, to_file, (uint16_t)method);
                     break;
@@ -247,7 +231,7 @@ static void madspack_transfer_body(void)
             call_far_function_popping(memory_free, 2, data_word(MADSPACK_BUFFER),
                                       data_word(MADSPACK_BUFFER + 2));
     } else
-        call_far_function(madspack_release_work_buffer, 0);
+        c_madspack_release_work_buffer();
     AX = data_word(result);
     DX = data_word((uint16_t)(result + 2));
 }
@@ -312,11 +296,8 @@ static void madspack_read_body(void)
             call_far_function(memory_allocate, 0);
             packed = far_pointer_result();
             if (!far_pointer_is_null(packed)) {
-                AX = (uint16_t)packed_size;
-                DX = (uint16_t)(packed_size >> 16);
-                BX = far_word(file, MADSPACK_FILE);
-                call_far_function_popping(file_read_far_block, 4, 1, 0, packed.offset, packed.segment);
-                if (!(DX | AX))
+                if (!c_file_read_far_block((uint16_t)packed_size, (uint16_t)(packed_size >> 16), far_word(file, MADSPACK_FILE), 1,
+                                           packed))
                     goto finish;
                 AX = method;
                 DX = 0;

@@ -141,7 +141,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, !fortify_asks()) /* void (void) *
     if (!unit_is_ship(unit))
         other = treaty_neighbour(nation, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
     if (other >= 0) {
-        CALLF(message_set_table_string, 0, c_nation_people_name(other));
+        c_message_set_table_string(0, c_nation_people_name(other));
         if (show_with_advisor(HAVE_TREATY_SECTION, 1) != 2) {
             frame_leave();
             result_none();
@@ -228,13 +228,13 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
         return 1;
     if (plow && !(terrain >= TERRAIN_FIRST_FORESTED && terrain < TERRAIN_ARCTIC))
         return 1;
-    CALLF(message_set_table_string, 0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
+    c_message_set_table_string(0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
     /* (plowing asks the price of the village selected, a road that of the village found: the same) */
     int16_t price = S16(CALLF(village_land_price, plow ? data_word(SELECTED_VILLAGE) : U16(village),
                               data_word(PLAYING_NATION), U16(x), U16(y)));
     if (price <= 0)
         return 1;
-    CALLF(message_set_number, 1, U16(price), 0);
+    c_message_set_number(1, U16(price));
     FarPointer message = load_game_message(plow ? INDIAN_FOREST_SECTION : INDIAN_ROAD_SECTION);
     set_local_word(6, message.offset);
     set_local_word(4, message.segment);
@@ -263,8 +263,7 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
             c_nation_spend_gold(data_word(PLAYING_NATION), U16(price));
             c_map_set_flags(x, y, TILE_WORKED, 1);
         }
-        CALLF(message_show_with_tribe_leader, plow ? LAND_BRIBE_SECTION : LAND_BRIBE_SECTION_2,
-              data_word(SELECTED_TRIBE));
+        c_message_show_with_tribe_leader(plow ? LAND_BRIBE_SECTION : LAND_BRIBE_SECTION_2, data_word(SELECTED_TRIBE));
     }
     return 1;
 }
@@ -367,7 +366,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_colony, joins_colony()) /* void (voi
         goto done;
     }
     if (S16(CALLF(colony_find_nearest, U16(x), U16(y), 0xffff, 0xffff)) >= 0 && data_word(NEAREST_DISTANCE) == 1) {
-        CALLF(message_set_string, 0, U16(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME), DS);
+        c_message_set_string(0, far_pointer(DS, U16(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME)));
         show_with_advisor(TOO_NEAR_SECTION, 5);
         goto done;
     }

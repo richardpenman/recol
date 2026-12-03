@@ -85,7 +85,7 @@ LIFTED_FAR(command_line_option) /* void (char **cursor, char *program) */
             c_crt_strcpy(GAME_FOLDER, data_word(cursor));
             skip_argument_past(cursor, 0);
         } else {
-            call_far_function_popping(file_path_directory, 4, program, DS, GAME_FOLDER, DS);
+            c_file_path_directory(far_pointer(DS, program), far_pointer(DS, GAME_FOLDER));
         }
         set_data_word(GAME_FOLDER_SET, 1);
         break;
