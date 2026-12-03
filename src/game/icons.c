@@ -336,13 +336,11 @@ NATIVE_FAR_REGISTERS(AX, DX, BX) uint16_t unit_stack_display_icon_native(uint16_
 {
     int16_t shown = -1;
     if (ships_first) {
-        AX = unit;  /* (unit_first_on_tile takes the unit in AX) */
-        for (int16_t other = (int16_t)call_far_function(unit_first_on_tile, 0); other >= 0;) {
+        for (int16_t other = (int16_t)c_unit_first_on_tile(unit); other >= 0;) {
             uint8_t type = data_byte((uint16_t)(UNITS + other * UNIT_SIZE + UNIT_TYPE));
             if (type >= CARAVEL && type <= MAN_O_WAR)
                 shown = other;
-            AX = U16(other);
-            other = (int16_t)call_far_function(unit_next_on_tile, 0);
+            other = (int16_t)c_unit_next_on_tile(other);
             if (shown >= 0)
                 break;
         }
@@ -434,9 +432,7 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
     uint16_t icon = c_unit_stack_display_icon(unit, flags & UNIT_DRAW_SHIPS_FIRST, local_address(SHOWN));
     int stacked = 0;
     if (flags & UNIT_DRAW_STACKED) {
-        AX = unit;
-        AX = call_far_function(unit_first_on_tile, 0);
-        stacked = (int16_t)call_far_function(unit_next_on_tile, 0) >= 0;
+        stacked = c_unit_next_on_tile(c_unit_first_on_tile(unit)) >= 0;
     }
     uint16_t record = (uint16_t)(UNITS + local_word(SHOWN) * UNIT_SIZE);
     uint8_t type = data_byte((uint16_t)(record + UNIT_TYPE));

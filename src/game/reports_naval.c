@@ -68,8 +68,8 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
         set_local_word(COLUMN, local_word(X) + 0x56);
         set_local_word(TILE_X, local_word(X) + 0x56);
         for (set_local_word(HOLD, 0); local_int(HOLD) < data_byte(unit_field(local_int(UNIT), UNIT_CARGO_COUNT)); local_word_add(HOLD, 1)) {
-            set_local_word(CARGO, CF(unit_cargo_type, local_word(UNIT), local_word(HOLD)));
-            set_local_word(AMOUNT, CF(unit_cargo_amount, local_word(UNIT), local_word(HOLD)));
+            set_local_word(CARGO, c_unit_cargo_type(local_word(UNIT), local_word(HOLD)));
+            set_local_word(AMOUNT, c_unit_cargo_amount(local_word(UNIT), local_word(HOLD)));
             set_local_word(ICONS, local_int(AMOUNT) < 0x64 ? 0x27 : 0x17);
             draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(local_word(ICONS) + local_word(CARGO)), local_int(TILE_X), local_int(TEXT_Y));
             local_word_add(TILE_X, 0xc);

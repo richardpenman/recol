@@ -333,15 +333,15 @@ LIFTED_FAR(trade_route_delete_stop) /* void (int stop) */
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) != (uint8_t)playing_nation() || !has_cargo_holds(unit))
             continue;
-        if (CALLF(unit_trade_route, U16(unit)) != data_word(SELECTED_TRADE_ROUTE_INDEX))
+        if (c_unit_trade_route(unit) != data_word(SELECTED_TRADE_ROUTE_INDEX))
             continue;
-        int16_t next = (int16_t)CALLF(unit_trade_route_stop, U16(unit));
+        int16_t next = (int16_t)c_unit_trade_route_stop(unit);
         if (next < stop)
             continue;
         next--;
         if (next < 0)
             next = 0;
-        CALLF(unit_set_trade_route_stop, U16(unit), U16(next));
+        c_unit_set_trade_route_stop(unit, next);
     }
     FarPointer route = selected_route();
     for (int16_t i = stop; i < route_stop_count() - 1; i++)
@@ -371,14 +371,14 @@ LIFTED_FAR(trade_route_delete) /* void (int route) */
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) != (uint8_t)playing_nation() || !has_cargo_holds(unit))
             continue;
-        int16_t on = (int16_t)CALLF(unit_trade_route, U16(unit));
+        int16_t on = (int16_t)c_unit_trade_route(unit);
         if (on == route) {
-            CALLF(unit_set_trade_route, U16(unit), 0);
-            CALLF(unit_set_trade_route_stop, U16(unit), 0);
+            c_unit_set_trade_route(unit, 0);
+            c_unit_set_trade_route_stop(unit, 0);
             if (unit_byte(unit, UNIT_ORDERS) == ORDERS_TRADE_ROUTE)
                 set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
         } else if (on > route)
-            CALLF(unit_set_trade_route_stop, U16(unit), U16(on - 1));
+            c_unit_set_trade_route_stop(unit, on - 1);
     }
     remove_route_record(route);
     result_none();
@@ -399,14 +399,14 @@ LIFTED_FAR_UNCHECKED(trade_route_delete_dialog) /* void (void) */
             for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
                 if (!has_cargo_holds(unit))
                     continue;
-                int16_t on = (int16_t)CALLF(unit_trade_route, U16(unit));
+                int16_t on = (int16_t)c_unit_trade_route(unit);
                 if (on == route) {
-                    CALLF(unit_set_trade_route, U16(unit), 0);
-                    CALLF(unit_set_trade_route_stop, U16(unit), 0);
+                    c_unit_set_trade_route(unit, 0);
+                    c_unit_set_trade_route_stop(unit, 0);
                     if (unit_byte(unit, UNIT_ORDERS) == ORDERS_TRADE_ROUTE)
                         set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
                 } else if (on > route)
-                    CALLF(unit_set_trade_route, U16(unit), U16(on - 1));
+                    c_unit_set_trade_route(unit, on - 1);
             }
             remove_route_record(route);
         }
@@ -892,7 +892,7 @@ LIFTED_FAR_UNCHECKED(trade_route_edit) /* void (int route) */
             AX = 0;     /* (as the original's call has it) */
             c_wait_for_next_tick(U16((int8_t)data_byte(TRADE_ROUTE_EDITOR_RUNNING)));
         } while (data_byte(TRADE_ROUTE_EDITOR_RUNNING));
-        CALLF(unit_delete, U16(data_word(UNIT_COUNT) - 1));
+        c_unit_delete(data_word(UNIT_COUNT) - 1);
         c_screen_redraw_all();
     }
     frame_leave();

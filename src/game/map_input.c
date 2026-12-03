@@ -56,8 +56,7 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
         IRQ_POLL();
         uint16_t woken = 0;
         set_local_word(2, 0);
-        AX = data_word(HEADER_UNIT_INDEX);
-        if (data_word(VIEW_MODE) == 0 && !CALLF0(unit_wants_orders)) {
+        if (data_word(VIEW_MODE) == 0 && !c_unit_wants_orders((int16_t)data_word(HEADER_UNIT_INDEX))) {
             int32_t start = clock_now();
             set_local_word(6, (uint16_t)start);
             set_local_word(4, (uint16_t)((uint32_t)start >> 16));
@@ -68,7 +67,7 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
                     IRQ_POLL();     /* (the timer interrupt runs, as in the recompiled loops) */
                 c_keys_discard();
                 if (data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL)
-                    call_near_function(tutorial_advise_selected_unit, 0);
+                    c_tutorial_advise_selected_unit();
             }
         }
         if (data_word(HUMAN_TURN_ACTIVE)) {
@@ -473,9 +472,7 @@ void map_view_handle_click_body(void)
             CALLF(colony_screen_run, U16(colony));
             done = 1;
         } else {
-            AX = U16(x);
-            DX = U16(y);
-            int16_t stack = (int16_t)CALLF0(unit_stack_at);
+            int16_t stack = (int16_t)c_unit_stack_at(x, y);
             if (stack >= 0 && unit_nation_of(stack) == data_byte(VIEWING_NATION)) {
                 CALLF(unit_stack_choose_active, U16(x), U16(y));
                 done = 1;

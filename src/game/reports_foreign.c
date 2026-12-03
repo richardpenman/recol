@@ -18,7 +18,8 @@ static uint16_t draw_label_number(uint16_t text, uint16_t label, uint16_t number
     return draw_tiny(text, x, y, colour);
 }
 
-LIFTED_FAR_UNCHECKED(report_foreign_affairs) /* void (int nation) */
+/* (The nation read in the call's frame.) */
+NATIVE_FAR_UNCHECKED void report_foreign_affairs_native(uint16_t nation_argument)
 {
     enum {
         TEXT = 0x50, NAVAL = 0x52, BAND_TOP = 0x56, X = 0x5a, TORIES = 0x5c, Y = 0x5e, MET = 0x60,

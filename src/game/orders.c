@@ -24,7 +24,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_wait, !tutorial_on()) /* void (void) */
 /* Space: no orders this turn (the unit's moves are used up). */
 LIFTED_FAR(selected_unit_no_orders) /* void (void) */
 {
-    CALLF(unit_use_up_moves, U16(selected_unit()));
+    c_unit_use_up_moves(selected_unit());
     result_none();
 }
 
@@ -48,7 +48,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_sail_to_europe, !independence_declared()) 
         result_none();
         return;
     }
-    CALLF0(unit_sail_to_europe);
+    c_unit_sail_to_europe();
     c_status_show_unit_sailing(selected_unit());
     result_none();
 }
@@ -93,7 +93,7 @@ LIFTED_FAR_UNCHECKED(selected_unit_go_to) /* void (void) */
         if (independence_declared())
             show_game_text(EUROPE_NOT_LEAVE_SECTION_2);
         else
-            CALLF(unit_head_for_sea_lane, U16(unit));
+            c_unit_head_for_sea_lane(unit);
     } else if (destination >= 0) {
         CALLF(colony_select, U16(destination));
         set_unit_orders(unit, ORDERS_GO_TO);
@@ -154,7 +154,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, !fortify_asks()) /* void (void) *
     sound_effect(SOUND_FORTIFY);
     set_unit_orders(unit, ORDERS_FORTIFY);
     set_unit_byte(unit, UNIT_WORK_TURNS, 0);
-    CALLF(unit_use_up_moves, U16(unit));
+    c_unit_use_up_moves(unit);
     frame_leave();
     result_none();
 }
@@ -247,7 +247,7 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
     c_memory_free(message);
     if (answer == 1) {
         set_unit_orders(unit, ORDERS_NONE);
-        CALLF(unit_use_up_moves, U16(unit));
+        c_unit_use_up_moves(unit);
         return 0;
     }
     if (answer == 2) {

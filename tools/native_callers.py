@@ -301,7 +301,9 @@ def rewrite(text, functions, report, path):
                 continue
             statement = max(text.rfind(c, 0, m.start()) for c in ';{}') + 1
             prefix = text[statement:m.start()].strip()
-            if not re.match(r'^(?:[\w\s*.\[\]]+=|return|\((?:u?int(?:8|16)_t)\))?$', prefix):
+            # (an assignment or return, with a 16-bit cast or not, or a for loop's first clause)
+            if not re.match(r'^(?:for\s*\(\s*)?(?:[\w\s*.\[\]]+=\s*)?(?:return\b\s*)?(?:\((?:u?int(?:8|16)_t)\)\s*)?$',
+                            prefix):
                 report.append('%s:%d: %s: the call is not a statement of its own, left' % (path, line, name))
                 continue
             found = register_values(text, statement, function, report, path, line)

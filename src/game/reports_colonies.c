@@ -38,17 +38,14 @@ LIFTED_FAR_UNCHECKED(report_colony_garrisons) /* void (int nation) */
             continue;
         draw_colony_and_name(local_word(X), local_word(Y));
         set_local_word(UNIT_X, 0x6e);
-        AX = selected_colony_byte(COLONY_X);
-        DX = selected_colony_byte(COLONY_Y);
-        set_local_word(FIRST, CF0(unit_stack_at));
-        set_local_word(TOTAL, CF(unit_stack_total, local_word(FIRST), STACK_ARMED_LAND_UNITS));
-        CF(unit_stack_sort, local_word(FIRST), 1);
-        AX = local_word(FIRST);
-        set_local_word(FIRST, CF0(unit_first_on_tile));
+        set_local_word(FIRST, c_unit_stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
+        set_local_word(TOTAL, c_unit_stack_total(local_word(FIRST), STACK_ARMED_LAND_UNITS));
+        c_unit_stack_sort(local_word(FIRST), 1);
+        set_local_word(FIRST, c_unit_first_on_tile(local_int(FIRST)));
         if (local_int(TOTAL) <= 0)
             local_word_add(TOTAL, 1);
         set_local_word(SPACING, c_clamp((uint16_t)(0xd2 / local_int(TOTAL)), 1, 0x12));
-        for (set_local_word(UNIT, local_word(FIRST)); local_int(UNIT) >= 0; AX = local_word(UNIT), set_local_word(UNIT, CF0(unit_next_on_tile))) {
+        for (set_local_word(UNIT, local_word(FIRST)); local_int(UNIT) >= 0; set_local_word(UNIT, c_unit_next_on_tile(local_int(UNIT)))) {
             uint8_t type = data_byte(unit_field(local_int(UNIT), UNIT_TYPE));
             if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_ATTACK)) < 1)
                 continue;

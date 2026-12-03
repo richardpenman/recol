@@ -89,8 +89,9 @@ static uint16_t block_size(int i)
 
 /* ---- the file's name ---- */
 
-/* "COLONYnn.SAV" for slot nn in the text given. */
-LIFTED_FAR(save_file_name) /* char *(char *name, int slot) */
+/* "COLONYnn.SAV" for slot nn in the text given (in the call's frame, as the original). The
+ * result: what crt_strcat leaves in AX (the name). */
+NATIVE_FAR uint16_t save_file_name_native(uint16_t name_argument, uint16_t slot)
 {
     PUSH(BP);
     BP = SP;
@@ -99,14 +100,14 @@ LIFTED_FAR(save_file_name) /* char *(char *name, int slot) */
     c_text_append_zero_padded_number(frame_arg(1), 2, far_pointer(DS, name));
     c_crt_strcat(name, SAVE_FILE_SUFFIX);
     frame_leave();
-    result_word(AX);
+    return AX;
 }
 
 /* ---- the file ---- */
 
 /* Saves the game into the file named: 0, or 1 when it could not be written (2 on a large map: the
  * message says there was not memory enough). A file half written is removed. */
-LIFTED_FAR(game_save_file) /* int (char *name) */
+NATIVE_FAR uint16_t game_save_file_native(uint16_t name_argument)
 {
     enum { VERSION = 0x02, SPARE = 0x06 };
     frame_enter(6);
@@ -145,7 +146,7 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
     }
     restore_si_di();
     frame_leave();
-    result_word(status);
+    return status;
 }
 
 /* The checks game_load_file and save_file_read_header make before reading the game: the
@@ -170,7 +171,8 @@ static int check_save_file(uint16_t stream, uint16_t signature, uint16_t version
 
 /* Reads a save file's game header and (if `players` is not 0) its players into the buffers given:
  * 0, or game_load_file's results. */
-LIFTED_FAR(save_file_read_header) /* int (char *name, char *header, char *players) */
+/* (Its arguments read in the call's frame.) */
+NATIVE_FAR uint16_t save_file_read_header_native(uint16_t name, uint16_t header, uint16_t players)
 {
     enum { SIGNATURE = 0x5a, SIZE = 0x0a, VERSION = 0x06, TILES = 0x04 };
     frame_enter(0x5a);
@@ -201,13 +203,14 @@ LIFTED_FAR(save_file_read_header) /* int (char *name, char *header, char *player
     }
     restore_si_di();
     frame_leave();
-    result_word(status);
+    return status;
 }
 
 /* Loads the game saved in the file named: LOAD_OK, or why not (the messages of game_load_dialog).
  * Without a map yet, the layers are allocated for the file's (and freed again if the game cannot
  * be read). */
-LIFTED_FAR(game_load_file) /* int (char *name) */
+/* (Its argument read in the call's frame.) */
+NATIVE_FAR uint16_t game_load_file_native(uint16_t name)
 {
     enum {
         SIGNATURE = 0x50, TILES = 0x54, STATUS = 0x56, SIZE = 0x5a, ALLOCATED = 0x5c, VERSION = 0x5e,
@@ -293,27 +296,28 @@ end:
     }
     uint16_t status = local_word(STATUS);
     frame_leave();
-    result_word(status);
+    return status;
 }
 
 /* ---- the slots ---- */
 
 /* Saves the game into slot n (the autosaves): game_save_file's result. */
-LIFTED_FAR(game_save_slot) /* int (int slot) */
+NATIVE_FAR uint16_t game_save_slot_native(uint16_t slot)
 {
     enum { NAME = 0x50 };
     frame_enter(0x50);
-    CF(save_file_name, local_address(NAME), frame_arg(0));
-    uint16_t status = CF(game_save_file, local_address(NAME));
+    c_save_file_name(local_address(NAME), slot);
+    uint16_t status = c_game_save_file(local_address(NAME));
     frame_leave();
-    result_word(status);
+    return status;
 }
 
 /* The message listing the slots (a GAME.TXT section, `count` slots), each "Conquistador Walter
  * Raleigh of the English, Spring 1600" or "(EMPTY)"; SAVE_SLOT_FILLED says which hold a game. The
  * leader's name is cut to 100 pixels; a list too wide for the message's box is made again (once).
  * The message, or a null pointer. */
-LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count) */
+/* (Its arguments read in the call's frame.) */
+NATIVE_FAR FarPointer save_slots_message_create_native(uint16_t section, int16_t count)
 {
     enum {
         MESSAGE_SEGMENT = 0x114, MESSAGE = 0x116, TEXT = 0x112, I = 0x118, NATION = 0x11a, SLOT = 0x11c,
@@ -335,8 +339,8 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
         set_far_byte(message, 0xa, far_byte(message, 0xa) | 1);
         for (set_local_word(SLOT, 0); !local_word(TOO_WIDE) && local_int(SLOT) < (int16_t)frame_arg(1); local_word_add(SLOT, 1)) {
             uint16_t slot = local_word(SLOT);
-            CF(save_file_name, name, slot);
-            if (CF(save_file_read_header, name, local_address(HEADER_READ), local_address(PLAYERS_READ)) == 0) {
+            c_save_file_name(name, slot);
+            if (c_save_file_read_header(name, local_address(HEADER_READ), local_address(PLAYERS_READ)) == 0) {
                 set_data_byte(U(SAVE_SLOT_FILLED + slot), 1);
                 /* the first human player's */
                 set_local_word(NATION, -1);
@@ -382,17 +386,16 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
     FarPointer message = local_far(MESSAGE, MESSAGE_SEGMENT);
     SI = POP();
     frame_leave();
-    start_return_far(message);
+    return message;
 }
 
 /* Saves the game into the slot the player chooses, and says how it went ("SAVEGOOD": the game
  * named as in the list). */
-LIFTED_FAR_UNCHECKED(game_save_dialog) /* void (void) */
+NATIVE_FAR_UNCHECKED void game_save_dialog_native(void)
 {
     enum { TEXT = 0x50, SLOT = 0x52, MESSAGE_SEGMENT = 0x54, MESSAGE = 0x56, I = 0x58, STATUS = 0x5a, NATION = 0x5c };
     frame_enter(0x5c);
-    CF(save_slots_message_create, SAVE_GAME_SECTION, SAVE_SLOTS);
-    FarPointer message = far_pointer_result();
+    FarPointer message = c_save_slots_message_create(SAVE_GAME_SECTION, SAVE_SLOTS);
     set_local_far(MESSAGE, MESSAGE_SEGMENT, message);
     if (!far_pointer_is_null(message)) {
         set_local_word(SLOT, run_message(message) - 1);
@@ -401,8 +404,8 @@ LIFTED_FAR_UNCHECKED(game_save_dialog) /* void (void) */
             set_local_word(MESSAGE_SEGMENT, 0);
             set_local_word(MESSAGE, 0);
             uint16_t text = local_address(TEXT);
-            CF(save_file_name, text, local_word(SLOT));
-            set_local_word(STATUS, CF(game_save_file, text));
+            c_save_file_name(text, local_word(SLOT));
+            set_local_word(STATUS, c_game_save_file(text));
             c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(SS, text));
             uint16_t section;
             if (local_word(STATUS) == SAVE_OK) {
@@ -441,19 +444,17 @@ LIFTED_FAR_UNCHECKED(game_save_dialog) /* void (void) */
     if (!far_pointer_is_null(message))
         free_memory(message);
     frame_leave();
-    result_none();
 }
 
 /* Loads the game of the slot the player chooses (an empty slot: nothing): 0 when loaded, 2 when
  * the file could not be read (the game in memory may be spoiled), 1 otherwise; the messages say
  * why. */
-LIFTED_FAR_UNCHECKED(game_load_dialog) /* int (void) */
+NATIVE_FAR_UNCHECKED uint16_t game_load_dialog_native(void)
 {
     enum { NAME = 0x50, SLOT = 0x52, RESULT = 0x54, MESSAGE_SEGMENT = 0x56, MESSAGE = 0x58, STATUS = 0x5a };
     frame_enter(0x5a);
     set_local_word(RESULT, 1);
-    CF(save_slots_message_create, LOAD_GAME_SECTION, LOAD_SLOTS);
-    FarPointer message = far_pointer_result();
+    FarPointer message = c_save_slots_message_create(LOAD_GAME_SECTION, LOAD_SLOTS);
     set_local_far(MESSAGE, MESSAGE_SEGMENT, message);
     if (!far_pointer_is_null(message)) {
         set_local_word(SLOT, run_message(message) - 1);
@@ -462,8 +463,8 @@ LIFTED_FAR_UNCHECKED(game_load_dialog) /* int (void) */
             set_local_word(MESSAGE_SEGMENT, 0);
             set_local_word(MESSAGE, 0);
             uint16_t name = local_address(NAME);
-            CF(save_file_name, name, local_word(SLOT));
-            set_local_word(STATUS, CF(game_load_file, name));
+            c_save_file_name(name, local_word(SLOT));
+            set_local_word(STATUS, c_game_load_file(name));
             c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(SS, name));
             switch (local_word(STATUS)) {
             case LOAD_OK:
@@ -486,7 +487,7 @@ LIFTED_FAR_UNCHECKED(game_load_dialog) /* int (void) */
         free_memory(message);
     uint16_t result = local_word(RESULT);
     frame_leave();
-    result_word(result);
+    return result;
 }
 
 /* ---- a list of files ---- */
@@ -494,7 +495,8 @@ LIFTED_FAR_UNCHECKED(game_load_dialog) /* int (void) */
 /* The files matching a pattern, ten to a page ("(More)" before and after for the others), in a
  * message of a text file's section; the name chosen is copied to `chosen`. The choice (from 0), or
  * -1. */
-LIFTED_FAR_UNCHECKED(file_choose_dialog) /* int (char *file, char *section, char *pattern, char *chosen) */
+/* (Its arguments read in the call's frame.) */
+NATIVE_FAR_UNCHECKED uint16_t file_choose_dialog_native(uint16_t file, uint16_t section, uint16_t pattern_argument, uint16_t chosen)
 {
     enum {
         REPEAT = 0x02, LAST = 0x04, COUNT = 0x06, FIRST = 0x08, PAGE = 0x0a, CHOICE = 0x10, PAGES = 0x12,
@@ -578,5 +580,5 @@ end:
     uint16_t choice = local_word(CHOICE);
     restore_si_di();
     frame_leave();
-    result_word(choice);
+    return choice;
 }

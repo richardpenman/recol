@@ -87,7 +87,7 @@ LIFTED_FAR(game_autosave) /* void (void) */
 {
     int16_t year = (int16_t)data_word(YEAR);
     int decade = year % 10 == 0 && data_word(SEASON) == 0 && (int16_t)data_word(TURN) > 2;
-    call_far_function(game_save_slot, 1, decade ? 8 : 9);
+    c_game_save_slot(decade ? 8 : 9);
     result_none();
 }
 
@@ -316,7 +316,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
         if (!data_byte(DEMONSTRATION_MODE) && !data_word(WAIT_TIMES_OUT) && data_word(DEMONSTRATION_RUNNING)) {
             CALLF0(game_check_end_conditions);
             if (data_word(INDEPENDENCE_WON_PENDING)) {
-                CALLF(game_save_slot, 10);
+                c_game_save_slot(10);
                 set_data_word(DEMONSTRATION_RUNNING, 0);
                 CALLF0(program_run_closing);
             }
@@ -327,7 +327,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
                 set_data_byte(AI_DEMONSTRATION_KEEP_GOING, 1);
             int32_t now = (int32_t)c_clock_ticks();
             if (now >= DEMONSTRATION_TICKS || data_byte(AI_DEMONSTRATION_KEEP_GOING)) {
-                CALLF(game_save_slot, 5);
+                c_game_save_slot(5);
                 set_data_word(DEMONSTRATION_RUNNING, 0);
                 CALLF0(program_run_opening);
             }

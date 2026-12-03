@@ -19,7 +19,7 @@ LIFTED_FAR(selected_colony_adjacent_forces) /* int (int *strongest, int *own, in
     int16_t own = 0, strongest = -1, total = 0, attack = 0, largest = 0;
     int16_t stack = stack_at(data_byte(colony + COLONY_X), data_byte((uint16_t)(colony + COLONY_Y)));
     if (stack >= 0)
-        own = S16(CALLF(unit_stack_total, U16(stack), STACK_ARMED_LAND_UNITS));
+        own = S16(c_unit_stack_total(stack, STACK_ARMED_LAND_UNITS));
     for (int d = 0; d < DIRECTION_COUNT; d++) {
         colony = data_word(SELECTED_COLONY_RECORD);
         stack = stack_at(S16(direction_dx(d) + data_byte(colony + COLONY_X)),
@@ -27,10 +27,10 @@ LIFTED_FAR(selected_colony_adjacent_forces) /* int (int *strongest, int *own, in
         if (stack < 0)
             continue;
         int16_t other = S16(unit_nation_of(stack));
-        int16_t armed = S16(CALLF(unit_stack_total, U16(stack), STACK_ARMED_LAND_UNITS));
+        int16_t armed = S16(c_unit_stack_total(stack, STACK_ARMED_LAND_UNITS));
         if (nation != other)
             continue;
-        attack = S16(attack + (S16(CALLF(unit_stack_total, U16(stack), STACK_ATTACK_STRENGTH)) >> 3));
+        attack = S16(attack + (S16(c_unit_stack_total(stack, STACK_ATTACK_STRENGTH)) >> 3));
         total = S16(total + armed);
         if (largest <= armed) {
             largest = armed;
@@ -307,7 +307,7 @@ LIFTED_FAR(unit_ship_evasion) /* int (int unit) */
 {
     int16_t unit = S16(arg_far(0));
     uint16_t saved = frame_open(2);
-    int16_t evasion = S16((CALLF(unit_movement_points, U16(unit)) & 0xff) + 3);
+    int16_t evasion = S16((c_unit_movement_points(unit) & 0xff) + 3);
     SP = saved;
     if (unit_type_of(unit) == PRIVATEER)
         evasion = S16(evasion << 1);
@@ -356,7 +356,7 @@ static void check_contacts(int16_t unit, int16_t x, int16_t y)
     for (int i = 0; i < 12; i++)
         met[i] = 0;
     int16_t nation = S16(unit_nation_of(unit));
-    uint8_t moves = (uint8_t)CALLF(unit_movement_points, U16(unit));
+    uint8_t moves = (uint8_t)c_unit_movement_points(unit);
     uint16_t on_water = c_map_is_water(x, y);
     int colony_here = S16(c_map_colony_nation(x, y)) >= 0;
     int is_ship = is_ship_type(unit_type_of(unit));
@@ -503,9 +503,7 @@ static int16_t scout_colony(int16_t unit)
             c_message_show_with_advisor(NO_MAYORS_SECTION, 1);
         else {
             colony = data_word(SELECTED_COLONY_RECORD);
-            AX = U16(data_byte(colony + COLONY_X) - unit_byte(unit, UNIT_X));
-            DX = U16(data_byte((uint16_t)(colony + COLONY_Y)) - unit_byte(unit, UNIT_Y));
-            uint16_t direction = CALLF0(direction_from_delta);
+            uint16_t direction = c_direction_from_delta(data_byte(colony + COLONY_X) - unit_byte(unit, UNIT_X), data_byte((uint16_t)(colony + COLONY_Y)) - unit_byte(unit, UNIT_Y));
             CALLF(nations_negotiate, U16(nation), U16(colony_nation), U16(unit), direction, 1);
         }
         return chose;
@@ -529,7 +527,7 @@ static int16_t scout_colony(int16_t unit)
         colony = data_word(SELECTED_COLONY_RECORD);
         set_data_word((uint16_t)(colony + COLONY_GOODS + HORSES * 2),
                       (uint16_t)(data_word((uint16_t)(colony + COLONY_GOODS + HORSES * 2)) + 100));
-        CALLF(unit_delete, U16(unit));
+        c_unit_delete(unit);
         CALLF(map_view_redraw, 1);
     } else {
         set_data_word(COLONY_SCREEN_VIEW_ONLY, 1);
@@ -596,8 +594,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
             return;
         }
         for (int16_t h = 0; unit_byte(unit, UNIT_CARGO_COUNT) > h; h++) {
-            int16_t cargo = S16(CALLF(unit_cargo_type, U16(unit), U16(h)));
-            uint16_t amount = CALLF(unit_cargo_amount, U16(unit), U16(h));
+            int16_t cargo = S16(c_unit_cargo_type(unit, h));
+            uint16_t amount = c_unit_cargo_amount(unit, h);
             c_crt_itoa(amount, text, 10);
             c_text_append_space(text);
             c_text_append_table_string(text, cargo_name(cargo));
@@ -614,8 +612,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         }
         hold = S16(choice - 1);
     }
-    int16_t cargo = S16(CALLF(unit_cargo_type, U16(unit), U16(hold)));
-    int16_t amount = S16(CALLF(unit_cargo_amount, U16(unit), U16(hold)));
+    int16_t cargo = S16(c_unit_cargo_type(unit, hold));
+    int16_t amount = S16(c_unit_cargo_amount(unit, hold));
     uint16_t prices = (uint16_t)(EUROPEAN_SELL_PRICES + colony_nation * 16);
     int16_t worth = S16(data_byte((uint16_t)(prices + cargo)) * amount);
     int16_t tax = S16(S16(worth * (int8_t)data_byte(nation_record(colony_nation) + EUROPEAN_NATION_TAX_RATE)) / 100);
@@ -672,10 +670,10 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
     int16_t choice = S16(c_message_show_with_european(TRADE_WITH_SECTION, colony_nation));
     if (choice <= 2) {
         if (choice == 1) {
-            CALLF(unit_set_cargo_type, U16(unit), U16(hold), U16(best_cargo));
-            CALLF(unit_set_cargo_amount, U16(unit), U16(hold), U16(best_amount));
+            c_unit_set_cargo_type(unit, hold, best_cargo);
+            c_unit_set_cargo_amount(unit, hold, best_amount);
         } else {
-            CALLF(unit_unload_hold, U16(unit), U16(hold));
+            c_unit_unload_hold(unit, hold);
             uint16_t gold = (uint16_t)(nation_record(nation) + EUROPEAN_NATION_GOLD);
             set_data_long(gold, data_long(gold) + price);
         }
@@ -708,7 +706,7 @@ static int16_t enter_foreign_colony(int16_t unit, int16_t colony)
         }
     }
     if (done)
-        CALLF(unit_use_up_moves, U16(unit));
+        c_unit_use_up_moves(unit);
     return done;
 }
 

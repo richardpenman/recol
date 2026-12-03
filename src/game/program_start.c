@@ -12,10 +12,9 @@
 /* Moves the string pointer at BX past the next character AL (0: to the end), or to the end when
  * there is none; then back onto the last character if it reached the end. Returns 1 when it
  * found AL (not 0). */
-LIFTED_FAR(argument_skip_past) /* int (char wanted in AL, char **cursor in BX) */
+NATIVE_FAR_REGISTERS(AX, BX) uint16_t argument_skip_past_native(uint8_t wanted, uint16_t cursor)
 {
-    uint8_t wanted = AL;
-    uint16_t cursor = BX, found = 0;
+    uint16_t found = 0;
     while (data_byte(data_word(cursor)) != 0 && data_byte(data_word(cursor)) != wanted)
         set_data_word(cursor, U(data_word(cursor) + 1));
     if (wanted != 0 && data_byte(data_word(cursor)) == wanted) {
@@ -24,15 +23,13 @@ LIFTED_FAR(argument_skip_past) /* int (char wanted in AL, char **cursor in BX) *
     }
     if (data_byte(data_word(cursor)) == 0)
         set_data_word(cursor, U(data_word(cursor) - 1));
-    AX = found;
+    return found;
 }
 
 /* argument_skip_past from the C side (the original's call: AL, BX). */
 static uint16_t skip_argument_past(uint16_t cursor, uint8_t wanted)
 {
-    AX = (uint16_t)((AX & 0xff00) | wanted);
-    BX = cursor;
-    return call_far_function(argument_skip_past, 0);
+    return c_argument_skip_past(wanted, cursor);
 }
 
 /* The option letter at *cursor (upper or lower case):
@@ -47,9 +44,8 @@ static uint16_t skip_argument_past(uint16_t cursor, uint8_t wanted)
  *   Z       AI_DEMONSTRATION_KEEP_GOING
  * The other letters are ignored. A name given ends the argument (the cursor is left on its last
  * character). */
-LIFTED_FAR(command_line_option) /* void (char **cursor, char *program) */
+NATIVE_FAR void command_line_option_native(uint16_t cursor, uint16_t program)
 {
-    uint16_t cursor = arg_far(0), program = arg_far(1);
     int16_t letter = (int8_t)data_byte(data_word(cursor));
     if (data_byte(U(CTYPE_CLASSES + letter)) & 2)   /* lower case */
         letter = (int16_t)(letter - 0x20);
@@ -96,14 +92,13 @@ LIFTED_FAR(command_line_option) /* void (char **cursor, char *program) */
         set_data_byte(AI_DEMONSTRATION_KEEP_GOING, 1);
         break;
     }
-    return_nothing();
 }
 
 /* ---- CONFIG.COL ---- */
 
 /* The sound settings the install program wrote (SOUND_CONFIG: as many words as can be read), then
  * the sound card's driver letter. */
-LIFTED_FAR(config_load) /* void (void) */
+NATIVE_FAR void config_load_native(void)
 {
     uint16_t file = c_crt_fopen(CONFIG_FILE_NAME, CONFIG_READ_MODE);
     if (file)
@@ -120,11 +115,10 @@ LIFTED_FAR(config_load) /* void (void) */
 /* XMS left unused, COLONIZE=MULTI looked for, CONFIG.COL read, every argument starting with '-'
  * or '/' read as option letters (several may follow one another: "-dz"), the map named "viceroy";
  * then the game, and its exit value printed when it failed (STARTUP_ERROR). */
-LIFTED_FAR_UNCHECKED(program_main) /* void (int argc, char **argv) */
+NATIVE_FAR_UNCHECKED void program_main_native(uint16_t argc, uint16_t argv)
 {
     enum { CURSOR = 2, ARGUMENT = 4, ZERO = 6, THREE = 8 };
     frame_enter(8);
-    uint16_t argc = frame_arg(0), argv = frame_arg(1);
     set_local_word(THREE, 3);  /* (never read) */
     set_data_word(XMS_DISABLED, 1);
     c_stack_clear_unused();
@@ -135,13 +129,13 @@ LIFTED_FAR_UNCHECKED(program_main) /* void (int argc, char **argv) */
     if (!c_crt_stricmp(local_word(CURSOR), ENVIRONMENT_MULTI))
         set_data_word(MULTI_ENVIRONMENT, 1);
     /* (the original first calls a lone retf in this overlay: nothing) */
-    CF0(config_load);
+    c_config_load();
     for (set_local_word(ARGUMENT, 1); local_int(ARGUMENT) < (int16_t)argc; local_word_add(ARGUMENT, 1)) {
         uint16_t argument = data_word(U(argv + 2 * local_word(ARGUMENT)));
         if (!c_crt_strchr(OPTION_PREFIXES, U((int8_t)data_byte(argument))))
             continue;
         for (set_local_word(CURSOR, argument); data_byte(local_word(CURSOR)); local_word_add(CURSOR, 1))
-            CF(command_line_option, local_address(CURSOR), data_word(argv));
+            c_command_line_option(local_address(CURSOR), data_word(argv));
     }
     c_crt_strcpy(MAP_FILE_NAME, PROGRAM_MAP_NAME);
     CF0(program_run);

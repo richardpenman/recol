@@ -27,9 +27,9 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, disband_refused()) /* void (void)
         unit = selected_unit();
     if (unit >= 0) {
         if (unit_is_ship(unit)) {
-            CALLF(ship_lift_with_passengers, U16(unit));
-            int16_t aboard = S16(CALLF(unit_stack_total, U16(unit), 2));
-            CALLF(unit_stack_move_to, U16(unit), U16(cursor_x), U16(cursor_y));
+            c_ship_lift_with_passengers(unit);
+            int16_t aboard = S16(c_unit_stack_total(unit, 2));
+            c_unit_stack_move_to(unit, cursor_x, cursor_y);
             if (aboard > 1) {
                 show_with_advisor(DISBAND_SHIP_SECTION, 0);
                 goto done;
@@ -38,14 +38,14 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, disband_refused()) /* void (void)
         c_message_set_table_string(0, unit_type_name(unit_type_of(unit)));
         if (show_game_text(SURE_DISBAND_SECTION) != 1)
             goto done;
-        CALLF(unit_delete, U16(unit));
+        c_unit_delete(unit);
         redraw_map_view();
         if (unit > selected_unit())
             goto done;
         if (unit < selected_unit())
             set_data_word(HEADER_UNIT_INDEX, U16(selected_unit() - 1));
         if (S16(data_word(UNIT_COUNT)) <= selected_unit())
-            CALLF(unit_select, 0);
+            c_unit_select(0);
         if (S16(data_word(UNIT_COUNT)) < 1) {
             CALLF0(view_mode_enter);
             goto done;
@@ -95,9 +95,9 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, has_no_cargo()) /* void (void)
             c_message_add_element(message, string_entry, 99);
             uint16_t line = local_address(0x50);
             for (int16_t hold = 0; hold < unit_byte(unit, UNIT_CARGO_COUNT); hold++) {
-                uint16_t cargo = CALLF(unit_cargo_type, U16(unit), U16(hold));
+                uint16_t cargo = c_unit_cargo_type(unit, hold);
                 WB(SS, line, 0);
-                uint16_t amount = CALLF(unit_cargo_amount, U16(unit), U16(hold));
+                uint16_t amount = c_unit_cargo_amount(unit, hold);
                 c_text_append_number(far_pointer(SS, line), amount);
                 c_text_append_space(line);
                 c_text_append_table_string(line, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
@@ -105,7 +105,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, has_no_cargo()) /* void (void)
             }
             int16_t chosen = S16(c_message_run(message));
             if (chosen > 0 && chosen != 99)
-                CALLF(unit_unload_hold, U16(unit), U16(chosen - 1));
+                c_unit_unload_hold(unit, chosen - 1);
         }
     }
     set_data_word(MESSAGE_ADVISOR, 0xffff);
@@ -126,17 +126,17 @@ LIFTED_FAR_UNCHECKED(selected_unit_trade_route) /* void (void) */
     } else {
         int16_t unit = selected_unit();
         uint16_t kind = unit_is_ship(unit) ? 2 : 1;
-        int16_t route = S16(CALLF(trade_route_choose, kind, CALLF(unit_trade_route, U16(unit)), ORDERS_TRADE_SELECT_SECTION));
+        int16_t route = S16(CALLF(trade_route_choose, kind, c_unit_trade_route(unit), ORDERS_TRADE_SELECT_SECTION));
         if (route >= 0) {
-            if (S16(CALLF(unit_trade_route, U16(unit))) != route) {
-                CALLF(unit_set_trade_route, U16(unit), U16(route));
-                CALLF(unit_set_trade_route_stop, U16(unit), 0);
+            if (S16(c_unit_trade_route(unit)) != route) {
+                c_unit_set_trade_route(unit, route);
+                c_unit_set_trade_route_stop(unit, 0);
             }
-            uint16_t stop = CALLF(unit_trade_route_stop, U16(unit));
+            uint16_t stop = c_unit_trade_route_stop(unit);
             CALLF(trade_route_select, U16(route));
             int16_t next = S16(CALLF(trade_route_choose_stop, stop));
             if (next >= 0) {
-                CALLF(unit_set_trade_route_stop, U16(unit), U16(next));
+                c_unit_set_trade_route_stop(unit, next);
                 set_unit_orders(unit, ORDERS_TRADE_ROUTE);
                 CALLF(unit_follow_trade_route, U16(unit), 1);
             }
@@ -159,8 +159,7 @@ enum {
 
 static int can_move(int16_t unit)
 {
-    AX = U16(unit);
-    return CALLF0(unit_can_move) != 0;
+    return c_unit_can_move(unit) != 0;
 }
 static int is_own_stack(int16_t unit)
 {
@@ -195,7 +194,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
     int16_t first = stack_at(x, y);
     if (!is_own_stack(first))
         goto done;
-    CALLF(unit_stack_sort, U16(first), 0);
+    c_unit_stack_sort(first, 0);
     first = first_unit_on_tile(first);
     if (S16(data_word((uint16_t)(unit_record(first) + UNIT_NEXT_ON_TILE))) < 0 &&
         (can_move(first) || unit_byte(first, UNIT_ORDERS) != 0)) {
@@ -252,7 +251,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
         CALLF(map_view_draw_area, unit_byte(selected, UNIT_X), unit_byte(selected, UNIT_Y), 1, 1, 1);
         set_data_word(SELECTED_UNIT_BLINKS, 1);
     }
-    CALLF(unit_select, U16(chosen));
+    c_unit_select(chosen);
     if (selected_unit() >= 0)
         set_unit_orders(selected_unit(), ORDERS_NONE);
     CALLF(unit_select_next, 0);

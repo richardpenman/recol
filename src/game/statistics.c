@@ -29,7 +29,7 @@ static void gather_units(int16_t nation)
 {
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
         int16_t owner = S16(unit_nation_of(unit));
-        int16_t region = (int16_t)CALLF(unit_land_region, U16(unit));
+        int16_t region = (int16_t)c_unit_land_region(unit);
         if (owner != nation) {
             if (region >= 0 && owner < 4)
                 set_data_byte((uint16_t)(REGION_FLAGS + region), data_byte((uint16_t)(REGION_FLAGS + region)) | 2);
@@ -107,11 +107,7 @@ static void look_for_warships(int16_t nation)
                 if (!is_ship_type(type) || !unit_type_byte(type, UNIT_TYPE_ATTACK))
                     continue;
                 colony = selected_colony();
-                AX = U16(x);
-                DX = U16(y);
-                BX = data_byte(colony);
-                int16_t distance = (int16_t)call_far_function_popping(path_local_distance, 3, 8, 1,
-                                                                      data_byte((uint16_t)(colony + COLONY_Y)));
+                int16_t distance = (int16_t) c_path_local_distance(x, y, data_byte(colony), 8, 1, data_byte((uint16_t)(colony + COLONY_Y)));
                 if (distance < 0 || distance > 5)
                     continue;
                 colony = selected_colony();
@@ -268,7 +264,7 @@ LIFTED_FAR(tribe_gather_statistics) /* void (int tribe) */
             continue;
         int16_t strength = (int16_t)c_unit_combat_strength(unit, 1);
         add_capped((uint16_t)(NATION_STRENGTH + nation), strength);
-        int16_t region = (int16_t)CALLF(unit_land_region, U16(unit));
+        int16_t region = (int16_t)c_unit_land_region(unit);
         if (region >= 0)
             add_capped(region_field(NATION_REGION_STRENGTH, nation, region), strength);
     }

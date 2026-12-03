@@ -179,7 +179,7 @@ NATIVE_NEAR_UNCHECKED_POPPING(AX, DX, BX) void error_print_message_native(uint16
         console_line(text, SS);
         c_crt_strcpy(text, ERROR_TEXT_STACK_USE);
         /* (its arguments: what the original left pushed for itoa) */
-        uint16_t used = call_far_function(unit_stack_total, 2, data, 10);
+        uint16_t used = c_unit_stack_total(data, 10);
         c_crt_itoa(used, data, 10);
         c_crt_strcat(text, data);
         console_line(text, SS);

@@ -121,7 +121,7 @@ static void selected_colony_complete_production_body(void)
             return;
         }
         set_local_word(0xa, what);
-        set_local_word(4, CALLF(unit_create, U16(what), nation, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
+        set_local_word(4, c_unit_create(what, nation, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
         nation = selected_colony_byte(COLONY_NATION);
         uint16_t count = (uint16_t)(NATION_UNIT_TYPE_COUNTS + nation * UNIT_TYPE_COUNT + what);
         set_data_byte(count, (uint8_t)(data_byte(count) + 1));
@@ -515,13 +515,13 @@ static void unit_convert_check_abandoned_body(void)
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
     if (c_map_is_inner_tile(x, y) && unit_type_of(unit) == COLONIST &&
         unit_byte(unit, UNIT_SPECIALTY) == INDIAN_CONVERT && (int16_t)c_map_settlement_nation(x, y) < 0 &&
-        (int16_t)CALLF(unit_stack_total, U16(unit), STACK_UNITS) < 2) {
+        (int16_t)c_unit_stack_total(unit, STACK_UNITS) < 2) {
         set_unit_byte(unit, UNIT_WORK_TURNS, (uint8_t)(unit_byte(unit, UNIT_WORK_TURNS) + 1));
         if (unit_byte(unit, UNIT_WORK_TURNS) > 8) {
             int16_t nation = unit_nation_of(unit);
             if (is_human_european(nation))
                 c_map_view_redraw_tile(x, y);
-            CALLF(unit_delete, U16(unit));
+            c_unit_delete(unit);
             stays = 0;
             if (is_human_european(nation)) {
                 CALLF(map_view_draw_area, U16(x), U16(y), 1, 1, 1);
@@ -561,8 +561,7 @@ static void nation_process_turn_body(void)
     for (int16_t unit = (int16_t)(data_word(UNIT_COUNT) - 1); unit >= 0; unit--) {
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) != (uint8_t)nation)
             continue;
-        AX = U16(unit);
-        CALLF0(unit_reveal_surroundings);
+        c_unit_reveal_surroundings(unit);
         if (!CALLF(unit_convert_check_abandoned, U16(unit)) || !is_ship_type(unit_type_of(unit)))
             continue;
         if (!(unit_byte(unit, UNIT_STATUS) & UNIT_STATUS_DAMAGED) || unit_type_of(unit) == ARTILLERY)
@@ -593,7 +592,7 @@ static void nation_process_turn_body(void)
     }
     CALLF(nation_count_specialties, U16(nation));
     CALLF(nation_europe_turn, U16(nation));
-    CALLF0(nation_advance_voyages);
+    c_nation_advance_voyages();
     if (data_word(EUROPE_HUMAN_HAS_SHIP))
         CALLF(europe_screen_run, U16(nation), data_word(EUROPE_HUMAN_SHIP));
     set_data_word((uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_BELLS), 0);
@@ -615,7 +614,7 @@ static void nation_process_turn_body(void)
         }
         if (accepted == 1) {
             int16_t place = (int16_t)(nation + EUROPE_OUTBOUND_POSITION_2);
-            int16_t frigate = (int16_t)CALLF(unit_create, FRIGATE, U16(nation), U16(place), U16(place));
+            int16_t frigate = (int16_t)c_unit_create(FRIGATE, nation, place, place);
             if (frigate >= 0) {
                 set_unit_byte(frigate, UNIT_ORDERS, ORDERS_NONE);
                 uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
@@ -623,7 +622,7 @@ static void nation_process_turn_body(void)
                 uint8_t gy = data_byte((uint16_t)(record + EUROPEAN_NATION_LANDING_Y));
                 set_unit_byte(frigate, UNIT_GOTO_X, gx);
                 set_unit_byte(frigate, UNIT_GOTO_Y, gy);
-                set_unit_byte(frigate, UNIT_VOYAGE_TURNS, (uint8_t)CALLF(voyage_leg_turns, U16(frigate), gx, gy));
+                set_unit_byte(frigate, UNIT_VOYAGE_TURNS, (uint8_t)c_voyage_leg_turns(frigate, gx, gy));
                 set_unit_byte(frigate, UNIT_STATUS, (uint8_t)(unit_byte(frigate, UNIT_STATUS) | UNIT_STATUS_KING_FRIGATE));
                 if (is_human_european(nation))
                     CALLF(nation_change_tax_rate, KING_FRIGATE_TAX_SECTION, 10);
@@ -904,7 +903,7 @@ static int colony_food_turn(int16_t nation, int16_t food_before)
     int16_t needed = (int16_t)CALLF(colony_food_for_new_colonist, 0, 0);
     if (selected_colony_goods(FOOD) >= needed) {
         set_selected_colony_goods(FOOD, (int16_t)(selected_colony_goods(FOOD) - needed));
-        CALLF(unit_create, COLONIST, U16(nation), selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
+        c_unit_create(COLONIST, nation, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
         colony_news(NEW_COLONIST_SECTION, 0, 0xffff, 4, 0);
     }
     if (!is_human_european(nation) && (int16_t)data_word(DEMAND_BEYOND_STOCK) < 3)

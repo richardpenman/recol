@@ -128,16 +128,13 @@ LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
     int16_t unit = selected_unit();
     if (unit >= 0) {
         set_data_word(SELECTED_UNIT_BLINKS, 0);
-        AX = U16(unit);
-        CALLF0(unit_reveal_surroundings);
+        c_unit_reveal_surroundings(unit);
         unit = selected_unit();
         CALLF(map_view_draw_area, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 1, 1, 1);
         set_data_word(SELECTED_UNIT_BLINKS, 1);
     }
-    AX = data_word(HEADER_UNIT_INDEX);
-    if (!CALLF0(unit_wants_orders) || frame_arg(0) != 0) {
-        AX = data_word(HEADER_UNIT_INDEX);
-        CALLF(unit_select, CALLF0(unit_find_next_wanting_orders));
+    if (!c_unit_wants_orders(data_word(HEADER_UNIT_INDEX)) || frame_arg(0) != 0) {
+        c_unit_select(c_unit_find_next_wanting_orders((int16_t)data_word(HEADER_UNIT_INDEX)));
         uint8_t orders = unit_byte(selected_unit(), UNIT_ORDERS);
         if (orders == ORDERS_FORTIFY || orders == ORDERS_FORTIFIED || orders == ORDERS_PLOW || orders == ORDERS_ROAD) {
             redraw = 0;
@@ -164,7 +161,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
             set_data_word(HUMAN_TURN_ACTIVE, 0);
     }
     if (selected_unit() >= 0 && (data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL))
-        call_near_function(tutorial_advise_selected_unit, 0);
+        c_tutorial_advise_selected_unit();
     frame_leave();
     result_word_keeping_void(woken);
 }

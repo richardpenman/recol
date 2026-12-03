@@ -174,8 +174,8 @@ void status_panel_draw_cargo_body(void)
     int16_t holds = unit_byte(unit, UNIT_CARGO_COUNT);
     for (int16_t hold = 0; hold < holds; hold++) {
         WB(SS, (uint16_t)(local_address(C_ORDER) + hold), (uint8_t)hold);
-        uint16_t cargo = CALLF(unit_cargo_type, U16(unit), U16(hold));
-        uint16_t amount = CALLF(unit_cargo_amount, U16(unit), U16(hold));
+        uint16_t cargo = c_unit_cargo_type(unit, hold);
+        uint16_t amount = c_unit_cargo_amount(unit, hold);
         uint16_t worth = cargo_worth((uint16_t)unit_nation_of(unit), cargo);
         if (cargo == MUSKETS)
             worth = 0;
@@ -188,8 +188,8 @@ void status_panel_draw_cargo_body(void)
     c_sort_keys_with_bytes(holds, far_pointer(SS, local_address(C_KEYS)), far_pointer(SS, local_address(C_ORDER)));
     for (int16_t i = 0; i < holds; i++) {
         uint16_t hold = RB(SS, (uint16_t)(local_address(C_ORDER) + i));
-        uint16_t cargo = CALLF(unit_cargo_type, U16(unit), hold);
-        int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), hold);
+        uint16_t cargo = c_unit_cargo_type(unit, hold);
+        int16_t amount = (int16_t)c_unit_cargo_amount(unit, hold);
         uint16_t sprite = (uint16_t)((amount < 100 ? CARGO_ICON_PARTIAL : CARGO_ICON_FULL) + cargo);
         draw_icon(sprite, frame_arg(1), frame_arg(2));
         WW(SS, (uint16_t)(BP + 8), (uint16_t)(frame_arg(1) + icon_width(sprite) + 1));
@@ -276,7 +276,7 @@ static void append_unit_destination(int16_t unit)
 }
 static void append_unit_trade_route(int16_t unit)
 {
-    panel_append_number((uint16_t)(CALLF(unit_trade_route, U16(unit)) + 1));
+    panel_append_number((uint16_t)(c_unit_trade_route(unit) + 1));
 }
 static uint16_t order_name(uint8_t orders) { return data_word((uint16_t)(ORDER_NAMES + 2 * orders)); }
 static int carries_cargo(int16_t unit)
@@ -300,7 +300,7 @@ static void draw_selected_unit(void)
     clear_text();
     append_label(INFO_MOVES);
     append_space();
-    int16_t moves = (int16_t)((uint8_t)CALLF(unit_movement_points, U16(unit)) - unit_byte(unit, UNIT_MOVES_USED));
+    int16_t moves = (int16_t)((uint8_t)c_unit_movement_points(unit) - unit_byte(unit, UNIT_MOVES_USED));
     if (moves < 0)
         moves = 0;
     int16_t thirds = (int16_t)(moves % 3);
@@ -546,7 +546,7 @@ static void draw_village(int16_t village)
 static void draw_stack(int16_t unit)
 {
     uint16_t text_x = panel_x();
-    for (; unit >= 0; AX = U16(unit), unit = (int16_t)call_far_function(unit_next_on_tile, 0)) {
+    for (; unit >= 0; unit = c_unit_next_on_tile(unit)) {
         if (data_word(VIEW_MODE) != 1 && unit == (int16_t)data_word(HEADER_UNIT_INDEX))
             continue;
         if (panel_y() >= PANEL_LAST_UNIT_Y) {
@@ -637,12 +637,9 @@ void status_panel_draw_body(void)
     PUSH(SI);
     uint16_t show = frame_arg(0), other_nation = frame_arg(1);
     c_status_panel_draw_background();
-    AX = cursor_x();
-    DX = cursor_y();
-    uint16_t stack = call_far_function(unit_stack_at, 0);
-    CALLF(unit_stack_sort, stack, 0);
-    AX = stack;
-    int16_t first = (int16_t)call_far_function(unit_first_on_tile, 0);
+    uint16_t stack = c_unit_stack_at(cursor_x(), cursor_y());
+    c_unit_stack_sort(stack, 0);
+    int16_t first = (int16_t)c_unit_first_on_tile(stack);
     int visible = (int16_t)data_word(VIEWING_NATION) >= EUROPEAN_NATION_COUNT ||
                   ((uint8_t)c_map_visibility(cursor_x(), cursor_y()) & nation_bit(data_byte(VIEWING_NATION))) ||
                   data_word(REVEAL_MAP);

@@ -111,8 +111,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
         }
         set_data_word(COLONY_SCREEN_JOB_MENU_OPEN, 1);
         if ((int8_t)selected_colony_byte(COLONY_POPULATION) <= (int16_t)selected_colonist()) {
-            AX = tile_unit();
-            call_far_function(unit_place_on_tile, 0);
+            c_unit_place_on_tile(tile_unit());
         }
         if (!forced_outside) {
             /* what the colonist makes in each job: on its tile, on the best free tile, indoors */

@@ -240,7 +240,7 @@ static void add_founding_father_body(void)
     if (father == JOHN_PAUL_JONES) {
         /* (a frigate in Europe, bound for the nation's landing place) */
         uint16_t europe = (uint16_t)(nation - 24);
-        set_local_word(J, CALLF(unit_create, FRIGATE, U16(nation), europe, europe));
+        set_local_word(J, c_unit_create(FRIGATE, nation, europe, europe));
         int16_t unit = local_int(J);
         if (unit >= 0) {
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);

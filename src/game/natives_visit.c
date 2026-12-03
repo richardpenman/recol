@@ -237,7 +237,7 @@ angry:
         c_sound_command(0x55);
         show_with_leader(CHIEF_KILL_SECTION);
     }
-    CALLF(unit_delete, U16(unit));
+    c_unit_delete(unit);
     return 1;
 bored:
     set_table_string(1, adjective(nation));
@@ -318,7 +318,7 @@ static void unit_establish_mission_body(void)
     set_selected_village_byte(VILLAGE_MISSION, (uint8_t)nation);
     if (specialty_of(unit) == JESUIT_MISSIONARY || has_father(nation, JEAN_DE_BREBEUF))
         set_selected_village_byte(VILLAGE_MISSION, (uint8_t)(selected_village_byte(VILLAGE_MISSION) | VILLAGE_MISSION_JESUIT));
-    CALLF(unit_delete, U16(unit));
+    c_unit_delete(unit);
     change_selected_tribe_alarm(nation, change);
     result_none();
 }
@@ -404,7 +404,7 @@ static void unit_denounce_heresy_body(void)
         show_with_advisor(HERESY_LOST_SECTION, 4);
         their_change = (int16_t)-their_change;
     }
-    CALLF(unit_delete, U16(unit));
+    c_unit_delete(unit);
     change_selected_tribe_alarm(other, their_change);
     change_selected_tribe_alarm(nation, our_change);
     result_none();
@@ -429,7 +429,7 @@ static void unit_trade_with_hostile_village_body(void)
     set_table_string(0, adjective(tribe_nation));
     if (roll <= alarm) {
         show_with_advisor(KILL_WAGONS_SECTION, 3);
-        CALLF(unit_delete, U16(unit));
+        c_unit_delete(unit);
         result_word_keeping_void((uint16_t)(1));
         return;
     }
@@ -833,7 +833,7 @@ end:
         return;
     }
     if (result == 1)
-        CALLF(unit_use_up_moves, U16(unit));
+        c_unit_use_up_moves(unit);
     result_word_keeping_void((uint16_t)((uint16_t)result));
 }
 

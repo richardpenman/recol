@@ -223,10 +223,7 @@ static void build_coarse_grid_body(void)
                     BX = local_address(NEIGHBOUR_X);
                     if ((int16_t)call_near_function_popping(path_grid_cell_tile, 2, U16(water), local_address(NEIGHBOUR_Y)) != region)
                         continue;
-                    AX = local_word(CELL_X);
-                    DX = local_word(CELL_Y);
-                    BX = local_word(NEIGHBOUR_X);
-                    int16_t distance = (int16_t)call_far_function_popping(path_local_distance, 3, 9, U16(water), local_word(NEIGHBOUR_Y));
+                    int16_t distance = (int16_t) c_path_local_distance(local_word(CELL_X), local_word(CELL_Y), local_word(NEIGHBOUR_X), 9, water, local_word(NEIGHBOUR_Y));
                     if (distance <= 0 || distance >= 8)
                         continue;
                     uint16_t cell = (uint16_t)(grid + row + column_offset);
@@ -1394,7 +1391,7 @@ static void villages_body(void)
             tries++;
         } while (!good && tries < 0x64);
         if (good) {
-            int16_t unit = (int16_t)CALLF(unit_create, BRAVE, data_byte((uint16_t)(record + VILLAGE_NATION)), U16(x), U16(y));
+            int16_t unit = (int16_t)c_unit_create(BRAVE, data_byte((uint16_t)(record + VILLAGE_NATION)), x, y);
             if (unit >= 0)
                 set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_HOME_VILLAGE), (uint8_t)village);
         }

@@ -69,8 +69,7 @@ static void show_screen(void)
 /* The unit at the end of the lifted stack (the attacker, or what it became). */
 static int16_t lifted_unit(void)
 {
-    AX = U16(stack_at(ASIDE_LIFTED, ASIDE_LIFTED));
-    return (int16_t)CALLF0(unit_last_on_tile);
+    return (int16_t)c_unit_last_on_tile(stack_at(ASIDE_LIFTED, ASIDE_LIFTED));
 }
 
 static uint8_t type_byte(int16_t type, uint16_t field) { return unit_type_byte((uint8_t)type, field); }
@@ -99,7 +98,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     int16_t code;
     int16_t attacker = (int16_t)RW(SS, attacker_argument);
     int16_t attacker_type = unit_type_of(attacker);
-    int16_t moves = (int16_t)((CALLF(unit_movement_points, U16(attacker)) & 0xff) - unit_byte(attacker, UNIT_MOVES_USED));
+    int16_t moves = (int16_t)((c_unit_movement_points(attacker) & 0xff) - unit_byte(attacker, UNIT_MOVES_USED));
     if (real)
         set_unit_byte(attacker, UNIT_MOVES_USED, (uint8_t)(unit_byte(attacker, UNIT_MOVES_USED) + 3));
     int16_t nation = (int16_t)unit_nation_of(attacker);
@@ -107,7 +106,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     int attacker_ship = unit_is_ship(attacker);
     /* (the attacker's nation is passed for the attacker, as the original does) */
     int16_t stack = stack_at(x, y);
-    int16_t defender = (int16_t)CALLF(unit_stack_choose_defender, U16(stack), U16(nation));
+    int16_t defender = (int16_t)c_unit_stack_choose_defender(stack, nation);
     set_data_word(COMBAT_ATTACK_FLAGS, 0);
     set_data_word(COMBAT_ATTACK_FLAGS_2, 0);
     set_data_word(COMBAT_DEFENCE_FLAGS, 0);
@@ -127,7 +126,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             or_byte(COMBAT_ATTACK_FLAGS_2, 8);
     }
     if (real)
-        CALLF(unit_use_up_moves, U16(attacker));
+        c_unit_use_up_moves(attacker);
     int16_t settlement = (int16_t)c_map_settlement_nation(x, y);
     colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
     if (defender < 0) {
@@ -272,8 +271,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             defence = (int16_t)(defence + (4 - data_byte(DIFFICULTY)) * 4);
     }
     int16_t from_x = unit_byte(attacker, UNIT_X), from_y = unit_byte(attacker, UNIT_Y);
-    CALLF(unit_lift_from_map, U16(attacker));
-    CALLF(unit_bring_to_front, U16(attacker));
+    c_unit_lift_from_map(attacker);
+    c_unit_bring_to_front(attacker);
     int16_t roll = random_number(1, (int16_t)(defence + attack));
     int16_t won = roll <= attack;
     if (nation >= EUROPEAN_NATION_COUNT && is_human_european(defender_nation) && attacker_type == BRAVE && defender_type == ARTILLERY) {
@@ -320,7 +319,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         int16_t attacker_evasion = (int16_t)CALLF(unit_ship_evasion, U16(attacker));
         int16_t defender_evasion = (int16_t)CALLF(unit_ship_evasion, U16(defender));
         if (random_number(1, (int16_t)(defender_evasion + attacker_evasion)) <= defender_evasion) {
-            CALLF(unit_stack_move_to, U16(attacker), U16(from_x), U16(from_y));
+            c_unit_stack_move_to(attacker, from_x, from_y);
             if (!show)
                 goto done;
             draw_area(from_x, from_y, 1, 1, 1);
@@ -335,7 +334,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     if (gun_defender)
         CALLF0(colony_gun_unit_delete);
     if (won) {
-        CALLF(unit_move_to_bottom_of_stack, U16(attacker));
+        c_unit_move_to_bottom_of_stack(attacker);
         if (nation >= EUROPEAN_NATION_COUNT && colony >= 0 && (colony_people(selected_colony()) > 1 || !gun_defender)) {
             raider_won = 1;
             set_unit_byte(attacker, UNIT_STATUS, (uint8_t)(unit_byte(attacker, UNIT_STATUS) | COMBAT_UNIT_RAIDED));
@@ -394,7 +393,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 if (show)
                     sound_effect(0x4a);
                 if ((mission & 0xf) == nation) {
-                    int16_t missionary = (int16_t)CALLF(unit_create, MISSIONARY, U16(mission & 0xf), U16(x), U16(y));
+                    int16_t missionary = (int16_t)c_unit_create(MISSIONARY, mission & 0xf, x, y);
                     if (missionary >= 0 && (mission & 0x10))
                         set_unit_byte(missionary, UNIT_SPECIALTY, JESUIT_MISSIONARY);
                 }
@@ -408,25 +407,25 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             if ((defender_type == DRAGOON || defender_type == SCOUT) && (attacker_type == BRAVE || attacker_type == ARMED_BRAVE)) {
                 armed = 1;
                 set_unit_byte(attacker, UNIT_TYPE, (uint8_t)(unit_type_of(attacker) + 2));
-                CALLF(unit_use_up_moves, U16(attacker));
+                c_unit_use_up_moves(attacker);
                 increment_byte(tribe_field(nation, COMBAT_TRIBE_HORSES));
             } else if (defender_type == SOLDIER && (attacker_type == MOUNTED_BRAVE || attacker_type == BRAVE)) {
                 mounted = 1;
                 set_unit_byte(attacker, UNIT_TYPE, (uint8_t)(unit_type_of(attacker) + 1));
             }
         }
-        CALLF(unit_move_to_bottom_of_stack, U16(attacker));
+        c_unit_move_to_bottom_of_stack(attacker);
     }
     if (won && !raider_won)
-        CALLF(unit_stack_move_to, U16(attacker), U16(from_x), U16(from_y));
+        c_unit_stack_move_to(attacker, from_x, from_y);
     else {
         if (!won) {
             c_unit_try_promote(defender, defence, attack);
             CALLF(unit_stack_lose_battle, U16(attacker), U16(defender), show, U16(from_x), U16(from_y));
         } else
-            CALLF(unit_stack_delete, U16(attacker));
+            c_unit_stack_delete(attacker);
         if (stack_at(ASIDE_LIFTED, ASIDE_LIFTED) >= 0)
-            CALLF(unit_stack_move_to, RW(SS, attacker_argument), U16(from_x), U16(from_y));
+            c_unit_stack_move_to(RW(SS, attacker_argument), from_x, from_y);
         if (won && show)
             sound_effect(attacker_ship ? 0x44 : 0x45);
     }
@@ -482,8 +481,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         }
         if (take || ships) {
             /* the winner moves in: the rest of the stack is beaten (a colony's units captured) */
-            CALLF(unit_lift_from_map, U16(attacker));
-            CALLF(unit_move_to_bottom_of_stack, U16(attacker));
+            c_unit_lift_from_map(attacker);
+            c_unit_move_to_bottom_of_stack(attacker);
             int16_t units = stack_at(x, y);
             CALLF(unit_stack_lose_battle, U16(units), U16(attacker), show, U16(x), U16(y));
             attacker = lifted_unit();
@@ -494,7 +493,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 uint16_t animation = (uint8_t)unit_nation_of(attacker) != data_byte(VIEWING_NATION) ? 0xe0 : 0xc0;
                 CALLF(unit_animate_move, U16(attacker), animation, 0xffff, U16(from_x), U16(from_y), U16(x), U16(y));
             }
-            CALLF(unit_stack_move_to, U16(attacker), U16(x), U16(y));
+            c_unit_stack_move_to(attacker, x, y);
             c_map_set_occupant_nation(x, y, nation);
             if (take) {
                 if (is_human_european(nation))
@@ -652,7 +651,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 set_table_string(1, adjective(nation));
                 show_advisor(COMBAT_INDIANSLAVES_SECTION, ADVISOR_MILITARY);
             }
-            int16_t convert = (int16_t)CALLF(unit_create, COLONIST, U16(nation), U16(from_x), U16(from_y));
+            int16_t convert = (int16_t)c_unit_create(COLONIST, nation, from_x, from_y);
             if (convert >= 0) {
                 set_unit_byte(convert, UNIT_SPECIALTY, INDIAN_CONVERT);
                 if (show && !destroyed) {
@@ -705,7 +704,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         set_table_string(1, adjective(defender_nation));
         set_table_string(2, data_word((uint16_t)(COMBAT_TRIBE_LEVEL_NAMES + 2 + name_level * 6)));
         if (treasure) {
-            int16_t train = (int16_t)CALLF(unit_create, TREASURE, U16(nation), U16(x), U16(y));
+            int16_t train = (int16_t)c_unit_create(TREASURE, nation, x, y);
             if (train >= 0) {
                 set_unit_byte(train, UNIT_SPECIALTY, (uint8_t)treasure);
                 set_message_number(0, (int16_t)(treasure * 100));
@@ -745,7 +744,7 @@ bad_defence:
         /* nothing defends the tile: whatever is there is removed */
         int16_t units = stack_at(x, y);
         if (units >= 0)
-            CALLF(unit_stack_delete, U16(units));
+            c_unit_stack_delete(units);
         int16_t found = (int16_t)CALLF(colony_at, U16(x), U16(y));
         if (found >= 0)
             CALLF(colony_delete, U16(found));

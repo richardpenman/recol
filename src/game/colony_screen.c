@@ -270,15 +270,12 @@ LIFTED_FAR(colony_screen_draw_land) /* void (int show) */
                 draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, 0x6d, (int16_t)(pixel_x + 8), (int16_t)(pixel_y + 4));
             if (reach & REACH_FORTIFIED_FOREIGNERS) {
                 uint16_t record = selected_colony();
-                AX = (uint16_t)(data_byte((uint16_t)(record + COLONY_X)) + x - 2);
-                DX = (uint16_t)(data_byte((uint16_t)(record + COLONY_Y)) + y - 2);
-                int16_t unit = (int16_t)call_far_function(unit_stack_at, 0);
+                int16_t unit = (int16_t)c_unit_stack_at((uint16_t)(data_byte((uint16_t)(record + COLONY_X)) + x - 2), (uint16_t)(data_byte((uint16_t)(record + COLONY_Y)) + y - 2));
                 while (unit >= 0) {
                     uint8_t type = data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE));
                     if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_ATTACK)) > 1)
                         break;
-                    AX = (uint16_t)unit;
-                    unit = (int16_t)call_far_function(unit_next_on_tile, 0);
+                    unit = (int16_t)c_unit_next_on_tile(unit);
                 }
                 if (unit >= 0) {
                     AX = (uint16_t)unit;
@@ -353,9 +350,7 @@ LIFTED_FAR(colony_screen_draw_tile_colonists) /* void (int x, int y, int count) 
     int16_t spacing = (int16_t)c_icon_row_spacing(0x67, (int16_t)count, count, 2, spacing_pointers,
                                                   (uint16_t)(spacing_pointers + 2), width, width, (int16_t)y, x_argument);
     int16_t shown = 0;
-    AX = selected_colony_byte(COLONY_X);
-    DX = selected_colony_byte(COLONY_Y);
-    for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0;) {
+    for (int16_t unit = (int16_t)c_unit_stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)); unit >= 0;) {
         if (call_far_function(unit_can_join_colony, 1, (uint16_t)unit) &&
             ++shown <= (int16_t)data_word(SELECTED_COLONY_TILE_COLONISTS)) {
             call_far_function(unit_job, 1, (uint16_t)unit);
@@ -368,8 +363,7 @@ LIFTED_FAR(colony_screen_draw_tile_colonists) /* void (int x, int y, int count) 
                                   (int16_t)(icon_height(icon) + y), 0xa);
             WW(SS, x_argument, (uint16_t)(RW(SS, x_argument) + spacing));
         }
-        AX = (uint16_t)unit;
-        unit = (int16_t)call_far_function(unit_next_on_tile, 0);
+        unit = (int16_t)c_unit_next_on_tile(unit);
     }
     SP = saved;
     return_nothing();
@@ -928,14 +922,11 @@ static void show_tutorial_hints(void)
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) && !(data_byte(HEADER_TUTORIAL_SHOWN_2) & TUTORIAL_SHIP_IN_PORT)) {
         int ship = 0;
         uint16_t record = selected_colony();
-        AX = data_byte((uint16_t)(record + COLONY_X));
-        DX = data_byte((uint16_t)(record + COLONY_Y));
-        for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0;) {
+        for (int16_t unit = (int16_t)c_unit_stack_at(data_byte((uint16_t)(record + COLONY_X)), data_byte((uint16_t)(record + COLONY_Y))); unit >= 0;) {
             uint8_t type = data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE));
             if (type >= CARAVEL && type <= MAN_O_WAR)
                 ship = 1;
-            AX = (uint16_t)unit;
-            unit = (int16_t)call_far_function(unit_next_on_tile, 0);
+            unit = (int16_t)c_unit_next_on_tile(unit);
         }
         if (ship) {
             c_message_set_string(0, far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
@@ -986,7 +977,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_run) /* void (int colony) */
                 c_mouse_poll();
                 if (data_word(MOUSE_RELEASED) || c_key_available()) {
                     c_keyboard_flush();
-                    call_far_function(game_save_slot, 1, 5);
+                    c_game_save_slot(5);
                     set_data_word(COLONY_SCREEN_RUNNING, 0);
                     set_data_word(DEMONSTRATION_RUNNING, 0);
                 }

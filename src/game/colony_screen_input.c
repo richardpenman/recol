@@ -240,9 +240,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_units_present) /* void (void) */
             if (!data_word(MOUSE_RIGHT_PRESS)) {
                 call_far_function(colony_screen_unit_options, 0);
             } else if (data_word(SELECTED_COLONY_TILE_COLONISTS)) {
-                AX = data_word(SELECTED_COLONY_TILE_UNITS);
-                DX = data_word(COLONY_SCREEN_SELECTED_UNIT);
-                int16_t found = (int16_t)call_far_function(unit_nth_non_carrier_on_tile, 0);
+                int16_t found = (int16_t)c_unit_nth_non_carrier_on_tile(data_word(SELECTED_COLONY_TILE_UNITS), data_word(COLONY_SCREEN_SELECTED_UNIT));
                 c_pedia_show_unit(data_byte((uint16_t)(UNITS + found * UNIT_SIZE + UNIT_TYPE)));
                 call_far_function(colony_screen_reload, 0);
             }
@@ -402,7 +400,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_ship_cargo) /* void (void) */
     }
     int16_t hold = (int16_t)((int16_t)c_clamp((uint16_t)(data_word(MOUSE_X) - 0x7f), 0, 0x47) / 0xc);
     uint16_t ship = call_far_function(selected_colony_nth_carrier, 1, data_word(COLONY_SCREEN_SELECTED_SHIP));
-    int16_t cargo = (int16_t)call_far_function(unit_cargo_type, 2, ship, (uint16_t)hold);
+    int16_t cargo = (int16_t)c_unit_cargo_type(ship, hold);
     if (data_word(COLONY_SCREEN_MOUSE_AREA) == AREA_DRAGGED_GOODS) {
         if (data_word(MOUSE_RELEASED) && data_byte(COLONY_SCREEN_DRAG_FROM_COLONY) == 1) {
             uint16_t shift = c_keyboard_shift_state();
@@ -416,7 +414,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_ship_cargo) /* void (void) */
         set_data_byte(COLONY_SCREEN_DRAG_FROM_COLONY, 0);
         set_data_byte(COLONY_SCREEN_DRAGGED_CARGO, (uint8_t)cargo);
         set_data_byte(COLONY_SCREEN_DRAGGED_HOLD, (uint8_t)hold);
-        uint8_t amount = (uint8_t)call_far_function(unit_cargo_amount, 2, ship, (uint16_t)hold);
+        uint8_t amount = (uint8_t)c_unit_cargo_amount(ship, hold);
         set_data_byte(COLONY_SCREEN_DRAGGED_AMOUNT, amount);
         call_far_function(colony_screen_drag_goods, 2, (uint16_t)cargo, amount);
     }
@@ -494,8 +492,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_ship_options) /* void (void) */
     FarPointer message = far_pointer(0, 0);
     int16_t ship = (int16_t)call_far_function(selected_colony_nth_carrier, 1, data_word(COLONY_SCREEN_SELECTED_SHIP));
     if (ship >= 0) {
-        AX = (uint16_t)ship;
-        if (call_far_function(unit_can_move, 0))
+        if (c_unit_can_move(ship))
             set_data_word(HEADER_UNIT_INDEX, (uint16_t)ship);
         uint16_t record = (uint16_t)(UNITS + ship * UNIT_SIZE);
         set_menu_title(ship);
@@ -509,7 +506,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_ship_options) /* void (void) */
         }
         switch (run_unit_menu(ship, text, COLONY_UNIT_SECTION, SHIP_OPTIONS_SECTION, 6, ship_option_shown, &message)) {
         case 1:
-            call_far_function(unit_bring_to_front, 1, (uint16_t)ship);
+            c_unit_bring_to_front(ship);
             set_data_word(SELECTED_COLONY_TILE_UNITS, (uint16_t)ship);
             set_data_word(COLONY_SCREEN_SHIP_CURSOR, 0);
             set_data_word(COLONY_SCREEN_SELECTED_SHIP, 0);
@@ -519,7 +516,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_ship_options) /* void (void) */
         case 4: set_unit_orders(ship, ORDERS_FORTIFY); break;
         case 5:
             if (data_byte((uint16_t)(record + UNIT_CARGO_COUNT))) {
-                uint16_t cargo = call_far_function(unit_cargo_type, 2, (uint16_t)ship, 0);
+                uint16_t cargo = c_unit_cargo_type(ship, 0);
                 call_far_function(colony_unload_cargo, 3, (uint16_t)ship, cargo, 0);
             }
             break;
@@ -548,12 +545,9 @@ LIFTED_FAR_UNCHECKED(colony_screen_unit_options) /* void (void) */
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x50);
     FarPointer message = far_pointer(0, 0);
-    AX = data_word(SELECTED_COLONY_TILE_UNITS);
-    DX = data_word(COLONY_SCREEN_SELECTED_UNIT);
-    int16_t unit = (int16_t)call_far_function(unit_nth_non_carrier_on_tile, 0);
+    int16_t unit = (int16_t)c_unit_nth_non_carrier_on_tile(data_word(SELECTED_COLONY_TILE_UNITS), data_word(COLONY_SCREEN_SELECTED_UNIT));
     if (unit >= 0) {
-        AX = (uint16_t)unit;
-        if (call_far_function(unit_can_move, 0))
+        if (c_unit_can_move(unit))
             set_data_word(HEADER_UNIT_INDEX, (uint16_t)unit);
         uint16_t record = (uint16_t)(UNITS + unit * UNIT_SIZE);
         set_menu_title(unit);
@@ -568,7 +562,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_unit_options) /* void (void) */
         }
         switch (run_unit_menu(unit, text, COLONY_UNIT_SECTION_2, UNIT_OPTIONS_SECTION, 5, unit_option_shown, &message)) {
         case 1:
-            call_far_function(unit_bring_to_front, 1, (uint16_t)unit);
+            c_unit_bring_to_front(unit);
             set_data_word(SELECTED_COLONY_TILE_UNITS, (uint16_t)unit);
             set_data_word(COLONY_SCREEN_SELECTED_UNIT, 0);
             break;

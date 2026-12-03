@@ -232,8 +232,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
                     c_message_set_string(0, far_pointer(DS, selected_colony_field(COLONY_NAME)));
                     show_leader(INDIANS_CONVERT_SECTION);
                 }
-                int16_t convert = S16(CALLF(unit_create, COLONIST, data_byte(selected_colony_field(COLONY_NATION)),
-                                            data_byte(selected_colony_field(COLONY_X)), data_byte(selected_colony_field(COLONY_Y))));
+                int16_t convert = S16(c_unit_create(COLONIST, data_byte(selected_colony_field(COLONY_NATION)), data_byte(selected_colony_field(COLONY_X)), data_byte(selected_colony_field(COLONY_Y))));
                 set_arg_far_at(saved, 2, U16(convert));
                 if (convert < 0)
                     goto done;
@@ -346,7 +345,7 @@ again:
             choice = 2;
             if (cargo == MUSKETS)
                 choice = 1;
-            if (CALLF(unit_stack_total, U16(stack_at(nx, ny)), STACK_ARMED_LAND_UNITS) != 0)
+            if (c_unit_stack_total(stack_at(nx, ny), STACK_ARMED_LAND_UNITS) != 0)
                 choice = 1;
         }
         if (choice != 2)
@@ -356,13 +355,13 @@ again:
         add_colony_goods(cargo, S16(-amount));
         brave = S16(arg_far_at(saved, 2));
         if (cargo == MUSKETS) {
-            if (!CALLF(unit_is_armed, U16(brave)))
+            if (!c_unit_is_armed(brave))
                 set_unit_byte(brave, UNIT_TYPE, (uint8_t)(unit_type_of(brave) + 1));
             else
                 set_data_byte(selected_tribe_field(TRIBE_MUSKETS), (uint8_t)(data_byte(selected_tribe_field(TRIBE_MUSKETS)) + 1));
         }
         if (cargo == HORSES) {
-            if (!CALLF(unit_is_mounted, U16(brave)))
+            if (!c_unit_is_mounted(brave))
                 set_unit_byte(brave, UNIT_TYPE, (uint8_t)(unit_type_of(brave) + 2));
             else
                 set_data_word(selected_tribe_field(TRIBE_HORSES), (uint16_t)(data_word(selected_tribe_field(TRIBE_HORSES)) + 0x32));
@@ -372,8 +371,8 @@ again:
     }
     /* the wagon train's first hold */
     set_data_word(mood_field, 1);
-    cargo = S16(CALLF(unit_cargo_type, U16(wagon), 0));
-    amount = S16(CALLF(unit_cargo_amount, U16(wagon), 0));
+    cargo = S16(c_unit_cargo_type(wagon, 0));
+    amount = S16(c_unit_cargo_amount(wagon, 0));
     c_message_set_table_string(0, c_nation_adjective(nation));
     c_message_set_table_string(1, c_nation_adjective(tribe));
     c_message_set_table_string(2, cargo_name(cargo));
@@ -391,7 +390,7 @@ again:
         int16_t worth = S16(data_byte((uint16_t)(EUROPEAN_SELL_PRICES + nation * 16 + cargo)) * amount);
         set_data_word(village_alarm_field, 0);
         c_tribe_change_alarm(selected_tribe(), nation, S16(S16(worth << 2) / -100), 0);
-        CALLF(unit_unload_hold, U16(wagon), 0);
+        c_unit_unload_hold(wagon, 0);
         goto happened;
     }
 refused:
@@ -401,7 +400,7 @@ happened:
 done:
     SP = saved;
     if (result && unit_nation_of(mover) >= EUROPEAN_NATION_COUNT)
-        CALLF(unit_use_up_moves, U16(mover));
+        c_unit_use_up_moves(mover);
     AX = U16(result);
 #undef village_alarm_field
 #undef mood_field

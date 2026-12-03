@@ -136,6 +136,6 @@ NATIVE_FAR_UNCHECKED void unit_cash_treasure_native(int16_t unit, int16_t nation
     set_data_long(gold, data_long(gold) + amount);
     uint16_t income = nation_field(nation, EUROPEAN_NATION_TRADE_INCOME);
     set_data_long(income, data_long(income) + amount);
-    CALLF(unit_delete, U16(unit));
+    c_unit_delete(unit);
     SP = saved;
 }

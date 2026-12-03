@@ -18,8 +18,7 @@ static inline int16_t europe_position(void) { return (int16_t)(europe_nation() +
  * AX and DX in, as the originals call them). */
 static inline int16_t europe_first_unit(void)
 {
-    AX = DX = (uint16_t)europe_position();
-    return (int16_t)call_far_function(unit_stack_at, 0);
+    return (int16_t)c_unit_stack_at(europe_position(), europe_position());
 }
 
 #endif

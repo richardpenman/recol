@@ -54,7 +54,7 @@ static void units_near_colonies_to_europe(uint16_t entry, int16_t nation, int16_
             if (S16(c_map_colony_nation(direction_dx(d) + x, direction_dy(d) + y)) == colony_nation)
                 found = 1;
         if (found) {
-            CALLF(unit_move_to, U16(unit), U16(nation - 20), U16(nation - 20));
+            c_unit_move_to(unit, nation - 20, nation - 20);
             set_unit_byte(unit, UNIT_GOTO_X, data_byte((uint16_t)(nation_record(nation) + EUROPEAN_NATION_LANDING_X)));
             set_unit_byte(unit, UNIT_GOTO_Y, data_byte((uint16_t)(nation_record(nation) + EUROPEAN_NATION_LANDING_Y)));
         }
@@ -378,8 +378,8 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
                     continue;
                 if ((uint8_t)(unit_byte(unit, UNIT_X) - (uint8_t)nation) != 0xec)
                     at_sea++;
-                CALLF(ship_lift_with_passengers, U16(unit));
-                CALLF(unit_stack_move_to, U16(unit), U16(nation - 20), U16(nation - 20));
+                c_ship_lift_with_passengers(unit);
+                c_unit_stack_move_to(unit, nation - 20, nation - 20);
                 set_unit_byte(unit, UNIT_GOTO_X, data_byte((uint16_t)(nation_record(nation) + EUROPEAN_NATION_LANDING_X)));
                 set_unit_byte(unit, UNIT_GOTO_Y, data_byte((uint16_t)(nation_record(nation) + EUROPEAN_NATION_LANDING_Y)));
             }

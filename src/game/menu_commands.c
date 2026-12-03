@@ -115,7 +115,7 @@ static void end_game_loop(void) { set_data_word(DEMONSTRATION_RUNNING, 0); }
 
 static int16_t create_unit(uint16_t type, uint16_t nation)
 {
-    return (int16_t)CALLF(unit_create, type, nation, cursor_x(), cursor_y());
+    return (int16_t)c_unit_create(type, nation, cursor_x(), cursor_y());
 }
 
 /* Create Unit (CHEAT): a unit on the cursor's tile, of the playing nation or one chosen (Foreign
@@ -335,7 +335,7 @@ static void adviser_report(uint16_t command)
     case COMMAND_ECONOMIC_ADVISER: CALLF(report_economic_advisor, U16(nation)); break;
     case COMMAND_COLONY_ADVISER: CALLF(report_colony_garrisons, U16(nation)); break;
     case COMMAND_NAVAL_ADVISER: CALLF(report_naval_advisor, U16(nation)); break;
-    case COMMAND_FOREIGN_AFFAIRS: CALLF(report_foreign_affairs, U16(nation)); break;
+    case COMMAND_FOREIGN_AFFAIRS: c_report_foreign_affairs(nation); break;
     case COMMAND_SCORE:     /* in the cheat mode, the game's end's score */
         if (cheat_mode())
             CALLF0(game_end_show_score);
@@ -360,9 +360,9 @@ void menu_command_execute_body(void)
     case COMMAND_COLONY_REPORT_OPTIONS: CALLF0(colony_report_options_dialog); break;
     case COMMAND_SOUND_OPTIONS: CALLF0(sound_options_dialog); break;
     case COMMAND_PICK_MUSIC: CALLF0(music_pick_dialog); break;
-    case COMMAND_SAVE_GAME: CALLF0(game_save_dialog); break;
+    case COMMAND_SAVE_GAME: c_game_save_dialog(); break;
     case COMMAND_LOAD_GAME:     /* 0: none loaded; 2: a game loaded */
-        answer = (int16_t)CALLF0(game_load_dialog);
+        answer = (int16_t)c_game_load_dialog();
         if (!answer)
             redraw_screen();
         else if (answer == 2)

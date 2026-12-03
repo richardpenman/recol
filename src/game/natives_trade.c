@@ -306,8 +306,8 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                 if (far_pointer_is_null(menu))
                     goto done;
                 for (int16_t index = 0; unit_byte(unit, UNIT_CARGO_COUNT) > index; index++) {
-                    cargo = (int16_t)CALLF(unit_cargo_type, U16(unit), U16(index));
-                    amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), U16(index));
+                    cargo = (int16_t)c_unit_cargo_type(unit, index);
+                    amount = (int16_t)c_unit_cargo_amount(unit, index);
                     c_crt_itoa(amount, text, 10);
                     c_text_append_space(text);
                     c_text_append_table_string(text, cargo_name(cargo));
@@ -321,8 +321,8 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                 hold = (int16_t)(choice - 1);
             }
         }
-        cargo = (int16_t)CALLF(unit_cargo_type, U16(unit), U16(hold));
-        amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), U16(hold));
+        cargo = (int16_t)c_unit_cargo_type(unit, hold);
+        amount = (int16_t)c_unit_cargo_amount(unit, hold);
     }
     alarm = alarm_of(nation);
     if (cargo >= 0) {
@@ -397,7 +397,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
             switch (choice) {
             case 1:
                 /* sold */
-                CALLF(unit_unload_hold, U16(unit), U16(hold));
+                c_unit_unload_hold(unit, hold);
                 set_gold_of_nation(nation, gold_of_nation(nation) + price);
                 {
                     uint16_t traded = (uint16_t)(selected_tribe_record() + TRIBE_GOODS_TRADED + cargo * 2);
@@ -452,7 +452,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                     buying = 0;
                     break;
                 }
-                CALLF(unit_unload_hold, U16(unit), U16(hold));
+                c_unit_unload_hold(unit, hold);
                 set_selected_village_byte(VILLAGE_HAGGLED_CARGO, 0xff);
                 set_selected_village_byte(VILLAGE_LAST_SOLD, unit != MUSKETS && unit != HORSES ? (uint8_t)cargo : 0xff);
                 if (goodwill >= 0) {

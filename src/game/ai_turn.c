@@ -26,8 +26,7 @@ LIFTED_FAR_CHECKED_WHEN(ai_unit_turn, !turn_shown(S16(unit_nation_of(S16(arg_far
     int plan = 1;
     if (unit_byte(unit, UNIT_MOVES_USED) != 0 && unit_byte(unit, UNIT_ORDERS) == ORDERS_AI_GO_TO) {
         if (!(unit_type_byte(unit_type_of(unit), UNIT_TYPE_AI_ROLES) & 1) ||
-            !CALLF(map_find_adjacent_foreign_nation, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y),
-                  U16(unit_nation_of(unit))))
+            !c_map_find_adjacent_foreign_nation(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), unit_nation_of(unit)))
             plan = 0;
         else if (unit_byte(unit, UNIT_AI_PLAN) == AI_PLAN_SAIL_TO_EUROPE) {
             uint16_t ships = (uint16_t)(NATION_SHIPS_TO_EUROPE + unit_nation_of(unit));
@@ -51,7 +50,7 @@ LIFTED_FAR_CHECKED_WHEN(ai_unit_turn, !turn_shown(S16(unit_nation_of(S16(arg_far
         CALLF(unit_follow_goto, U16(unit));
         break;
     default:
-        CALLF(unit_use_up_moves, U16(unit));
+        c_unit_use_up_moves(unit);
         break;
     }
 }
@@ -79,8 +78,7 @@ LIFTED_FAR(ai_buy_unit) /* int (int purchase) */
         return;
     }
     int16_t playing = (int16_t)data_word(PLAYING_NATION);
-    int16_t unit = (int16_t)CALLF(unit_create, data_byte((uint16_t)(record + AI_PURCHASE_TYPE)), U16(playing),
-                                 U16(playing - 20), U16(playing - 20));
+    int16_t unit = (int16_t)c_unit_create(data_byte((uint16_t)(record + AI_PURCHASE_TYPE)), playing, playing - 20, playing - 20);
     if (unit < 0) {
         AX = 0;
         return;
@@ -172,7 +170,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
         }
         if (is_ship_type(unit_type_of(unit)))
             for (int16_t hold = 0; unit_byte(unit, UNIT_CARGO_COUNT) > hold; hold++)
-                adjust_byte((uint16_t)(AI_CARGO_NEEDS + CALLF(unit_cargo_type, U16(unit), U16(hold))), -1);
+                adjust_byte((uint16_t)(AI_CARGO_NEEDS + c_unit_cargo_type(unit, hold)), -1);
         if (unit_type_of(unit) == PIONEER)
             adjust_byte(AI_CARGO_NEEDS + TOOLS, -1);
     }
@@ -206,7 +204,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
             if (key == 'J')
                 set_data_byte(AI_DEMONSTRATION_KEEP_GOING, 1);
             else {
-                CALLF(game_save_slot, 5);
+                c_game_save_slot(5);
                 set_data_word(DEMONSTRATION_RUNNING, 0);
             }
         }
@@ -218,13 +216,12 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
                 int carried = type == WAGON_TRAIN || type == TREASURE || type == ARTILLERY;
                 int active = pass != 0 || carried;
                 for (;;) {
-                    AX = (uint16_t)unit;
-                    if (!CALLF0(unit_has_moves_left) || !active)
+                    if (!c_unit_has_moves_left(unit) || !active)
                         break;
                     if (unit == (int16_t)data_word(AI_STUCK_UNIT)) {
                         set_data_word(AI_STUCK_COUNT, (uint16_t)(data_word(AI_STUCK_COUNT) + 1));
                         if ((int16_t)data_word(AI_STUCK_COUNT) > 20)
-                            CALLF(unit_use_up_moves, U16(unit));
+                            c_unit_use_up_moves(unit);
                     } else {
                         set_data_word(AI_STUCK_UNIT, (uint16_t)unit);
                         set_data_word(AI_STUCK_COUNT, 0);
@@ -241,8 +238,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
                     }
                     CALLF(ai_unit_turn, U16(unit));
                     if ((int16_t)data_word(UNIT_COUNT) == unit_count && carried) {
-                        AX = (uint16_t)unit;
-                        if (!CALLF0(unit_has_moves_left)) {
+                        if (!c_unit_has_moves_left(unit)) {
                             uint8_t now = unit_type_of(unit);
                             uint16_t priority = now == TREASURE ? 2 : now == ARTILLERY ? 3 : 1;
                             c_ai_goal_add(nation, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 2, priority);
@@ -251,8 +247,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
                     if (turn_shown(nation)) {
                         int wait = (int16_t)data_word(UNIT_COUNT) != unit_count;
                         if (!wait) {
-                            AX = (uint16_t)unit;
-                            wait = !CALLF0(unit_has_moves_left);
+                            wait = !c_unit_has_moves_left(unit);
                         }
                         if (wait) {     /* half a second */
                             int32_t until = (int32_t)c_clock_ticks() + 30;

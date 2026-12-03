@@ -83,9 +83,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
     SET(DEFENDER_NATION, c_map_settlement_nation(TX, TY));
     if (L(DEFENDER_NATION) >= 0 && L(COST) > 3)
         SET(COST, 3);
-    AX = U16(TX);
-    DX = U16(TY);
-    SET(DEFENDER, CALLF0(unit_stack_at));
+    SET(DEFENDER, c_unit_stack_at(TX, TY));
     if (L(DEFENDER) >= 0)
         SET(DEFENDER_NATION, data_byte(unit_field(L(DEFENDER), UNIT_NATION)) & 0xf);
     SET(HOSTILE, L(DEFENDER_NATION) >= 0 && L(DEFENDER_NATION) != L(NATION));
@@ -100,7 +98,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
                 goto finish;
         }
     }
-    SET(MOVES_LEFT, (uint8_t)CALLF(unit_movement_points, U16(UNIT)) - data_byte(unit_field(UNIT, UNIT_MOVES_USED)));
+    SET(MOVES_LEFT, (uint8_t)c_unit_movement_points(UNIT) - data_byte(unit_field(UNIT, UNIT_MOVES_USED)));
     if (!L(HOSTILE))
         goto move;
 
@@ -206,7 +204,7 @@ move:
         uint16_t water_to = c_map_is_water(TX, TY);
         if (c_map_is_water(local_word(FROM_X), local_word(FROM_Y)) != water_to &&
             (int16_t)c_map_colony_nation(local_word(FROM_X), local_word(FROM_Y)) < 0 && (int16_t)c_map_colony_nation(TX, TY) < 0)
-            set_data_byte(used, (uint8_t)CALLF(unit_movement_points, U16(UNIT)));    /* landing ends the turn */
+            set_data_byte(used, (uint8_t)c_unit_movement_points(UNIT));    /* landing ends the turn */
     }
     if (L(MOVES_LEFT) < L(COST) && !L(FRESH)) {
         /* (too few movement points left: a chance in proportion) */
@@ -224,7 +222,7 @@ move:
     SET(SEEN, data_word(REVEAL_MAP));
     if (unit_nation_byte(UNIT) != data_byte(VIEWING_NATION)) {
         SET(SEEN_BY, c_map_seen_by_mask(TX, TY, unit_nation_byte(UNIT)));
-        CALLF(unit_stack_add_seen_by, U16(UNIT), local_word(SEEN_BY));
+        c_unit_stack_add_seen_by(UNIT, local_word(SEEN_BY));
         if ((data_byte(unit_field(UNIT, UNIT_NATION)) & (0x10 << (data_byte(VIEWING_NATION) & 0x1f))) ||
             c_map_nation_adjacent(TX, TY, data_word(VIEWING_NATION)))
             SET(SEEN, 1);
@@ -244,53 +242,44 @@ move:
         goto finish;
     }
     if (L(SEEN))
-        CALLF(unit_stack_set_seen_by, U16(UNIT), data_word(VIEWING_NATION));
-    CALLF(unit_lift_from_map, U16(UNIT));
+        c_unit_stack_set_seen_by(UNIT, data_word(VIEWING_NATION));
+    c_unit_lift_from_map(UNIT);
     if (L(SHOW_MOVE)) {
         SET(ANIMATION, unit_nation_byte(UNIT) == data_byte(VIEWING_NATION) ? 0xc0 : 0xe0);
         CALLF(unit_animate_move, U16(UNIT), local_word(ANIMATION), 0xffff, local_word(FROM_X), local_word(FROM_Y), XY);
     }
     /* the units following the first of the stack wait (sentry) */
-    AX = U16(UNIT);
-    SET(FIRST, CALLF0(unit_stack_sort_first));
-    AX = local_word(FIRST);
-    for (;;) {
-        SET(NEXT, CALLF0(unit_next_on_tile));
+    SET(FIRST, c_unit_stack_sort_first(UNIT));
+    for (uint16_t at = local_word(FIRST);; at = local_word(NEXT)) {
+        SET(NEXT, c_unit_next_on_tile((int16_t)at));
         if (L(NEXT) < 0)
             break;
         set_data_byte(unit_field(L(NEXT), UNIT_ORDERS), UNIT_ORDER_SENTRY);
-        AX = local_word(NEXT);
     }
-    AX = U16(TX);
-    DX = U16(TY);
-    AX = CALLF0(unit_stack_at);
-    SET(NEW_FIRST, CALLF0(unit_stack_sort_first));
-    if (L(NEW_FIRST) >= 0 && c_map_is_water(TX, TY) && !CALLF(unit_stack_has_ship, local_word(FIRST))) {
+    SET(NEW_FIRST, c_unit_stack_sort_first(c_unit_stack_at(TX, TY)));
+    if (L(NEW_FIRST) >= 0 && c_map_is_water(TX, TY) && !c_unit_stack_has_ship(local_word(FIRST))) {
         /* (landing on a ship's tile at sea: boarding) */
         if (data_byte(unit_field(L(NEW_FIRST), UNIT_ORDERS)) == UNIT_ORDER_SENTRY)
             set_data_byte(unit_field(L(NEW_FIRST), UNIT_ORDERS), 0);
-        CALLF(unit_stack_set_orders, local_word(FIRST), UNIT_ORDER_SENTRY);
-        AX = local_word(NEW_FIRST);
-        if (CALLF0(unit_can_move))
-            CALLF(unit_select, local_word(NEW_FIRST));
+        c_unit_stack_set_orders(local_word(FIRST), UNIT_ORDER_SENTRY);
+        if (c_unit_can_move(local_word(NEW_FIRST)))
+            c_unit_select(local_word(NEW_FIRST));
     }
-    if (CALLF(unit_stack_has_ship, U16(UNIT)) || data_byte(unit_field(UNIT, UNIT_TYPE)) == WAGON_TRAIN) {
+    if (c_unit_stack_has_ship(UNIT) || data_byte(unit_field(UNIT, UNIT_TYPE)) == WAGON_TRAIN) {
         SET(ARRIVED_COLONY, CALLF(colony_at, XY));
         if (L(ARRIVED_COLONY) >= 0) {
             /* a ship or a wagon train in a colony: its turn ends, the stack unloads */
             if (data_byte(unit_field(UNIT, UNIT_TYPE)) == WAGON_TRAIN && human(unit_nation_byte(UNIT))) {
                 c_sound_command(SOUND_WAGON_ARRIVES);
             }
-            CALLF(unit_use_up_moves, U16(UNIT));
+            c_unit_use_up_moves(UNIT);
             set_data_byte(unit_field(UNIT, UNIT_TRIES), 0);
             SET(NEW_FIRST, UNIT);
-            AX = U16(UNIT);
-            WW(SS, (uint16_t)(BP + 6), CALLF0(unit_first_on_tile));
+            WW(SS, (uint16_t)(BP + 6), U16(c_unit_first_on_tile(UNIT)));
             while (UNIT >= 0) {
                 if (data_byte(unit_field(UNIT, UNIT_ORDERS)) == UNIT_ORDER_SENTRY)
                     set_data_byte(unit_field(UNIT, UNIT_ORDERS), 0);
-                AX = U16(UNIT);
-                WW(SS, (uint16_t)(BP + 6), CALLF0(unit_next_on_tile));
+                WW(SS, (uint16_t)(BP + 6), U16(c_unit_next_on_tile(UNIT)));
             }
             WW(SS, (uint16_t)(BP + 6), local_word(NEW_FIRST));
             if (unit_nation_byte(UNIT) == data_byte(VIEWING_NATION)) {
@@ -311,31 +300,28 @@ move:
     SET(RUMOUR, c_map_has_rumour(TX, TY));
     SET(SEEN_BY, c_map_seen_by_mask(TX, TY, unit_nation_byte(UNIT)));
     SET(OCCUPANT, (int8_t)c_map_occupant_nation(TX, TY));
-    CALLF(unit_stack_clear_seen_by, U16(UNIT));
-    CALLF(unit_stack_move_to, U16(UNIT), XY);
+    c_unit_stack_clear_seen_by(UNIT);
+    c_unit_stack_move_to(UNIT, U16(TX), U16(TY));
     if (L(OCCUPANT) >= 0)
-        CALLF(unit_stack_set_seen_by, U16(UNIT), local_word(OCCUPANT));
-    CALLF(unit_stack_mark_seen_by_neighbours, U16(UNIT));
-    CALLF(unit_stack_add_seen_by, U16(UNIT), local_word(SEEN_BY));
+        c_unit_stack_set_seen_by(UNIT, local_word(OCCUPANT));
+    c_unit_stack_mark_seen_by_neighbours(UNIT);
+    c_unit_stack_add_seen_by(UNIT, local_word(SEEN_BY));
     if (c_map_is_water(local_word(FROM_X), local_word(FROM_Y)) && !c_map_is_water(TX, TY) &&
         (int16_t)c_map_colony_nation(TX, TY) < 0) {
         /* (landed: the ship left behind is seen as the unit was) */
         SET(SEEN_BY, data_byte(unit_field(UNIT, UNIT_NATION)) & 0xf0);
-        AX = local_word(FROM_X);
-        DX = local_word(FROM_Y);
-        int16_t ship = (int16_t)CALLF0(unit_stack_at);
+        int16_t ship = (int16_t)c_unit_stack_at(local_word(FROM_X), local_word(FROM_Y));
         if (ship >= 0)
-            CALLF(unit_stack_add_seen_by, U16(ship), local_word(SEEN_BY));
+            c_unit_stack_add_seen_by(ship, local_word(SEEN_BY));
     }
-    AX = U16(UNIT);
-    CALLF0(unit_reveal_surroundings);
+    c_unit_reveal_surroundings(UNIT);
     if (L(SEEN))
         CALLF(map_view_draw_area, U16(TX - 3), U16(TY - 3), 7, 7, 1);
     if (L(RUMOUR) && L(NATION) < 4)
         CALLF(unit_explore_rumour, U16(UNIT), XY);
     if (data_word(UNIT_COUNT) != local_word(UNIT_COUNT_BEFORE))
         goto finish;
-    if (CALLF(map_find_adjacent_foreign_nation, U16(TX), U16(TY), local_word(NATION)))
+    if (c_map_find_adjacent_foreign_nation(TX, TY, local_word(NATION)))
         CALLF(unit_check_contacts, U16(UNIT), XY);
     if (data_byte(unit_field(UNIT, UNIT_TYPE)) == TREASURE && human(L(NATION)) && (int16_t)c_map_colony_nation(TX, TY) >= 0) {
         /* treasure in a colony: the king offers to carry it (no galleon, or after the declaration, or Cortes) */
@@ -352,7 +338,7 @@ done:
     SET(DONE, 1);
     goto finish;
 give_up:
-    CALLF(unit_use_up_moves, U16(UNIT));
+    c_unit_use_up_moves(UNIT);
 finish:
     AX = local_word(UNIT_COUNT_BEFORE);
     if (data_word(UNIT_COUNT) == local_word(UNIT_COUNT_BEFORE) && !L(DONE)) {
@@ -363,7 +349,7 @@ finish:
             set_data_byte(tries, (uint8_t)(data_byte(tries) + 1));
             if (data_byte(tries) >= 0x14) {
                 set_data_byte(tries, 0);
-                AX = CALLF(unit_use_up_moves, U16(UNIT));
+                AX = c_unit_use_up_moves(UNIT);
             }
         }
     }

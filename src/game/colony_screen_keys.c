@@ -56,9 +56,7 @@ static void show_pedia(void)
         break;
     case FOCUS_INFORMATION:
         if (data_word(SELECTED_COLONY_TILE_COLONISTS)) {
-            AX = data_word(SELECTED_COLONY_TILE_UNITS);
-            DX = data_word(COLONY_SCREEN_SELECTED_UNIT);
-            int16_t unit = (int16_t)call_far_function(unit_nth_non_carrier_on_tile, 0);
+            int16_t unit = (int16_t)c_unit_nth_non_carrier_on_tile(data_word(SELECTED_COLONY_TILE_UNITS), data_word(COLONY_SCREEN_SELECTED_UNIT));
             c_pedia_show_unit(data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE)));
         }
         break;

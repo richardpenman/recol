@@ -77,7 +77,7 @@ static void village_delete_body(void)
             continue;
         int8_t home = (int8_t)unit_byte(unit, UNIT_HOME_VILLAGE);
         if (home == (int8_t)village)
-            CALLF(unit_delete, U16(unit));
+            c_unit_delete(unit);
         else if (home > (int8_t)village)
             set_unit_byte(unit, UNIT_HOME_VILLAGE, (uint8_t)(home - 1));
     }
@@ -186,14 +186,14 @@ static void native_unit_choose_direction_body(void)
     CALLF(tribe_select, U16(tribe));
     int16_t road_here = (int16_t)(c_map_flags(x0, y0) & 0x0a);
     int16_t river_here = (int16_t)(c_map_terrain(x0, y0) & 0x40);
-    int16_t foreigners_near = (int16_t)CALLF(map_open_tile_near_foreigners, U16(x0), U16(y0), U16(nation));
+    int16_t foreigners_near = (int16_t)c_map_open_tile_near_foreigners(x0, y0, nation);
     int16_t foreign_nation = (int16_t)data_word(ADJACENT_FOREIGN_NATION);
     int16_t best_direction = 8;
     uint8_t region = region_at(x0, y0);
     if (data_word(DEBUG_FLAGS) & 2) {
         if (data_word(REVEAL_MAP) != 0 || (int16_t)data_word(PLAYER_NATION) >= 4 ||
             ((uint16_t)(0x10 << data_byte(PLAYER_NATION)) & (uint8_t)c_map_visibility(x0, y0))) {
-            CALLF(unit_set_seen_by, U16(unit), data_word(PLAYER_NATION));
+            c_unit_set_seen_by(unit, data_word(PLAYER_NATION));
             shown = 1;
         }
     }
@@ -202,7 +202,7 @@ static void native_unit_choose_direction_body(void)
     int16_t colony = (int16_t)CALLF(colony_find_nearest, U16(x0), U16(y0), U16(-1), region);
     int16_t home = (int8_t)unit_byte(unit, UNIT_HOME_VILLAGE);
     if (home < 0 || home >= (int16_t)data_word(VILLAGE_COUNT)) {
-        CALLF(unit_delete, U16(unit));
+        c_unit_delete(unit);
         result_word_keeping_void((uint16_t)(0xffff));
         return;
     }
@@ -376,7 +376,7 @@ static void native_unit_choose_direction_body(void)
                 goto rest;
             }
             int16_t worth_it = 0, loot = 0, treasure = 0;
-            int16_t alone = CALLF(unit_stack_total, U16(unit), STACK_UNITS) == 1;
+            int16_t alone = c_unit_stack_total(unit, STACK_UNITS) == 1;
             if (units_nation >= 0) {
                 int16_t other = stack_at(x, y);
                 score = (int16_t)(score + data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + 3)) * 4);
@@ -461,7 +461,7 @@ static void native_unit_choose_direction_body(void)
                 equip = 1;
             }
             if ((int16_t)data_word((uint16_t)(selected_tribe_record() + TRIBE_HORSES)) >= 25 &&
-                (uint8_t)CALLF(unit_movement_points, U16(unit)) <= 3) {
+                (uint8_t)c_unit_movement_points(unit) <= 3) {
                 score = (int16_t)(score + 20);
                 equip = 1;
             }
@@ -474,7 +474,7 @@ static void native_unit_choose_direction_body(void)
                 score = (int16_t)(score - 40);
             }
         } else {
-            score = (int16_t)(score - (CALLF(unit_stack_total, U16(unit), STACK_UNITS) - 1) * 40);
+            score = (int16_t)(score - (c_unit_stack_total(unit, STACK_UNITS) - 1) * 40);
             if (attacking || random_number(0, (int16_t)((selected_tribe_byte(TRIBE_LEVEL) + 1) * 4)) == 0)
                 score = (int16_t)(score - 25);
         }
@@ -513,14 +513,14 @@ static void native_unit_choose_direction_body(void)
                 int16_t penalty = (int16_t)(far * 3);
                 if (hostility)
                     penalty = (int16_t)(penalty >> 1);
-                if (CALLF(unit_is_armed, U16(unit)))
+                if (c_unit_is_armed(unit))
                     penalty = (int16_t)(penalty >> 1);
-                if (CALLF(unit_is_mounted, U16(unit)))
+                if (c_unit_is_mounted(unit))
                     penalty = (int16_t)(penalty >> 2);
                 score = (int16_t)(score - penalty);
             }
         }
-        if (CALLF(map_find_adjacent_foreign_nation, U16(x), U16(y), U16(nation))) {
+        if (c_map_find_adjacent_foreign_nation(x, y, nation)) {
             int16_t other = (int16_t)data_word(ADJACENT_FOREIGN_NATION);
             if (other >= 4)
                 score = (int16_t)(score - 25);
@@ -556,13 +556,12 @@ static void native_unit_choose_direction_body(void)
                 CALLF(colony_select, U16(target));
                 score = (int16_t)(score + 500);
             } else if (units_nation >= 0) {
-                int16_t defender = (int16_t)CALLF(unit_stack_choose_defender, U16(stack_at(x, y)), U16(nation));
+                int16_t defender = (int16_t)c_unit_stack_choose_defender(stack_at(x, y), nation);
                 int16_t attack = (int16_t)((int16_t)(U16(c_unit_combat_strength(unit, 1)) * 3) >> 1);
                 int16_t defence = (int16_t)c_unit_defence_strength(defender, unit);
                 if (unit_type_of(defender) == ARTILLERY)
                     defence = (int16_t)(defence >> 3);
-                AX = (uint16_t)defender;
-                for (int16_t other = (int16_t)CALLF0(unit_first_on_tile); other >= 0; other = next_unit_on_tile(other)) {
+                for (int16_t other = (int16_t) c_unit_first_on_tile(defender); other >= 0; other = next_unit_on_tile(other)) {
                     switch (unit_type_of(other)) {
                     case COLONIST: score = (int16_t)(score + 4); break;
                     case SOLDIER: score = (int16_t)(score - 2); break;
@@ -629,7 +628,7 @@ static void native_unit_choose_direction_body(void)
                     set_selected_tribe_byte(TRIBE_MUSKETS, (uint8_t)(selected_tribe_byte(TRIBE_MUSKETS) - 1));
             }
             uint16_t horses = (uint16_t)(selected_tribe_record() + TRIBE_HORSES);
-            if ((int16_t)data_word(horses) >= 25 && (uint8_t)CALLF(unit_movement_points, U16(unit)) <= 3) {
+            if ((int16_t)data_word(horses) >= 25 && (uint8_t)c_unit_movement_points(unit) <= 3) {
                 set_unit_byte(unit, UNIT_TYPE, (uint8_t)(unit_type_of(unit) + 2));
                 set_data_word(horses, (uint16_t)(data_word(horses) - 25));
             }
@@ -647,7 +646,7 @@ static void native_unit_choose_direction_body(void)
         set_data_word(field, 1);
     }
     if ((best_flags & (AIM_OCCUPIED | AIM_ATTACK)) &&
-        (int16_t)((uint8_t)CALLF(unit_movement_points, U16(unit)) - unit_byte(unit, UNIT_MOVES_USED)) < 3)
+        (int16_t)((uint8_t)c_unit_movement_points(unit) - unit_byte(unit, UNIT_MOVES_USED)) < 3)
         goto give_up;
     if ((best_flags & AIM_ATTACK) && occupant < 4 && is_human_player(occupant)) {
         colony = (int16_t)CALLF(colony_find_nearest, U16(x), U16(y), U16(occupant), U16(-1));
@@ -699,10 +698,10 @@ static void native_unit_choose_direction_body(void)
     goto done;
 give_up:
     best_direction = 8;
-    CALLF(unit_use_up_moves, U16(unit));
+    c_unit_use_up_moves(unit);
 done:
     if (best_direction == 8)
-        CALLF(unit_use_up_moves, U16(unit));
+        c_unit_use_up_moves(unit);
     result_word_keeping_void((uint16_t)((uint16_t)best_direction));
 }
 
@@ -721,7 +720,7 @@ static void native_unit_move_body(void)
     if (direction != 8)
         CALLF(unit_try_move_in_direction, U16(unit), U16(direction));
     else
-        CALLF(unit_use_up_moves, U16(unit));
+        c_unit_use_up_moves(unit);
     result_none();
 }
 
@@ -790,8 +789,7 @@ static void village_process_turn_body(void)
                     set_data_word(horses, (uint16_t)(data_word(horses) - 50));
                     type = (int16_t)(type + 2);
                 }
-                int16_t unit = (int16_t)CALLF(unit_create, U16(type), selected_village_byte(VILLAGE_NATION),
-                                              selected_village_byte(VILLAGE_X), selected_village_byte(VILLAGE_Y));
+                int16_t unit = (int16_t)c_unit_create(type, selected_village_byte(VILLAGE_NATION), selected_village_byte(VILLAGE_X), selected_village_byte(VILLAGE_Y));
                 if (unit >= 0) {
                     set_unit_byte(unit, UNIT_HOME_VILLAGE, (uint8_t)village);
                     set_selected_village_byte(VILLAGE_FLAGS, (uint8_t)(selected_village_byte(VILLAGE_FLAGS) & ~VILLAGE_FLAGS_WANTS_BRAVE));
@@ -938,12 +936,11 @@ static void tribe_process_turn_body(void)
         moved = 0;
         for (int16_t unit = 0; !moved && unit < (int16_t)data_word(UNIT_COUNT); unit++)
             for (;;) {
-                AX = (uint16_t)unit;
-                if (!CALLF0(unit_has_moves_left))
+                if (!c_unit_has_moves_left(unit))
                     break;
                 set_unit_byte(unit, UNIT_NATIVE_TRIES, (uint8_t)(unit_byte(unit, UNIT_NATIVE_TRIES) + 1));
                 if (unit_byte(unit, UNIT_NATIVE_TRIES) > 20) {
-                    CALLF(unit_use_up_moves, U16(unit));
+                    c_unit_use_up_moves(unit);
                     set_unit_byte(unit, UNIT_NATIVE_TRIES, 0);
                 } else {
                     CALLF(native_unit_move, U16(unit));

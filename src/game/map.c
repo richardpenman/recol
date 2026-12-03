@@ -509,7 +509,7 @@ NATIVE_FAR void map_set_occupant_nation_native(int16_t x, int16_t y, int16_t nat
 {
     if (nation < EUROPEAN_NATION_COUNT && c_map_village_nation(x, y) >= 0) {
         c_debug_warning(ILLEGAL_VILLAGE_ENTRY_TEXT, nation, x, y);
-        call_far_function(game_save_slot, 1, BUG_SAVE_SLOT);
+        c_game_save_slot(BUG_SAVE_SLOT);
         c_error_report(ILLEGAL_VILLAGE_ENTRY_ERROR, ILLEGAL_VILLAGE_ENTRY_SEVERITY, ILLEGAL_VILLAGE_ENTRY_MODULE, y, x);
     }
     FarPointer tile = c_map_occupation_pointer(x, y);

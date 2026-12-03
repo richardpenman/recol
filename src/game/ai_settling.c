@@ -136,7 +136,7 @@ NATIVE_FAR int16_t ai_settler_best_direction_native(int16_t nation, int16_t cx, 
         if (owner >= 0) {
             if ((int16_t)c_map_settlement_nation(x, y) < 0 && nation == owner) {
                 int16_t unit = stack_at(x, y);
-                if (CALLF(unit_stack_total, U16(unit), STACK_UNITS) == 1) {
+                if (c_unit_stack_total(unit, STACK_UNITS) == 1) {
                     int is_artillery = unit_type_of(unit) == ARTILLERY;
                     if (is_artillery != artillery)
                         free = 1;

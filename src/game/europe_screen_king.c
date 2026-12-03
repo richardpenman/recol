@@ -423,7 +423,7 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
             break;
         set_record_gold(record_gold() - price);
         uint16_t place = (uint16_t)europe_position();
-        int16_t unit = (int16_t)call_far_function(unit_create, 4, (uint16_t)type, (uint16_t)europe_nation(), place, place);
+        int16_t unit = (int16_t)c_unit_create(type, europe_nation(), place, place);
         if (unit < 0)
             break;
         uint8_t unit_type = unit_byte(unit, UNIT_TYPE);
@@ -558,7 +558,7 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
     set_record_gold(record_gold() + fund);
     for (int16_t i = 0; i < units; i++) {
         uint16_t place = (uint16_t)(nation + EUROPE_POSITION);
-        int16_t unit = (int16_t)call_far_function(unit_create, 4, SOLDIER, (uint16_t)nation, place, place);
+        int16_t unit = (int16_t)c_unit_create(SOLDIER, nation, place, place);
         if (unit < 0)
             break;
         set_unit_byte(unit, UNIT_SPECIALTY, VETERAN_SOLDIER);
@@ -696,7 +696,7 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
             set_record_byte((uint16_t)(EUROPEAN_NATION_DOCK_RECRUITS + which), next);
             int16_t unit = (int16_t)call_far_function(europe_create_unit, 1, (uint16_t)specialty);
             if (unit >= 0) {
-                call_far_function(unit_move_to_bottom_of_stack, 1, (uint16_t)unit);
+                c_unit_move_to_bottom_of_stack(unit);
                 if (is_human_european(nation)) {
                     if (specialty == NO_SPECIALTY)
                         specialty = FREE_COLONIST;
@@ -714,7 +714,7 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
         }
         if (is_human_european(europe_nation())) {
             int16_t first = europe_first_unit();
-            if (call_far_function(unit_stack_total, 2, (uint16_t)first, STACK_LARGEST_HOLDS))
+            if (c_unit_stack_total(first, STACK_LARGEST_HOLDS))
                 set_data_word(EUROPE_HUMAN_HAS_SHIP, 1);
         }
     }

@@ -59,8 +59,7 @@ LIFTED_FAR(europe_create_unit) /* int (int specialty) */
             type = DRAGOON;
     }
     int16_t position = europe_position();
-    int16_t unit = (int16_t)call_far_function(unit_create, 4, (uint16_t)type, (uint16_t)europe_nation(),
-                                              (uint16_t)position, (uint16_t)position);
+    int16_t unit = (int16_t)c_unit_create(type, europe_nation(), position, position);
     if (unit >= 0) {
         set_unit_byte(unit, UNIT_ORDERS, ORDERS_SENTRY);
         set_unit_byte(unit, UNIT_SPECIALTY, (uint8_t)specialty);
@@ -287,7 +286,7 @@ LIFTED_FAR(europe_screen_draw_ship) /* void (int unit, int left, int count, int 
         BX = (uint16_t)(x - (level == 1 ? 4 : 0));
         call_far_function_popping(unit_draw, 3, (uint16_t)(100 >> level), 0x10, (uint16_t)y);
         if (is_ship_type(unit_byte(unit, UNIT_TYPE)) && level == 0 && gap < 2 && unit_byte(unit, UNIT_CARGO_COUNT)) {
-            int16_t cargo = (int16_t)call_far_function(unit_cargo_type, 2, (uint16_t)unit, 0);
+            int16_t cargo = (int16_t)c_unit_cargo_type(unit, 0);
             draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(cargo + 0x17), x, y);
         }
     } else if (level < 3) {
@@ -373,8 +372,8 @@ LIFTED_NEAR(europe_screen_draw_docks) /* void (int show) */
                 draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, 0x7b, x, y);    /* (no hold) */
                 continue;
             }
-            int16_t cargo = (int16_t)call_far_function(unit_cargo_type, 2, (uint16_t)ship, (uint16_t)hold);
-            int16_t amount = (int16_t)call_far_function(unit_cargo_amount, 2, (uint16_t)ship, (uint16_t)hold);
+            int16_t cargo = (int16_t)c_unit_cargo_type(ship, hold);
+            int16_t amount = (int16_t)c_unit_cargo_amount(ship, hold);
             if (cargo < 0)
                 continue;
             int16_t icon = (int16_t)((amount < 100 ? 0x27 : 0x17) + cargo);
@@ -394,8 +393,7 @@ static void draw_ship_rows(int16_t first, int16_t second, int16_t left, uint16_t
     WW(SS, counter, 0);
     int16_t positions[2] = {first, second};
     for (int i = 0; i < 2; i++) {
-        AX = DX = (uint16_t)(europe_nation() + positions[i]);
-        for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0; unit = next_unit_on_tile(unit))
+        for (int16_t unit = (int16_t)c_unit_stack_at((uint16_t)(europe_nation() + positions[i]), (uint16_t)(europe_nation() + positions[i])); unit >= 0; unit = next_unit_on_tile(unit))
             call_far_function(europe_screen_draw_ship, 6, (uint16_t)unit, (uint16_t)left, 0xd, 1, counter, 0xffff);
     }
 }
@@ -496,7 +494,7 @@ LIFTED_FAR(europe_screen_draw_dock_unit) /* void (int unit, int left, int *n, in
         BX = (uint16_t)x;
         call_far_function_popping(unit_draw, 3, 100, 0x10, (uint16_t)y);
         if (is_ship_type(unit_byte(unit, UNIT_TYPE)) && level == 0 && unit_byte(unit, UNIT_CARGO_COUNT)) {
-            int16_t cargo = (int16_t)call_far_function(unit_cargo_type, 2, (uint16_t)unit, 0);
+            int16_t cargo = (int16_t)c_unit_cargo_type(unit, 0);
             draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(cargo + 0x17), x, y);
         }
     }

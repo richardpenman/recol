@@ -11,9 +11,8 @@
  * In a colony only fighting units defend (artillery doubly against natives); in the open,
  * artillery that is not fortified defends badly; on a map tile only ships defend at sea and only
  * land units on land. */
-LIFTED_FAR(unit_stack_choose_defender) /* int (int unit, int attacker) */
+NATIVE_FAR int16_t unit_stack_choose_defender_native(int16_t stack, int16_t attacker)
 {
-    int16_t stack = (int16_t)arg_far(0), attacker = (int16_t)arg_far(1);
     uint16_t entry = frame_open(0x18);
     int16_t best = -1, filter = 0, colony = 0, water = 0;
     uint16_t best_value = 0;
@@ -26,8 +25,7 @@ LIFTED_FAR(unit_stack_choose_defender) /* int (int unit, int attacker) */
             filter = 1;
         }
     }
-    AX = U16(stack);
-    for (int16_t unit = (int16_t)CALLF0(unit_first_on_tile); unit >= 0; unit = next_unit_on_tile(unit)) {
+    for (int16_t unit = (int16_t)c_unit_first_on_tile(stack); unit >= 0; unit = next_unit_on_tile(unit)) {
         uint16_t attack = c_unit_combat_strength(unit, 0);
         uint8_t defence = (uint8_t)c_unit_defence_strength(unit, attacker);
         uint16_t value = (uint16_t)((defence << 8) - attack + 0xff);
@@ -48,5 +46,5 @@ LIFTED_FAR(unit_stack_choose_defender) /* int (int unit, int attacker) */
         }
     }
     SP = entry;
-    result_word(U16(best));
+    return best;
 }

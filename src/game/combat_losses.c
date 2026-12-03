@@ -31,9 +31,9 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
             FarPointer nothing = c_string_table_entry_far(data_word(LABEL_NOTHING));
             c_message_add_element(message, nothing, 99);
             for (int16_t i = 0; i < count; i++) {
-                int16_t cargo = (int16_t)CALLF(unit_cargo_type, U16(loser), U16(i));
+                int16_t cargo = (int16_t)c_unit_cargo_type(loser, i);
                 WB(SS, text, 0);
-                int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(loser), U16(i));
+                int16_t amount = (int16_t)c_unit_cargo_amount(loser, i);
                 c_text_append_number(far_pointer(SS, text), amount);
                 c_text_append_space(text);
                 c_text_append_table_string(text, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
@@ -52,8 +52,8 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
     } else {
         uint16_t holds = frame_local(entry, 0x72), values = frame_local(entry, 0x5c);
         for (int16_t i = 0; i < count; i++) {
-            int16_t cargo = (int16_t)CALLF(unit_cargo_type, U16(loser), U16(i));
-            int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(loser), U16(i));
+            int16_t cargo = (int16_t)c_unit_cargo_type(loser, i);
+            int16_t amount = (int16_t)c_unit_cargo_amount(loser, i);
             WB(SS, (uint16_t)(holds + i), (uint8_t)i);
             WW(SS, (uint16_t)(values + 2 * i),
                (uint16_t)(data_byte((uint16_t)(AI_CARGO_VALUES + nation * 16 + cargo)) * amount));
@@ -137,7 +137,7 @@ static int16_t lose_battle(int16_t loser, int16_t winner, int16_t show, int16_t 
     }
     if (capturable && winner_nation < EUROPEAN_NATION_COUNT && can_capture) {
         unit_take_off(loser);
-        CALLF(unit_set_nation, U16(loser), U16(winner_nation));
+        c_unit_set_nation(loser, winner_nation);
         unit_put_on(loser, winner_x, winner_y);
         set_unit_byte(loser, UNIT_ORDERS, ORDERS_NONE);
         if (show) {
@@ -214,7 +214,7 @@ static int16_t lose_battle(int16_t loser, int16_t winner, int16_t show, int16_t 
             int16_t hold = (int16_t)CALLF(unit_choose_cargo_to_capture, U16(loser), U16(winner));
             if (hold < 0)
                 break;
-            int16_t cargo = (int16_t)CALLF(unit_unload_hold, U16(loser), U16(hold));
+            int16_t cargo = (int16_t)c_unit_unload_hold(loser, hold);
             CALLF(unit_load_cargo, U16(winner), U16(cargo), data_word(HOLD_AMOUNT));
             if (show && data_word(COMBAT_CARGO_REPORTED)) {
                 set_message_number(0, (int16_t)data_word(HOLD_AMOUNT));
@@ -376,7 +376,7 @@ lost:
             }
         }
     }
-    CALLF(unit_delete, U16(loser));
+    c_unit_delete(loser);
     return 1;
 }
 
@@ -408,8 +408,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_lose_battle, loss_waits_for_nothing())
     uint16_t args = (uint16_t)(SP + 4);
 #define ARG(n) RW(SS, (uint16_t)(args + 2 * (n)))
     uint16_t entry = frame_open(4);
-    AX = ARG(0);
-    int16_t unit = (int16_t)CALLF0(unit_first_on_tile);
+    int16_t unit = (int16_t)c_unit_first_on_tile(ARG(0));
     for (;;) {
         WW(SS, args, U16(unit));
         if (unit < 0)
@@ -541,10 +540,8 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
     }
     case 3:
         /* a ship in the colony's port */
-        AX = data_byte((uint16_t)(selected_colony() + COLONY_X));
-        DX = data_byte((uint16_t)(selected_colony() + COLONY_Y));
-        ship = (int16_t)CALLF0(unit_stack_at);
-        if (!CALLF(unit_stack_has_ship, U16(ship)))
+        ship = c_unit_stack_at(data_byte((uint16_t)(selected_colony() + COLONY_X)), data_byte((uint16_t)(selected_colony() + COLONY_Y)));
+        if (!c_unit_stack_has_ship(ship))
             goto nothing;
         while (!unit_is_ship(ship))
             ship = next_unit_on_tile(ship);

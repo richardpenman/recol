@@ -33,8 +33,7 @@ static void music_mood(uint16_t mood)
 static int16_t create_treasure(uint8_t amount)
 {
     int16_t unit = (int16_t)frame_arg(0);
-    int16_t treasure = (int16_t)CALLF(unit_create, TREASURE, U16(unit_nation(unit)), unit_byte(unit, UNIT_X),
-                                      unit_byte(unit, UNIT_Y));
+    int16_t treasure = (int16_t)c_unit_create(TREASURE, unit_nation(unit), unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
     set_frame_arg(0, U16(treasure));
     if (treasure >= 0)
         set_unit_byte(treasure, UNIT_SPECIALTY, amount);
@@ -241,14 +240,14 @@ static void explore_body(void)
     case RUMOUR_UNIT_LOST:
         if (human)
             music_mood(1);
-        CALLF(unit_delete, frame_arg(0));
+        c_unit_delete(frame_arg(0));
         redraw = 1;
         break;
     case RUMOUR_COLONIST:
         unit = (int16_t)frame_arg(0);
-        if ((int16_t)CALLF(unit_create, COLONIST, U16(unit_nation(unit)), x, y) < 0)
+        if ((int16_t)c_unit_create(COLONIST, unit_nation(unit), x, y) < 0)
             goto end;
-        CALLF(unit_bring_to_front, U16(unit));
+        c_unit_bring_to_front(unit);
         break;
     }
     if (gold) {

@@ -32,8 +32,8 @@ static void follow_trade_route_body(void)
         set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
         return;
     }
-    CALLF(trade_route_select, CALLF(unit_trade_route, U16(unit)));
-    int16_t stop = (int16_t)CALLF(unit_trade_route_stop, U16(unit));
+    CALLF(trade_route_select, c_unit_trade_route(unit));
+    int16_t stop = (int16_t)c_unit_trade_route_stop(unit);
     CALLF(trade_route_select_stop, U16(stop));
     int16_t goal = (int16_t)far_word(data_far_pointer(SELECTED_TRADE_ROUTE_STOP), 0);
     if (!CALLF(unit_is_at_route_stop, U16(unit), U16(goal))) {
@@ -44,7 +44,7 @@ static void follow_trade_route_body(void)
             turn |= CALLF(unit_is_at_route_stop, U16(unit), TRADE_STOP_EUROPE);
         if (turn) {
             if (goal == TRADE_STOP_EUROPE) {
-                CALLF(unit_head_for_sea_lane, U16(unit));
+                c_unit_head_for_sea_lane(unit);
             } else {
                 CALLF(colony_select, U16(goal));
                 set_unit_byte(unit, UNIT_GOTO_X, data_byte((uint16_t)(selected_colony() + COLONY_X)));
@@ -52,7 +52,7 @@ static void follow_trade_route_body(void)
             }
         }
         if (CALLF(unit_is_at_route_stop, U16(unit), TRADE_STOP_EUROPE))
-            CALLF(unit_sail_from_europe, U16(unit));
+            c_unit_sail_from_europe(unit);
         else
             CALLF(unit_follow_goto, U16(unit));
         return;
@@ -60,7 +60,7 @@ static void follow_trade_route_body(void)
     int16_t nation = S16(unit_nation_of(unit));
     if (goal == TRADE_STOP_EUROPE) {
         CALLF(european_nation_select, U16(nation));
-        CALLF(unit_use_up_moves, U16(unit));
+        c_unit_use_up_moves(unit);
     } else {
         CALLF(colony_select, U16(goal));
     }
@@ -69,7 +69,7 @@ static void follow_trade_route_body(void)
         uint16_t cargo = CALLF(trade_route_stop_cargo, U16(i));
         if (c_european_market_boycotted(cargo))
             continue;
-        while ((int16_t)CALLF(unit_find_cargo, U16(unit), cargo) >= 0) {
+        while ((int16_t)c_unit_find_cargo(unit, cargo) >= 0) {
             if (goal == TRADE_STOP_EUROPE)
                 CALLF(europe_sell_goods, U16(unit), cargo, 0);
             else
@@ -100,7 +100,7 @@ static void follow_trade_route_body(void)
         }
     }
     stop = (int16_t)((stop + 1) % (int16_t)route_stop_count());
-    CALLF(unit_set_trade_route_stop, U16(unit), U16(stop));
+    c_unit_set_trade_route_stop(unit, stop);
     int differ = 0;
     for (int16_t i = 1; i < route_stop_count(); i++)
         if (far_word(selected_route(), (uint16_t)(TRADE_ROUTE_STOPS + i * TRADE_STOP_SIZE)) != far_word(selected_route(), TRADE_ROUTE_STOPS))
@@ -109,7 +109,7 @@ static void follow_trade_route_body(void)
         FarPointer name = selected_route();
         c_message_set_string(0, name);
         c_message_show_with_advisor(ROUTE_LOOP_SECTION, 0);
-        CALLF(unit_use_up_moves, U16(unit));
+        c_unit_use_up_moves(unit);
     }
 }
 
@@ -153,14 +153,14 @@ static void unload_all_cargo_body(void)
     }
     for (int16_t hold = 0; hold < holds; hold++) {
         WB(SS, (uint16_t)(order + hold), (uint8_t)hold);
-        uint16_t cargo = CALLF(unit_cargo_type, U16(unit), U16(hold));
-        int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), U16(hold));
+        uint16_t cargo = c_unit_cargo_type(unit, hold);
+        int16_t amount = (int16_t)c_unit_cargo_amount(unit, hold);
         WW(SS, (uint16_t)(keys + 2 * hold), (uint16_t)(unload_weight(nation, cargo) * amount));
     }
     c_sort_keys_with_bytes(holds, far_pointer(SS, keys), far_pointer(SS, order));
     int16_t hold = RB(SS, order);
-    uint16_t cargo = CALLF(unit_cargo_type, U16(unit), U16(hold));
-    int16_t amount = (int16_t)CALLF(unit_cargo_amount, U16(unit), U16(hold));
+    uint16_t cargo = c_unit_cargo_type(unit, hold);
+    int16_t amount = (int16_t)c_unit_cargo_amount(unit, hold);
     if (!in_europe) {
         int16_t capacity = (int16_t)CALLF0(selected_colony_storage_capacity);
         int16_t stored = (int16_t)data_word(selected_colony_goods_field(cargo));
@@ -176,7 +176,7 @@ static void unload_all_cargo_body(void)
                 return;
             }
         }
-        cargo = CALLF(unit_unload_hold, U16(unit), U16(hold));
+        cargo = c_unit_unload_hold(unit, hold);
         uint16_t goods = selected_colony_goods_field(cargo);
         set_data_word(goods, (uint16_t)(data_word(goods) + data_word(HOLD_AMOUNT)));
         c_status_hide(1);

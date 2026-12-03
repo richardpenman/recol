@@ -165,19 +165,15 @@ static inline int has_cargo_holds(int16_t unit) { return unit_type_byte(unit_typ
 /* Calls taking their arguments in registers. */
 static inline int16_t stack_at(int16_t x, int16_t y)
 {
-    AX = (uint16_t)x;
-    DX = (uint16_t)y;
-    return (int16_t)CALLF0(unit_stack_at);
+    return (int16_t)c_unit_stack_at(x, y);
 }
 static inline int16_t next_unit_on_tile(int16_t unit)
 {
-    AX = (uint16_t)unit;
-    return (int16_t)CALLF0(unit_next_on_tile);
+    return (int16_t)c_unit_next_on_tile(unit);
 }
 static inline int16_t first_unit_on_tile(int16_t unit)
 {
-    AX = U16(unit);
-    return (int16_t)CALLF0(unit_first_on_tile);
+    return (int16_t)c_unit_first_on_tile(unit);
 }
 
 /* ---- Nations and players ---- */

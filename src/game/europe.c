@@ -34,14 +34,12 @@ NATIVE_FAR uint16_t european_market_boycotted_native(uint16_t cargo)
 NATIVE_FAR int16_t europe_nth_ship_native(int16_t n)
 {
     int16_t found = -1, count = -1;
-    AX = DX = (uint16_t)((int16_t)data_word(SELECTED_EUROPEAN_NATION) + EUROPE_POSITION);
-    for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0;) {
+    for (int16_t unit = (int16_t)c_unit_stack_at((uint16_t)((int16_t)data_word(SELECTED_EUROPEAN_NATION) + EUROPE_POSITION), (uint16_t)((int16_t)data_word(SELECTED_EUROPEAN_NATION) + EUROPE_POSITION)); unit >= 0;) {
         int type = data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE));
         if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_CARGO)) &&
             ++count == n)
             found = unit;
-        AX = (uint16_t)unit;
-        unit = (int16_t)call_far_function(unit_next_on_tile, 0);
+        unit = (int16_t)c_unit_next_on_tile(unit);
     }
     return found;
 }
@@ -51,8 +49,7 @@ NATIVE_NEAR uint16_t europe_count_ships_native(uint16_t damaged)
 {
     uint16_t ships = 0;
     set_data_word(damaged, 0);
-    AX = DX = (uint16_t)((int16_t)data_word(SELECTED_EUROPEAN_NATION) + EUROPE_POSITION);
-    for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0;) {
+    for (int16_t unit = (int16_t)c_unit_stack_at((uint16_t)((int16_t)data_word(SELECTED_EUROPEAN_NATION) + EUROPE_POSITION), (uint16_t)((int16_t)data_word(SELECTED_EUROPEAN_NATION) + EUROPE_POSITION)); unit >= 0;) {
         uint16_t record = (uint16_t)(UNITS + unit * UNIT_SIZE);
         int type = data_byte((uint16_t)(record + UNIT_TYPE));
         if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_CARGO))) {
@@ -60,8 +57,7 @@ NATIVE_NEAR uint16_t europe_count_ships_native(uint16_t damaged)
                 set_data_word(damaged, (uint16_t)(data_word(damaged) + 1));
             ships++;
         }
-        AX = (uint16_t)unit;
-        unit = (int16_t)call_far_function(unit_next_on_tile, 0);
+        unit = (int16_t)c_unit_next_on_tile(unit);
     }
     return ships;
 }

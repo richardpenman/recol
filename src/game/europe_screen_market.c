@@ -358,7 +358,7 @@ LIFTED_FAR(european_market_sell) /* int (int unit, int hold, int amount) */
 {
     uint16_t unset = RW(SS, (uint16_t)(SP - 4));    /* the original's [bp - 2] */
     int16_t unit = (int16_t)arg_far(0), amount = (int16_t)arg_far(2);
-    int16_t cargo = (int16_t)call_far_function(unit_unload_hold, 2, (uint16_t)unit, arg_far(1));
+    int16_t cargo = (int16_t)c_unit_unload_hold(unit, arg_far(1));
     if (cargo < 0) {
         AX = unset;
         return;
@@ -419,7 +419,7 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
     uint16_t room_pointer = stack_reserve(2);
     uint16_t text = stack_reserve(0x50);
     do {
-        if (!call_far_function(unit_cargo_room, 3, (uint16_t)ship, (uint16_t)cargo, room_pointer)) {
+        if (!c_unit_cargo_room(ship, cargo, room_pointer)) {
             c_status_hide(1);
             label(4);
             status_name(cargo);
@@ -497,7 +497,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
     uint16_t text = stack_reserve(0x50);
     int16_t result = 1, amount = 100;
     do {
-        int16_t hold = (int16_t)call_far_function(unit_find_cargo, 2, (uint16_t)ship, (uint16_t)cargo);
+        int16_t hold = (int16_t)c_unit_find_cargo(ship, cargo);
         if (hold < 0) {
             if (data_word(EUROPE_SCREEN_OPEN)) {
                 c_status_hide(1);
@@ -593,10 +593,10 @@ static void transfer_goods_amount(void)
     uint16_t room_pointer = stack_reserve(2);
     int16_t result = 1;
     do {
-        int16_t cargo = (int16_t)call_far_function(unit_cargo_type, 2, (uint16_t)from, (uint16_t)hold);
-        if (!call_far_function(unit_cargo_room, 3, (uint16_t)to, (uint16_t)cargo, room_pointer)) {
+        int16_t cargo = (int16_t)c_unit_cargo_type(from, hold);
+        if (!c_unit_cargo_room(to, cargo, room_pointer)) {
             /* (the name of what the destination has in that hold, as the original) */
-            int16_t shown = (int16_t)call_far_function(unit_cargo_type, 2, (uint16_t)to, (uint16_t)hold);
+            int16_t shown = (int16_t)c_unit_cargo_type(to, hold);
             c_status_hide(1);
             label(4);
             status_name(shown);
@@ -608,10 +608,10 @@ static void transfer_goods_amount(void)
         int16_t amount = (int16_t)data_word(room_pointer);
         if (amount > 100)
             amount = 100;
-        if ((int16_t)call_far_function(unit_cargo_amount, 2, (uint16_t)from, (uint16_t)hold) <= amount)
-            amount = (int16_t)call_far_function(unit_cargo_amount, 2, (uint16_t)from, (uint16_t)hold);
+        if ((int16_t)c_unit_cargo_amount(from, hold) <= amount)
+            amount = (int16_t)c_unit_cargo_amount(from, hold);
         if (ask) {
-            int16_t type = (int16_t)call_far_function(unit_cargo_type, 2, (uint16_t)from, (uint16_t)hold);
+            int16_t type = (int16_t)c_unit_cargo_type(from, hold);
             set_message_table_string(0, cargo_name(type));
             set_message_table_string(1, unit_type_name_of(from));
             set_message_table_string(2, unit_type_name_of(to));
@@ -620,7 +620,7 @@ static void transfer_goods_amount(void)
             if (amount <= 0)
                 break;
         }
-        cargo = (int16_t)call_far_function(unit_unload_hold, 2, (uint16_t)from, (uint16_t)hold);
+        cargo = (int16_t)c_unit_unload_hold(from, hold);
         if (cargo < 0) {
             call_far_function(status_show_message_label, 3, 0xb, 0x78, 0);
             break;

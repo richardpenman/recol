@@ -8,9 +8,9 @@
 /* The turns of a leg of the unit's voyage: 1, sometimes (one in ten) 2 for a nation of three
  * ships or more without Ferdinand Magellan. (x, the goal: a west edge's goal draws the random
  * numbers again.) */
-LIFTED_FAR(voyage_leg_turns) /* int (int unit, int x, int y) */
+/* (y is not read.) */
+NATIVE_FAR int16_t voyage_leg_turns_native(int16_t unit, int16_t x, int16_t y)
 {
-    int16_t unit = (int16_t)arg_far(0), x = (int16_t)arg_far(1);
     frame_enter_saving(8, 0);
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     int16_t roll = (int16_t)c_random_between(1, 100);
@@ -24,12 +24,12 @@ LIFTED_FAR(voyage_leg_turns) /* int (int unit, int x, int y) */
         c_nation_has_founding_father(nation, FATHER_FERDINAND_MAGELLAN);
     }
     frame_leave();
-    result_word(U16(turns));
+    return turns;
 }
 
 /* The ship HEADER_UNIT_INDEX sails from its sea lane to Europe with what it carries: its nation
  * lands the units it buys there next; the passengers sentried, all bound back to this tile. */
-LIFTED_FAR(unit_sail_to_europe) /* void (void) */
+NATIVE_FAR void unit_sail_to_europe_native(void)
 {
     frame_enter_saving(8, 0);
     int16_t ship = (int16_t)data_word(HEADER_UNIT_INDEX);
@@ -37,8 +37,8 @@ LIFTED_FAR(unit_sail_to_europe) /* void (void) */
     uint16_t record = nation_record(S16(unit_nation_of(ship)));
     set_data_byte((uint16_t)(record + EUROPEAN_NATION_LANDING_X), (uint8_t)x);
     set_data_byte((uint16_t)(record + EUROPEAN_NATION_LANDING_Y), (uint8_t)y);
-    CALLF(unit_lift_from_map, data_word(HEADER_UNIT_INDEX));
-    int16_t turns = (int16_t)CALLF(voyage_leg_turns, data_word(HEADER_UNIT_INDEX), U16(x), U16(y));
+    c_unit_lift_from_map(data_word(HEADER_UNIT_INDEX));
+    int16_t turns = c_voyage_leg_turns((int16_t)data_word(HEADER_UNIT_INDEX), x, y);
     for (int16_t unit = first_unit_on_tile((int16_t)data_word(HEADER_UNIT_INDEX)); unit >= 0; unit = next_unit_on_tile(unit)) {
         if (unit != (int16_t)data_word(HEADER_UNIT_INDEX))
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_SENTRY);
@@ -48,13 +48,12 @@ LIFTED_FAR(unit_sail_to_europe) /* void (void) */
         set_unit_byte(unit, UNIT_GOTO_Y, (uint8_t)y);
         set_unit_byte(unit, UNIT_VOYAGE_TURNS, (uint8_t)turns);
     }
-    CALLF(unit_stack_clear_seen_by, data_word(HEADER_UNIT_INDEX));
+    c_unit_stack_clear_seen_by(data_word(HEADER_UNIT_INDEX));
     int16_t position = (int16_t)(playing_nation() + EUROPE_INBOUND_POSITION_2);
-    CALLF(unit_stack_move_to, data_word(HEADER_UNIT_INDEX), U16(position), U16(position));
-    CALLF(unit_stack_mark_seen_by_neighbours, data_word(HEADER_UNIT_INDEX));
+    c_unit_stack_move_to(data_word(HEADER_UNIT_INDEX), position, position);
+    c_unit_stack_mark_seen_by_neighbours(data_word(HEADER_UNIT_INDEX));
     CALLF(map_view_draw_area, U16(x), U16(y), 1, 1, 1);
     frame_leave();
-    result_none();
 }
 
 /* The unit (going to Europe) is sent to the nearest sea lane free of other nations' units, in
@@ -101,22 +100,21 @@ static void head_for_sea_lane_body(void)
     set_unit_byte(unit, UNIT_AI_PLAN, AI_PLAN_SAIL_TO_EUROPE);
 }
 
-LIFTED_FAR(unit_head_for_sea_lane) /* void (int unit) */
+/* (The body reads the unit in the call's frame.) */
+NATIVE_FAR void unit_head_for_sea_lane_native(int16_t unit)
 {
     frame_enter_saving(0x14, 1);
     head_for_sea_lane_body();
     frame_leave();
-    result_none();
 }
 
 /* The ship (in Europe) sails for the New World with its passengers, bound for its goal: they
  * leave the docks. */
-LIFTED_FAR(unit_sail_from_europe) /* void (int ship) */
+NATIVE_FAR void unit_sail_from_europe_native(int16_t ship)
 {
-    int16_t ship = (int16_t)arg_far(0);
     frame_enter_saving(4, 0);
-    CALLF(ship_lift_with_passengers, U16(ship));
-    int16_t turns = (int16_t)CALLF(voyage_leg_turns, U16(ship), unit_byte(ship, UNIT_GOTO_X), unit_byte(ship, UNIT_GOTO_Y));
+    c_ship_lift_with_passengers(ship);
+    int16_t turns = c_voyage_leg_turns(ship, unit_byte(ship, UNIT_GOTO_X), unit_byte(ship, UNIT_GOTO_Y));
     for (int16_t unit = first_unit_on_tile(ship); unit >= 0; unit = next_unit_on_tile(unit)) {
         if (!is_ship_type(unit_type_of(unit))) {
             uint16_t docks = (uint16_t)(EUROPE_UNIT_COUNTS + unit_nation_of(unit));
@@ -125,16 +123,14 @@ LIFTED_FAR(unit_sail_from_europe) /* void (int ship) */
         set_unit_byte(unit, UNIT_VOYAGE_TURNS, (uint8_t)turns);
     }
     int16_t position = (int16_t)(unit_nation_of(ship) + EUROPE_OUTBOUND_POSITION_2);
-    CALLF(unit_stack_move_to, U16(ship), U16(position), U16(position));
+    c_unit_stack_move_to(ship, position, position);
     frame_leave();
-    result_none();
 }
 
 /* The playing nation's units at the position `from` count a turn of their leg down; those done
  * go on to `to` (at the bottom of its stack). */
-LIFTED_FAR(voyage_advance) /* void (int from, int to) */
+NATIVE_FAR void voyage_advance_native(int16_t from, int16_t to)
 {
-    int16_t from = (int16_t)arg_far(0), to = (int16_t)arg_far(1);
     frame_enter_saving(4, 0);
     int16_t position = (int16_t)(from + playing_nation());
     int16_t unit = stack_at(position, position);
@@ -144,20 +140,18 @@ LIFTED_FAR(voyage_advance) /* void (int from, int to) */
             set_unit_byte(unit, UNIT_VOYAGE_TURNS, (uint8_t)(unit_byte(unit, UNIT_VOYAGE_TURNS) - 1));
         if (!unit_byte(unit, UNIT_VOYAGE_TURNS)) {
             int16_t goal = (int16_t)(to + playing_nation());
-            CALLF(unit_move_to, U16(unit), U16(goal), U16(goal));
-            CALLF(unit_move_to_bottom_of_stack, U16(unit));
+            c_unit_move_to(unit, goal, goal);
+            c_unit_move_to_bottom_of_stack(unit);
         }
         unit = next;
     }
     frame_leave();
-    result_none();
 }
 
 /* Whether a ship of the unit's nation may come out of Europe at x, y: a sea lane inside the map
  * with no other nation's units. */
-LIFTED_FAR(map_is_free_sea_lane) /* int (int unit, int x, int y) */
+NATIVE_FAR uint16_t map_is_free_sea_lane_native(int16_t unit, int16_t x, int16_t y)
 {
-    int16_t unit = (int16_t)arg_far(0), x = (int16_t)arg_far(1), y = (int16_t)arg_far(2);
     frame_enter_saving(4, 0);
     int free = 0;
     if (c_map_is_inner_tile(x, y) && (int16_t)c_map_terrain_type(x, y) == TERRAIN_SEA_LANE) {
@@ -165,7 +159,7 @@ LIFTED_FAR(map_is_free_sea_lane) /* int (int unit, int x, int y) */
         free = other < 0 || other == S16(unit_nation_of(unit));
     }
     frame_leave();
-    result_word(U16(free));
+    return U16(free);
 }
 
 /* The ship back from Europe comes out on the free sea lane nearest its goal, in squares of
@@ -183,7 +177,7 @@ static void arrive_from_europe_body(void)
         for (int16_t at_x = (int16_t)(goal_x - r); !found && at_x <= r + goal_x; at_x++)
             for (int16_t side = -1; side <= 1; side = (int16_t)(side + 2)) {
                 int16_t at_y = (int16_t)((side < 0 ? -r : side == 0 ? 0 : r) + goal_y);
-                if (CALLF(map_is_free_sea_lane, U16(unit), U16(at_x), U16(at_y))) {
+                if (c_map_is_free_sea_lane(unit, at_x, at_y)) {
                     found = 1;
                     x = at_x;
                     y = at_y;
@@ -192,7 +186,7 @@ static void arrive_from_europe_body(void)
         for (int16_t at_y = (int16_t)(goal_y - r); !found && at_y <= r + goal_y; at_y++)
             for (int16_t side = -1; side <= 1; side = (int16_t)(side + 2)) {
                 int16_t at_x = (int16_t)((side < 0 ? -r : side == 0 ? 0 : r) + goal_x);
-                if (CALLF(map_is_free_sea_lane, U16(unit), U16(at_x), U16(at_y))) {
+                if (c_map_is_free_sea_lane(unit, at_x, at_y)) {
                     found = 1;
                     x = at_x;
                     y = at_y;
@@ -201,12 +195,11 @@ static void arrive_from_europe_body(void)
         r++;
     } while (!found && r < most);
     if (!found)
-        CALLF(unit_stack_delete, U16(stack_at(x, y)));
-    CALLF(unit_stack_clear_seen_by, U16(unit));
-    CALLF(unit_stack_move_to, U16(unit), U16(x), U16(y));
-    CALLF(unit_stack_mark_seen_by_neighbours, U16(unit));
-    AX = U16(unit);
-    CALLF0(unit_reveal_surroundings);
+        c_unit_stack_delete(stack_at(x, y));
+    c_unit_stack_clear_seen_by(unit);
+    c_unit_stack_move_to(unit, x, y);
+    c_unit_stack_mark_seen_by_neighbours(unit);
+    c_unit_reveal_surroundings(unit);
     if ((uint8_t)unit_nation_of(unit) == data_byte(VIEWING_NATION)) {
         if (!c_map_view_redraw_area(x, y, x, y, 0))
             CALLF(map_view_draw_area, U16(x - 3), U16(y - 3), 7, 7, 1);
@@ -214,13 +207,14 @@ static void arrive_from_europe_body(void)
     }
 }
 
-/* Checked unless the ship's nation is viewed (the status line waits for the clock). */
-LIFTED_FAR_CHECKED_WHEN(unit_arrive_from_europe, (uint8_t)unit_nation_of(S16(arg_far(0))) != data_byte(VIEWING_NATION)) /* void (int ship) */
+/* Checked unless the ship's nation is viewed (the status line waits for the clock). (The body
+ * reads the ship in the call's frame.) */
+int unit_arrive_from_europe_checked(void) { return (uint8_t)unit_nation_of(S16(arg_far(0))) != data_byte(VIEWING_NATION); }
+NATIVE_FAR_CHECKED_WHEN(unit_arrive_from_europe_checked) void unit_arrive_from_europe_native(int16_t ship)
 {
     frame_enter_saving(0x1a, 0);
     arrive_from_europe_body();
     frame_leave();
-    result_none();
 }
 
 /* The playing nation's ships back from Europe come out on the map, each with its passengers. */
@@ -230,8 +224,8 @@ static void land_arriving_ships(void)
     int16_t unit = stack_at(position, position);
     while (unit >= 0) {
         if (is_ship_type(unit_type_of(unit))) {
-            CALLF(ship_lift_with_passengers, U16(unit));
-            CALLF(unit_arrive_from_europe, U16(unit));
+            c_ship_lift_with_passengers(unit);
+            c_unit_arrive_from_europe(unit);
             unit = stack_at(position, position);
         } else {
             unit = next_unit_on_tile(unit);
@@ -239,12 +233,12 @@ static void land_arriving_ships(void)
     }
 }
 
-LIFTED_FAR_CHECKED_WHEN(voyage_land_arriving_ships, data_byte(PLAYING_NATION) != data_byte(VIEWING_NATION)) /* void (void) */
+int voyage_land_arriving_ships_checked(void) { return data_byte(PLAYING_NATION) != data_byte(VIEWING_NATION); }
+NATIVE_FAR_CHECKED_WHEN(voyage_land_arriving_ships_checked) void voyage_land_arriving_ships_native(void)
 {
     frame_enter_saving(4, 0);
     land_arriving_ships();
     frame_leave();
-    result_none();
 }
 
 /* A treasure the king's galleon carried arrives in Europe: its gold (100 times UNIT_SPECIALTY)
@@ -272,7 +266,7 @@ static void cash_treasure(int16_t unit)
     set_data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND), data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND)) + tax);
     c_music_play_track(TREASURE_MUSIC);
     c_message_show_with_advisor(LOOT_CASH_SECTION, 2);
-    CALLF(unit_delete, U16(unit));
+    c_unit_delete(unit);
 }
 
 /* The playing nation's voyages advance a turn: ships coming home first, then those in Europe
@@ -282,8 +276,8 @@ static void cash_treasure(int16_t unit)
 static void advance_voyages_body(void)
 {
     int16_t arrived = -1, cargo_arrived = 0;
-    CALLF(voyage_advance, U16(EUROPE_OUTBOUND_POSITION), U16(EUROPE_ARRIVING_POSITION));
-    CALLF(voyage_advance, U16(EUROPE_OUTBOUND_POSITION_2), U16(EUROPE_OUTBOUND_POSITION));
+    c_voyage_advance(EUROPE_OUTBOUND_POSITION, EUROPE_ARRIVING_POSITION);
+    c_voyage_advance(EUROPE_OUTBOUND_POSITION_2, EUROPE_OUTBOUND_POSITION);
     int16_t position = (int16_t)(playing_nation() + EUROPE_INBOUND_POSITION);
     for (int16_t unit = stack_at(position, position); unit >= 0; unit = next_unit_on_tile(unit)) {
         if (is_ship_type(unit_type_of(unit)) && arrived < 0 && data_word(PLAYING_NATION) == data_word(VIEWING_NATION)) {
@@ -295,8 +289,8 @@ static void advance_voyages_body(void)
             }
         }
     }
-    CALLF(voyage_advance, U16(EUROPE_INBOUND_POSITION), U16(EUROPE_POSITION));
-    CALLF(voyage_advance, U16(EUROPE_INBOUND_POSITION_2), U16(EUROPE_INBOUND_POSITION));
+    c_voyage_advance(EUROPE_INBOUND_POSITION, EUROPE_POSITION);
+    c_voyage_advance(EUROPE_INBOUND_POSITION_2, EUROPE_INBOUND_POSITION);
     position = (int16_t)(playing_nation() + EUROPE_POSITION);
     int16_t unit = stack_at(position, position);
     while (unit >= 0) {
@@ -316,7 +310,7 @@ static void advance_voyages_body(void)
         set_data_word(EUROPE_HUMAN_HAS_SHIP, 1);
         set_data_word(EUROPE_HUMAN_SHIP, U16(arrived));
     }
-    CALLF0(voyage_land_arriving_ships);
+    c_voyage_land_arriving_ships();
 }
 
 /* Whether a treasure is in the playing nation's Europe (LOOTCASH is shown). */
@@ -331,10 +325,10 @@ static int treasure_in_europe(void)
 
 /* Checked when the playing nation is not viewed (the status lines of the ships arriving and
  * landing wait for the clock) and no treasure is cashed (LOOTCASH waits for the player). */
-LIFTED_FAR_CHECKED_WHEN(nation_advance_voyages, data_byte(PLAYING_NATION) != data_byte(VIEWING_NATION) && !treasure_in_europe()) /* void (void) */
+int nation_advance_voyages_checked(void) { return data_byte(PLAYING_NATION) != data_byte(VIEWING_NATION) && !treasure_in_europe(); }
+NATIVE_FAR_CHECKED_WHEN(nation_advance_voyages_checked) void nation_advance_voyages_native(void)
 {
     frame_enter_saving(0x18, 2);
     advance_voyages_body();
     frame_leave();
-    result_none();
 }

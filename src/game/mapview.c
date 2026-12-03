@@ -249,8 +249,7 @@ static int selected_unit_waits_for_orders(void)
         return 0;
     if (data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) != 0)
         return 0;
-    AX = (uint16_t)selected;
-    return call_far_function(unit_can_move, 0) != 0;
+    return c_unit_can_move(selected) != 0;
 }
 
 /* map_view_draw_unit_or_selected: the unit at the top of a tile's stack; on the selected unit's
@@ -360,9 +359,7 @@ static uint8_t minimap_tile_color(int16_t x, int16_t y, uint8_t terrain, uint8_t
     if (flags & TILE_HAS_SETTLEMENT) {
         color = data_byte((uint16_t)(NATION_COLORS + (occupation >> 4)));
     } else if (flags & TILE_HAS_UNITS) {
-        AX = (uint16_t)x;
-        DX = (uint16_t)y;
-        int16_t unit = (int16_t)call_far_function(unit_stack_at, 0);
+        int16_t unit = (int16_t)c_unit_stack_at(x, y);
         if (unit >= 0 && ((unit_byte(unit, UNIT_NATION) & nation_visibility_bit(nation)) || data_int(REVEAL_MAP))) {
             color = data_byte((uint16_t)(NATION_COLORS + (occupation >> 4)));
             /* a privateer alone on its tile does not show its flag */

@@ -572,15 +572,12 @@ LIFTED_FAR(selected_colony_nth_carrier) /* int (int n) */
 {
     int16_t found = -1, count = -1;
     uint16_t record = selected_colony();
-    AX = data_byte((uint16_t)(record + COLONY_X));
-    DX = data_byte((uint16_t)(record + COLONY_Y));
-    for (int16_t unit = (int16_t)call_far_function(unit_stack_at, 0); unit >= 0;) {
+    for (int16_t unit = (int16_t)c_unit_stack_at(data_byte((uint16_t)(record + COLONY_X)), data_byte((uint16_t)(record + COLONY_Y))); unit >= 0;) {
         int type = data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE));
         if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_CARGO)) &&
             ++count == (int16_t)arg_far(0))
             found = unit;
-        AX = (uint16_t)unit;
-        unit = (int16_t)call_far_function(unit_next_on_tile, 0);
+        unit = (int16_t)c_unit_next_on_tile(unit);
     }
     AX = (uint16_t)found;
 }
@@ -757,7 +754,7 @@ LIFTED_FAR(selected_colony_tile_in_reach) /* int (int dx_plus_2, int dy_plus_2) 
             uint8_t orders = data_byte((uint16_t)(unit_record + UNIT_ORDERS));
             if (counts && (orders == ORDERS_FORTIFY || orders == ORDERS_FORTIFIED)) {
                 reach |= REACH_FORTIFIED_FOREIGNERS;
-                call_far_function(unit_set_seen_by, 2, (uint16_t)unit, data_byte((uint16_t)(selected_colony() + COLONY_NATION)));
+                c_unit_set_seen_by(unit, data_byte((uint16_t)(selected_colony() + COLONY_NATION)));
             }
         }
     }
@@ -1128,7 +1125,7 @@ LIFTED_FAR(selected_colony_load_unit) /* int (int unit, int cargo, int amount) *
 LIFTED_FAR(selected_colony_unload_unit_hold) /* int (int unit, int hold) */
 {
     uint16_t garbage = RW(SS, (uint16_t)(SP - 4));
-    int16_t cargo = (int16_t)call_far_function(unit_unload_hold, 2, arg_far(0), arg_far(1));
+    int16_t cargo = (int16_t)c_unit_unload_hold(arg_far(0), arg_far(1));
     if (cargo >= 0) {
         uint16_t goods = (uint16_t)(selected_colony() + COLONY_GOODS + cargo * 2);
         set_data_word(goods, (uint16_t)(data_word(goods) + data_word(HOLD_AMOUNT)));
@@ -1788,16 +1785,15 @@ LIFTED_FAR(selected_colony_set_colonist_job) /* int (int colonist, int job) */
         set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_ORDERS), ORDERS_NONE);
         if (job == HARDY_PIONEER)
             set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TOOLS), needed[TOOLS]);
-        call_far_function(unit_use_up_moves, 1, (uint16_t)unit);
+        c_unit_use_up_moves(unit);
         result = (uint16_t)colonist;
         call_far_function(selected_colony_count_tile_units, 0);
         break;
     case 2:     /* a colonist of the colony goes outside */
-        unit = (int16_t)call_far_function(unit_create, 4, call_far_function(job_unit_type, 1, (uint16_t)job),
-                                          selected_nation(), selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
+        unit = (int16_t)c_unit_create(call_far_function(job_unit_type, 1, (uint16_t)job), selected_nation(), selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
         if (unit < 0)
             break;
-        call_far_function(unit_use_up_moves, 1, (uint16_t)unit);
+        c_unit_use_up_moves(unit);
         set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_SPECIALTY),
                       (uint8_t)call_far_function(selected_colony_colonist_specialty, 1, (uint16_t)colonist));
         if (job == HARDY_PIONEER)
@@ -1821,7 +1817,7 @@ LIFTED_FAR(selected_colony_set_colonist_job) /* int (int colonist, int job) */
         call_far_function(selected_colony_set_colonist_job, 2, (uint16_t)joined, (uint16_t)job);
         call_far_function(selected_colony_set_colonist_specialty, 2, (uint16_t)joined,
                           (uint16_t)(int16_t)(int8_t)data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_SPECIALTY)));
-        call_far_function(unit_delete, 1, (uint16_t)unit);
+        c_unit_delete(unit);
         result = (uint16_t)joined;
         if ((int8_t)selected_colony_byte(COLONY_POPULATION) >= 3 && !data_word(COLONY_SCREEN_JOB_MENU_OPEN) &&
             c_nation_has_founding_father(selected_nation(), SIEUR_DE_LA_SALLE))

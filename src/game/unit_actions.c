@@ -179,7 +179,7 @@ static void work_plow_body(void)
         }
         plowing = 1;
     }
-    CALLF(unit_use_up_moves, U16(unit));
+    c_unit_use_up_moves(unit);
     set_unit_byte(unit, UNIT_WORK_TURNS, (uint8_t)(unit_byte(unit, UNIT_WORK_TURNS) + 1));
     int16_t needed = (int16_t)(data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + TERRAIN_TYPE_WORK_TURNS)) + 2);
     int expert = unit_byte(unit, UNIT_SPECIALTY) == HARDY_PIONEER;
@@ -251,7 +251,7 @@ static void work_road_body(void)
         set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
         return;
     }
-    CALLF(unit_use_up_moves, U16(unit));
+    c_unit_use_up_moves(unit);
     set_unit_byte(unit, UNIT_WORK_TURNS, (uint8_t)(unit_byte(unit, UNIT_WORK_TURNS) + 1));
     uint16_t needed = data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + TERRAIN_TYPE_WORK_TURNS));
     if (unit_byte(unit, UNIT_SPECIALTY) == HARDY_PIONEER)
@@ -304,7 +304,7 @@ static void found_colony_body(void)
             return;
         set_data_word(MESSAGE_ADVISOR, 0xffff);
     }
-    CALLF(unit_use_up_moves, U16(unit));
+    c_unit_use_up_moves(unit);
     set_data_word((uint16_t)(nation_record(playing_nation()) + EUROPEAN_NATION_LAST_COLONY_TURN), data_word(TURN));
     int16_t colony = (int16_t)CALLF(colony_create, data_word(PLAYING_NATION), U16(x), U16(y), U16(unit));
     if (colony < 0)
@@ -377,7 +377,7 @@ static void follow_goto_body(void)
             (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) ||
              (playing == (int16_t)data_word(TORY_NATION) && unit_type_of(unit) == MAN_O_WAR))) {
             set_data_word(HEADER_UNIT_INDEX, U16(unit));
-            CALLF0(unit_sail_to_europe);
+            c_unit_sail_to_europe();
             if ((uint8_t)unit_nation_of(unit) == data_byte(VIEWING_NATION))
                 c_status_show_unit_sailing(data_word(HEADER_UNIT_INDEX));
         }
@@ -386,7 +386,7 @@ static void follow_goto_body(void)
             set_unit_byte(unit, UNIT_AI_SEARCH_DIRECTION, 0xff);
         }
         if (unit_byte(unit, UNIT_ORDERS) == ORDERS_AI_GO_TO)
-            CALLF(unit_use_up_moves, U16(unit));
+            c_unit_use_up_moves(unit);
         orders = unit_byte(unit, UNIT_ORDERS);
         if (orders != ORDERS_TRADE_ROUTE && orders != ORDERS_AI_GO_TO + 1)
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
@@ -429,7 +429,7 @@ LIFTED_FAR(unit_fortify) /* void (int unit) */
     int16_t unit = (int16_t)arg_far(0);
     frame_enter_saving(0x12, 0);
     set_unit_byte(unit, UNIT_ORDERS, ORDERS_FORTIFIED);
-    CALLF(unit_use_up_moves, U16(unit));
+    c_unit_use_up_moves(unit);
     frame_leave();
     result_none();
 }

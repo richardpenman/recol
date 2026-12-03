@@ -124,7 +124,7 @@ static void own_colony(int16_t nation)
     }
     if ((int8_t)selected_colony_byte(COLONY_AI_DEFENDERS_WANTED) <= 0)
         return;
-    SET(0x26, CALLF(unit_stack_total, U16(L(0x14)), STACK_ARMED_LAND_UNITS));
+    SET(0x26, c_unit_stack_total(L(0x14), STACK_ARMED_LAND_UNITS));
     int16_t wanted = (int8_t)selected_colony_byte(COLONY_AI_DEFENDERS_WANTED);
     if (wanted > L(0x26)) {
         SET(0x1e2, wanted);
@@ -210,7 +210,7 @@ static int foreign_colony_goals(int16_t nation)
     if ((int16_t)data_word(TURN) < 150)
         SET(0xc, L(0xc) << 1);
     SET(0x152, stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
-    SET(0xe, (int16_t)(CALLF(unit_stack_total, U16(L(0x152)), STACK_UNITS) + (int8_t)selected_colony_byte(COLONY_POPULATION)));
+    SET(0xe, (int16_t)(U16(c_unit_stack_total(L(0x152), STACK_UNITS)) + (int8_t)selected_colony_byte(COLONY_POPULATION)));
     if ((int16_t)((int16_t)data_word(TURN) / -50 + 6) >= L(0xe)) {
         SET(0x2c, 0);
         SET(0x1da, 0);
@@ -291,7 +291,7 @@ static void colony_goals(int16_t nation)
     SET(0x152, stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
     if (!(selected_colony_byte(COLONY_FLAGS) & COLONY_FLAG_COASTAL))
         goto unseen;
-    if ((int16_t)(L(0x152) + data_word(TURN)) % 4 == 0 && CALLF(unit_stack_total, U16(L(0x152)), STACK_CARGO_HOLDS) == 0)
+    if ((int16_t)(L(0x152) + data_word(TURN)) % 4 == 0 && c_unit_stack_total(L(0x152), STACK_CARGO_HOLDS) == 0)
         goto unseen;
     blockade_goal(nation);
 unseen:
@@ -310,7 +310,7 @@ static void colony_stack_goal(int16_t nation, int16_t peace)
     if (!(((uint8_t)L(0x3c) + (uint8_t)data_word(TURN)) & 3))
         return;
     SET(0x152, stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
-    SET(0xe, (int16_t)(CALLF(unit_stack_total, U16(L(0x152)), STACK_UNITS) + (int8_t)selected_colony_byte(COLONY_POPULATION)));
+    SET(0xe, (int16_t)(U16(c_unit_stack_total(L(0x152), STACK_UNITS)) + (int8_t)selected_colony_byte(COLONY_POPULATION)));
     if ((int16_t)((int16_t)data_word(TURN) / -50 + 6) >= L(0xe))
         return;
     c_ai_goal_add(nation, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y), AI_GOAL_KIND_ATTACK, peace ? 3 : 5);
@@ -341,12 +341,12 @@ static void mark_units(int16_t nation)
         set_unit_byte(unit, UNIT_STATUS, unit_byte(unit, UNIT_STATUS) & 0xd1);
         if (unit_byte(unit, UNIT_ORDERS) == ORDERS_FORTIFY || unit_byte(unit, UNIT_ORDERS) == ORDERS_FORTIFIED)
             or_unit_status(unit, 2);
-        if ((int16_t)CALLF(unit_stack_total, U16(unit), STACK_SOLDIERS) > 1 ||
-            CALLF(unit_stack_total, U16(unit), STACK_SOLDIERS_AND_VETERANS) != 0)
+        if ((int16_t)c_unit_stack_total(unit, STACK_SOLDIERS) > 1 ||
+            c_unit_stack_total(unit, STACK_SOLDIERS_AND_VETERANS) != 0)
             SET(0x1c, 1);
         else
             SET(0x1c, 0);
-        SET(0x1a, CALLF(unit_stack_total, U16(unit), STACK_PIONEERS));
+        SET(0x1a, c_unit_stack_total(unit, STACK_PIONEERS));
         if (L(0x1c) || L(0x1a)) {
             /* a ship counts only when it and the ships listed before it on its tile are full */
             SET(2, 1);
@@ -355,8 +355,7 @@ static void mark_units(int16_t nation)
                     SET(2, 0);
                 if (L(2)) {
                     SET(0x40, unit);
-                    AX = (uint16_t)unit;
-                    int16_t other = (int16_t)CALLF0(unit_first_on_tile);
+                    int16_t other = (int16_t)c_unit_first_on_tile(unit);
                     for (SET(0x152, other); L(2) && L(0x152) >= 0; SET(0x152, next_unit_on_tile(L(0x152)))) {
                         other = L(0x152);
                         if (is_ship_type(unit_type_of(other)) &&

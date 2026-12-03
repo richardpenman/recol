@@ -123,7 +123,7 @@ static int plow_hint(int16_t x, int16_t y)
  * turns), a good colony site, a colonist without skills once a tribe is met, a pioneer by its colony
  * (a road, then plowing), an Indian convert. Only for the human player's unit without orders, on the
  * map's inner tiles. */
-LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
+NATIVE_NEAR_UNCHECKED void tutorial_advise_selected_unit_native(void)
 {
     frame_enter_saving(0x2a, 1);
     int16_t unit = selected_unit();
@@ -212,5 +212,4 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
     }
 done:
     frame_leave();
-    result_none();
 }

@@ -225,9 +225,7 @@ static int16_t village_most_threatening_nation_body(int16_t village, uint16_t th
         int16_t y = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DY + d)) + vy);
         if (!c_map_is_inner_tile(x, y) || c_map_is_water(x, y))
             continue;
-        AX = U16(x);
-        DX = U16(y);
-        int16_t unit = (int16_t)CALLF0(unit_stack_at);
+        int16_t unit = (int16_t)c_unit_stack_at(x, y);
         if (unit < 0)
             continue;
         int16_t nation = unit_nation_of(unit);

@@ -158,6 +158,6 @@ NATIVE_FAR_UNCHECKED void pedia_show_unit_native(uint16_t type)
     tiny_text_colored(text, x, y, text_colour());
 
     pedia_show_page(text, PEDIA_SECTION_UNIT, type, (int16_t)(y + 0xc), unit_type_name_of(unit));
-    call_far_function(unit_delete, 1, (uint16_t)(data_word(UNIT_COUNT) - 1));
+    c_unit_delete((uint16_t)(data_word(UNIT_COUNT) - 1));
     frame_leave();
 }

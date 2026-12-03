@@ -96,15 +96,11 @@ static inline uint16_t frame_local(uint16_t entry, uint16_t offset) { return (ui
 
 static inline void unit_put_on(int16_t unit, int16_t x, int16_t y)
 {
-    AX = U16(unit);
-    DX = U16(x);
-    BX = U16(y);
-    CALLF0(unit_put_on_tile);
+    c_unit_put_on_tile(unit, x, y);
 }
 static inline void unit_take_off(int16_t unit)
 {
-    AX = U16(unit);
-    CALLF0(unit_take_off_tile);
+    c_unit_take_off_tile(unit);
 }
 
 #endif

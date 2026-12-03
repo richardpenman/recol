@@ -48,15 +48,12 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
     if (!L(HUMAN)) {
         /* (the armed units in the colony, and its land mass: the natives' threat) */
         SET(SAVED, frame_arg(0));
-        AX = data_byte(selected_colony());
-        DX = data_byte((uint16_t)(selected_colony() + 1));
-        WW(SS, (uint16_t)(BP + 6), call_far_function(unit_stack_at, 0));
+        WW(SS, (uint16_t)(BP + 6), U16(c_unit_stack_at(data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1)))));
         while (frame_int(0) >= 0) {
             uint8_t type = data_byte((uint16_t)(UNITS + frame_int(0) * UNIT_SIZE + UNIT_TYPE));
             if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_COMBAT)) > 1)
                 SET(ARMED_UNITS, L(ARMED_UNITS) + 1);
-            AX = frame_arg(0);
-            WW(SS, (uint16_t)(BP + 6), call_far_function(unit_next_on_tile, 0));
+            WW(SS, (uint16_t)(BP + 6), U16(c_unit_next_on_tile((int16_t)frame_arg(0))));
         }
         WW(SS, (uint16_t)(BP + 6), local_word(SAVED));
         SET(REGION, c_map_land_region(data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1))));

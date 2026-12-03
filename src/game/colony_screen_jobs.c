@@ -13,22 +13,18 @@
 LIFTED_FAR(selected_colony_foreign_threat) /* int (int *nation, int *own, int *foreign) */
 {
     uint16_t record = selected_colony();
-    AX = data_byte((uint16_t)(record + COLONY_X));
-    DX = data_byte((uint16_t)(record + COLONY_Y));
-    int16_t unit = (int16_t)call_far_function(unit_stack_at, 0);
-    int16_t own = unit >= 0 ? (int16_t)call_far_function(unit_stack_total, 2, (uint16_t)unit, STACK_ARMED_LAND_UNITS) : 0;
+    int16_t unit = (int16_t)c_unit_stack_at(data_byte((uint16_t)(record + COLONY_X)), data_byte((uint16_t)(record + COLONY_Y)));
+    int16_t own = unit >= 0 ? (int16_t)c_unit_stack_total(unit, STACK_ARMED_LAND_UNITS) : 0;
     int16_t strongest_nation = -1, foreign = 0, strongest = 0;
     for (int16_t direction = 0; direction < DIRECTION_COUNT; direction++) {
         uint16_t colony = selected_colony();
-        DX = (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DY + direction)) + data_byte((uint16_t)(colony + COLONY_Y)));
-        AX = (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DX + direction)) + data_byte((uint16_t)(colony + COLONY_X)));
-        unit = (int16_t)call_far_function(unit_stack_at, 0);
+        unit = (int16_t)c_unit_stack_at((uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DX + direction)) + data_byte((uint16_t)(colony + COLONY_X))), (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DY + direction)) + data_byte((uint16_t)(colony + COLONY_Y))));
         if (unit < 0)
             continue;
         int16_t nation = data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_NATION)) & 0xf;
         if (nation >= EUROPEAN_NATION_COUNT)
             continue;
-        int16_t strength = (int16_t)call_far_function(unit_stack_total, 2, (uint16_t)unit, STACK_ARMED_LAND_UNITS);
+        int16_t strength = (int16_t)c_unit_stack_total(unit, STACK_ARMED_LAND_UNITS);
         uint8_t colony_nation = selected_colony_byte(COLONY_NATION);
         if (colony_nation == nation) {
             own = (int16_t)(own + strength);

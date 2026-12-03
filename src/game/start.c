@@ -370,7 +370,7 @@ end:;
 static int16_t create_first_unit(uint16_t nation, uint16_t type, uint8_t orders)
 {
     uint16_t place = U(nation - 0x1c);
-    int16_t unit = (int16_t)CF(unit_create, type, nation, place, place);
+    int16_t unit = (int16_t)c_unit_create(type, nation, place, place);
     uint16_t record = U(UNITS + unit * UNIT_SIZE);
     uint16_t european = U(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE);
     set_data_byte(U(record + UNIT_ORDERS), orders);
@@ -588,17 +588,17 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
     CF0(empty_function);     /* (an empty function in this version) */
     if (data_word(OPTION_W)) {
         c_music_set_next_mood(3);
-        CF(save_file_name, name, CONTINUE_SLOT);
-        if (!CF(game_load_file, name)) {
+        c_save_file_name(name, CONTINUE_SLOT);
+        if (!c_game_load_file(name)) {
             if (data_word(MOUSE_PRESENT))
                 c_mouse_pointer_unhide();
             goto loaded;
         }
     }
     if (data_byte(QUIT_REQUESTED)) {
-        CF(save_file_name, name, DEMONSTRATION_SLOT);
-        if (!CF(save_file_read_header, name, local_address(HEADER_READ), 0) &&
-            local_int(U(HEADER_READ - (YEAR - GAME_HEADER))) < 1700 && !CF(game_load_file, name))
+        c_save_file_name(name, DEMONSTRATION_SLOT);
+        if (!c_save_file_read_header(name, local_address(HEADER_READ), 0) &&
+            local_int(U(HEADER_READ - (YEAR - GAME_HEADER))) < 1700 && !c_game_load_file(name))
             goto loaded;
         if (CF(new_game_create, 0))
             goto leave;
@@ -645,7 +645,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
                 if (local_int(ANSWER) < 1) {
                     set_local_word(AGAIN, 1);
                 } else if (local_int(ANSWER) > 1) {
-                    set_local_word(ANSWER, CF(file_choose_dialog, GAME_TEXT_FILE_2, MAP_TO_LOAD_SECTION, MAP_FILE_PATTERN, name));
+                    set_local_word(ANSWER, c_file_choose_dialog(GAME_TEXT_FILE_2, MAP_TO_LOAD_SECTION, MAP_FILE_PATTERN, name));
                     if (local_int(ANSWER) < 0)
                         set_local_word(AGAIN, 1);
                     else if (c_crt_strcmp(name, AMERICA_MAP_NAME)) {
@@ -670,7 +670,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
             set_local_word(HAS_PICTURE, c_picture_load_into_surface(WOOD_PANEL_PICTURE_2, surface_record(DS, BACKGROUND_SURFACE), 0) == 0);
             if (local_word(HAS_PICTURE))
                 show_background_for_message();
-            set_local_word(ANSWER, CF0(game_load_dialog));
+            set_local_word(ANSWER, c_game_load_dialog());
             if (!local_word(ANSWER)) {
                 set_data_byte(GAME_LOADED, 1);
                 if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) {

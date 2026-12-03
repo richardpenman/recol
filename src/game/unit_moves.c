@@ -28,16 +28,13 @@ static int16_t append_unit(uint16_t nation)
     int16_t unit = (int16_t)data_word(UNIT_COUNT);
     set_data_word(UNIT_COUNT, U16(unit + 1));
     set_local_word(2, U16(unit));
-    CALLF(unit_set_nation, U16(unit), nation);
+    c_unit_set_nation(unit, nation);
     return unit;
 }
 
 static void put_on_tile(int16_t unit, uint16_t x, uint16_t y)
 {
-    AX = U16(unit);
-    DX = x;
-    BX = y;
-    CALLF0(unit_put_on_tile);
+    c_unit_put_on_tile(unit, x, y);
 }
 
 /* A colony's guns as a unit of the nation at x, y (its type COLONY_GUN set up with the icon and
@@ -89,7 +86,7 @@ LIFTED_FAR(colony_gun_unit_delete) /* void (void) */
 {
     int16_t last = (int16_t)(data_word(UNIT_COUNT) - 1);
     if (unit_type_of(last) == COLONY_GUN)
-        CALLF(unit_delete, U16(last));
+        c_unit_delete(last);
     result_none();
 }
 
@@ -108,7 +105,7 @@ static void unit_stack_find_ship_room_body(void)
     int16_t ships = 0;
     uint16_t found = 0;
     if (last)
-        CALLF(unit_move_to_bottom_of_stack, U16(unit));
+        c_unit_move_to_bottom_of_stack(unit);
     for (int16_t other = first_unit_on_tile(unit); other >= 0; other = next_unit_on_tile(other))
         if (unit_is_ship(other) && ships < 512)
             room[ships++] = (uint8_t)(unit_type_byte_of_unit(other, UNIT_TYPE_CARGO) - unit_byte(other, UNIT_CARGO_COUNT));
@@ -189,7 +186,7 @@ static void unit_check_move_body(void)
     int16_t settlement = (int16_t)c_map_settlement_nation(x, y);
     int16_t owner = (int16_t)c_map_owner_nation(x, y);
     int16_t nation = unit_nation_of(unit);
-    CALLF(unit_lift_from_map, U16(unit));
+    c_unit_lift_from_map(unit);
     uint16_t terrain = c_map_terrain(x, y) & 0xff;
     uint16_t to = terrain & 0x1f;
     uint16_t from = c_map_terrain(ux, uy) & 0x1f;
@@ -217,7 +214,7 @@ static void unit_check_move_body(void)
             for (int16_t other = first_unit_on_tile(unit); lander < 0 && other >= 0;) {
                 set_local_word(UNIT, U16(other));
                 if (unit_type_byte_of_unit(other, UNIT_TYPE_TRANSPORT_SIZE) < 99 &&
-                    unit_byte(other, UNIT_MOVES_USED) < (uint8_t)CALLF(unit_movement_points, U16(other)))
+                    unit_byte(other, UNIT_MOVES_USED) < (uint8_t)c_unit_movement_points(other))
                     lander = other;
                 other = next_unit_on_tile(other);
                 set_local_word(UNIT, U16(other));
@@ -251,7 +248,7 @@ static void unit_check_move_body(void)
     }
     result = 1;
 done:
-    CALLF(unit_stack_move_to, U16(unit), U16(ux), U16(uy));
+    c_unit_stack_move_to(unit, ux, uy);
     result_word_keeping_void(U16(result));
 }
 
@@ -323,7 +320,7 @@ static void selected_unit_move_by_body(void)
                 result_word_keeping_void(1);
                 return;
             }
-            CALLF(unit_select, data_word(MOVE_DISEMBARKER));
+            c_unit_select(data_word(MOVE_DISEMBARKER));
             for (int16_t other = first_unit_on_tile((int16_t)data_word(HEADER_UNIT_INDEX)); other >= 0; other = next_unit_on_tile(other))
                 if (unit_type_byte_of_unit(other, UNIT_TYPE_TRANSPORT_SIZE) < 99)
                     set_unit_byte(other, UNIT_ORDERS, ORDERS_NONE);
@@ -336,7 +333,7 @@ static void selected_unit_move_by_body(void)
             } else
                 answer = (int16_t)show_with_advisor(MOVE_SAIL_HOME_SECTION, 0);
             if (answer == 1) {
-                CALLF0(unit_sail_to_europe);
+                c_unit_sail_to_europe();
                 c_status_show_unit_sailing(data_word(HEADER_UNIT_INDEX));
                 result_word_keeping_void(1);
                 return;
