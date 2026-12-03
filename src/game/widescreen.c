@@ -514,10 +514,8 @@ LIFTED_FAR(minimap_handle_click) /* void (void) */
 {
     if (data_word(MOUSE_RELEASED)) {
         int16_t y = (int16_t)(data_word(MOUSE_Y) - 9 + data_word(MINIMAP_TOP));
-        int16_t x = (int16_t)call_far_function(
-            clamp, 3, (uint16_t)(data_word(MOUSE_X) - 0xfc - wide_panel_shift() + data_word(MINIMAP_LEFT)), 1,
-            (uint16_t)(data_word(MAP_WIDTH) - 2));
-        y = (int16_t)call_far_function(clamp, 3, (uint16_t)y, 1, (uint16_t)(data_word(MAP_HEIGHT) - 2));
+        int16_t x = (int16_t)c_clamp((uint16_t)(data_word(MOUSE_X) - 0xfc - wide_panel_shift() + data_word(MINIMAP_LEFT)), 1, (uint16_t)(data_word(MAP_WIDTH) - 2));
+        y = (int16_t)c_clamp(y, 1, (uint16_t)(data_word(MAP_HEIGHT) - 2));
         if (x != (int16_t)data_word(VIEW_CENTRE_X) || y != (int16_t)data_word(VIEW_CENTRE_Y))
             call_far_function(map_view_centre_on, 3, (uint16_t)x, (uint16_t)y, 1);
     }

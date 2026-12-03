@@ -535,8 +535,7 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
     if (damaged) {
         int16_t turns = (int16_t)(data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_COMBAT)) -
                                   data_byte((uint16_t)(record + UNIT_WORK_TURNS)));
-        if (call_far_function(map_is_inner_tile, 2, data_byte((uint16_t)(record + UNIT_X)),
-                              data_byte((uint16_t)(record + UNIT_Y))))
+        if (c_map_is_inner_tile(data_byte((uint16_t)(record + UNIT_X)), data_byte((uint16_t)(record + UNIT_Y))))
             turns = (int16_t)((int16_t)(turns + 1) >> 1);
         letter = turns < 10 ? (uint8_t)(turns + '0') : '+';
     }
@@ -710,7 +709,7 @@ void village_draw_body(void) /* void (int village in AX, int x in DX, int y in B
                 int16_t step = (int16_t)(alarm >> 5);
                 if (step > 3)
                     step = 3;
-                if ((int16_t)call_far_function(tribe_alarm, 2, U16(tribe), U16(nation)) >= 75)
+                if ((int16_t)c_tribe_alarm(tribe, nation) >= 75)
                     step = 3;
                 inside = step == 0 ? 0x0a : step == 1 ? 0x0b : step == 2 ? 0x0e : 0x0c;
                 edge = 0;

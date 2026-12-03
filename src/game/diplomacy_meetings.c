@@ -35,7 +35,7 @@ static int16_t show_leader(uint16_t section)
 /* The tribe's alarm toward the nation lowered by `step` until at most 70 (from `change`). */
 static void calm_tribe(int16_t nation, int16_t change)
 {
-    while (S16(S16(CALLF(tribe_alarm, U16(selected_tribe()), U16(nation))) + change) > 70)
+    while (S16(S16(c_tribe_alarm(selected_tribe(), nation)) + change) > 70)
         change = S16(change - 5);
     CALLF(tribe_change_alarm, U16(selected_tribe()), U16(nation), U16(change), 0);
 }
@@ -63,17 +63,17 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
     int16_t x, y, nx, ny, alarm, choice, amount = 0, cargo = -1, change;
     int16_t village_alarm, unwelcome, hostile, friendly = 0, capacity = 0;
     CALLF(tribe_select, U16(tribe - 4));
-    alarm = S16(CALLF(tribe_alarm, U16(selected_tribe()), U16(nation)));
-    uint16_t relation = CALLF(nation_relation, U16(nation), U16(tribe));
+    alarm = S16(c_tribe_alarm(selected_tribe(), nation));
+    uint16_t relation = c_nation_relation(nation, tribe);
     if (!(relation & RELATION_MET)) {
-        CALLF(nations_add_relation_flags, U16(nation), U16(tribe), RELATION_MET);
+        c_nations_add_relation_flags(nation, tribe, RELATION_MET);
         uint16_t field = selected_tribe_field((uint16_t)(TRIBE_ALARM + nation * 2));
         int16_t limited = S16(data_word(field));
         if (limited > 20)
             limited = 20;
         set_data_word(field, U16(limited));
-        CALLF(tribe_alarm, U16(selected_tribe()), U16(nation));
-        CALLF(message_set_table_string, 0, CALLF(nation_adjective, U16(tribe)));
+        c_tribe_alarm(selected_tribe(), nation);
+        CALLF(message_set_table_string, 0, c_nation_adjective(tribe));
         CALLF(message_set_table_string, 1,
               data_word((uint16_t)(SETTLEMENT_NAMES + data_byte(selected_tribe_field(TRIBE_LEVEL)) * SETTLEMENT_NAMES_SIZE + SETTLEMENT_NAME_PLURAL)));
         CALLF(message_set_number, 0, data_byte((uint16_t)(TRIBE_VILLAGE_COUNTS + selected_tribe())), 0);
@@ -92,7 +92,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
             CALLF(tribe_first_contact, U16(nation), U16(tribe));
         else {
             CALLF(tribe_change_alarm, U16(selected_tribe()), U16(nation), 100, 0);
-            CALLF(message_set_table_string, 0, CALLF(nation_people_name, U16(tribe)));
+            CALLF(message_set_table_string, 0, c_nation_people_name(tribe));
             show_leader(INDIAN_SHUN_SECTION);
         }
         result = 1;
@@ -105,7 +105,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
     ny = S16(y + direction_dy(S16(arg_far_at(saved, 3))));
     if (unit_byte(mover, UNIT_STATUS) & UNIT_STATUS_NATIVE_VISITING)
         goto done;
-    if (S16(CALLF(map_village_nation, U16(x), U16(y))) >= 0)
+    if (S16(c_map_village_nation(x, y)) >= 0)
         goto done;
     {
         int16_t stack = stack_at(nx, ny);
@@ -142,10 +142,10 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         unwelcome = 1;
     if (hostile)
         goto done;
-    if (unwelcome && S16(CALLF(random_between, 1, 0x80)) < village_alarm - 0x80)
+    if (unwelcome && S16(c_random_between(1, 0x80)) < village_alarm - 0x80)
         goto done;
     {
-        int16_t roll = S16(CALLF(random_between, 1, 0x148));
+        int16_t roll = S16(c_random_between(1, 0x148));
         int16_t threshold = S16(alarm - 25);
         if (threshold < 0)
             threshold = 0;
@@ -162,7 +162,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         CALLF(map_view_centre_on, U16(nx), U16(ny), 0);
         CALLF(unit_animate_move, U16(mover), 0xc0, 0xffff, U16(x), U16(y), U16(nx), U16(ny));
         CALLF(map_view_draw_area, U16(nx), U16(ny), 2, 2, 1);
-        if (CALLF(random_between, 0, 8) == 0)
+        if (c_random_between(0, 8) == 0)
             CALLF(music_set_next_mood, tribe_mood_music());
     }
     CALLF0(selected_village_compute_trade_values);
@@ -172,8 +172,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
             CALLF(colony_select, U16(colony));
             if (selected_colony_goods(FOOD) >= 75) {
                 int16_t asked = S16(selected_colony_goods(FOOD) >> 1);
-                if (S16(CALLF(random_between, 1, 100)) <= hunger) {
-                    CALLF(message_set_table_string, 0, CALLF(nation_adjective, U16(tribe)));
+                if (S16(c_random_between(1, 100)) <= hunger) {
+                    CALLF(message_set_table_string, 0, c_nation_adjective(tribe));
                     result = 1;
                     CALLF(message_set_string, 1, selected_colony_field(COLONY_NAME), DS);
                     set_message_int16(0, asked);
@@ -189,7 +189,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
                         change = (data_byte(village_field(VILLAGE_FLAGS)) & VILLAGE_FLAGS_CAPITAL) ? -10 : -5;
                         calm_tribe(nation, change);
                         gave = 1;
-                        if (!angry && CALLF(random_between, 0, data_byte(DIFFICULTY)) != 0)
+                        if (!angry && c_random_between(0, data_byte(DIFFICULTY)) != 0)
                             goto done;
                         angry = 1;
                         set_data_word(mood_field, 2);
@@ -223,13 +223,13 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         CALLF(colony_select, U16(colony));
         capacity = S16(CALLF0(selected_colony_storage_capacity));
         set_data_word(village_alarm_field, 0);
-        CALLF(message_set_table_string, 0, CALLF(nation_adjective, U16(tribe)));
+        CALLF(message_set_table_string, 0, c_nation_adjective(tribe));
         uint8_t mission = data_byte(village_field(VILLAGE_MISSION));
         if ((mission & 0x0f) == (uint16_t)nation) {
             int16_t chance = S16(data_byte(selected_tribe_field(TRIBE_LEVEL)) + 2);
             if (mission & VILLAGE_MISSION_JESUIT)
                 chance = S16(chance << 1);
-            if (S16(CALLF(random_between, 0, 15)) < chance) {
+            if (S16(c_random_between(0, 15)) < chance) {
                 if (human) {
                     CALLF(message_set_string, 0, selected_colony_field(COLONY_NAME), DS);
                     show_leader(INDIANS_CONVERT_SECTION);
@@ -261,7 +261,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         }
         AX = CARGO_COUNT;
         call_far_function_popping(sort_keys_with_bytes, 4, VILLAGE_CARGO_SCORES, DS, order, SS);
-        int16_t pick = S16(CALLF(random_between, 1, 3));
+        int16_t pick = S16(c_random_between(1, 3));
         for (;;) {
             int ok = 1;
             cargo = (int8_t)RB(SS, (uint16_t)(bp - 0x1a - pick));
@@ -301,8 +301,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
 again:
     if (data_word(mood_field) == 2 || (colony < 0 && wagon < 0)) {
         if (human) {
-            CALLF(message_set_table_string, 0, CALLF(nation_adjective, U16(tribe)));
-            CALLF(message_set_table_string, 1, CALLF(nation_people_name, U16(nation)));
+            CALLF(message_set_table_string, 0, c_nation_adjective(tribe));
+            CALLF(message_set_table_string, 1, c_nation_people_name(nation));
             show_leader(INDIAN_COMMENT_SECTION);
         }
         set_data_word(village_alarm_field, 0);
@@ -320,7 +320,7 @@ again:
             if (c == HORSES)
                 worth = S16(worth - (int8_t)data_byte(selected_tribe_field(TRIBE_HORSE_HERDS)) + 10);
             if (c == MUSKETS)
-                worth = S16(worth + S16(CALLF(random_between, 1, 4)) - data_byte(selected_tribe_field(TRIBE_LEVEL)) +
+                worth = S16(worth + S16(c_random_between(1, 4)) - data_byte(selected_tribe_field(TRIBE_LEVEL)) +
                             data_byte(DIFFICULTY) + 4);
             int16_t value = S16(worth * have);
             if (value > best) {
@@ -334,10 +334,10 @@ again:
             goto again;
         }
         set_data_word(mood_field, 1);
-        if (CALLF(random_between, 0, U16(data_byte(DIFFICULTY) + 1)) == 0)
+        if (c_random_between(0, data_byte(DIFFICULTY) + 1) == 0)
             amount = S16(amount >> 1);
-        CALLF(message_set_table_string, 0, CALLF(nation_adjective, U16(nation)));
-        CALLF(message_set_table_string, 1, CALLF(nation_adjective, U16(tribe)));
+        CALLF(message_set_table_string, 0, c_nation_adjective(nation));
+        CALLF(message_set_table_string, 1, c_nation_adjective(tribe));
         CALLF(message_set_table_string, 2, cargo_name(cargo));
         CALLF(message_set_string, 3, selected_colony_field(COLONY_NAME), DS);
         set_message_int16(0, amount);
@@ -377,8 +377,8 @@ again:
     set_data_word(mood_field, 1);
     cargo = S16(CALLF(unit_cargo_type, U16(wagon), 0));
     amount = S16(CALLF(unit_cargo_amount, U16(wagon), 0));
-    CALLF(message_set_table_string, 0, CALLF(nation_adjective, U16(nation)));
-    CALLF(message_set_table_string, 1, CALLF(nation_adjective, U16(tribe)));
+    CALLF(message_set_table_string, 0, c_nation_adjective(nation));
+    CALLF(message_set_table_string, 1, c_nation_adjective(tribe));
     CALLF(message_set_table_string, 2, cargo_name(cargo));
     set_message_int16(0, amount);
     if (human) {

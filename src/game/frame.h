@@ -14,15 +14,9 @@ static inline int8_t local_signed_byte(uint16_t offset) { return (int8_t)RB(SS, 
 static inline int16_t near_int(int n) { return (int16_t)RW(SS, (uint16_t)(BP + 4 + 2 * n)); }
 
 static inline void show_voyage(void) { CALLF0(voyage_step); }
-static inline int inner_tile(int16_t x, int16_t y) { return CALLF(map_is_inner_tile, U16(x), U16(y)) != 0; }
-static inline int16_t terrain_type_at(int16_t x, int16_t y) { return (int16_t)CALLF(map_terrain_type, U16(x), U16(y)); }
-static inline uint8_t flags_at(int16_t x, int16_t y) { return (uint8_t)CALLF(map_flags, U16(x), U16(y)); }
-/* The far pointer to a tile's byte in a layer (map_terrain_pointer ...). */
-static inline FarPointer layer_byte(RecompFn function, int16_t x, int16_t y)
-{
-    call_far_function(function, 2, U16(x), U16(y));
-    return far_pointer_result();
-}
+static inline int inner_tile(int16_t x, int16_t y) { return c_map_is_inner_tile(x, y) != 0; }
+static inline int16_t terrain_type_at(int16_t x, int16_t y) { return (int16_t)c_map_terrain_type(x, y); }
+static inline uint8_t flags_at(int16_t x, int16_t y) { return (uint8_t)c_map_flags(x, y); }
 
 /* The surface records over the map's layers (8 bytes, passed by value: 4 words). */
 #define SURFACE_WORDS(record) data_word(record), data_word((uint16_t)((record) + 2)), \

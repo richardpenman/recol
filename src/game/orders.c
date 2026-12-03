@@ -113,10 +113,10 @@ static int16_t treaty_neighbour(int16_t nation, int16_t x, int16_t y)
 {
     for (int d = 0; d < 8; d++) {
         int16_t tx = (int16_t)(x + direction_dx(d)), ty = (int16_t)(y + direction_dy(d));
-        if (!CALLF(map_is_inner_tile, U16(tx), U16(ty)) || CALLF(map_is_water, U16(tx), U16(ty)))
+        if (!c_map_is_inner_tile(tx, ty) || c_map_is_water(tx, ty))
             continue;
-        int16_t other = S16(CALLF(map_colony_nation, U16(tx), U16(ty)));
-        if (other >= 0 && other != nation && (CALLF(nation_relation, U16(nation), U16(other)) & RELATION_PEACE))
+        int16_t other = S16(c_map_colony_nation(tx, ty));
+        if (other >= 0 && other != nation && (c_nation_relation(nation, other) & RELATION_PEACE))
             return other;
     }
     return -1;
@@ -141,7 +141,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, !fortify_asks()) /* void (void) *
     if (!unit_is_ship(unit))
         other = treaty_neighbour(nation, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
     if (other >= 0) {
-        CALLF(message_set_table_string, 0, CALLF(nation_people_name, U16(other)));
+        CALLF(message_set_table_string, 0, c_nation_people_name(other));
         if (show_with_advisor(HAVE_TREATY_SECTION, 1) != 2) {
             frame_leave();
             result_none();
@@ -149,7 +149,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, !fortify_asks()) /* void (void) *
         }
         uint16_t relation = (uint16_t)(nation_record(other) + EUROPEAN_NATION_RELATIONS + nation);
         set_data_byte(relation, (uint8_t)(data_byte(relation) | RELATION_TREATY_BROKEN));
-        CALLF(nations_remove_relation_flags, U16(nation), U16(other), RELATION_PEACE);
+        c_nations_remove_relation_flags(nation, other, RELATION_PEACE);
     }
     sound_effect(SOUND_FORTIFY);
     set_unit_orders(unit, ORDERS_FORTIFY);
@@ -179,14 +179,14 @@ static int natives_would_ask(int16_t x, int16_t y, int plow)
     for (unsigned i = 0; i < sizeof kept / sizeof *kept; i++)
         saved[i] = data_word(kept[i]);
     int asks = 0;
-    int16_t region = S16(CALLF(map_land_region, U16(x), U16(y)));
-    int16_t terrain = S16(CALLF(map_terrain_type, U16(x), U16(y)));
+    int16_t region = S16(c_map_land_region(x, y));
+    int16_t terrain = S16(c_map_terrain_type(x, y));
     int16_t village;
-    if (S16(CALLF(map_colony_nation, U16(x), U16(y))) < 0 &&
+    if (S16(c_map_colony_nation(x, y)) < 0 &&
         (village = S16(CALLF(village_find_nearest, U16(x), U16(y), 0xffff, U16(region)))) >= 0 &&
-        S16(CALLF(tribe_settlement_class, data_word(SELECTED_TRIBE))) >= S16(data_word(NEAREST_DISTANCE)) &&
-        (CALLF(nation_relation, data_word(SELECTED_TRIBE_NATION), data_word(PLAYING_NATION)) & RELATION_PEACE) &&
-        !(CALLF(map_flags, U16(x), U16(y)) & TILE_WORKED) &&
+        S16(c_tribe_settlement_class(data_word(SELECTED_TRIBE))) >= S16(data_word(NEAREST_DISTANCE)) &&
+        (c_nation_relation(data_word(SELECTED_TRIBE_NATION), data_word(PLAYING_NATION)) & RELATION_PEACE) &&
+        !(c_map_flags(x, y) & TILE_WORKED) &&
         (!plow || (terrain >= TERRAIN_FIRST_FORESTED && terrain < TERRAIN_ARCTIC)))
         asks = S16(CALLF(village_land_price, plow ? data_word(SELECTED_VILLAGE) : U16(village), data_word(PLAYING_NATION),
                          U16(x), U16(y))) > 0;
@@ -201,7 +201,7 @@ static int work_asks(uint8_t done, int plow)
 {
     int16_t unit = selected_unit();
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
-    if (CALLF(map_flags, U16(x), U16(y)) & done)
+    if (c_map_flags(x, y) & done)
         return 1;
     return natives_would_ask(x, y, plow);
 }
@@ -215,20 +215,20 @@ static int work_asks(uint8_t done, int plow)
  * is given up. Its locals are the original's (the message at bp - 6, the answer at bp - 2). */
 static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t region, int16_t terrain, int plow)
 {
-    if (S16(CALLF(map_colony_nation, U16(x), U16(y))) >= 0)
+    if (S16(c_map_colony_nation(x, y)) >= 0)
         return 1;
     int16_t village = S16(CALLF(village_find_nearest, U16(x), U16(y), 0xffff, U16(region)));
     if (village < 0)
         return 1;
-    if (S16(CALLF(tribe_settlement_class, data_word(SELECTED_TRIBE))) < S16(data_word(NEAREST_DISTANCE)))
+    if (S16(c_tribe_settlement_class(data_word(SELECTED_TRIBE))) < S16(data_word(NEAREST_DISTANCE)))
         return 1;
-    if (!(CALLF(nation_relation, data_word(SELECTED_TRIBE_NATION), data_word(PLAYING_NATION)) & RELATION_PEACE))
+    if (!(c_nation_relation(data_word(SELECTED_TRIBE_NATION), data_word(PLAYING_NATION)) & RELATION_PEACE))
         return 1;
-    if (CALLF(map_flags, U16(x), U16(y)) & TILE_WORKED)
+    if (c_map_flags(x, y) & TILE_WORKED)
         return 1;
     if (plow && !(terrain >= TERRAIN_FIRST_FORESTED && terrain < TERRAIN_ARCTIC))
         return 1;
-    CALLF(message_set_table_string, 0, CALLF(nation_adjective, data_word(SELECTED_TRIBE_NATION)));
+    CALLF(message_set_table_string, 0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
     /* (plowing asks the price of the village selected, a road that of the village found: the same) */
     int16_t price = S16(CALLF(village_land_price, plow ? data_word(SELECTED_VILLAGE) : U16(village),
                               data_word(PLAYING_NATION), U16(x), U16(y)));
@@ -240,8 +240,7 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
     set_local_word(4, message.segment);
     if (far_pointer_is_null(message))
         return 0;
-    CALLF(nation_gold, data_word(PLAYING_NATION));
-    int32_t gold = (int32_t)((uint32_t)DX << 16 | AX);
+    int32_t gold = c_nation_gold(data_word(PLAYING_NATION));
     if (gold < price)
         CALLF(message_element_set_disabled, message.offset, message.segment, 2, 1);
     set_data_word(MESSAGE_TRIBE, data_word(SELECTED_TRIBE));
@@ -256,13 +255,13 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
     if (answer == 2) {
         uint16_t sales = (uint16_t)(data_word(SELECTED_TRIBE_RECORD) + TRIBE_LAND_SALES);
         if (plow) {
-            CALLF(map_set_flags, U16(x), U16(y), TILE_WORKED, 1);
+            c_map_set_flags(x, y, TILE_WORKED, 1);
             set_data_byte(sales, (uint8_t)(data_byte(sales) + 1));
-            CALLF(nation_spend_gold, data_word(PLAYING_NATION), U16(price), 0);
+            c_nation_spend_gold(data_word(PLAYING_NATION), U16(price));
         } else {
             set_data_byte(sales, (uint8_t)(data_byte(sales) + 1));
-            CALLF(nation_spend_gold, data_word(PLAYING_NATION), U16(price), 0);
-            CALLF(map_set_flags, U16(x), U16(y), TILE_WORKED, 1);
+            c_nation_spend_gold(data_word(PLAYING_NATION), U16(price));
+            c_map_set_flags(x, y, TILE_WORKED, 1);
         }
         CALLF(message_show_with_tribe_leader, plow ? LAND_BRIBE_SECTION : LAND_BRIBE_SECTION_2,
               data_word(SELECTED_TRIBE));
@@ -279,9 +278,9 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_plow, !work_asks(TILE_PLOWED, 1)) /* void 
     set_local_word(6, 0);
     int16_t unit = selected_unit();
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
-    int16_t region = S16(CALLF(map_land_region, U16(x), U16(y)));
-    int16_t terrain = S16(CALLF(map_terrain_type, U16(x), U16(y)));
-    if (CALLF(map_flags, U16(x), U16(y)) & TILE_PLOWED)
+    int16_t region = S16(c_map_land_region(x, y));
+    int16_t terrain = S16(c_map_terrain_type(x, y));
+    if (c_map_flags(x, y) & TILE_PLOWED)
         show_with_advisor(NO_PLOW_SECTION, 3);
     else if (natives_claim_settled(unit, x, y, region, terrain, 1)) {
         start_new_work(unit, ORDERS_PLOW);
@@ -301,8 +300,8 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_road, !work_asks(TILE_ROAD | TILE_HA
     set_local_word(6, 0);
     int16_t unit = selected_unit();
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
-    int16_t region = S16(CALLF(map_land_region, U16(x), U16(y)));
-    if (CALLF(map_flags, U16(x), U16(y)) & (TILE_ROAD | TILE_HAS_SETTLEMENT))
+    int16_t region = S16(c_map_land_region(x, y));
+    if (c_map_flags(x, y) & (TILE_ROAD | TILE_HAS_SETTLEMENT))
         show_with_advisor(NO_ROAD_SECTION, 3);
     else if (natives_claim_settled(unit, x, y, region, 0, 0)) {
         start_new_work(unit, ORDERS_ROAD);
@@ -331,7 +330,7 @@ static int good_colony_land(int16_t x, int16_t y, int16_t terrain)
 {
     if (terrain == TERRAIN_OCEAN || terrain == TERRAIN_SEA_LANE || terrain == 1 || terrain == TERRAIN_ARCTIC)
         return 0;
-    return S16(CALLF(map_village_nation, U16(x), U16(y))) < 0;
+    return S16(c_map_village_nation(x, y)) < 0;
 }
 
 /* B: build a colony, or join the colony the unit is in. Not after independence
@@ -363,7 +362,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_colony, joins_colony()) /* void (voi
             redraw_map_view();
         goto done;
     }
-    if (CALLF(map_is_water, U16(x), U16(y))) {
+    if (c_map_is_water(x, y)) {
         show_with_advisor(SEA_COLONY_SECTION, 0);
         goto done;
     }
@@ -372,7 +371,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_colony, joins_colony()) /* void (voi
         show_with_advisor(TOO_NEAR_SECTION, 5);
         goto done;
     }
-    if (CALLF(map_terrain_type, U16(x), U16(y)) == TERRAIN_MOUNTAINS) {
+    if (c_map_terrain_type(x, y) == TERRAIN_MOUNTAINS) {
         show_with_advisor(TOO_MOUNTAIN_SECTION, 3);
         goto done;
     }
@@ -384,17 +383,17 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_colony, joins_colony()) /* void (voi
                 show_with_advisor(TOO_NEAR_BUILD_SECTION, 3);
                 goto done;
             }
-        int16_t terrain = S16(CALLF(map_terrain_type, U16(tx), U16(ty)));
+        int16_t terrain = S16(c_map_terrain_type(tx, ty));
         if (good_colony_land(tx, ty, terrain))
             good_tiles++;
-        if (S16(CALLF(map_special_resource, U16(tx), U16(ty))) != -1)
+        if (S16(c_map_special_resource(tx, ty)) != -1)
             good_tiles++;
         if (terrain >= TERRAIN_FIRST_FORESTED && terrain < TERRAIN_ARCTIC)
             forest = 1;
     }
     int port = 0;
     if (CALLF(tile_next_to_water, U16(x), U16(y)))
-        port = (uint8_t)CALLF(map_region, data_word(WATER_NEIGHBOUR_X), data_word(WATER_NEIGHBOUR_Y)) == 1;
+        port = (uint8_t)c_map_region(data_word(WATER_NEIGHBOUR_X), data_word(WATER_NEIGHBOUR_Y)) == 1;
     if (!port && show_with_advisor(NO_PORT_SECTION, 3) != 2)
         goto done;
     if (data_byte(DIFFICULTY) < 2) {

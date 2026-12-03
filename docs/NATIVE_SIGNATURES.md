@@ -1,0 +1,236 @@
+# Native signatures
+
+Every function of the program has C in `src/game` (docs/FUNCTIONS_LEFT.md), but most of it still
+keeps the original's calling convention: an entry `void NAME(void)` that reads its arguments from
+the emulated stack (`arg_far(n)`), returns in the emulated registers (`AX`, `DX:AX`), and calls the
+other functions through the emulated machine (`CALLF(NAME, ...)`, `call_far_function`, ...): each
+such call pushes the arguments on the emulated stack and runs the callee's entry. This page is the
+plan for giving the functions typed C signatures and direct C calls, function by function, without
+losing the check of each function against the original (`RECOL_VERIFY`), and without changing what
+the program does: the game's data stays in the emulated memory where it is; only the calling
+convention changes.
+
+## The scheme
+
+A converted function is written with its C signature, marked with the kind of entry it had
+(`src/game/lift.h`):
+
+```c
+/* The tile's terrain type: ocean off the map. */
+NATIVE_FAR uint16_t map_terrain_type_native(int16_t x, int16_t y)
+{
+    return is_inner_tile(x, y) ? terrain_type(tile_byte(MAP_TERRAIN_LAYER, x, y)) : TERRAIN_OCEAN;
+}
+```
+
+`NATIVE_FAR`, `NATIVE_NEAR`, `NATIVE_FAR_UNCHECKED` and `NATIVE_NEAR_UNCHECKED` expand to nothing:
+they mark the definitions for `tools/native_glue.py`, which makes from them (the Makefile runs it
+when a file of `src/game` changes; both files are committed, generated, not to be edited):
+
+- **the entry** `NAME`, in `src/game/native_adapters.c`: the `LIFTED_` macro of its kind, as
+  before, whose body reads the arguments from the emulated stack, calls `NAME_native` and puts the
+  result where the original puts it, saying what the check compares (`native_result_word`,
+  `_byte`, `_long`, `_far`, `_void`). It is what the original's code calls (the recompiled
+  originals, the interpreted code, calls through pointers and tables);
+
+  ```c
+  LIFTED_FAR(map_terrain_type) /* uint16_t map_terrain_type_native(int16_t x, int16_t y) */
+  {
+      native_result_word(map_terrain_type_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+  }
+  ```
+
+- **the call** `c_NAME`, in `src/game/native.h` (with the prototype of `NAME_native`): what C
+  callers call, `c_map_terrain_type(x, y)` in place of `CALLF(map_terrain_type, U16(x), U16(y))`.
+
+So a function has three names: `NAME_native` (its C), `NAME` (its entry, the name of
+`re/names.txt`, which the recompiler, `tools/lift_table.py` and the address tables use) and
+`c_NAME` (the typed call).
+
+The types: arguments `int16_t`, `uint16_t` (a word; a near pointer is a `uint16_t`), `int32_t`,
+`uint32_t` (two words, the low first) and `FarPointer` (offset, then segment); results `void`,
+`int16_t`, `uint16_t`, `int8_t`, `uint8_t` (a `char`: the check compares AL only), `int32_t`,
+`uint32_t` (DX:AX) and `FarPointer` (DX:AX). The signature is on one line; `native_glue.py`
+refuses a `NATIVE_` line it does not understand.
+
+### What `c_NAME` does
+
+```c
+static inline uint16_t c_map_terrain_type(int16_t x, int16_t y)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)y);                  /* the original's call, on the emulated stack */
+    PUSH((uint16_t)x);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, map_terrain_type)) {   /* RECOL_VERIFY or RECOL_ORIGINAL names it */
+        map_terrain_type();             /* through the entry: checked, or the original runs */
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = map_terrain_type_native(x, y);       /* the direct call */
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+```
+
+1. **The frame.** It pushes the arguments and a zero return address on the emulated stack as the
+   original's call did (as `call_far_function` did), and the function runs with `SP` where its
+   entry would have it. The emulated stack is still where the functions keep the locals they pass
+   by address and where the original's frames are (`frame_enter_saving`): a callee that still uses
+   it finds it as before, and the words below `SP` (which some functions read uninitialised, as
+   the original does: `colonies.c`, `units.c`, `draw.c`) hold what they held. This costs a few
+   word writes per call; it goes when no function reads the stack below `SP` any more (the locals
+   in C variables), with a `NATIVE_` option per function.
+2. **The routing.** When `RECOL_VERIFY` names the function (`all`, a list, `all,-name`) or
+   `RECOL_ORIGINAL` does, the call goes through the entry `NAME`, exactly as the call through the
+   machine did: the entry checks it against the original, or runs the original. Otherwise it calls
+   `NAME_native` directly. (The `_UNCHECKED` kinds route only for `RECOL_ORIGINAL`.) In the
+   standalone build the routing is compiled out (`NATIVE_ROUTED` is 0).
+3. **The poll.** `LIFT_POLL()` as the entry does, so that the host's events and the screen are
+   looked at on the same calls as before.
+4. **The result** is also left in `AX` (`DX:AX`), as the entry leaves it, for the callers that
+   still read the registers after a call. Registers the original leaves set besides the result,
+   which a few entries set on purpose (`clamp` leaves the value in DX too, `map_distance_max` in
+   CX), are set by `NAME_native` itself, with a comment.
+
+### How the check still works
+
+`RECOL_VERIFY` checks the entries, as before (`lift_verify_call`, `src/game/lift.c`): the original
+(recompiled, or interpreted in the independent build) and the replacement run from the same state
+and the registers the callers can see and the memory are compared. The replacement is now the
+generated adapter, which runs `NAME_native`; so each call checks the adapter (the arguments read
+and the result written) and the C.
+
+Every call reaches the entry when the function is checked: the original's calls (by address), and
+the C callers' through `c_NAME`'s routing, with the stack as the call through the machine had it.
+Under `RECOL_VERIFY=all` the program makes the same calls, in the same way, as before the
+conversion; the summary (`verified NAME: x of y calls`) counts the same calls. Within a checked
+call the nested calls are not checked (the memory snapshots are in use), as before; with
+`RECOL_VERIFY=all,-caller` they are checked on their own. `RECOL_ORIGINAL=NAME` runs the original
+for every call too.
+
+The adapters say exactly what they return (`native_result_*` sets all of `lift_result_long`,
+`_byte` and `_void`), so what a nested call said of its own result no longer leaks into its
+caller's check.
+
+Without `RECOL_VERIFY` and `RECOL_ORIGINAL` (playing), the calls are direct, with the same stack,
+the same polls and the same results in the registers: the game plays the same.
+`tests/standalone_compare.py` compares the standalone build (direct calls only) with
+`build/recol-independent`.
+
+### The three builds
+
+- **`build/recol`** (recompiled): the entries are `LIFTED_` macros in `native_adapters.c`, which
+  `tools/recomp/lifted.py` finds as before, so the recompiler still generates each original as
+  `orig_NAME`; the recompiled code calls the entries by name. Converting a function does not
+  change the set of replaced functions, so it does not make the recompiler run again.
+- **`build/recol-independent`**: the same; `tools/lift_table.py` finds the entries in
+  `native_adapters.c` and places them at their addresses.
+- **`build/recol-standalone`**: `c_NAME` calls `NAME_native` directly (no routing, no
+  `orig_NAME`); the entries are still in `standalone_functions` for the calls by address.
+
+The browser, Windows and macOS builds compile the same `src/game` and need nothing more.
+
+## Converting a file
+
+1. Pick the next file (`python tools/native_progress.py --order`, below).
+2. For each function: `LIFTED_FAR(NAME) /* int (int x, int y) */` becomes
+   `NATIVE_FAR int16_t NAME_native(int16_t x, int16_t y)` (the kind kept: `LIFTED_NEAR` ->
+   `NATIVE_NEAR`, `LIFTED_FAR_UNCHECKED` -> `NATIVE_FAR_UNCHECKED`); `arg_far(n)` the parameters;
+   `AX = v`, `result_word(v)`, `return_long(v)`, `return_byte(v)` and `return_far_pointer(p)`
+   become `return`; `return_nothing()` and `result_none()` go (the type says `void`). A result's type
+   is what the check compares: `uint8_t`/`int8_t` for a `char` (`return_byte`), 32-bit or
+   `FarPointer` for `return_long`, `void` for `return_nothing`, a 16-bit type otherwise. Keep
+   the registers the entry set besides the result (with a comment).
+3. Its calls of converted functions become `c_NAME(...)`.
+4. `python tools/native_glue.py` (or `make`) writes the glue; `python tools/native_callers.py
+   NAME ...` rewrites the callers in all of `src/game` (below).
+5. Check: `tests/verify_lifted.py` with both builds ("exit code 0, 0 differing calls"), the
+   `tests/verify_*.py` that reach the file, `tests/standalone_compare.py`, `tests/pack_run.py`,
+   `tests/pack_paths.py --saves`.
+
+What is left as it is for now (the entry stays a `LIFTED_` macro written by hand):
+
+- functions that write their arguments in place, which the caller's stack then holds
+  (`set_arg_far`: `map_offset_within_radius`, `terrain_type_shown`, `tribe_select`,
+  `village_select`), until the stack below `SP` no longer matters (the frame above);
+- functions with arguments in registers (the `_POPPING` kinds: `screen_show_rectangle`,
+  `error_report`, ...), which need a `NATIVE_` kind that reads AX, DX, BX into parameters;
+- `LIFTED_FAR_CHECKED_WHEN` (the condition looks at `arg_far`) and `LIFTED_INTERRUPT`;
+- calls that push more words than the signature has (two callers of `random_seed` push a long):
+  they keep calling through the machine, which still works (the entry is there).
+
+### `tools/native_callers.py`
+
+For each converted function (all, or the names given), the calls in `src/game`, `CALLF(NAME, a,
+b)`, `CALLF0(NAME)`, `CF(...)`, `call_far_function(NAME, 2, a, b)`, `call_near_function(...)`,
+become `c_NAME(a, b)`: a `U16()` or `(uint16_t)` around an argument that is a name or a call is
+dropped, two words of a far pointer become `far_pointer(segment, offset)`, the two words of a long
+one value (the variable itself when they are its low and high words or its sign).
+
+The call through the machine gave AX, a `uint16_t`; `c_NAME` gives the function's own type. Where
+a signed result could change what the caller computes (it is not cast, nor used as a truth value,
+masked, stored in 16 bits, passed on as an argument, or compared with a constant from 0 to 0x7fff)
+the call is left as `U16(c_NAME(...))` and listed, to look at by hand (most are harmless: drop the
+`U16`; a comparison with a variable that may be -1 keeps it). The other references (a call with the
+arguments pushed by hand, a macro that hides some arguments, the function's address passed to a
+helper) are listed: rewrite them by hand. Then read what follows each call that is a statement:
+code that read `AX`/`DX` after it should take the result instead (`far_pointer_result()` after a
+`c_` call that returns a `FarPointer`, `(uint32_t)DX << 16 | AX` after one that returns a long).
+
+## The order
+
+Leaves first, by the call graph: a function is converted once what it calls is native, so that
+its C makes direct calls only, and its callers' conversion removes the most calls through the
+machine. `python tools/native_progress.py --order` lists the files still to convert: first those
+whose callees (the functions of `re/names.txt` they name that other files define) are all native,
+then by the number of callees still to convert; among equals the most called first. After the
+first slice:
+
+| order | files | why |
+|---|---|---|
+| 1 | `draw.c`, `keyboard.c`, `sound_driver.c`, `ai_goals.c`, `sort.c`, `system.c` | no callees left |
+| 2 | `crt.c` (40 functions, 448 calls in), `sound.c`, `crt_io.c`, `timer.c`, `vga.c` | the C library and the machine: leaves of almost everything |
+| 3 | `text.c` (450 calls in), `messages.c`, `strings.c`, `input.c`, `mouse.c`, `screen.c` | the text and the screen, once the C library is native |
+| 4 | `units.c`, `colonies.c`, `europe.c`, `tribes.c`, ... | the game's records |
+| 5 | the screens, the AI's turns, `independence.c`, `ai_colony_plan.c` | the callers at the top, last |
+
+The files with the most emulated-register and stack references (`mouse.c`, `crt_io.c`,
+`madspack_fab.c`, `message_boxes.c`, `ai_nation_plan.c`) are register routines or keep the
+original's frames: their conversion is also the work of moving their locals into C variables,
+which the frame (above) makes safe to do one function at a time.
+
+## Progress
+
+`python tools/native_progress.py` counts, in the hand-written C of `src/game` (comments and
+strings left out, the generated glue left out):
+
+- **registers**: the emulated registers (`AX` ... `SS`, `AL` ... `DH`, `cpu.x`) and the helpers
+  that set a result in them (`return_long`, `result_word`, ...);
+- **stack**: the emulated stack (`arg_far`, `frame_arg`, `frame_enter`, `local_word`, `PUSH`,
+  `POP`, `RET_FAR`, ...);
+- **calls**: the calls through the machine (`CALLF`, `call_far_function`, `cpu_call_far`,
+  `RUN_ORIGINAL`, a plain `NAME()` of a function of `re/names.txt`);
+- **functions**: the functions converted (`NATIVE_`) and those whose C still takes the machine's
+  arguments (a `LIFTED_` macro written by hand);
+
+with the counts at the commit before the first conversion (`1016b74`) and the percentage removed
+since. `--files` gives each file's counts. (Macros that hide a reference, such as a file's own
+`L(offset)` for `local_int`, count once, at their definition.)
+
+| | before (`1016b74`) | after the first slice |
+|---|---|---|
+| functions native | 0 of 1,334 | 70 (5.2%) |
+| registers | 9,610 | 9,509 (1.1% removed) |
+| stack | 8,611 | 8,476 (1.6% removed) |
+| calls | 5,852 | 4,898 (16.3% removed) |
+| all | 24,073 | 22,883 (4.9% removed) |
+
+The first slice: `map.c` (40 of its 42 functions: the map's layers, the tiles' nations, regions
+and terrain, the view's layout and clipping), `distances.c` (5), `nations.c` (20 of 22: relations,
+names, gold) and `numbers.c` (5: `random_between`, `clamp`, the seeds), and their callers in all of
+`src/game` (some 950 calls through the machine became direct C calls).

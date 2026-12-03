@@ -3,6 +3,7 @@
 #include "game.h"
 #include "lift.h"
 #include "helpers.h"
+#include "native.h"
 
 static FarPointer tile_pointer(uint16_t layer, int16_t x, int16_t y)
 {
@@ -30,60 +31,77 @@ int16_t occupant_nation(int16_t x, int16_t y)
     return (int16_t)(nation == NO_NATION ? -1 : nation);
 }
 
-static void return_tile_pointer(uint16_t layer)
+NATIVE_FAR int16_t map_is_inner_tile_native(int16_t x, int16_t y) /* on the map, and not on its edge */
 {
-    FarPointer pointer = tile_pointer(layer, (int16_t)arg_far(0), (int16_t)arg_far(1));
-    AX = pointer.offset;
-    DX = pointer.segment;
-    lift_result_long = 1;
+    return (int16_t)is_inner_tile(x, y);
 }
 
-LIFTED_FAR(map_is_inner_tile) /* int (int x, int y): on the map, and not on its edge */
+NATIVE_FAR int16_t map_tile_in_view_native(int16_t x, int16_t y) /* shown on the screen */
 {
-    AX = (uint16_t)is_inner_tile((int16_t)arg_far(0), (int16_t)arg_far(1));
+    return (int16_t)data_word(VIEW_LEFT) <= x && x <= (int16_t)data_word(VIEW_RIGHT) &&
+           (int16_t)data_word(VIEW_TOP) <= y && y <= (int16_t)data_word(VIEW_BOTTOM);
 }
 
-LIFTED_FAR(map_tile_in_view) /* int (int x, int y): shown on the screen */
+/* Far pointers to the tile's byte in each layer. */
+NATIVE_FAR FarPointer map_terrain_pointer_native(int16_t x, int16_t y)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
-    AX = (int16_t)data_word(VIEW_LEFT) <= x && x <= (int16_t)data_word(VIEW_RIGHT) &&
-         (int16_t)data_word(VIEW_TOP) <= y && y <= (int16_t)data_word(VIEW_BOTTOM);
+    return tile_pointer(MAP_TERRAIN_LAYER, x, y);
+}
+NATIVE_FAR FarPointer map_flags_pointer_native(int16_t x, int16_t y)
+{
+    return tile_pointer(MAP_FLAGS_LAYER, x, y);
+}
+NATIVE_FAR FarPointer map_occupation_pointer_native(int16_t x, int16_t y)
+{
+    return tile_pointer(MAP_OCCUPATION_LAYER, x, y);
+}
+NATIVE_FAR FarPointer map_visibility_pointer_native(int16_t x, int16_t y)
+{
+    return tile_pointer(MAP_VISIBILITY_LAYER, x, y);
 }
 
-LIFTED_FAR(map_terrain_pointer) { return_tile_pointer(MAP_TERRAIN_LAYER); }
-LIFTED_FAR(map_flags_pointer) { return_tile_pointer(MAP_FLAGS_LAYER); }
-LIFTED_FAR(map_occupation_pointer) { return_tile_pointer(MAP_OCCUPATION_LAYER); }
-LIFTED_FAR(map_visibility_pointer) { return_tile_pointer(MAP_VISIBILITY_LAYER); }
-
-LIFTED_FAR(map_terrain) { return_byte(tile_byte(MAP_TERRAIN_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1))); }
-LIFTED_FAR(map_flags) { return_byte(tile_byte(MAP_FLAGS_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1))); }
-LIFTED_FAR(map_occupation) { return_byte(tile_byte(MAP_OCCUPATION_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1))); }
-LIFTED_FAR(map_visibility) { return_byte(tile_byte(MAP_VISIBILITY_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1))); }
-
-LIFTED_FAR(map_set_flags) /* void (int x, int y, int flags, int on) */
+/* The tile's byte in each layer. */
+NATIVE_FAR uint8_t map_terrain_native(int16_t x, int16_t y)
 {
-    FarPointer tile = tile_pointer(MAP_FLAGS_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1));
-    uint8_t flags = (uint8_t)arg_far(2);
+    return tile_byte(MAP_TERRAIN_LAYER, x, y);
+}
+NATIVE_FAR uint8_t map_flags_native(int16_t x, int16_t y)
+{
+    return tile_byte(MAP_FLAGS_LAYER, x, y);
+}
+NATIVE_FAR uint8_t map_occupation_native(int16_t x, int16_t y)
+{
+    return tile_byte(MAP_OCCUPATION_LAYER, x, y);
+}
+NATIVE_FAR uint8_t map_visibility_native(int16_t x, int16_t y)
+{
+    return tile_byte(MAP_VISIBILITY_LAYER, x, y);
+}
+
+/* Sets (`on`) or clears the flags of the tile. */
+NATIVE_FAR void map_set_flags_native(int16_t x, int16_t y, uint16_t flags, uint16_t on)
+{
+    FarPointer tile = tile_pointer(MAP_FLAGS_LAYER, x, y);
     uint8_t value = far_byte(tile, 0);
-    set_far_byte(tile, 0, arg_far(3) ? (uint8_t)(value | flags) : (uint8_t)(value & ~flags));
-    return_nothing();
+    set_far_byte(tile, 0, on ? (uint8_t)(value | (uint8_t)flags) : (uint8_t)(value & ~(uint8_t)flags));
 }
 
-LIFTED_FAR(map_region) /* char (int x, int y) */
+/* The tile's region (a char). */
+NATIVE_FAR uint8_t map_region_native(int16_t x, int16_t y)
 {
-    return_byte(tile_byte(MAP_OCCUPATION_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1)) & 0x0f);
+    return tile_byte(MAP_OCCUPATION_LAYER, x, y) & 0x0f;
 }
 
-LIFTED_FAR(map_set_region) /* void (int x, int y, int region) */
+NATIVE_FAR void map_set_region_native(int16_t x, int16_t y, uint16_t region)
 {
-    FarPointer tile = tile_pointer(MAP_OCCUPATION_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1));
-    set_far_byte(tile, 0, (uint8_t)((far_byte(tile, 0) & 0xf0) | (arg_far(2) & 0x0f)));
-    return_nothing();
+    FarPointer tile = tile_pointer(MAP_OCCUPATION_LAYER, x, y);
+    set_far_byte(tile, 0, (uint8_t)((far_byte(tile, 0) & 0xf0) | (region & 0x0f)));
 }
 
-LIFTED_FAR(map_occupant_nation) /* char (int x, int y): the nation on the tile, or -1 */
+/* The nation on the tile, or -1 (a char). */
+NATIVE_FAR int8_t map_occupant_nation_native(int16_t x, int16_t y)
 {
-    return_byte((uint8_t)occupant_nation((int16_t)arg_far(0), (int16_t)arg_far(1)));
+    return (int8_t)occupant_nation(x, y);
 }
 
 int16_t land_region(int16_t x, int16_t y)
@@ -91,9 +109,10 @@ int16_t land_region(int16_t x, int16_t y)
     return (int16_t)(is_inner_tile(x, y) && !is_water(x, y) ? tile_byte(MAP_OCCUPATION_LAYER, x, y) & 0x0f : -1);
 }
 
-LIFTED_FAR(map_land_region) /* int (int x, int y): the region of a land tile, or -1 */
+/* The region of a land tile, or -1. */
+NATIVE_FAR int16_t map_land_region_native(int16_t x, int16_t y)
 {
-    AX = (uint16_t)land_region((int16_t)arg_far(0), (int16_t)arg_far(1));
+    return land_region(x, y);
 }
 
 int16_t unit_nation_at(int16_t x, int16_t y)
@@ -103,26 +122,28 @@ int16_t unit_nation_at(int16_t x, int16_t y)
     return -1;
 }
 
-LIFTED_FAR(map_unit_nation) /* int (int x, int y): the nation whose units are on the tile, or -1 */
+/* The nation whose units are on the tile, or -1. */
+NATIVE_FAR int16_t map_unit_nation_native(int16_t x, int16_t y)
 {
-    AX = (uint16_t)unit_nation_at((int16_t)arg_far(0), (int16_t)arg_far(1));
+    return unit_nation_at(x, y);
 }
 
-LIFTED_FAR(map_colony_nation) /* int (int x, int y): the European nation whose colony is on the tile, or -1 */
+/* The European nation whose colony is on the tile, or -1. */
+NATIVE_FAR int16_t map_colony_nation_native(int16_t x, int16_t y)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
     int16_t nation = -1;
     if (tile_byte(MAP_FLAGS_LAYER, x, y) & TILE_HAS_SETTLEMENT) {
         nation = (int8_t)occupant_nation(x, y);
         if (nation >= EUROPEAN_NATION_COUNT)
             nation = -1;
     }
-    AX = (uint16_t)nation;
+    return nation;
 }
 
-LIFTED_FAR(map_is_water) /* int (int x, int y): ocean or sea lane */
+/* Ocean or sea lane. */
+NATIVE_FAR int16_t map_is_water_native(int16_t x, int16_t y)
 {
-    AX = (uint16_t)is_water((int16_t)arg_far(0), (int16_t)arg_far(1));
+    return (int16_t)is_water(x, y);
 }
 
 static uint16_t terrain_type(uint8_t terrain)
@@ -132,44 +153,44 @@ static uint16_t terrain_type(uint8_t terrain)
     return terrain & TERRAIN_TYPE_MASK;
 }
 
-LIFTED_FAR(terrain_type_of) /* int (int terrain): the terrain type of a terrain layer byte */
+/* The terrain type of a terrain layer byte. */
+NATIVE_FAR uint16_t terrain_type_of_native(uint16_t terrain)
 {
-    AX = terrain_type((uint8_t)arg_far(0));
+    return terrain_type((uint8_t)terrain);
 }
 
-LIFTED_FAR(map_terrain_type) /* int (int x, int y): ocean off the map */
+/* The tile's terrain type: ocean off the map. */
+NATIVE_FAR uint16_t map_terrain_type_native(int16_t x, int16_t y)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
-    AX = is_inner_tile(x, y) ? terrain_type(tile_byte(MAP_TERRAIN_LAYER, x, y)) : TERRAIN_OCEAN;
+    return is_inner_tile(x, y) ? terrain_type(tile_byte(MAP_TERRAIN_LAYER, x, y)) : TERRAIN_OCEAN;
 }
 
-LIFTED_FAR(map_is_forested) /* int (int x, int y) */
+NATIVE_FAR int16_t map_is_forested_native(int16_t x, int16_t y)
 {
-    int type = tile_byte(MAP_TERRAIN_LAYER, (int16_t)arg_far(0), (int16_t)arg_far(1)) & TERRAIN_TYPE_MASK;
-    AX = type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC;
+    int type = tile_byte(MAP_TERRAIN_LAYER, x, y) & TERRAIN_TYPE_MASK;
+    return type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC;
 }
 
 /* The distance the game uses: the longer side and half the shorter. */
-LIFTED_FAR(map_distance) /* int (int dx, int dy) */
+NATIVE_FAR int16_t map_distance_native(int16_t dx, int16_t dy)
 {
-    int16_t dx = (int16_t)arg_far(0), dy = (int16_t)arg_far(1);
     if (dx <= 0)
         dx = (int16_t)-dx;
     if (dy <= 0)
         dy = (int16_t)-dy;
-    AX = (uint16_t)(dy < dx ? dx + (dy >> 1) : dy + (dx >> 1));
+    return (int16_t)(dy < dx ? dx + (dy >> 1) : dy + (dx >> 1));
 }
 
-LIFTED_FAR(map_village_nation) /* int (int x, int y): the tribe whose village is on the tile, or -1 */
+/* The tribe whose village is on the tile, or -1. */
+NATIVE_FAR int16_t map_village_nation_native(int16_t x, int16_t y)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
     int16_t nation = -1;
     if (is_inner_tile(x, y) && (tile_byte(MAP_FLAGS_LAYER, x, y) & TILE_HAS_SETTLEMENT)) {
         nation = (int8_t)occupant_nation(x, y);
         if (nation < EUROPEAN_NATION_COUNT)
             nation = -1;
     }
-    AX = (uint16_t)nation;
+    return nation;
 }
 
 /* Whether the tile has a Lost City Rumour: the rumours are not stored but follow from the
@@ -188,9 +209,9 @@ int has_rumour(int16_t x, int16_t y)
     return (int16_t)(pattern - (x & 3) * 4) == (y & 3);
 }
 
-LIFTED_FAR(map_has_rumour) /* int (int x, int y) */
+NATIVE_FAR int16_t map_has_rumour_native(int16_t x, int16_t y)
 {
-    AX = (uint16_t)has_rumour((int16_t)arg_far(0), (int16_t)arg_far(1));
+    return (int16_t)has_rumour(x, y);
 }
 
 /* The nation whose settlement (colony or village) is on the tile, or -1. */
@@ -201,43 +222,37 @@ static int16_t settlement_nation_at(int16_t x, int16_t y)
     return -1;
 }
 
-LIFTED_FAR(map_settlement_nation) /* int (int x, int y) */
+NATIVE_FAR int16_t map_settlement_nation_native(int16_t x, int16_t y)
 {
-    AX = (uint16_t)settlement_nation_at((int16_t)arg_far(0), (int16_t)arg_far(1));
+    return settlement_nation_at(x, y);
 }
 
 /* The nation whose settlement is on the tile, else whose units are, or -1. */
-LIFTED_FAR(map_owner_nation) /* int (int x, int y) */
+NATIVE_FAR int16_t map_owner_nation_native(int16_t x, int16_t y)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
     int16_t nation = settlement_nation_at(x, y);
-    AX = (uint16_t)(nation >= 0 ? nation : unit_nation_at(x, y));
+    return nation >= 0 ? nation : unit_nation_at(x, y);
 }
 
 /* The European nation on the tile that has a peace treaty with `nation` (when the tile has the
  * flag 0x08 or 0x40, whose meaning is not known yet), or -1. */
-LIFTED_FAR(map_nation_at_peace_on_tile) /* int (int x, int y, int nation) */
+NATIVE_FAR int16_t map_nation_at_peace_on_tile_native(int16_t x, int16_t y, int16_t nation)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), nation = (int16_t)arg_far(2);
-    int16_t found = -1;
-    if (!is_inner_tile(x, y)) {
-        AX = 0xffff;
-        return;
-    }
+    if (!is_inner_tile(x, y))
+        return -1;
     if (tile_byte(MAP_FLAGS_LAYER, x, y) & (TILE_ROAD | TILE_PLOWED)) {
         int16_t other = (int8_t)occupant_nation(x, y);
         if (other >= 0 && other < EUROPEAN_NATION_COUNT && other != nation &&
             data_byte((uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_RELATIONS + other)) &
                 RELATION_PEACE)
-            found = other;
+            return other;
     }
-    AX = (uint16_t)found;
+    return -1;
 }
 
-LIFTED_FAR(map_has_flags) /* int (int x, int y, int flags) */
+NATIVE_FAR int16_t map_has_flags_native(int16_t x, int16_t y, uint16_t flags)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
-    AX = is_inner_tile(x, y) && (tile_byte(MAP_FLAGS_LAYER, x, y) & (uint8_t)arg_far(2));
+    return is_inner_tile(x, y) && (tile_byte(MAP_FLAGS_LAYER, x, y) & (uint8_t)flags);
 }
 
 static int terrain_between(int16_t x, int16_t y, uint8_t low, uint8_t high)
@@ -248,29 +263,29 @@ static int terrain_between(int16_t x, int16_t y, uint8_t low, uint8_t high)
     return terrain >= low && terrain <= high;
 }
 
-LIFTED_FAR(map_terrain_between) /* int (int x, int y, int low, int high): the terrain's low 5 bits */
+/* Whether the terrain's low 5 bits are between low and high. */
+NATIVE_FAR int16_t map_terrain_between_native(int16_t x, int16_t y, uint16_t low, uint16_t high)
 {
-    AX = (uint16_t)terrain_between((int16_t)arg_far(0), (int16_t)arg_far(1), (uint8_t)arg_far(2), (uint8_t)arg_far(3));
+    return (int16_t)terrain_between(x, y, (uint8_t)low, (uint8_t)high);
 }
 
-LIFTED_FAR(map_count_neighbours_with_terrain_between) /* int (int x, int y, int low, int high) */
+NATIVE_FAR int16_t map_count_neighbours_with_terrain_between_native(int16_t x, int16_t y, uint16_t low, uint16_t high)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), count = 0;
+    int16_t count = 0;
     for (int i = 0; i < DIRECTION_COUNT; i++)
         count = (int16_t)(count + terrain_between((int16_t)(x + table_byte(DIRECTION_DX, i)),
-                                                  (int16_t)(y + table_byte(DIRECTION_DY, i)),
-                                                  (uint8_t)arg_far(2), (uint8_t)arg_far(3)));
-    AX = (uint16_t)count;
+                                                  (int16_t)(y + table_byte(DIRECTION_DY, i)), (uint8_t)low, (uint8_t)high));
+    return count;
 }
 
-LIFTED_FAR(map_count_neighbours_with_flags) /* int (int x, int y, int flags) */
+NATIVE_FAR int16_t map_count_neighbours_with_flags_native(int16_t x, int16_t y, uint16_t flags)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), count = 0;
+    int16_t count = 0;
     for (int i = 0; i < DIRECTION_COUNT; i++) {
         int16_t nx = (int16_t)(x + table_byte(DIRECTION_DX, i)), ny = (int16_t)(y + table_byte(DIRECTION_DY, i));
-        count = (int16_t)(count + (is_inner_tile(nx, ny) && (tile_byte(MAP_FLAGS_LAYER, nx, ny) & (uint8_t)arg_far(2))));
+        count = (int16_t)(count + (is_inner_tile(nx, ny) && (tile_byte(MAP_FLAGS_LAYER, nx, ny) & (uint8_t)flags)));
     }
-    AX = (uint16_t)count;
+    return count;
 }
 
 /* Whether a tile next to (x, y) has units or a colony of the nation. */
@@ -280,30 +295,28 @@ static int nation_adjacent(int16_t x, int16_t y, int16_t nation)
         return 0;
     for (int i = 0; i < DIRECTION_COUNT; i++) {
         int16_t nx = (int16_t)(x + table_byte(DIRECTION_DX, i)), ny = (int16_t)(y + table_byte(DIRECTION_DY, i));
-        if (unit_nation_at(nx, ny) == nation ||
-            (int16_t)call_far_function(map_colony_nation, 2, (uint16_t)nx, (uint16_t)ny) == nation)
+        if (unit_nation_at(nx, ny) == nation || c_map_colony_nation(nx, ny) == nation)
             return 1;
     }
     return 0;
 }
 
-LIFTED_FAR(map_nation_adjacent) /* int (int x, int y, int nation) */
+NATIVE_FAR int16_t map_nation_adjacent_native(int16_t x, int16_t y, int16_t nation)
 {
-    AX = (uint16_t)nation_adjacent((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    return (int16_t)nation_adjacent(x, y, nation);
 }
 
 /* The "seen by" bits (0x10 << nation) for a tile: the nation on it (when `nation` is European)
  * and each European nation next to it. */
-LIFTED_FAR(map_seen_by_mask) /* int (int x, int y, int nation) */
+NATIVE_FAR uint16_t map_seen_by_mask_native(int16_t x, int16_t y, int16_t nation)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
     uint16_t mask = 0;
-    if ((int16_t)arg_far(2) < EUROPEAN_NATION_COUNT)
+    if (nation < EUROPEAN_NATION_COUNT)
         mask = (uint16_t)(0x10u << ((uint8_t)occupant_nation(x, y) & 31));
-    for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++)
-        if (nation_adjacent(x, y, nation))
-            mask |= (uint16_t)(0x10 << nation);
-    AX = mask;
+    for (int16_t other = 0; other < EUROPEAN_NATION_COUNT; other++)
+        if (nation_adjacent(x, y, other))
+            mask |= (uint16_t)(0x10 << other);
+    return mask;
 }
 
 /* Whether an offset is within a radius: 1 the 4 nearest tiles, 2 the 3x3 square, 3 adds the
@@ -334,7 +347,8 @@ LIFTED_FAR(map_offset_within_radius) /* int (int dx, int dy, int radius) */
  * or 5 x 5 for VIEW_SMALL), the tile size in pixels, its position (centred on VIEW_CENTRE_X/Y,
  * one tile inside the map's edges), margins when the map is smaller than the view, the area
  * drawn, and its right and bottom edges. */
-LIFTED_FAR(map_view_layout) /* void (void) */
+/* (its result: VIEW_BOTTOM) */
+NATIVE_FAR uint16_t map_view_layout_native(void)
 {
     int zoom = data_byte(VIEW_ZOOM) & 31;
     int16_t width = (int16_t)(15 << zoom), height = (int16_t)(12 << zoom);
@@ -423,30 +437,29 @@ LIFTED_FAR(map_view_layout) /* void (void) */
     }
     set_word(VIEW_RIGHT, (int16_t)(width + left - 1));
     set_word(VIEW_BOTTOM, (int16_t)(height + top - 1));
-    AX = data_word(VIEW_BOTTOM);
+    return data_word(VIEW_BOTTOM);
 }
 
 /* Clips a rectangle (pointers to its edges, inclusive) to the tiles in view. */
-LIFTED_FAR(map_view_clip) /* void (int *left, int *top, int *right, int *bottom) */
+NATIVE_FAR void map_view_clip_native(uint16_t left, uint16_t top, uint16_t right, uint16_t bottom)
 {
+    const uint16_t pointers[] = {left, top, right, bottom};
     static const struct { uint16_t bound; int is_maximum; } edges[] = {
         {VIEW_LEFT, 0}, {VIEW_TOP, 0}, {VIEW_RIGHT, 1}, {VIEW_BOTTOM, 1},
     };
     for (int i = 0; i < 4; i++) {
-        uint16_t edge = arg_far(i);
+        uint16_t edge = pointers[i];
         int16_t value = (int16_t)data_word(edge), bound = (int16_t)data_word(edges[i].bound);
         if (edges[i].is_maximum ? value > bound : value < bound)
             value = bound;
         set_data_word(edge, (uint16_t)value);
     }
-    return_nothing();
 }
 
 /* Clips a rectangle (pointers to its position and size, in tiles) to the tiles in view; the size
  * stays 0 or more. */
-LIFTED_FAR(map_view_clip_area) /* void (int *x, int *y, int *width, int *height) */
+NATIVE_FAR uint16_t map_view_clip_area_native(uint16_t px, uint16_t py, uint16_t pwidth, uint16_t pheight)
 {
-    uint16_t px = arg_far(0), py = arg_far(1), pwidth = arg_far(2), pheight = arg_far(3);
     int16_t right = (int16_t)(data_int(px) + data_int(pwidth) - 1), bottom = (int16_t)(data_int(py) + data_int(pheight) - 1);
     if (right > data_int(VIEW_RIGHT))
         right = data_int(VIEW_RIGHT);
@@ -460,32 +473,30 @@ LIFTED_FAR(map_view_clip_area) /* void (int *x, int *y, int *width, int *height)
     int16_t height = (int16_t)(bottom - data_int(py) + 1);
     set_word(pwidth, width < 0 ? 0 : width);
     set_word(pheight, height < 0 ? 0 : height);
-    AX = (uint16_t)(width < 0 ? 0 : width);
+    return (uint16_t)(width < 0 ? 0 : width);
 }
 
 /* Copies the whole map view from the screen surface to the display. */
-LIFTED_FAR(map_view_show) /* void (void) */
+NATIVE_FAR void map_view_show_native(void)
 {
     AX = 0;
     DX = VIEW_SCREEN_TOP;
     BX = 0;
     call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_PIXEL_HEIGHT), data_word(VIEW_PIXEL_WIDTH),
                               VIEW_SCREEN_TOP);
-    return_nothing();
 }
 
 /* Copies a rectangle of the map view (in tiles) to the display. */
-LIFTED_FAR(map_view_show_area) /* void (int x, int y, int width, int height) */
+NATIVE_FAR void map_view_show_area_native(int16_t tile_x, int16_t tile_y, int16_t tiles_wide, int16_t tiles_high)
 {
     int16_t tile_width = data_int(VIEW_TILE_PIXELS_COPY), tile_height = data_int(VIEW_TILE_PIXELS);
-    int16_t x = (int16_t)((data_int(VIEW_MARGIN_X) - data_int(VIEW_LEFT) + (int16_t)arg_far(0)) * tile_width);
-    int16_t y = (int16_t)((data_int(VIEW_MARGIN_Y) - data_int(VIEW_TOP) + (int16_t)arg_far(1)) * tile_height +
+    int16_t x = (int16_t)((data_int(VIEW_MARGIN_X) - data_int(VIEW_LEFT) + tile_x) * tile_width);
+    int16_t y = (int16_t)((data_int(VIEW_MARGIN_Y) - data_int(VIEW_TOP) + tile_y) * tile_height +
                           VIEW_SCREEN_TOP);
-    int16_t width = (int16_t)((int16_t)arg_far(2) * tile_width), height = (int16_t)((int16_t)arg_far(3) * tile_height);
+    int16_t width = (int16_t)(tiles_wide * tile_width), height = (int16_t)(tiles_high * tile_height);
     AX = BX = (uint16_t)x;
     DX = (uint16_t)y;
     call_far_function_popping(screen_show_rectangle, 3, (uint16_t)height, (uint16_t)width, (uint16_t)y);
-    return_nothing();
 }
 
 enum {
@@ -500,10 +511,9 @@ enum {
  * A European nation on a native village's tile is a bug: reported (debug_warning), the game saved
  * in slot 5, and an error of severity 1 (which ends the program only at a low threshold); the
  * nation is set all the same. */
-LIFTED_FAR(map_set_occupant_nation) /* void (int x, int y, int nation) */
+NATIVE_FAR void map_set_occupant_nation_native(int16_t x, int16_t y, int16_t nation)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), nation = (int16_t)arg_far(2);
-    if (nation < EUROPEAN_NATION_COUNT && (int16_t)call_far_function(map_village_nation, 2, (uint16_t)x, (uint16_t)y) >= 0) {
+    if (nation < EUROPEAN_NATION_COUNT && c_map_village_nation(x, y) >= 0) {
         call_far_function(debug_warning, 4, ILLEGAL_VILLAGE_ENTRY_TEXT, (uint16_t)nation, (uint16_t)x, (uint16_t)y);
         call_far_function(game_save_slot, 1, BUG_SAVE_SLOT);
         AX = ILLEGAL_VILLAGE_ENTRY_ERROR;
@@ -511,12 +521,11 @@ LIFTED_FAR(map_set_occupant_nation) /* void (int x, int y, int nation) */
         BX = ILLEGAL_VILLAGE_ENTRY_MODULE;
         call_far_function_popping(error_report, 4, (uint16_t)y, (uint16_t)(y >> 15), (uint16_t)x, (uint16_t)(x >> 15));
     }
-    call_far_function(map_occupation_pointer, 2, (uint16_t)x, (uint16_t)y);
-    FarPointer tile = far_pointer(DX, AX);
+    FarPointer tile = c_map_occupation_pointer(x, y);
     uint8_t value = (uint8_t)((far_byte(tile, 0) & 0x0f) | (uint8_t)(nation << 4));
     set_far_byte(tile, 0, value);
-    AX = (uint16_t)((AX & 0xff00) | value);
-    return_nothing();
+    /* (AL: the value, as the original leaves it; AH the pointer's) */
+    AX = (uint16_t)((tile.offset & 0xff00) | value);
 }
 
 /* The special resource on the tile (enum Resource), or -1: like the Lost City Rumours, they
@@ -524,24 +533,24 @@ LIFTED_FAR(map_set_occupant_nation) /* void (int x, int y, int nation) */
  * types shifted by one); the resource is the terrain type's (TERRAIN_RESOURCES, 0: minerals).
  * None on a village. A used-up silver deposit is a depleted mine; other used-up resources are
  * gone. */
-LIFTED_FAR(map_special_resource) /* int (int x, int y) */
+NATIVE_FAR int16_t map_special_resource_native(int16_t x, int16_t y)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1), resource = -1;
-    if (data_word(RUMOUR_SEED) && (int16_t)call_far_function(map_village_nation, 2, (uint16_t)x, (uint16_t)y) < 0) {
-        uint16_t terrain = (uint8_t)call_far_function(map_terrain, 2, (uint16_t)x, (uint16_t)y) & 0x3f;
+    int16_t resource = -1;
+    if (data_word(RUMOUR_SEED) && c_map_village_nation(x, y) < 0) {
+        uint16_t terrain = c_map_terrain(x, y) & 0x3f;
         int forested = terrain >= TERRAIN_FIRST_FORESTED && terrain < TERRAIN_ARCTIC;
         uint16_t place = (uint16_t)(((x & 3) << 2) + (y & 3));
         uint16_t pattern = (uint8_t)((y >> 2) * 3 + (x >> 2) - forested + data_word(RUMOUR_SEED)) & 0x0f;
         if (pattern == place || (pattern ^ 0x0a) == place) {
-            uint16_t type = call_far_function(map_terrain_type, 2, (uint16_t)x, (uint16_t)y);
+            uint16_t type = c_map_terrain_type(x, y);
             resource = (int16_t)data_word((uint16_t)(TERRAIN_RESOURCES + type * 2));
             if (resource == 0)
                 resource = MINERALS;
-            if (call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_RESOURCE_USED_UP)
+            if (c_map_flags(x, y) & TILE_RESOURCE_USED_UP)
                 resource = resource == SILVER_DEPOSIT ? DEPLETED_MINE : -1;
         }
     }
-    AX = (uint16_t)resource;
+    return resource;
 }
 
 /* The terrain type drawn (the low 5 bits of the terrain layer's byte) while

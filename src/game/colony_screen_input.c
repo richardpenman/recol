@@ -129,7 +129,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_put_colonist_on_tile) /* void (void) */
                 uint16_t record = selected_colony();
                 int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + data_word(COLONY_SCREEN_LAND_CURSOR_Y) - 2);
                 int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + data_word(COLONY_SCREEN_LAND_CURSOR_X) - 2);
-                job = call_far_function(map_is_water, 2, (uint16_t)map_x, (uint16_t)map_y) ? EXPERT_FISHERMAN
+                job = c_map_is_water(map_x, map_y) ? EXPERT_FISHERMAN
                                                                                              : EXPERT_FARMER;
             }
             if (call_far_function(selected_colony_approve_job_change, 2, data_word(COLONY_SCREEN_SELECTED_COLONIST),
@@ -226,10 +226,10 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_units_present) /* void (void) */
 {
     int16_t index;
     if ((int16_t)data_word(MOUSE_Y) >= 0x9e) {
-        index = (int16_t)((int16_t)call_far_function(clamp, 3, (uint16_t)(data_word(MOUSE_X) - 0xd5), 0, 0x59) / 0x12);
+        index = (int16_t)((int16_t)c_clamp((uint16_t)(data_word(MOUSE_X) - 0xd5), 0, 0x59) / 0x12);
     } else {
         int16_t row = (int16_t)data_word(MOUSE_Y) >= 0x98 ? 1 : 2;
-        int16_t column = (int16_t)(((int16_t)call_far_function(clamp, 3, (uint16_t)(data_word(MOUSE_X) - 0xd5), 0, 0x53) + 1) / 5);
+        int16_t column = (int16_t)(((int16_t)c_clamp((uint16_t)(data_word(MOUSE_X) - 0xd5), 0, 0x53) + 1) / 5);
         index = (int16_t)(column + row * 0x11 - 0xc);
     }
     int16_t last = (int16_t)(data_word(SELECTED_COLONY_TILE_NON_CARRIERS) - 1);
@@ -267,7 +267,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_goods) /* void (void) */
         return_nothing();
         return;
     }
-    int16_t cargo = (int16_t)((int16_t)call_far_function(clamp, 3, data_word(MOUSE_X), 0, 0x131) / 0x13);
+    int16_t cargo = (int16_t)((int16_t)c_clamp(data_word(MOUSE_X), 0, 0x131) / 0x13);
     if (cargo >= CARGO_COUNT) {
         return_nothing();
         return;
@@ -349,9 +349,9 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_ship) /* void (void) */
 {
     int16_t index;
     if ((int16_t)data_word(MOUSE_Y) >= 0x93)
-        index = (int16_t)((int16_t)call_far_function(clamp, 3, (uint16_t)(data_word(MOUSE_X) - 0x82), 0, 0x47) / 0x12);
+        index = (int16_t)((int16_t)c_clamp((uint16_t)(data_word(MOUSE_X) - 0x82), 0, 0x47) / 0x12);
     else
-        index = (int16_t)(((int16_t)call_far_function(clamp, 3, (uint16_t)(data_word(MOUSE_X) - 0x7c), 0, 0x4e) + 1) / 5 + 4);
+        index = (int16_t)(((int16_t)c_clamp((uint16_t)(data_word(MOUSE_X) - 0x7c), 0, 0x4e) + 1) / 5 + 4);
     int16_t last = (int16_t)(data_word(SELECTED_COLONY_CARRIER_COUNT) - 1);
     index = last <= index ? last : index;
     if (data_word(COLONY_SCREEN_MOUSE_AREA) == AREA_DRAGGED_GOODS) {
@@ -401,7 +401,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_ship_cargo) /* void (void) */
         return_nothing();
         return;
     }
-    int16_t hold = (int16_t)((int16_t)call_far_function(clamp, 3, (uint16_t)(data_word(MOUSE_X) - 0x7f), 0, 0x47) / 0xc);
+    int16_t hold = (int16_t)((int16_t)c_clamp((uint16_t)(data_word(MOUSE_X) - 0x7f), 0, 0x47) / 0xc);
     uint16_t ship = call_far_function(selected_colony_nth_carrier, 1, data_word(COLONY_SCREEN_SELECTED_SHIP));
     int16_t cargo = (int16_t)call_far_function(unit_cargo_type, 2, ship, (uint16_t)hold);
     if (data_word(COLONY_SCREEN_MOUSE_AREA) == AREA_DRAGGED_GOODS) {
@@ -610,7 +610,7 @@ static int16_t tile_job(uint16_t colonist)
         uint16_t record = selected_colony();
         int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + data_word(COLONY_SCREEN_LAND_CURSOR_Y) - 2);
         int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + data_word(COLONY_SCREEN_LAND_CURSOR_X) - 2);
-        job = call_far_function(map_is_water, 2, (uint16_t)map_x, (uint16_t)map_y) ? EXPERT_FISHERMAN : EXPERT_FARMER;
+        job = c_map_is_water(map_x, map_y) ? EXPERT_FISHERMAN : EXPERT_FARMER;
     }
     return job;
 }
@@ -684,7 +684,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_land) /* void (void) */
             uint16_t record = selected_colony();
             int16_t map_y = (int16_t)(tile_y + data_byte((uint16_t)(record + COLONY_Y)) - 2);
             int16_t map_x = (int16_t)(tile_x + data_byte((uint16_t)(record + COLONY_X)) - 2);
-            uint16_t type = call_far_function(map_terrain_type, 2, (uint16_t)map_x, (uint16_t)map_y);
+            uint16_t type = c_map_terrain_type(map_x, map_y);
             call_far_function(pedia_show_terrain, 1, type);
             call_far_function(colony_screen_reload, 0);
         }
@@ -888,7 +888,7 @@ LIFTED_FAR(colony_screen_describe_building) /* void (int building, int x, int y,
     int16_t x = (int16_t)((layout_width >> 1) - (width >> 1) + argument_x), y = argument_y;
     if (layout == 2 || layout == 4 || building < 0)
         y = (int16_t)(y + (layout_height >> 1) - (7 >> 1));
-    x = (int16_t)call_far_function(clamp, 3, (uint16_t)x, 0, (uint16_t)(0xc7 - width));
+    x = (int16_t)c_clamp(x, 0, (uint16_t)(0xc7 - width));
     draw_label(text, x, y, width);
     SP = saved;
     return_nothing();
@@ -910,7 +910,7 @@ LIFTED_FAR(colony_screen_describe_goods) /* void (int cargo) */
     call_far_function(text_append_close_parenthesis, 1, text);
     int16_t centre = (int16_t)(cargo * 0x13 + 0xa);
     int16_t width = (int16_t)(tiny_text_width_of(text) - 1 + 2);
-    int16_t x = (int16_t)call_far_function(clamp, 3, (uint16_t)(centre - (width >> 1)), 0, (uint16_t)(0x131 - width));
+    int16_t x = (int16_t)c_clamp((uint16_t)(centre - (width >> 1)), 0, (uint16_t)(0x131 - width));
     draw_label(text, x, 0xc1, width);
     SP = saved;
     return_nothing();
@@ -935,30 +935,30 @@ LIFTED_FAR(colony_screen_describe_tile) /* void (int tile) */
     int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + y - 2);
     set_far_byte(far_pointer(SS, text), 0, 0);
     int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + x - 2);
-    int16_t type = (int16_t)call_far_function(map_terrain_type, 2, (uint16_t)map_x, (uint16_t)map_y);
-    if (type == TERRAIN_OCEAN && (uint8_t)call_far_function(map_region, 2, (uint16_t)map_x, (uint16_t)map_y) != 1)
+    int16_t type = (int16_t)c_map_terrain_type(map_x, map_y);
+    if (type == TERRAIN_OCEAN && (uint8_t)c_map_region(map_x, map_y) != 1)
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_LAKE));
     else
         call_far_function(text_append_terrain_name, 2, text, (uint16_t)type);
-    if (call_far_function(map_terrain, 2, (uint16_t)map_x, (uint16_t)map_y) & TERRAIN_RIVER) {
+    if (c_map_terrain(map_x, map_y) & TERRAIN_RIVER) {
         call_far_function(crt_strcat, 2, text, DESCRIPTION_SEPARATOR_RIVER);
-        int major = (call_far_function(map_terrain, 2, (uint16_t)map_x, (uint16_t)map_y) & TERRAIN_MAJOR_RIVER) != 0;
+        int major = (c_map_terrain(map_x, map_y) & TERRAIN_MAJOR_RIVER) != 0;
         call_far_function(text_append_table_string, 2, text, data_word(major ? OTHER_NAMES + 4 : OTHER_NAMES + 6));
     }
     /* (the original compares the map position, not the tile, with 2, 2) */
-    if ((call_far_function(map_flags, 2, (uint16_t)map_x, (uint16_t)map_y) & (TILE_ROAD | TILE_HAS_SETTLEMENT)) ||
+    if ((c_map_flags(map_x, map_y) & (TILE_ROAD | TILE_HAS_SETTLEMENT)) ||
         (map_x == 2 && map_y == 2)) {
         call_far_function(crt_strcat, 2, text, DESCRIPTION_SEPARATOR_ROAD);
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_ROAD));
     }
-    if (call_far_function(map_flags, 2, (uint16_t)map_x, (uint16_t)map_y) & TILE_PLOWED) {
+    if (c_map_flags(map_x, map_y) & TILE_PLOWED) {
         call_far_function(crt_strcat, 2, text, DESCRIPTION_SEPARATOR_PLOWED);
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_PLOWED));
     }
     int16_t pixel_y = (int16_t)(y * 0x18 + 8);
     int16_t width = (int16_t)(tiny_text_width_of(text) - 1 + 2);
     int16_t centre = (int16_t)(x * 0x18 + 0xd4);
-    int16_t pixel_x = (int16_t)call_far_function(clamp, 3, (uint16_t)(centre - (width >> 1)), 0xc8, (uint16_t)(0x140 - width));
+    int16_t pixel_x = (int16_t)c_clamp((uint16_t)(centre - (width >> 1)), 0xc8, (uint16_t)(0x140 - width));
     draw_label(text, pixel_x, pixel_y, width);
     SP = saved;
     return_nothing();

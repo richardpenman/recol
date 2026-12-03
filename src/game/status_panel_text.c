@@ -8,14 +8,14 @@
  * none: then "(x, y)"). */
 static void tile_location(uint16_t text, uint16_t x, uint16_t y, uint16_t nation, uint16_t sailing)
 {
-    if (!CALLF(map_is_inner_tile, x, y)) {
+    if (!c_map_is_inner_tile(x, y)) {
         if ((int16_t)nation >= 0 && (uint8_t)(nation - x) == 20)
             CALLF(text_append_table_string, text, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
         else
             CALLF(text_append_table_string, text, data_word(LABEL_HIGH_SEAS));
         return;
     }
-    if (CALLF(map_terrain_type, x, y) == TERRAIN_SEA_LANE && sailing) {
+    if (c_map_terrain_type(x, y) == TERRAIN_SEA_LANE && sailing) {
         CALLF(text_append_table_string, text, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
         return;
     }
@@ -58,7 +58,7 @@ LIFTED_FAR(text_append_unit_specialty) /* (char *text, int unit, int always) */
         specialty = FREE_COLONIST;
     uint16_t label = data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_NAME));
     AX = label;
-    if (type != COLONIST && always == 0 && !CALLF(specialty_is_expert, U16(specialty)))
+    if (type != COLONIST && always == 0 && !c_specialty_is_expert(specialty))
         label = 0xffff;
     if ((type == SOLDIER || type == DRAGOON) && specialty == VETERAN_SOLDIER)
         AX = label = data_word(LABEL_VETERAN);

@@ -43,8 +43,8 @@ static void tribe_burn_missions_body(void)
             set_village_byte(village, VILLAGE_MISSION, 0xff);
         }
     if (burned) {
-        set_table_string(0, CALLF(nation_people_name, U16(tribe + 4)));
-        set_table_string(1, CALLF(nation_adjective, U16(nation)));
+        set_table_string(0, c_nation_people_name(tribe + 4));
+        set_table_string(1, c_nation_adjective(nation));
         if (is_human_european(nation))
             show_with_advisor(INDIAN_BURN_SECTION, 1);
     }
@@ -67,13 +67,13 @@ static void tribe_declare_war_body(void)
     uint16_t section = frame_arg(0);
     int16_t tribe = (int16_t)frame_arg(1), nation = (int16_t)frame_arg(2);
     if (is_human_european(nation) && section) {
-        set_table_string(0, CALLF(nation_people_name, U16(tribe + 4)));
+        set_table_string(0, c_nation_people_name(tribe + 4));
         AX = section;
         BX = GAME_TEXT_FILE;
         DX = 0;
         CALLF0(message_show);
     }
-    CALLF(nations_remove_relation_flags, U16(tribe + 4), U16(nation), RELATION_PEACE);
+    c_nations_remove_relation_flags(tribe + 4, nation, RELATION_PEACE);
     CALLF(tribe_burn_missions, U16(tribe), U16(nation));
     result_none();
 }
@@ -93,25 +93,25 @@ LIFTED_FAR_CHECKED_WHEN(tribe_declare_war, !is_human_european((int16_t)arg_far(2
 static void tribe_change_alarm_body(void)
 {
     int16_t tribe = (int16_t)frame_arg(0), nation = (int16_t)frame_arg(1);
-    int16_t old = (int16_t)CALLF(clamp, CALLF(tribe_alarm, U16(tribe), U16(nation)), 0, 100);
-    int16_t old_quarter = (int16_t)CALLF(percent_quarter, U16(old));
+    int16_t old = (int16_t)c_clamp(c_tribe_alarm(tribe, nation), 0, 100);
+    int16_t old_quarter = (int16_t)c_percent_quarter(old);
     if (nation == 1 && (int16_t)frame_arg(2) > 0)
         WW(SS, (uint16_t)(BP + 0xa), (uint16_t)((int16_t)frame_arg(2) >> 1));
-    if (CALLF(nation_has_founding_father, U16(nation), POCAHONTAS) && (int16_t)frame_arg(2) > 0)
+    if (c_nation_has_founding_father(nation, POCAHONTAS) && (int16_t)frame_arg(2) > 0)
         WW(SS, (uint16_t)(BP + 0xa), (uint16_t)((int16_t)frame_arg(2) >> 1));
     int16_t delta = (int16_t)frame_arg(2);
     uint16_t stored = tribe_alarm_word(tribe, nation);
-    int16_t alarm = (int16_t)CALLF(clamp, U16(data_word(stored) + delta), 0, 100);
+    int16_t alarm = (int16_t)c_clamp(data_word(stored) + delta, 0, 100);
     set_data_word(stored, (uint16_t)alarm);
-    int16_t quarter = (int16_t)CALLF(percent_quarter, U16(alarm));
+    int16_t quarter = (int16_t)c_percent_quarter(alarm);
     old_quarter >>= 1;
     quarter >>= 1;
     if (delta < 0) {
-        CALLF(nations_remove_relation_flags, U16(tribe + 4), U16(nation), TRIBE_RELATION_PLEASED);
+        c_nations_remove_relation_flags(tribe + 4, nation, TRIBE_RELATION_PLEASED);
         if (alarm < 75)
-            CALLF(nations_remove_relation_flags, U16(tribe + 4), U16(nation), TRIBE_RELATION_FRIENDLY);
+            c_nations_remove_relation_flags(tribe + 4, nation, TRIBE_RELATION_FRIENDLY);
     }
-    if (alarm >= 100 && (CALLF(nation_relation, U16(tribe + 4), U16(nation)) & RELATION_PEACE)) {
+    if (alarm >= 100 && (c_nation_relation(tribe + 4, nation) & RELATION_PEACE)) {
         int16_t odds = is_human_european(nation) ? data_byte(DIFFICULTY) : 1;
         if ((int16_t)random_number(0, 10) <= odds + 1)
             CALLF(tribe_burn_missions, U16(tribe), U16(nation));
@@ -122,8 +122,8 @@ static void tribe_change_alarm_body(void)
         result_none();
         return;
     }
-    set_table_string(0, CALLF(nation_adjective, U16(nation)));
-    set_table_string(1, CALLF(nation_adjective, U16(tribe + 4)));
+    set_table_string(0, c_nation_adjective(nation));
+    set_table_string(1, c_nation_adjective(tribe + 4));
     if (delta < 0) {
         for (int16_t village = 0; village < (int16_t)data_word(VILLAGE_COUNT); village++) {
             if (village_byte(village, VILLAGE_NATION) != (uint8_t)(tribe + 4))
@@ -161,7 +161,7 @@ static void village_at_body(void)
 {
     int16_t x = (int16_t)frame_arg(0), y = (int16_t)frame_arg(1);
     int16_t found = -1;
-    if ((int16_t)CALLF(map_village_nation, U16(x), U16(y)) >= 0)
+    if ((int16_t)c_map_village_nation(x, y) >= 0)
         for (int16_t village = 0; found < 0 && village < (int16_t)data_word(VILLAGE_COUNT); village++)
             if (village_byte(village, VILLAGE_X) == (uint8_t)x && village_byte(village, VILLAGE_Y) == (uint8_t)y)
                 found = village;
@@ -187,9 +187,9 @@ static void village_find_nearest_body(void)
         if (nation >= 0 && village_byte(village, VILLAGE_NATION) != (uint8_t)nation)
             continue;
         uint8_t vx = village_byte(village, VILLAGE_X), vy = village_byte(village, VILLAGE_Y);
-        if (region >= 0 && (int16_t)CALLF(map_land_region, vx, vy) != region)
+        if (region >= 0 && (int16_t)c_map_land_region(vx, vy) != region)
             continue;
-        int16_t distance = (int16_t)CALLF(map_distance, U16(x - vx), U16(y - vy));
+        int16_t distance = (int16_t)c_map_distance(x - vx, y - vy);
         if (distance <= best) {
             nearest = village;
             best = distance;
@@ -221,7 +221,7 @@ static void village_most_threatening_nation_body(void)
     uint16_t threat_pointer = frame_arg(1);
     int16_t result = -1, best_colony = -1;
     int16_t vx = village_byte(village, VILLAGE_X), vy = village_byte(village, VILLAGE_Y);
-    int16_t region = (int16_t)CALLF(map_land_region, U16(vx), U16(vy));
+    int16_t region = (int16_t)c_map_land_region(vx, vy);
     int16_t best = 0;
     int16_t nation_threat[EUROPEAN_NATION_COUNT] = {0};
     int16_t level = data_byte((uint16_t)(tribe_record((int16_t)(village_byte(village, VILLAGE_NATION) - 4)) + TRIBE_LEVEL));
@@ -231,7 +231,7 @@ static void village_most_threatening_nation_body(void)
     for (int d = 0; d < 20; d++) {
         int16_t x = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DX + d)) + vx);
         int16_t y = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DY + d)) + vy);
-        if (!CALLF(map_is_inner_tile, U16(x), U16(y)) || CALLF(map_is_water, U16(x), U16(y)))
+        if (!c_map_is_inner_tile(x, y) || c_map_is_water(x, y))
             continue;
         AX = U16(x);
         DX = U16(y);
@@ -247,7 +247,7 @@ static void village_most_threatening_nation_body(void)
             if (!is_ship_type(type) && unit_type_byte(type, UNIT_TYPE_ATTACK) > 1)
                 sum = (int16_t)(sum + unit_type_byte(type, UNIT_TYPE_ATTACK));
         }
-        if ((int16_t)CALLF(map_settlement_nation, U16(x), U16(y)) >= 0)
+        if ((int16_t)c_map_settlement_nation(x, y) >= 0)
             sum >>= 1;
         int8_t dx = (int8_t)data_byte((uint16_t)(COLONY_TILE_DX + d)), dy = (int8_t)data_byte((uint16_t)(COLONY_TILE_DY + d));
         if ((dx < 0 ? -dx : dx) > 1 || (dy < 0 ? -dy : dy) > 1)
@@ -258,13 +258,11 @@ static void village_most_threatening_nation_body(void)
     /* the colonies within 6 tiles */
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
         uint16_t record = (uint16_t)(COLONIES + colony * COLONY_SIZE);
-        int16_t distance = (int16_t)CALLF(map_distance_between, U16(vx), U16(vy), data_byte((uint16_t)(record + COLONY_X)),
-                                          data_byte((uint16_t)(record + COLONY_Y)));
+        int16_t distance = (int16_t)c_map_distance_between(vx, vy, data_byte((uint16_t)(record + COLONY_X)), data_byte((uint16_t)(record + COLONY_Y)));
         if (distance > 6)
             continue;
         int16_t nation = data_byte((uint16_t)(record + COLONY_NATION));
-        int16_t colony_region = (int16_t)CALLF(map_land_region, data_byte((uint16_t)(record + COLONY_X)),
-                                               data_byte((uint16_t)(record + COLONY_Y)));
+        int16_t colony_region = (int16_t)c_map_land_region(data_byte((uint16_t)(record + COLONY_X)), data_byte((uint16_t)(record + COLONY_Y)));
         int16_t bonus = 0, weight = 1, divisor = 1;
         if (is_human_european(nation)) {
             bonus = data_byte(DIFFICULTY);
@@ -297,7 +295,7 @@ static void village_most_threatening_nation_body(void)
         threat = (int16_t)(threat + nation_threat[nation]);
         if (nation == 1)
             threat >>= 1;
-        if (CALLF(nation_has_founding_father, U16(nation), POCAHONTAS))
+        if (c_nation_has_founding_father(nation, POCAHONTAS))
             threat >>= 1;
         if (best < threat) {
             best = threat;
@@ -337,8 +335,7 @@ static void village_land_price_body(void)
     int16_t village = (int16_t)frame_arg(0), nation = (int16_t)frame_arg(1);
     int16_t x = (int16_t)frame_arg(2), y = (int16_t)frame_arg(3);
     CALLF(village_select, U16(village));
-    int16_t distance = (int16_t)CALLF(map_distance_between, U16(x), U16(y), selected_village_byte(VILLAGE_X),
-                                      selected_village_byte(VILLAGE_Y));
+    int16_t distance = (int16_t)c_map_distance_between(x, y, selected_village_byte(VILLAGE_X), selected_village_byte(VILLAGE_Y));
     int16_t price, factor;
     int16_t level = selected_tribe_byte(TRIBE_LEVEL), sales = selected_tribe_byte(TRIBE_LAND_SALES);
     if (is_human_european(nation)) {
@@ -350,18 +347,18 @@ static void village_land_price_body(void)
     }
     int16_t few = (int16_t)((10 - data_byte((uint16_t)(NATION_PEOPLE + nation))) >> 1);
     price = (int16_t)(price - (few < 0 ? 0 : few));
-    if ((int16_t)CALLF(map_special_resource, U16(x), U16(y)) != -1)
+    if ((int16_t)c_map_special_resource(x, y) != -1)
         price = (int16_t)(price << 1);
     if (price < 1)
         price = 1;
     price = (int16_t)(factor * price);
     if (is_human_european(nation)) {
-        int16_t alarm = (int16_t)CALLF(tribe_alarm, data_word(SELECTED_TRIBE), data_word(PLAYING_NATION));
-        price = (int16_t)(((int16_t)CALLF(percent_quarter, U16(alarm)) + 1) * price);
+        int16_t alarm = (int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), data_word(PLAYING_NATION));
+        price = (int16_t)(((int16_t)c_percent_quarter(alarm) + 1) * price);
     }
     if (selected_village_byte(VILLAGE_FLAGS) & VILLAGE_FLAGS_CAPITAL)
         price = (int16_t)(price + (price >> 1));
-    if (CALLF(nation_has_founding_father, U16(nation), PETER_MINUIT))
+    if (c_nation_has_founding_father(nation, PETER_MINUIT))
         price = 0;
     result_word_keeping_void((uint16_t)(price >> 1));
 }

@@ -33,9 +33,7 @@ LIFTED_FAR(ai_local_goals_clear_near) /* void (int nation, int kind, int x, int 
         uint16_t record = local_goal(nation, i);
         if (data_byte((uint16_t)(record + AI_GOAL_KIND)) != (uint8_t)arg_far(1))
             continue;
-        int16_t distance = (int16_t)CALLF(map_distance_between, arg_far(2), arg_far(3),
-                                         U16((int8_t)data_byte((uint16_t)(record + AI_GOAL_X))),
-                                         U16((int8_t)data_byte((uint16_t)(record + AI_GOAL_Y))));
+        int16_t distance = (int16_t)c_map_distance_between(arg_far(2), arg_far(3), (int8_t)data_byte((uint16_t)(record + AI_GOAL_X)), (int8_t)data_byte((uint16_t)(record + AI_GOAL_Y)));
         if (distance <= (int16_t)arg_far(4))
             clear_goal(record);
     }

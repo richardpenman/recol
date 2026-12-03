@@ -56,12 +56,11 @@ static void auto_buy_native_land_body(void)
     int16_t bought = 0;
     if (!actions_human(nation)) {
         int16_t price = (int16_t)CALLF(village_land_price, U16(village), U16(nation), U16(x), U16(y));
-        CALLF(nation_gold, U16(nation));
-        int32_t gold = (int32_t)((uint32_t)DX << 16 | AX);
+        int32_t gold = c_nation_gold(nation);
         if (gold - price >= (int32_t)(price >> 1)) {
-            CALLF(nation_spend_gold, U16(nation), U16(price), U16((int32_t)price >> 16));
+            c_nation_spend_gold(nation, price);
             increment_byte((uint16_t)(data_word(SELECTED_TRIBE_RECORD) + TRIBE_LAND_SALES));
-            CALLF(map_set_flags, U16(x), U16(y), TILE_WORKED, 1);
+            c_map_set_flags(x, y, TILE_WORKED, 1);
             bought = 1;
         }
     }
@@ -106,18 +105,18 @@ LIFTED_FAR_CHECKED_WHEN(unit_use_pioneer_tools, !tools_used_up_shown(S16(arg_far
  * harder the game, for a human player). */
 static void natives_object(int16_t village, int16_t nation, int16_t x, int16_t y, int16_t base, int16_t kind, int clearing)
 {
-    if (village < 0 || (CALLF(map_flags, U16(x), U16(y)) & TILE_WORKED) || (int16_t)CALLF(map_colony_nation, U16(x), U16(y)) >= 0)
+    if (village < 0 || (c_map_flags(x, y) & TILE_WORKED) || (int16_t)c_map_colony_nation(x, y) >= 0)
         return;
-    int16_t reach = (int16_t)CALLF(tribe_settlement_class, data_word(SELECTED_TRIBE));
+    int16_t reach = (int16_t)c_tribe_settlement_class(data_word(SELECTED_TRIBE));
     if ((int16_t)data_word(NEAREST_DISTANCE) > reach)
         return;
     if (clearing) {
-        if (CALLF(nation_has_founding_father, U16(nation), FATHER_PETER_MINUIT) ||
+        if (c_nation_has_founding_father(nation, FATHER_PETER_MINUIT) ||
             CALLF(nation_auto_buy_native_land, U16(village), U16(nation), U16(x), U16(y)))
             return;
     } else {
         if (CALLF(nation_auto_buy_native_land, U16(village), U16(nation), U16(x), U16(y)) ||
-            CALLF(nation_has_founding_father, U16(nation), FATHER_PETER_MINUIT))
+            c_nation_has_founding_father(nation, FATHER_PETER_MINUIT))
             return;
     }
     int16_t playing = playing_nation();
@@ -149,7 +148,7 @@ static int work_turn_checked(int16_t unit, int extra)
     if (!actions_human(S16(unit_nation_of(unit))))
         return 1;
     Cpu saved = cpu;    /* (the terrain looked up below the stack, the registers kept) */
-    int16_t type = (int16_t)CALLF(map_terrain_type, unit_x(unit), unit_y(unit));
+    int16_t type = (int16_t)c_map_terrain_type(unit_x(unit), unit_y(unit));
     cpu = saved;
     if (type < 0 || type > 0x1f)
         return 0;
@@ -167,16 +166,14 @@ static void work_plow_body(void)
 {
     int16_t unit = (int16_t)frame_arg(0);
     int16_t x = unit_x(unit), y = unit_y(unit);
-    int16_t region = (int16_t)CALLF(map_land_region, U16(x), U16(y));
-    CALLF(map_terrain_pointer, U16(x), U16(y));
-    FarPointer terrain = far_pointer_result();
-    CALLF(map_flags_pointer, U16(x), U16(y));
-    FarPointer flags = far_pointer_result();
-    int16_t type = (int16_t)CALLF(map_terrain_type, U16(x), U16(y));
+    int16_t region = (int16_t)c_map_land_region(x, y);
+    FarPointer terrain = c_map_terrain_pointer(x, y);
+    FarPointer flags = c_map_flags_pointer(x, y);
+    int16_t type = (int16_t)c_map_terrain_type(x, y);
     int16_t nation = S16(unit_nation_of(unit));
     int plowing = 0;
     if (!((type >= 8 && type < 16) || (type >= 16 && type < 24))) {
-        if ((CALLF(map_flags, U16(x), U16(y)) & TILE_PLOWED) || type == TERRAIN_OCEAN || type == TERRAIN_SEA_LANE) {
+        if ((c_map_flags(x, y) & TILE_PLOWED) || type == TERRAIN_OCEAN || type == TERRAIN_SEA_LANE) {
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
             return;
         }
@@ -196,7 +193,7 @@ static void work_plow_body(void)
         (int16_t)CALLF(colony_find_nearest, U16(x), U16(y), U16(nation), 0xffff) >= 0 && (int16_t)data_word(NEAREST_DISTANCE) <= 3) {
         int16_t lumber = data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + TERRAIN_TYPE_YIELDS + LUMBER));
         uint16_t colony = selected_colony();
-        if (CALLF(map_flags, data_byte(colony), data_byte((uint16_t)(colony + 1))) & (TILE_HAS_SETTLEMENT | TILE_ROAD))
+        if (c_map_flags(data_byte(colony), data_byte((uint16_t)(colony + 1))) & (TILE_HAS_SETTLEMENT | TILE_ROAD))
             lumber++;
         if (!CALLF(current_colony_has_building, LUMBER_MILL))
             lumber = 1;
@@ -246,10 +243,9 @@ static void work_road_body(void)
 {
     int16_t unit = (int16_t)frame_arg(0);
     int16_t x = unit_x(unit), y = unit_y(unit);
-    int16_t region = (int16_t)CALLF(map_land_region, U16(x), U16(y));
-    CALLF(map_flags_pointer, U16(x), U16(y));
-    FarPointer flags = far_pointer_result();
-    int16_t type = (int16_t)CALLF(map_terrain_type, U16(x), U16(y));
+    int16_t region = (int16_t)c_map_land_region(x, y);
+    FarPointer flags = c_map_flags_pointer(x, y);
+    int16_t type = (int16_t)c_map_terrain_type(x, y);
     int16_t nation = S16(unit_nation_of(unit));
     if (far_byte(flags, 0) & (TILE_HAS_SETTLEMENT | TILE_ROAD)) {
         set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
@@ -296,8 +292,8 @@ static void found_colony_body(void)
     int16_t unit = (int16_t)frame_arg(0);
     uint16_t name = local_address(0x52);
     int16_t x = unit_x(unit), y = unit_y(unit);
-    CALLF(map_terrain_pointer, U16(x), U16(y));
-    CALLF(map_terrain_type, U16(x), U16(y));
+    c_map_terrain_pointer(x, y);
+    c_map_terrain_type(x, y);
     set_unit_byte(unit, UNIT_WORK_TURNS, 0);
     set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
     redraw_tile(x, y);
@@ -379,7 +375,7 @@ static void follow_goto_body(void)
     if (units == data_word(UNIT_COUNT) && unit_byte(unit, UNIT_GOTO_X) == unit_x(unit) &&
         unit_byte(unit, UNIT_GOTO_Y) == unit_y(unit)) {
         int16_t playing = playing_nation();
-        if (CALLF(map_terrain_type, unit_x(unit), unit_y(unit)) == TERRAIN_SEA_LANE &&
+        if (c_map_terrain_type(unit_x(unit), unit_y(unit)) == TERRAIN_SEA_LANE &&
             unit_byte(unit, UNIT_ORDERS) != ORDERS_AI_GO_TO + 1 &&
             (actions_human(playing) || unit_byte(unit, UNIT_AI_PLAN) == AI_PLAN_SAIL_TO_EUROPE) &&
             (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) ||
@@ -418,12 +414,12 @@ LIFTED_FAR(map_tile_fishing_value) /* int (int x, int y) */
     int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
     frame_enter_saving(4, 0);
     int16_t value = 0;
-    int16_t type = (int16_t)CALLF(map_terrain_type, U16(x), U16(y));
+    int16_t type = (int16_t)c_map_terrain_type(x, y);
     if (type == TERRAIN_OCEAN || type == TERRAIN_SEA_LANE) {
         value = 1;
         if (type != TERRAIN_SEA_LANE) {
             value = 2;
-            if ((int16_t)CALLF(map_special_resource, U16(x), U16(y)) != -1)
+            if ((int16_t)c_map_special_resource(x, y) != -1)
                 value = (int16_t)(value + 3);
         }
     }

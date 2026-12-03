@@ -38,8 +38,8 @@ static void follow_trade_route_body(void)
     int16_t goal = (int16_t)far_word(data_far_pointer(SELECTED_TRADE_ROUTE_STOP), 0);
     if (!CALLF(unit_is_at_route_stop, U16(unit), U16(goal))) {
         uint16_t turn = frame_arg(1);
-        if (CALLF(map_is_inner_tile, unit_x(unit), unit_y(unit)))
-            turn |= (int16_t)CALLF(map_settlement_nation, unit_x(unit), unit_y(unit)) >= 0;
+        if (c_map_is_inner_tile(unit_x(unit), unit_y(unit)))
+            turn |= (int16_t)c_map_settlement_nation(unit_x(unit), unit_y(unit)) >= 0;
         else
             turn |= CALLF(unit_is_at_route_stop, U16(unit), TRADE_STOP_EUROPE);
         if (turn) {

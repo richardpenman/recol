@@ -54,7 +54,7 @@ LIFTED_FAR(orders_menu_update) /* void (void) */
         goto done;
     all_options_shown();
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
-    uint8_t terrain = (uint8_t)CALLF(map_terrain_type, U16(x), U16(y));
+    uint8_t terrain = (uint8_t)c_map_terrain_type(x, y);
     /* the flags unit_order_abilities sets, in the original's frame */
     uint16_t colonist = local_address(0xa), pioneer = local_address(2);
     WW(SS, colonist, 0);
@@ -97,7 +97,7 @@ LIFTED_FAR(orders_menu_update) /* void (void) */
         option_hidden(ORDER_FORTIFY_SHIP);
     }
     if (unit_type_byte(unit_type_of(selected_unit()), UNIT_TYPE_CARGO) != 0) {
-        if (S16(CALLF(map_colony_nation, U16(x), U16(y))) < 0) {
+        if (S16(c_map_colony_nation(x, y)) < 0) {
             option_disabled(ORDER_LOAD);
             option_disabled(ORDER_UNLOAD);
         }
@@ -150,7 +150,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
         set_data_word(VIEW_MODE, 0);
         set_data_word(END_OF_TURN, 0);
         unit = selected_unit();
-        if (!woken && CALLF(map_is_inner_tile, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y))) {
+        if (!woken && c_map_is_inner_tile(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y))) {
             unit = selected_unit();
             CALLF(map_cursor_set, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
             if (redraw)

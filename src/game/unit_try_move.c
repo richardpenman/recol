@@ -71,16 +71,16 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
     SET(UNIT_COUNT_BEFORE, data_word(UNIT_COUNT));
     SET(FROM_X, data_byte(unit_field(UNIT, UNIT_X)));
     SET(FROM_Y, data_byte(unit_field(UNIT, UNIT_Y)));
-    SET(TERRAIN, CALLF(map_terrain_type, XY));
+    SET(TERRAIN, c_map_terrain_type(TX, TY));
     SET(COST, data_byte((uint16_t)(TERRAIN_TYPES + L(TERRAIN) * TERRAIN_TYPE_SIZE + TERRAIN_TYPE_MOVE_COST)) * 3);
-    if ((CALLF(map_flags, local_word(FROM_X), local_word(FROM_Y)) & TILE_ROAD_OR_SETTLEMENT) &&
-        (CALLF(map_flags, XY) & TILE_ROAD_OR_SETTLEMENT))
+    if ((c_map_flags(local_word(FROM_X), local_word(FROM_Y)) & TILE_ROAD_OR_SETTLEMENT) &&
+        (c_map_flags(TX, TY) & TILE_ROAD_OR_SETTLEMENT))
         SET(COST, 1);
-    if ((CALLF(map_terrain, local_word(FROM_X), local_word(FROM_Y)) & TERRAIN_RIVER) && (CALLF(map_terrain, XY) & TERRAIN_RIVER) &&
+    if ((c_map_terrain(local_word(FROM_X), local_word(FROM_Y)) & TERRAIN_RIVER) && (c_map_terrain(TX, TY) & TERRAIN_RIVER) &&
         (L(FROM_X) == TX || L(FROM_Y) == TY))
         SET(COST, 1);
     SET(NATION, data_byte(unit_field(UNIT, UNIT_NATION)) & 0xf);
-    SET(DEFENDER_NATION, CALLF(map_settlement_nation, XY));
+    SET(DEFENDER_NATION, c_map_settlement_nation(TX, TY));
     if (L(DEFENDER_NATION) >= 0 && L(COST) > 3)
         SET(COST, 3);
     AX = U16(TX);
@@ -89,7 +89,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
     if (L(DEFENDER) >= 0)
         SET(DEFENDER_NATION, data_byte(unit_field(L(DEFENDER), UNIT_NATION)) & 0xf);
     SET(HOSTILE, L(DEFENDER_NATION) >= 0 && L(DEFENDER_NATION) != L(NATION));
-    if (L(NATION) < 4 && (int16_t)CALLF(map_village_nation, XY) >= 0 && CALLF(unit_enter_village, U16(UNIT), XY))
+    if (L(NATION) < 4 && (int16_t)c_map_village_nation(TX, TY) >= 0 && CALLF(unit_enter_village, U16(UNIT), XY))
         goto finish;
     if (L(HOSTILE) && L(NATION) < 4 && L(DEFENDER_NATION) < 4) {
         int16_t colony = (int16_t)CALLF(colony_at, XY);
@@ -126,12 +126,12 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
     if (L(DEFENDER_NATION) >= 4) {
         /* the natives: the player is asked first (unless they are angry already); the tribe's alarm rises */
         CALLF(tribe_select, U16(L(DEFENDER_NATION) - 4));
-        if ((int16_t)CALLF(tribe_alarm, data_word(SELECTED_TRIBE), U16(unit_nation_byte(UNIT))) < ALARM_ANGRY &&
-            human(L(NATION)) && !(CALLF(nation_relation, local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_AGGRESSION_ACCEPTED)) {
-            CALLF(message_set_table_string, 0, CALLF(nation_people_name, local_word(DEFENDER_NATION)));
+        if ((int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), unit_nation_byte(UNIT)) < ALARM_ANGRY &&
+            human(L(NATION)) && !(c_nation_relation(local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_AGGRESSION_ACCEPTED)) {
+            CALLF(message_set_table_string, 0, c_nation_people_name(local_word(DEFENDER_NATION)));
             if (CALLF(message_show_with_advisor, WHACK_INDIANS_SECTION, 1) != 1)
                 goto finish;
-            CALLF(nations_add_relation_flags, local_word(NATION), local_word(DEFENDER_NATION), RELATION_AGGRESSION_ACCEPTED);
+            c_nations_add_relation_flags(local_word(NATION), local_word(DEFENDER_NATION), RELATION_AGGRESSION_ACCEPTED);
         }
         SET(ALARM_RAISE, data_byte(DIFFICULTY) + 5);
         int16_t village = (int16_t)CALLF(village_at, XY);
@@ -151,11 +151,11 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
      * unit of the defending stack, so a privateer docked in a colony lets anyone attack the colony
      * in peace; fixed, not in a colony: FIX_PRIVATEER) */
     if (L(NATION) < 4 && data_byte(unit_field(L(DEFENDER), UNIT_TYPE)) == PRIVATEER &&
-        !(fix_enabled(FIX_PRIVATEER) && (L(DEFENDER) < 0 || (int16_t)CALLF(map_colony_nation, XY) >= 0)))
+        !(fix_enabled(FIX_PRIVATEER) && (L(DEFENDER) < 0 || (int16_t)c_map_colony_nation(TX, TY) >= 0)))
         goto move;
     if (L(NATION) < 4 && data_byte(unit_field(UNIT, UNIT_TYPE)) == PRIVATEER) {
         or_byte(relations(L(DEFENDER_NATION), L(NATION)), RELATION_PRIVATEER_SEEN);
-        if ((int16_t)CALLF(random_between, 0, 0x64) < data_byte(DIFFICULTY) + 1) {
+        if ((int16_t)c_random_between(0, 0x64) < data_byte(DIFFICULTY) + 1) {
             if (data_word((uint16_t)(NATION_ATTACK + 2 * L(DEFENDER_NATION))) >=
                 data_word((uint16_t)(NATION_ATTACK + 2 * L(NATION))))
                 or_byte(relations(L(DEFENDER_NATION), L(NATION)), RELATION_PRIVATEER_KNOWN);
@@ -166,38 +166,38 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
     }
     if (L(NATION) >= 4)
         goto move;
-    if (human(L(NATION)) && (CALLF(nation_relation, local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_PEACE)) {
-        CALLF(message_set_table_string, 0, CALLF(nation_people_name, local_word(DEFENDER_NATION)));
+    if (human(L(NATION)) && (c_nation_relation(local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_PEACE)) {
+        CALLF(message_set_table_string, 0, c_nation_people_name(local_word(DEFENDER_NATION)));
         if (CALLF(message_show_with_advisor, HAVE_TREATY_SECTION, 1) != 2)
             goto finish;
     }
-    if (L(NATION) < 4 && (CALLF(nation_relation, local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_PEACE) &&
+    if (L(NATION) < 4 && (c_nation_relation(local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_PEACE) &&
         data_byte((uint16_t)(EUROPEAN_NATIONS + L(NATION) * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_PEACE_TERM +
                              L(DEFENDER_NATION))))
         goto finish;
-    if (human(L(DEFENDER_NATION)) && (CALLF(nation_relation, local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE)) {
-        CALLF(message_set_table_string, 0, CALLF(nation_people_name, local_word(NATION)));
+    if (human(L(DEFENDER_NATION)) && (c_nation_relation(local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE)) {
+        CALLF(message_set_table_string, 0, c_nation_people_name(local_word(NATION)));
         CALLF(music_change_mood, 4);
         AX = SNEAK_SECTION;
         BX = GAME_TEXT_FILE;
         DX = 0;
         CALLF0(message_show);
     }
-    if ((CALLF(nation_relation, local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_PEACE) ||
-        (CALLF(nation_relation, local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE)) {
+    if ((c_nation_relation(local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_PEACE) ||
+        (c_nation_relation(local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE)) {
         if (human(L(NATION))) {
-            CALLF(message_set_table_string, 0, CALLF(nation_people_name, local_word(DEFENDER_NATION)));
-            CALLF(message_set_table_string, 1, CALLF(nation_people_name, local_word(NATION)));
+            CALLF(message_set_table_string, 0, c_nation_people_name(local_word(DEFENDER_NATION)));
+            CALLF(message_set_table_string, 1, c_nation_people_name(local_word(NATION)));
             CALLF(music_change_mood, 4);
             CALLF(message_show_with_advisor, CANCEL_PEACE_SECTION, 1);
         } else {
-            CALLF(message_set_table_string, 0, CALLF(nation_adjective, local_word(NATION)));
-            CALLF(message_set_table_string, 1, CALLF(nation_adjective, local_word(DEFENDER_NATION)));
+            CALLF(message_set_table_string, 0, c_nation_adjective(local_word(NATION)));
+            CALLF(message_set_table_string, 1, c_nation_adjective(local_word(DEFENDER_NATION)));
             CALLF(message_show_with_advisor, DECLARE_WAR_SECTION, 2);
         }
-        if (human(L(NATION)) && (CALLF(nation_relation, local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE))
+        if (human(L(NATION)) && (c_nation_relation(local_word(DEFENDER_NATION), local_word(NATION)) & RELATION_PEACE))
             or_byte(relations(L(DEFENDER_NATION), L(NATION)), RELATION_ATTACKED);
-        CALLF(nations_remove_relation_flags, local_word(NATION), local_word(DEFENDER_NATION), RELATION_PEACE);
+        c_nations_remove_relation_flags(local_word(NATION), local_word(DEFENDER_NATION), RELATION_PEACE);
     }
     set_data_byte(relations(L(NATION), L(DEFENDER_NATION)),
                   (uint8_t)(data_byte(relations(L(NATION), L(DEFENDER_NATION))) & ~RELATION_SURPRISED));
@@ -207,30 +207,30 @@ move:
     if (!L(HOSTILE)) {
         uint16_t used = unit_field(UNIT, UNIT_MOVES_USED);
         set_data_byte(used, (uint8_t)(data_byte(used) + (uint8_t)L(COST)));
-        uint16_t water_to = CALLF(map_is_water, XY);
-        if (CALLF(map_is_water, local_word(FROM_X), local_word(FROM_Y)) != water_to &&
-            (int16_t)CALLF(map_colony_nation, local_word(FROM_X), local_word(FROM_Y)) < 0 && (int16_t)CALLF(map_colony_nation, XY) < 0)
+        uint16_t water_to = c_map_is_water(TX, TY);
+        if (c_map_is_water(local_word(FROM_X), local_word(FROM_Y)) != water_to &&
+            (int16_t)c_map_colony_nation(local_word(FROM_X), local_word(FROM_Y)) < 0 && (int16_t)c_map_colony_nation(TX, TY) < 0)
             set_data_byte(used, (uint8_t)CALLF(unit_movement_points, U16(UNIT)));    /* landing ends the turn */
     }
     if (L(MOVES_LEFT) < L(COST) && !L(FRESH)) {
         /* (too few movement points left: a chance in proportion) */
-        CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
-        if (!L(HOSTILE) && (int16_t)CALLF(random_between, 1, local_word(COST)) > L(MOVES_LEFT))
+        c_random_reseed(data_word(GAME_RANDOM_SEED));
+        if (!L(HOSTILE) && (int16_t)c_random_between(1, local_word(COST)) > L(MOVES_LEFT))
             goto done;
     }
     if (L(NATION) < 4) {
-        SET(DEFENDER_NATION, (int8_t)CALLF(map_occupant_nation, XY));
+        SET(DEFENDER_NATION, (int8_t)c_map_occupant_nation(TX, TY));
         int16_t tribe = (int16_t)(L(DEFENDER_NATION) - 4);
-        int16_t alarm = (int16_t)CALLF(tribe_alarm, U16(tribe), local_word(NATION));
+        int16_t alarm = (int16_t)c_tribe_alarm(tribe, local_word(NATION));
         if (L(DEFENDER_NATION) >= 4 && alarm < ALARM_ANGRY)
             CALLF(tribe_select, U16(tribe));
     }
     SET(SEEN, data_word(REVEAL_MAP));
     if (unit_nation_byte(UNIT) != data_byte(VIEWING_NATION)) {
-        SET(SEEN_BY, CALLF(map_seen_by_mask, XY, U16(unit_nation_byte(UNIT))));
+        SET(SEEN_BY, c_map_seen_by_mask(TX, TY, unit_nation_byte(UNIT)));
         CALLF(unit_stack_add_seen_by, U16(UNIT), local_word(SEEN_BY));
         if ((data_byte(unit_field(UNIT, UNIT_NATION)) & (0x10 << (data_byte(VIEWING_NATION) & 0x1f))) ||
-            CALLF(map_nation_adjacent, XY, data_word(VIEWING_NATION)))
+            c_map_nation_adjacent(TX, TY, data_word(VIEWING_NATION)))
             SET(SEEN, 1);
     }
     SET(SHOW_MOVE, L(SEEN));
@@ -269,7 +269,7 @@ move:
     DX = U16(TY);
     AX = CALLF0(unit_stack_at);
     SET(NEW_FIRST, CALLF0(unit_stack_sort_first));
-    if (L(NEW_FIRST) >= 0 && CALLF(map_is_water, XY) && !CALLF(unit_stack_has_ship, local_word(FIRST))) {
+    if (L(NEW_FIRST) >= 0 && c_map_is_water(TX, TY) && !CALLF(unit_stack_has_ship, local_word(FIRST))) {
         /* (landing on a ship's tile at sea: boarding) */
         if (data_byte(unit_field(L(NEW_FIRST), UNIT_ORDERS)) == UNIT_ORDER_SENTRY)
             set_data_byte(unit_field(L(NEW_FIRST), UNIT_ORDERS), 0);
@@ -313,17 +313,17 @@ move:
                 SET(OPEN_COLONY, L(ARRIVED_COLONY));
         }
     }
-    SET(RUMOUR, CALLF(map_has_rumour, XY));
-    SET(SEEN_BY, CALLF(map_seen_by_mask, XY, U16(unit_nation_byte(UNIT))));
-    SET(OCCUPANT, (int8_t)CALLF(map_occupant_nation, XY));
+    SET(RUMOUR, c_map_has_rumour(TX, TY));
+    SET(SEEN_BY, c_map_seen_by_mask(TX, TY, unit_nation_byte(UNIT)));
+    SET(OCCUPANT, (int8_t)c_map_occupant_nation(TX, TY));
     CALLF(unit_stack_clear_seen_by, U16(UNIT));
     CALLF(unit_stack_move_to, U16(UNIT), XY);
     if (L(OCCUPANT) >= 0)
         CALLF(unit_stack_set_seen_by, U16(UNIT), local_word(OCCUPANT));
     CALLF(unit_stack_mark_seen_by_neighbours, U16(UNIT));
     CALLF(unit_stack_add_seen_by, U16(UNIT), local_word(SEEN_BY));
-    if (CALLF(map_is_water, local_word(FROM_X), local_word(FROM_Y)) && !CALLF(map_is_water, XY) &&
-        (int16_t)CALLF(map_colony_nation, XY) < 0) {
+    if (c_map_is_water(local_word(FROM_X), local_word(FROM_Y)) && !c_map_is_water(TX, TY) &&
+        (int16_t)c_map_colony_nation(TX, TY) < 0) {
         /* (landed: the ship left behind is seen as the unit was) */
         SET(SEEN_BY, data_byte(unit_field(UNIT, UNIT_NATION)) & 0xf0);
         AX = local_word(FROM_X);
@@ -340,12 +340,12 @@ move:
         CALLF(unit_explore_rumour, U16(UNIT), XY);
     if (data_word(UNIT_COUNT) != local_word(UNIT_COUNT_BEFORE))
         goto finish;
-    if (CALLF(map_find_adjacent_foreign_nation, XY, local_word(NATION)))
+    if (CALLF(map_find_adjacent_foreign_nation, U16(TX), U16(TY), local_word(NATION)))
         CALLF(unit_check_contacts, U16(UNIT), XY);
-    if (data_byte(unit_field(UNIT, UNIT_TYPE)) == TREASURE && human(L(NATION)) && (int16_t)CALLF(map_colony_nation, XY) >= 0) {
+    if (data_byte(unit_field(UNIT, UNIT_TYPE)) == TREASURE && human(L(NATION)) && (int16_t)c_map_colony_nation(TX, TY) >= 0) {
         /* treasure in a colony: the king offers to carry it (no galleon, or after the declaration, or Cortes) */
         if (data_byte((uint16_t)(NATION_UNIT_TYPE_COUNTS + L(NATION) * 0x13 + GALLEON)) == 0 ||
-            (data_byte(HEADER_FLAGS) & 1) || CALLF(nation_has_founding_father, local_word(NATION), FATHER_HERNAN_CORTES)) {
+            (data_byte(HEADER_FLAGS) & 1) || c_nation_has_founding_father(local_word(NATION), FATHER_HERNAN_CORTES)) {
             int16_t colony = (int16_t)CALLF(colony_at, XY);
             if (data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_FLAGS)) & COLONY_FLAG_PORT)
                 CALLF(unit_cash_treasure, U16(UNIT), local_word(NATION));

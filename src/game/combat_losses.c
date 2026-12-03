@@ -110,16 +110,16 @@ static int16_t lose_battle(int16_t loser, int16_t winner, int16_t show, int16_t 
     capturable = loser_type == TREASURE || loser_type == COLONIST || loser_type == WAGON_TRAIN;
     winner_x = unit_byte(winner, UNIT_X);
     winner_y = unit_byte(winner, UNIT_Y);
-    if (CALLF(map_is_inner_tile, U16(winner_x), U16(winner_y)))
-        water |= (int16_t)CALLF(map_is_water, U16(winner_x), U16(winner_y));
+    if (c_map_is_inner_tile(winner_x, winner_y))
+        water |= (int16_t)c_map_is_water(winner_x, winner_y);
     /* (a losing attacker has been lifted off the map, to 254,254: the original reads the terrain
      * there, about 15 KB past the map, and an attacker whose byte looks like ocean is destroyed
      * rather than demoted. Fixed, it is the tile it attacked from, x, y: FIX_DEMOTION) */
-    if (CALLF(map_is_inner_tile, U16(x), U16(y))) {
-        if (fix_enabled(FIX_DEMOTION) && !CALLF(map_is_inner_tile, unit_byte(loser, UNIT_X), unit_byte(loser, UNIT_Y)))
-            water |= (int16_t)CALLF(map_is_water, U16(x), U16(y));
+    if (c_map_is_inner_tile(x, y)) {
+        if (fix_enabled(FIX_DEMOTION) && !c_map_is_inner_tile(unit_byte(loser, UNIT_X), unit_byte(loser, UNIT_Y)))
+            water |= (int16_t)c_map_is_water(x, y);
         else
-            water |= (int16_t)CALLF(map_is_water, unit_byte(loser, UNIT_X), unit_byte(loser, UNIT_Y));
+            water |= (int16_t)c_map_is_water(unit_byte(loser, UNIT_X), unit_byte(loser, UNIT_Y));
     }
     if (loser_nation >= EUROPEAN_NATION_COUNT &&
         ((unit_byte(loser, UNIT_STATUS) & COMBAT_UNIT_RAIDED) || random_number(0, 1))) {
@@ -133,7 +133,7 @@ static int16_t lose_battle(int16_t loser, int16_t winner, int16_t show, int16_t 
         capturable = 0;
     if (unit_is_ship(winner) || water)
         capturable = 0;
-    if (capturable && CALLF(map_is_inner_tile, U16(winner_x), U16(winner_y)) && water) {
+    if (capturable && c_map_is_inner_tile(winner_x, winner_y) && water) {
         /* (never: a capture is on land) */
         if (winner_type != GALLEON ||
             (int16_t)(unit_type_byte((uint8_t)winner_type, UNIT_TYPE_CARGO) - unit_byte(winner, UNIT_CARGO_COUNT)) <
@@ -258,7 +258,7 @@ ships:
                     damaged = 0;
                 if (unit_type_of(loser) == CARAVEL && (int16_t)data_word(TURN) >= 80)
                     damaged = 0;
-                int16_t wanted = (int16_t)CALLF(clamp, data_byte((uint16_t)(NATION_TAX_FACTOR + loser_nation)) >> 2, 3, 6);
+                int16_t wanted = (int16_t)c_clamp(data_byte((uint16_t)(NATION_TAX_FACTOR + loser_nation)) >> 2, 3, 6);
                 if (wanted > holds)
                     damaged = 1;
             } else if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)) {
@@ -299,8 +299,7 @@ ships:
                 continue;
             if (!CALLF(colony_has_building, U16(colony), DRYDOCK))
                 continue;
-            int16_t distance = (int16_t)CALLF(map_distance_between, U16(x), U16(y), data_byte((uint16_t)(record + COLONY_X)),
-                                              data_byte((uint16_t)(record + COLONY_Y)));
+            int16_t distance = (int16_t)c_map_distance_between(x, y, data_byte((uint16_t)(record + COLONY_X)), data_byte((uint16_t)(record + COLONY_Y)));
             if (distance > best_distance || distance == 0)
                 continue;
             best_distance = distance;
@@ -438,7 +437,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_lose_battle, loss_waits_for_nothing())
 
 static int tribe_resents(int16_t owner)
 {
-    return !(CALLF(nation_relation, data_word(SELECTED_TRIBE_NATION), U16(owner)) & 2);
+    return !(c_nation_relation(data_word(SELECTED_TRIBE_NATION), owner) & 2);
 }
 
 static void change_alarm(int16_t tribe, int16_t owner, int16_t change)
@@ -466,7 +465,7 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
     set_table_string(0, people_name(nation));
     set_message_string(1, (uint16_t)(selected_colony() + COLONY_NAME));
     int16_t defence = (int16_t)(CALLF(selected_colony_building_level, STOCKADE) * 3 + 1);
-    CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     int16_t roll = (int16_t)(random_number(0, 12) - 1);
     if (is_human_european(owner))
         roll = (int16_t)(roll + data_byte(DIFFICULTY) - 2);

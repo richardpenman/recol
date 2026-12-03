@@ -37,7 +37,7 @@ static void show_pedia(void)
             uint16_t record = selected_colony();
             int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + x - 2);
             int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + y - 2);
-            uint16_t type = call_far_function(map_terrain_type, 2, (uint16_t)map_x, (uint16_t)map_y);
+            uint16_t type = c_map_terrain_type(map_x, map_y);
             call_far_function(pedia_show_terrain, 1, type);
         }
         break;

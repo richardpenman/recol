@@ -17,7 +17,7 @@ enum {
 static void set_nrec_byte(uint16_t field, uint8_t value) { set_data_byte((uint16_t)(selected_nation_record() + field), value); }
 static uint16_t nrec_word(uint16_t field) { return data_word((uint16_t)(selected_nation_record() + field)); }
 static void set_nrec_word(uint16_t field, uint16_t value) { set_data_word((uint16_t)(selected_nation_record() + field), value); }
-static int expert(int16_t unit) { return CALLF(specialty_is_expert, U16((int8_t)unit_byte(unit, UNIT_SPECIALTY))) != 0; }
+static int expert(int16_t unit) { return c_specialty_is_expert((int8_t)unit_byte(unit, UNIT_SPECIALTY)) != 0; }
 static int8_t need(int cargo) { return (int8_t)data_byte((uint16_t)(AI_CARGO_NEEDS + cargo)); }
 static void adjust_need(int cargo, int delta)
 {
@@ -40,7 +40,7 @@ static void swap_expert_to_docks(int16_t unit)
         return;
     uint16_t specialty = NO_SPECIALTY;
     for (uint16_t k = 0; k < 3; k++) {
-        if (CALLF(specialty_is_expert, selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + k))))
+        if (c_specialty_is_expert(selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + k))))
             continue;
         specialty = selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + k));
         set_nrec_byte((uint16_t)(NATION_DOCK_SPECIALTIES + k), unit_byte(unit, UNIT_SPECIALTY));
@@ -442,7 +442,7 @@ ships:;
                     set_nrec_word(NATION_HORSES_IN_EUROPE, (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) + data_word(HOLD_AMOUNT)));
                 } else {
                     int32_t income = (int16_t)CALLF(european_market_sell, U16(unit), 0, 100);
-                    CALLF(nation_add_gold, data_word(SELECTED_EUROPEAN_NATION), U16(income), U16((uint32_t)income >> 16));
+                    c_nation_add_gold(data_word(SELECTED_EUROPEAN_NATION), income);
                 }
             }
             if (sail_first && unit_type_byte(unit_type_of(unit), UNIT_TYPE_CARGO) == (uint8_t)largest) {

@@ -67,8 +67,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
             WW(SS, outside_argument, 1);  /* a unit on the tile of a full colony: only the jobs outside */
             forced_outside = 1;
         }
-        demotable = call_far_function(specialty_is_expert, 1,
-                                      call_far_function(selected_colony_colonist_specialty, 1, selected_colonist())) != 0;
+        demotable = c_specialty_is_expert(call_far_function(selected_colony_colonist_specialty, 1, selected_colonist())) != 0;
         set_data_word(COLONY_SCREEN_BLINK, 0);
         call_far_function(colony_screen_blink, 0);
         int16_t first = RW(SS, outside_argument) ? FREE_COLONIST : 0, count = RW(SS, outside_argument) ? 6 : JOB_MENU_JOBS;
@@ -94,7 +93,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
         for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++)
             offered[cargo] = 0;
         int16_t tools = (int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * TOOLS));
-        offered[TOOLS] = (uint8_t)call_far_function(clamp, 3, (uint16_t)(tools / 20 * 20), 20, 100);
+        offered[TOOLS] = (uint8_t)c_clamp((uint16_t)(tools / 20 * 20), 20, 100);
         offered[HORSES] = 50;
         offered[MUSKETS] = 50;
         int16_t available = 0;
@@ -139,10 +138,10 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                     made[job] = (int16_t)call_far_function(selected_colony_colonist_production, 2, selected_colonist(), cargo_slot);
                     if (job == ELDER_STATESMAN) {
                         uint8_t nation = selected_colony_byte(COLONY_NATION);
-                        if (call_far_function(nation_has_founding_father, 2, nation, THOMAS_JEFFERSON))
+                        if (c_nation_has_founding_father(nation, THOMAS_JEFFERSON))
                             made[job] = (int16_t)(made[job] + (made[job] >> 1));
                         nation = selected_colony_byte(COLONY_NATION);
-                        if (call_far_function(nation_has_founding_father, 2, nation, THOMAS_PAINE)) {
+                        if (c_nation_has_founding_father(nation, THOMAS_PAINE)) {
                             int8_t tax = (int8_t)data_byte((uint16_t)(EUROPEAN_NATIONS + selected_colony_byte(COLONY_NATION) * EUROPEAN_NATION_SIZE +
                                                                       EUROPEAN_NATION_TAX_RATE));
                             made[job] = (int16_t)(made[job] + (int16_t)(tax * made[job]) / 100);

@@ -124,7 +124,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     }
     if (real)
         CALLF(unit_use_up_moves, U16(attacker));
-    int16_t settlement = (int16_t)CALLF(map_settlement_nation, U16(x), U16(y));
+    int16_t settlement = (int16_t)c_map_settlement_nation(x, y);
     colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
     if (defender < 0) {
         /* the colonists of a colony take up arms, a village's braves defend it */
@@ -233,10 +233,10 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 set_data_word(COMBAT_ATTACK_FLAGS_2, (uint16_t)(data_word(COMBAT_ATTACK_FLAGS_2) | flag));
                 attack = (int16_t)(attack + (int16_t)(liberty * attack) / 100);
             }
-        } else if (nation == tory && !CALLF(map_is_water, U16(x), U16(y)))
+        } else if (nation == tory && !c_map_is_water(x, y))
             attack = (int16_t)(attack + (int16_t)(data_byte(DIFFICULTY) * attack) / 20);
         if (nation == tory)
-            CALLF(map_colony_nation, U16(x), U16(y));
+            c_map_colony_nation(x, y);
     }
     if (!real) {
         if (gun_defender)
@@ -306,7 +306,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             sound_effect(effect);
         }
         uint16_t animation = 0xc0;
-        if ((int16_t)CALLF(map_settlement_nation, U16(x), U16(y)) < 0 || won)
+        if ((int16_t)c_map_settlement_nation(x, y) < 0 || won)
             animation |= 0x10;
         if ((uint8_t)unit_nation_of(attacker) != data_byte(VIEWING_NATION))
             animation |= 0x20;
@@ -492,7 +492,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 CALLF(unit_animate_move, U16(attacker), animation, 0xffff, U16(from_x), U16(from_y), U16(x), U16(y));
             }
             CALLF(unit_stack_move_to, U16(attacker), U16(x), U16(y));
-            CALLF(map_set_occupant_nation, U16(x), U16(y), U16(nation));
+            c_map_set_occupant_nation(x, y, nation);
             if (take) {
                 if (is_human_european(nation))
                     CALLF(music_change_mood, 4);
@@ -522,8 +522,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 for (int16_t d = 0; d < 8; d++) {
                     int16_t ty = (int16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DY + d)) + y);
                     int16_t tx = (int16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DX + d)) + x);
-                    if ((int16_t)CALLF(map_owner_nation, U16(tx), U16(ty)) < 0)
-                        CALLF(map_set_occupant_nation, U16(tx), U16(ty), U16(nation));
+                    if ((int16_t)c_map_owner_nation(tx, ty) < 0)
+                        c_map_set_occupant_nation(tx, ty, nation);
                 }
                 if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) && nation == (int16_t)data_word(TORY_NATION)) {
                     /* the tories' units around now belong to the colony (not unit 0) */
@@ -626,7 +626,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                     }
                 }
             }
-            if (change && !(CALLF(nation_relation, data_word(SELECTED_TRIBE_NATION), U16(defender_nation)) & 2))
+            if (change && !(c_nation_relation(data_word(SELECTED_TRIBE_NATION), defender_nation) & 2))
                 CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(defender_nation), U16(change), 0);
         }
     }
@@ -721,7 +721,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     }
     if (destroyed && capital) {
         /* burning a capital calms the tribe down to 15, and its villages toward the nation */
-        int16_t change = (int16_t)(15 - (int16_t)CALLF(tribe_alarm, data_word(SELECTED_TRIBE), U16(nation)));
+        int16_t change = (int16_t)(15 - (int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), nation));
         if (change < 0)
             CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(nation), U16(change), 0);
         /* (the villages' nation, 4 to 11, compared with the tribe's index, as the original does) */
@@ -737,7 +737,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     goto done;
 bad_defence:
     CALLF(debug_warning, COMBAT_BAD_DEFENSE_TEXT, U16(x), U16(y), U16(code));
-    last_result = CALLF(map_is_inner_tile, U16(x), U16(y));
+    last_result = c_map_is_inner_tile(x, y);
     if (last_result) {
         /* nothing defends the tile: whatever is there is removed */
         int16_t units = stack_at(x, y);
@@ -749,8 +749,9 @@ bad_defence:
         found = (int16_t)CALLF(village_at, U16(x), U16(y));
         if (found >= 0)
             CALLF(village_delete, U16(found));
-        CALLF(map_set_flags, U16(x), U16(y), 1, 0);
-        last_result = CALLF(map_set_flags, U16(x), U16(y), 2, 0);
+        c_map_set_flags(x, y, 1, 0);
+        c_map_set_flags(x, y, 2, 0);
+        last_result = AX;   /* (AX as the call left it) */
         if (show) {
             CALLF(map_view_redraw, 0);
             show_screen();

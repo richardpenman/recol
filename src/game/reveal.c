@@ -4,7 +4,7 @@
 
 static void mark_visible(int16_t x, int16_t y, uint16_t nation)
 {
-    FarPointer visibility = layer_byte(map_visibility_pointer, x, y);
+    FarPointer visibility = c_map_visibility_pointer(x, y);
     set_far_byte(visibility, 0, (uint8_t)(far_byte(visibility, 0) | (uint8_t)(1 << ((nation + 4) & 0x1f))));
 }
 
@@ -20,8 +20,8 @@ LIFTED_NEAR_POPPING(map_reveal_tile, 2) /* void (int x in AX, int y in DX, int n
     SP = (uint16_t)(SP - 2);
     PUSH(BX);
     mark_visible(x, y, nation);
-    if ((int8_t)CALLF(map_occupant_nation, U16(x), U16(y)) < 0 && !CALLF(map_has_rumour, U16(x), U16(y)))
-        CALLF(map_set_occupant_nation, U16(x), U16(y), nation);
+    if ((int8_t)c_map_occupant_nation(x, y) < 0 && !c_map_has_rumour(x, y))
+        c_map_set_occupant_nation(x, y, nation);
     AX = U16(x);
     DX = U16(y);
     int16_t stack = (int16_t)CALLF0(unit_stack_at);
@@ -45,7 +45,7 @@ LIFTED_FAR(colony_reveal_area) /* void (int colony, int nation) */
     uint16_t nation = arg_far(1);
     for (int16_t x = (int16_t)(cx - 5); x <= cx + 5; x++)
         for (int16_t y = (int16_t)(cy - 5); y <= cy + 5; y++) {
-            if (!CALLF(map_is_inner_tile, U16(x), U16(y)))
+            if (!c_map_is_inner_tile(x, y))
                 continue;
             mark_visible(x, y, nation);
             int16_t colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
@@ -76,24 +76,24 @@ LIFTED_NEAR_POPPING(map_reveal_around, 4) /* void (int x in AX, int y in DX, int
     PUSH(BX);
     PUSH(DX);
     PUSH(AX);
-    if (CALLF(map_is_inner_tile, U16(x), U16(y)) && nation < 4) {
-        int16_t region = (int16_t)CALLF(map_land_region, U16(x), U16(y));
+    if (c_map_is_inner_tile(x, y) && nation < 4) {
+        int16_t region = (int16_t)c_map_land_region(x, y);
         for (int16_t dy = (int16_t)-radius; dy <= radius; dy++)
             for (int16_t dx = (int16_t)-radius; dx <= radius; dx++) {
                 int16_t tx = (int16_t)(x + dx), ty = (int16_t)(y + dy);
-                if (!CALLF(map_is_inner_tile, U16(tx), U16(ty)))
+                if (!c_map_is_inner_tile(tx, ty))
                     continue;
                 int far = (dy > 0 ? dy : -dy) > 1 || (dx > 0 ? dx : -dx) > 1;
                 if (far) {
-                    uint16_t is_water = CALLF(map_is_water, U16(tx), U16(ty));
+                    uint16_t is_water = c_map_is_water(tx, ty);
                     if (is_water != water)
                         continue;
-                    if (!is_water && (int16_t)CALLF(map_land_region, U16(tx), U16(ty)) != region)
+                    if (!is_water && (int16_t)c_map_land_region(tx, ty) != region)
                         continue;
                 } else if (!data_word(PACIFIC_SEEN) && nation < 4 &&
                            data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0 &&
-                           CALLF(map_is_water, U16(tx), U16(ty)) &&
-                           (CALLF(map_flags, U16(tx), U16(ty)) & TILE_PACIFIC)) {
+                           c_map_is_water(tx, ty) &&
+                           (c_map_flags(tx, ty) & TILE_PACIFIC)) {
                     set_data_word(PACIFIC_SEEN, 1);
                     CALLF(first_event_show, FIRST_EVENT_PACIFIC);
                 }

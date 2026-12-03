@@ -40,7 +40,7 @@ static void try_promote(int16_t unit, int16_t own, int16_t enemy)
         if (!(data_byte(nation_field((int16_t)data_word(PLAYER_NATION), EUROPEAN_NATION_FLAGS)) &
               COMBAT_NATION_CONTINENTAL_ARMY))
             return;
-    } else if (CALLF(specialty_is_expert, U16((int8_t)unit_byte(unit, UNIT_SPECIALTY))))
+    } else if (c_specialty_is_expert((int8_t)unit_byte(unit, UNIT_SPECIALTY)))
         return;
     int16_t odds = (int16_t)(enemy + own);
     int16_t nation = (int16_t)unit_nation_of(unit);

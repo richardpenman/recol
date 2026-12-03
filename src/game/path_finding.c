@@ -64,7 +64,7 @@ LIFTED_NEAR_POPPING(path_coarse_cell_find_tile, 4) /* int (int x in AX, int y in
     int found = 0;
     for (int16_t x = x0; !found && x0 + 1 >= x; x++)
         for (int16_t y = y0; !found && y0 + 1 >= y; y++) {
-            int16_t is = (int16_t)CALLF(map_is_water, U16(x), U16(y));
+            int16_t is = (int16_t)c_map_is_water(x, y);
             if (is != water || (is != 0 && region_at(x, y) != 1))
                 continue;
             set_data_word(x_out, U16(x));
@@ -103,13 +103,13 @@ static int local_tile_open(int16_t x, int16_t y, int ship, int16_t start_x, int1
     *type = terrain_type_at(x, y);
     int water = *type == TERRAIN_OCEAN || *type == TERRAIN_SEA_LANE;
     if (water != ship || (ship && region_at(x, y) != 1)) {
-        if ((int16_t)CALLF(map_colony_nation, U16(x), U16(y)) < 0)
+        if ((int16_t)c_map_colony_nation(x, y) < 0)
             return 0;
         if (!(start_x == x && start_y == y) &&
             !((int16_t)data_word(PATH_COSTS_TARGET_X) == x && (int16_t)data_word(PATH_COSTS_TARGET_Y) == y))
             return 0;
     }
-    if ((int16_t)data_word(PATH_UNIT_TYPE) >= BRAVE && CALLF(map_has_rumour, U16(x), U16(y)))
+    if ((int16_t)data_word(PATH_UNIT_TYPE) >= BRAVE && c_map_has_rumour(x, y))
         return 0;
     return 1;
 }
@@ -121,10 +121,10 @@ static int local_tile_allowed(int16_t x, int16_t y, int16_t *cost, int16_t *owne
 {
     if (path_nation() < 0)
         return 1;
-    *owner = (int16_t)CALLF(map_owner_nation, U16(x), U16(y));
+    *owner = (int16_t)c_map_owner_nation(x, y);
     if (*owner >= 0 && *owner != path_nation())
         return 0;
-    if ((int16_t)CALLF(map_nation_at_peace_on_tile, U16(x), U16(y), U16(path_nation())) >= 0) {
+    if ((int16_t)c_map_nation_at_peace_on_tile(x, y, path_nation()) >= 0) {
         if (path_nation() >= 4 || computer_player(path_nation()))
             return 0;
         *cost = (int16_t)(*cost + 8);
@@ -155,7 +155,7 @@ static void local_spread(int16_t start_x, int16_t start_y, int16_t left, int16_t
             continue;
         }
         uint16_t road = flags_at(cx, cy) & 0xa;
-        uint16_t river = (uint8_t)CALLF(map_terrain, U16(cx), U16(cy)) & TERRAIN_RIVER;
+        uint16_t river = (uint8_t)c_map_terrain(cx, cy) & TERRAIN_RIVER;
         for (int d = 0; d < 8; d++) {
             int16_t ny = (int16_t)(direction_dy(d) + cy), nx = (int16_t)(direction_dx(d) + cx);
             int16_t type, owner = 0;
@@ -165,13 +165,13 @@ static void local_spread(int16_t start_x, int16_t start_y, int16_t left, int16_t
             if (!local_tile_allowed(nx, ny, &next, &owner))
                 continue;
             if (path_nation() >= 0 && owner == path_nation() && (owner >= 4 || computer_player(owner)) &&
-                (int16_t)CALLF(map_settlement_nation, U16(nx), U16(ny)) < 0) {
+                (int16_t)c_map_settlement_nation(nx, ny) < 0) {
                 AX = U16(nx);
                 DX = U16(ny);
                 CALLF0(unit_stack_at);
             }
             if ((road && (flags_at(nx, ny) & 0xa)) || data_word(PATH_FLAT_COST) ||
-                (river && ((uint8_t)CALLF(map_terrain, U16(nx), U16(ny)) & TERRAIN_RIVER) && (nx == cx || ny == cy)))
+                (river && ((uint8_t)c_map_terrain(nx, ny) & TERRAIN_RIVER) && (nx == cx || ny == cy)))
                 next++;
             else if (slow)
                 next = (int16_t)(next + 3);
@@ -233,7 +233,7 @@ static void local_search_body(void)
     if (local_int(LIMIT) > (int16_t)data_word(PATH_DISTANCE)) {
         int16_t best_cost = 0x63, best_distance = 0x63;
         uint16_t road = flags_at(start_x, start_y) & 0xa;
-        uint16_t river = (uint8_t)CALLF(map_terrain, U16(start_x), U16(start_y)) & TERRAIN_RIVER;
+        uint16_t river = (uint8_t)c_map_terrain(start_x, start_y) & TERRAIN_RIVER;
         int16_t here = data_byte(cost_cell(start_x, start_y, left, top));
         for (int d = 0; d < 8; d++) {
             int16_t ny = (int16_t)(direction_dy(d) + start_y), nx = (int16_t)(direction_dx(d) + start_x);
@@ -247,7 +247,7 @@ static void local_search_body(void)
                 continue;
             int16_t step;
             if ((road && (flags_at(nx, ny) & 0xa)) ||
-                (river && ((uint8_t)CALLF(map_terrain, U16(nx), U16(ny)) & TERRAIN_RIVER) && (start_x == nx || start_y == ny)))
+                (river && ((uint8_t)c_map_terrain(nx, ny) & TERRAIN_RIVER) && (start_x == nx || start_y == ny)))
                 step = 1;
             else if (slow)
                 step = 3;
@@ -259,7 +259,7 @@ static void local_search_body(void)
             AX = U16(nx);
             DX = U16(ny);
             CALLF0(unit_stack_at);
-            int16_t distance = (int16_t)CALLF(map_distance_between, U16(target_x()), U16(target_y()), U16(nx), U16(ny));
+            int16_t distance = (int16_t)c_map_distance_between(target_x(), target_y(), nx, ny);
             if (cost < best_cost || distance < best_distance) {
                 if (cost < best_cost)
                     best_cost = cost;
@@ -390,7 +390,7 @@ LIFTED_NEAR(path_coarse_cell_near_tile) /* int (int x in AX, int y in DX, int wa
                 continue;
             set_local_word(TILE_Y, ny * 4 + 1);
             set_local_word(TILE_X, nx * 4 + 1);
-            int16_t distance = (int16_t)CALLF(map_distance, U16(x - local_int(TILE_X)), U16(y - local_int(TILE_Y)));
+            int16_t distance = (int16_t)c_map_distance(x - local_int(TILE_X), y - local_int(TILE_Y));
             if (distance >= best)
                 continue;
             AX = local_word(TILE_X);
@@ -486,10 +486,9 @@ static void coarse_search_body(void)
                 if (value < best) {
                     best = value;
                     set_local_word(BEST_DIRECTION, d);
-                    steps = (int16_t)CALLF(map_distance_between, U16(to_x), U16(to_y), U16(nx * 4 + 1), U16(ny * 4 + 1));
+                    steps = (int16_t)c_map_distance_between(to_x, to_y, nx * 4 + 1, ny * 4 + 1);
                 } else if (value == best) {
-                    int16_t distance = (int16_t)CALLF(map_distance_between, U16(to_x), U16(to_y), U16(nx * 4 + 1),
-                                                      U16(ny * 4 + 1));
+                    int16_t distance = (int16_t)c_map_distance_between(to_x, to_y, nx * 4 + 1, ny * 4 + 1);
                     if (distance < steps) {
                         set_local_word(BEST_DIRECTION, d);
                         steps = distance;
@@ -591,7 +590,7 @@ static int16_t nearest_step(int16_t unit, int16_t x, int16_t y, int16_t nation, 
     int16_t now = (int16_t)((ady >= adx ? ady : adx) + ady + adx);
     int16_t best = 0x270f, direction = 8;
     uint16_t road = flags_at(x, y) & 0xa;
-    uint16_t river = (uint8_t)CALLF(map_terrain, U16(x), U16(y)) & TERRAIN_RIVER;
+    uint16_t river = (uint8_t)c_map_terrain(x, y) & TERRAIN_RIVER;
     CALLF(map_open_tile_near_foreigners, U16(x), U16(y), U16(nation));
     for (int d = 0; d < 8; d++) {
         int16_t nx = (int16_t)(direction_dx(d) + x), ny = (int16_t)(direction_dy(d) + y);
@@ -603,17 +602,17 @@ static int16_t nearest_step(int16_t unit, int16_t x, int16_t y, int16_t nation, 
         if (!inner_tile(nx, ny))
             continue;
         int16_t type = terrain_type_at(nx, ny);
-        int16_t owner = (int16_t)CALLF(map_owner_nation, U16(nx), U16(ny));
+        int16_t owner = (int16_t)c_map_owner_nation(nx, ny);
         int water = type == TERRAIN_OCEAN || type == TERRAIN_SEA_LANE;
         int open = !(owner >= 0 && owner != nation) && ship == water && (!ship || region_at(nx, ny) == 1);
-        if (!open && ((int16_t)CALLF(map_colony_nation, U16(nx), U16(ny)) != nation || goto_x != nx || goto_y != ny))
+        if (!open && ((int16_t)c_map_colony_nation(nx, ny) != nation || goto_x != nx || goto_y != ny))
             continue;
         int16_t cost;
         /* (the original's brackets make every east-west step cost 1, river or not: FIX_PATH puts
          * them as the local search has them) */
         int along = fix_enabled(FIX_PATH) ? (x == nx || y == ny) : x == nx;
         if ((road && (flags_at(nx, ny) & 0xa)) ||
-            (river && ((uint8_t)CALLF(map_terrain, U16(nx), U16(ny)) & TERRAIN_RIVER) && along) ||
+            (river && ((uint8_t)c_map_terrain(nx, ny) & TERRAIN_RIVER) && along) ||
             (!fix_enabled(FIX_PATH) && y == ny))
             cost = 1;
         else if ((uint8_t)CALLF(unit_movement_points, U16(unit)) > 1)
@@ -726,11 +725,11 @@ static int16_t goto_direction(int16_t unit, int debug)
             for (int tries = 0; direction < 0 && tries < 8; tries++) {
                 direction = random_number(0, 7);
                 int16_t nx = (int16_t)(direction_dx(direction) + x), ny = (int16_t)(direction_dy(direction) + y);
-                int16_t owner = (int16_t)CALLF(map_owner_nation, U16(nx), U16(ny));
+                int16_t owner = (int16_t)c_map_owner_nation(nx, ny);
                 if (owner >= 0 && owner != nation)
                     direction = -1;
                 else {
-                    int16_t water = (int16_t)CALLF(map_is_water, U16(nx), U16(ny));
+                    int16_t water = (int16_t)c_map_is_water(nx, ny);
                     if (water != ship || (water && region_at(nx, ny) != 1) || !inner_tile(nx, ny))
                         direction = -1;
                 }

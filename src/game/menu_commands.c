@@ -209,7 +209,7 @@ static void cheat_kill_indians(void)
             continue;
         /* (the element's value pushed first, under the calls for its text) */
         PUSH((uint16_t)(tribe + 1));
-        uint16_t name = CALLF(nation_people_name, (uint16_t)(tribe + FIRST_TRIBE_NATION));
+        uint16_t name = c_nation_people_name((uint16_t)(tribe + FIRST_TRIBE_NATION));
         CALLF(string_table_entry_far, name);
         FarPointer text = far_pointer_result();
         SP = (uint16_t)(SP + 2);
@@ -313,12 +313,12 @@ static void terrain_information(void)
 {
     int16_t viewing = (int16_t)data_word(VIEWING_NATION);
     if (viewing < EUROPEAN_NATION_COUNT) {
-        uint8_t seen = (uint8_t)CALLF(map_visibility, cursor_x(), cursor_y());
+        uint8_t seen = (uint8_t)c_map_visibility(cursor_x(), cursor_y());
         uint16_t bit = (uint16_t)(0x10u << (viewing & 0x1f));
         if (!(bit & seen) && !reveal_map())
             return;
     }
-    uint16_t terrain = CALLF(map_terrain_type, cursor_x(), cursor_y());
+    uint16_t terrain = c_map_terrain_type(cursor_x(), cursor_y());
     CALLF(pedia_show_terrain, terrain);
     redraw_screen();
 }

@@ -109,19 +109,19 @@ LIFTED_FAR_UNCHECKED(report_indian_advisor) /* void (int nation) */
     for (set_local_word(TRIBE, 0); local_int(TRIBE) < 8; local_word_add(TRIBE, 1)) {
         CF(tribe_select, local_word(TRIBE));
         set_local_word(NATION, data_word(SELECTED_TRIBE_NATION));
-        if (!(CF(nation_relation, nation, local_word(NATION)) & RELATION_MET) && !(tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_EXTINCT))
+        if (!(c_nation_relation(nation, local_word(NATION)) & RELATION_MET) && !(tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_EXTINCT))
             continue;
         set_local_word(X, local_word(LEFT));
         set_local_word(Y, local_word(TOP));
-        set_local_word(MOOD, CF(percent_quarter, CF(tribe_alarm, local_word(TRIBE), nation)));
-        AX = CF(tribe_alarm, local_word(TRIBE), nation);
+        set_local_word(MOOD, c_percent_quarter(c_tribe_alarm(local_word(TRIBE), nation)));
+        AX = c_tribe_alarm(local_word(TRIBE), nation);
         set_local_word(ALARM_STEP, (int16_t)(AX - local_int(MOOD) * 0x19) / 5);
         if (local_int(MOOD) > 0)
             set_local_word(ALARM_STEP, 4 - local_int(ALARM_STEP));
-        set_local_word(ALARM_STEP, CF(clamp, local_word(ALARM_STEP), 0, 4));
+        set_local_word(ALARM_STEP, c_clamp(local_word(ALARM_STEP), 0, 4));
         set_local_word(MOOD_SHOWN, local_word(MOOD));
         set_local_word(NO_PEACE, 0);
-        if (!(CF(nation_relation, nation, local_word(NATION)) & RELATION_PEACE)) {
+        if (!(c_nation_relation(nation, local_word(NATION)) & RELATION_PEACE)) {
             set_local_word(NO_PEACE, 1);
             set_local_word(MOOD_SHOWN, 4);
         }
@@ -134,7 +134,7 @@ LIFTED_FAR_UNCHECKED(report_indian_advisor) /* void (int nation) */
         if (local_word(NATION) == 10)
             set_local_byte(COLOUR, 0xc);
         text_clear(local_address(TEXT));
-        append_table_string(local_address(TEXT), CF(nation_people_name, local_word(NATION)));
+        append_table_string(local_address(TEXT), c_nation_people_name(local_word(NATION)));
         append_colon(local_address(TEXT));
         int extinct = (tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_EXTINCT) != 0;
         if (extinct)
@@ -289,7 +289,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
             CF(text_append_close_parenthesis, local_address(TEXT));
         }
     } else if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INTERVENTION)) {
-        append_table_string(local_address(TEXT), CF(nation_adjective, data_word(INTERVENTION_NATION)));
+        append_table_string(local_address(TEXT), c_nation_adjective(data_word(INTERVENTION_NATION)));
         append_space(local_address(TEXT));
         append_table_string(local_address(TEXT), data_word(LABEL_INTERVENTION));
         append_colon(local_address(TEXT));
@@ -356,7 +356,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     }
     if (local_word(REF_TOTAL)) {
         text_clear(local_address(TEXT));
-        append_table_string(local_address(TEXT), CF(nation_original_adjective, nation));
+        append_table_string(local_address(TEXT), c_nation_original_adjective(nation));
         append_space(local_address(TEXT));
         append_table_string(local_address(TEXT), data_word(LABEL_EXPEDITIONARY_FORCE));
         append_colon(local_address(TEXT));
@@ -372,7 +372,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     }
     if (local_word(INTERVENTION_TOTAL)) {
         text_clear(local_address(TEXT));
-        append_table_string(local_address(TEXT), CF(nation_adjective, data_word(INTERVENTION_NATION)));
+        append_table_string(local_address(TEXT), c_nation_adjective(data_word(INTERVENTION_NATION)));
         append_space(local_address(TEXT));
         append_table_string(local_address(TEXT), data_word(LABEL_INTERVENTION_FORCE));
         append_colon(local_address(TEXT));
@@ -397,7 +397,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     set_local_word(COLUMN, 0);
     set_local_word(ROWS, 0);
     for (set_local_word(I, 0); local_int(I) < FOUNDING_FATHER_COUNT; local_word_add(I, 1)) {
-        if (!CF(nation_has_founding_father, nation, local_word(I)))
+        if (!c_nation_has_founding_father(nation, local_word(I)))
             continue;
         text_clear(local_address(TEXT));
         append_table_string(local_address(TEXT), data_word((uint16_t)(FATHERS + local_int(I) * FATHER_SIZE)));

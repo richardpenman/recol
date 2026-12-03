@@ -250,7 +250,7 @@ static int reduced_scale(uint16_t scale)
 void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width, int16_t nation, int16_t height),
                                int16_t x, int16_t y, int16_t width, int16_t nation, int16_t height)
 {
-    call_far_function(map_view_layout, 0);
+    c_map_view_layout();
     int16_t tile = data_int(VIEW_TILE_PIXELS);
     /* the tiles drawn (as draw_terrain clips them) */
     int16_t left = x < data_int(VIEW_LEFT) ? data_int(VIEW_LEFT) : x;
@@ -284,7 +284,7 @@ void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width,
     draw(x, y, width, nation, height);
     Zoom.full_size = 0;
     write_record(BACKGROUND_SURFACE, background);
-    call_far_function(map_view_layout, 0);
+    c_map_view_layout();
     if (right < left || bottom < top)
         return;
 
@@ -502,7 +502,7 @@ void zoom_cursor_blink(void)
     if (data_word(END_OF_TURN))
         call_far_function(status_panel_draw_end_of_turn, 1, 1);
     int16_t x = data_int(CURSOR_X), y = data_int(CURSOR_Y);
-    if (call_far_function(map_is_inner_tile, 2, (uint16_t)x, (uint16_t)y)) {
+    if (c_map_is_inner_tile(x, y)) {
         uint16_t nation = data_word(REVEAL_MAP) ? 0xffff : data_word(VIEWING_NATION);
         call_far_function(minimap_redraw_area, 7, (uint16_t)x, (uint16_t)y, 1, 1, 1, nation, data_word(CURSOR_SHOWN));
     }

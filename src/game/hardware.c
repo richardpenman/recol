@@ -132,7 +132,7 @@ static void draw_number_body(void)
     enum { TEXT = 0x50, PIXEL_X = 0x52, PIXEL_Y = 0x54 };
     int16_t x = frame_int(0), y = frame_int(1);
     uint16_t number = frame_arg(2), colour = frame_arg(3);
-    if (!CALLF(map_tile_in_view, U16(x), U16(y)))
+    if (!c_map_tile_in_view(x, y))
         return;
     int16_t px = (int16_t)(((int16_t)data_word(VIEW_MARGIN_X) - (int16_t)data_word(VIEW_LEFT) + x) *
                            (int16_t)data_word(VIEW_TILE_PIXELS_COPY));

@@ -69,6 +69,10 @@ units, colonies, nations, tribes, villages, the unit types and buildings from NA
 for unit types, goods, buildings, specialties and founding fathers). Each replacement is
 checked against the recompiled original call by call: `tests/verify_lifted.py GAME` plays a
 scripted game (to the coast, founding a colony, turns and reports) with `RECOL_VERIFY=all`.
+The functions are getting typed C signatures and direct C calls in place of the original's
+calling convention on the emulated machine, still checked call by call
+([docs/NATIVE_SIGNATURES.md](docs/NATIVE_SIGNATURES.md); `tools/native_progress.py` counts what is
+left).
 
 ## Building and running
 

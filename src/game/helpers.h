@@ -6,6 +6,7 @@
 
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 /* Calls a function of the program with its arguments on the stack (cdecl, far). */
 #define ARGUMENT_COUNT_(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, n, ...) n
@@ -223,10 +224,10 @@ static inline uint8_t nation_unit_type_count(int16_t nation, int type)
 static inline uint8_t region_byte(uint16_t table, int16_t nation, int16_t region) { return data_byte((uint16_t)(table + nation * 16 + region)); }
 static inline int has_father(int16_t nation, int16_t father)
 {
-    return CALLF(nation_has_founding_father, U16(nation), U16(father)) != 0;
+    return c_nation_has_founding_father(nation, father) != 0;
 }
-static inline uint16_t adjective(int16_t nation) { return CALLF(nation_adjective, U16(nation)); }
-static inline uint16_t people_name(int16_t nation) { return CALLF(nation_people_name, U16(nation)); }
+static inline uint16_t adjective(int16_t nation) { return c_nation_adjective(nation); }
+static inline uint16_t people_name(int16_t nation) { return c_nation_people_name(nation); }
 
 /* ---- Colonies, cargo and jobs ---- */
 
@@ -263,7 +264,7 @@ static inline uint16_t selected_tribe_field(uint16_t field) { return (uint16_t)(
 /* The selected village's and tribe's records (village_select, tribe_select). */
 static inline uint16_t selected_village(void) { return data_word(SELECTED_VILLAGE_RECORD); }
 static inline uint16_t selected_village_alarm_field(int16_t nation) { return (uint16_t)(selected_village() + VILLAGE_ALARM + nation * 2); }
-static inline int16_t alarm_of(int16_t nation) { return (int16_t)CALLF(tribe_alarm, data_word(SELECTED_TRIBE), U16(nation)); }
+static inline int16_t alarm_of(int16_t nation) { return (int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), nation); }
 static inline void change_selected_tribe_alarm(int16_t nation, int16_t change)
 {
     CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(nation), U16(change), 0);
@@ -277,8 +278,8 @@ static inline int8_t direction_dx(int d) { return (int8_t)data_byte((uint16_t)(D
 static inline int8_t direction_dy(int d) { return (int8_t)data_byte((uint16_t)(DIRECTION_DY + d)); }
 static inline uint16_t cursor_x(void) { return data_word(CURSOR_X); }
 static inline uint16_t cursor_y(void) { return data_word(CURSOR_Y); }
-static inline uint8_t region_at(int16_t x, int16_t y) { return (uint8_t)CALLF(map_region, U16(x), U16(y)); }
-static inline int water_tile(int16_t x, int16_t y) { return CALLF(map_is_water, U16(x), U16(y)) != 0; }
+static inline uint8_t region_at(int16_t x, int16_t y) { return (uint8_t)c_map_region(x, y); }
+static inline int water_tile(int16_t x, int16_t y) { return c_map_is_water(x, y) != 0; }
 /* Terrain types (map_terrain_type). */
 static inline int is_water_type(uint16_t type) { return type == TERRAIN_OCEAN || type == TERRAIN_SEA_LANE; }
 static inline int is_forested(int16_t type) { return type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC; }
@@ -356,12 +357,12 @@ static inline uint16_t wrap(int16_t index, int16_t count) { return CALLF(wrap_in
 /* ---- The rest ---- */
 
 static inline int16_t abs16(int16_t value) { return value > 0 ? value : (int16_t)-value; }
-static inline int16_t quarter_of(int16_t percent) { return (int16_t)CALLF(percent_quarter, U16(percent)); }
+static inline int16_t quarter_of(int16_t percent) { return (int16_t)c_percent_quarter(percent); }
 static inline int16_t random_number(int16_t low, int16_t high)
 {
-    return (int16_t)CALLF(random_between, U16(low), U16(high));
+    return (int16_t)c_random_between(low, high);
 }
-static inline int16_t random_up_to(int16_t high) { return (int16_t)CALLF(random_between, 0, U16(high)); }
+static inline int16_t random_up_to(int16_t high) { return (int16_t)c_random_between(0, high); }
 static inline int32_t clock_now(void)
 {
     uint16_t low = call_far_function(clock_ticks, 0);

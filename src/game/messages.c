@@ -3,6 +3,7 @@
  * it and use GAME.TXT. They are not checked against the originals (LIFTED_FAR_UNCHECKED). */
 #include "game.h"
 #include "lift.h"
+#include "native.h"
 
 static void show_game_text(uint16_t section)
 {
@@ -93,7 +94,7 @@ LIFTED_FAR(message_set_country_name) /* char far *(int slot, int capitalized, in
     SP = (uint16_t)(SP - 0x50);
     uint16_t buffer = SP;
     WB(SS, buffer, 0);
-    call_far_function(text_append_country_name, 3, nation, capitalized, buffer);
+    c_text_append_country_name(nation, capitalized, buffer);
     set_string(slot, far_pointer(SS, buffer));
     SP = (uint16_t)(SP + 0x50);
 }
@@ -244,7 +245,7 @@ LIFTED_FAR(message_expand_text) /* void (char *source, char *destination) */
             next = (uint16_t)(name + 4);
         } else if (!call_far_function(crt_strncmp, 3, name, PARAMETER_COUNTRY, 7)) {
             set_data_byte(buffer, 0);
-            call_far_function(text_append_country_name, 3, data_word(PLAYER_NATION), 0, buffer);
+            c_text_append_country_name(data_word(PLAYER_NATION), 0, buffer);
             data_string_append(destination, far_pointer(SS, buffer));
             next = (uint16_t)(name + 7);
         } else if (!call_far_function(crt_strncmp, 3, name, PARAMETER_YEAR, 4)) {

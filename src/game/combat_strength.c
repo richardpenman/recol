@@ -40,8 +40,7 @@ LIFTED_FAR(unit_combat_strength) /* int (int unit, int attacking) */
         eighths = (int16_t)(eighths + ((int16_t)(strength << 3) >> 1));
         set_data_byte((uint16_t)(COMBAT_ATTACK_FLAGS + side), (uint8_t)(data_byte((uint16_t)(COMBAT_ATTACK_FLAGS + side)) | 2));
     }
-    if (type == PRIVATEER && call_far_function(nation_has_founding_father, 2, data_byte((uint16_t)(record + UNIT_NATION)) & 0xf,
-                                               FATHER_FRANCIS_DRAKE)) {
+    if (type == PRIVATEER && c_nation_has_founding_father(data_byte((uint16_t)(record + UNIT_NATION)) & 0xf, FATHER_FRANCIS_DRAKE)) {
         eighths = (int16_t)(eighths + (eighths >> 1));
         set_data_byte((uint16_t)(COMBAT_ATTACK_FLAGS + 1 + side),
                       (uint8_t)(data_byte((uint16_t)(COMBAT_ATTACK_FLAGS + 1 + side)) | 0x40));
@@ -76,7 +75,7 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
     int16_t strength = (int16_t)CALLF(unit_combat_strength, U16(unit), 0);
     int16_t bonus = 0;
     set_data_word(COMBAT_ATTACK_BONUS, 0);
-    if ((int16_t)CALLF(map_village_nation, U16(x), U16(y)) >= 0) {
+    if ((int16_t)c_map_village_nation(x, y) >= 0) {
         bonus = 2;
         int16_t village = (int16_t)CALLF(village_at, U16(x), U16(y));
         set_data_word(COMBAT_ANALYSIS_X, U16(village));     /* (the village, for the analysis) */
@@ -90,14 +89,14 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
             or_byte(COMBAT_DEFENCE_FLAGS, 0x20);
         }
         or_byte(COMBAT_DEFENCE_FLAGS, 8);
-    } else if ((int16_t)CALLF(map_colony_nation, U16(x), U16(y)) >= 0) {
+    } else if ((int16_t)c_map_colony_nation(x, y) >= 0) {
         int16_t colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
         set_data_word(COMBAT_ANALYSIS_Y, U16(colony));      /* (the colony, for the analysis) */
         CALLF(colony_select, U16(colony));
         bonus = (int16_t)(bonus + ((int16_t)CALLF0(selected_colony_fortification_level) + 1) * 2);
         or_byte(COMBAT_DEFENCE_FLAGS, 0x40);
     } else {
-        int16_t terrain = (int16_t)CALLF(map_terrain_type, U16(x), U16(y));
+        int16_t terrain = (int16_t)c_map_terrain_type(x, y);
         int human_attacker = attacker_nation < 4 &&
                              data_byte((uint16_t)(PLAYERS + attacker_nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0;
         int terrain_to_defender = (data_byte((uint16_t)(record + UNIT_NATION)) & 0xf) >= 4 ||
@@ -109,9 +108,8 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
             int to_attacker = 1;
             if (human_attacker) {
                 uint16_t attacker_record = (uint16_t)(UNITS + attacker * UNIT_SIZE);
-                if ((int16_t)CALLF(map_colony_nation, U16(x), U16(y)) >= 0 ||
-                    (int16_t)CALLF(map_colony_nation, data_byte((uint16_t)(attacker_record + UNIT_X)),
-                                   data_byte((uint16_t)(attacker_record + UNIT_Y))) >= 0) {
+                if ((int16_t)c_map_colony_nation(x, y) >= 0 ||
+                    (int16_t)c_map_colony_nation(data_byte((uint16_t)(attacker_record + UNIT_X)), data_byte((uint16_t)(attacker_record + UNIT_Y))) >= 0) {
                     to_attacker = 0;
                     bonus = (int16_t)(bonus + terrain_defence(terrain));
                     or_byte(COMBAT_DEFENCE_FLAGS, 0x80);

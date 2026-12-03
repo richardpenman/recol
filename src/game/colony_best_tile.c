@@ -59,7 +59,7 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
             WW(SS, (uint16_t)(BP + 6), call_far_function(unit_next_on_tile, 0));
         }
         WW(SS, (uint16_t)(BP + 6), local_word(SAVED));
-        SET(REGION, call_far_function(map_land_region, 2, data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1))));
+        SET(REGION, c_map_land_region(data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1))));
     }
     SET(BEST_SCORE, 0);
     SET(BEST_PRODUCTION, 0);
@@ -129,9 +129,7 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
                         SET(SCORE, L(SCORE) + 8);
                     SET(SCORE, L(SCORE) << 5);
                     if (L(SCORE)) {
-                        SET(TERRAIN, call_far_function(map_terrain_type, 2,
-                                                       (uint16_t)(data_byte(selected_colony()) + L(DX2) - 2),
-                                                       (uint16_t)(data_byte((uint16_t)(selected_colony() + 1)) + L(DY2) - 2)));
+                        SET(TERRAIN, c_map_terrain_type((uint16_t)(data_byte(selected_colony()) + L(DX2) - 2), (uint16_t)(data_byte((uint16_t)(selected_colony() + 1)) + L(DY2) - 2)));
                         SET(TERRAIN_YIELD, data_byte((uint16_t)(TERRAIN_TYPES + L(TERRAIN) * TERRAIN_TYPE_SIZE +
                                                                 TERRAIN_TYPE_BEST_YIELD)));
                         if (L(TERRAIN) >= FIRST_FOREST && L(TERRAIN) < LAST_FOREST &&
@@ -183,7 +181,7 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
                 SET(CLAIM, (int8_t)data_byte((uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + L(DX2) * 5 + L(DY2))));
                 if (L(CLAIM) >= 0) {
                     /* (land the natives claim: less the more alarmed and the stronger they are) */
-                    SET(NATIVE_PENALTY, 4 - (int16_t)call_far_function(tribe_alarm, 2, local_word(CLAIM), local_word(NATION)));
+                    SET(NATIVE_PENALTY, 4 - (int16_t)c_tribe_alarm(local_word(CLAIM), local_word(NATION)));
                     if (data_byte((uint16_t)(NATION_REGION_STRENGTH + L(NATION) * 16 + L(REGION))) <
                         data_byte((uint16_t)(NATION_REGION_STRENGTH + (4 + L(CLAIM)) * 16 + L(REGION))))
                         SET(NATIVE_PENALTY, L(NATIVE_PENALTY) << 1);

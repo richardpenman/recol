@@ -194,7 +194,7 @@ LIFTED_FAR(colony_screen_show_title) /* void (int kind) */
         }
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_AI_PLAN));
         call_far_function(text_append_space, 1, text);
-        int16_t region = (int16_t)call_far_function(map_land_region, 2, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
+        int16_t region = (int16_t)c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
         call_far_function(text_append_number, 3, text, SS, (uint16_t)region);
         call_far_function(text_append_colon, 1, text);
         call_far_function(text_append_number, 3, text, SS,
@@ -211,7 +211,7 @@ LIFTED_FAR(colony_screen_show_title) /* void (int kind) */
     call_far_function(string_table_entry_far, 1, data_word(LABEL_TREASURY));
     call_far_function(crt_far_strcat, 4, text, SS, AX, DX);
     call_far_function(text_append_space, 1, text);
-    call_far_function(text_append_nation_gold, 2, nation, text);
+    c_text_append_nation_gold(nation, text);
     call_far_function(status_draw, 3, kind, text, SS);
     SP = saved;
     return_nothing();
@@ -241,15 +241,15 @@ LIFTED_FAR(colony_screen_draw_land_map) /* void (void) */
         record = selected_colony();
         int16_t y = (int16_t)(dy + data_byte((uint16_t)(record + COLONY_Y)));
         int16_t x = (int16_t)(dx + data_byte((uint16_t)(record + COLONY_X)));
-        if (!call_far_function(map_is_inner_tile, 2, (uint16_t)x, (uint16_t)y))
+        if (!c_map_is_inner_tile(x, y))
             continue;
         uint8_t nation = selected_colony_byte(COLONY_NATION);
         if (nation < EUROPEAN_NATION_COUNT) {
-            uint8_t visibility = (uint8_t)call_far_function(map_visibility, 2, (uint16_t)x, (uint16_t)y);
+            uint8_t visibility = (uint8_t)c_map_visibility(x, y);
             if (!(visibility & (0x10 << selected_colony_byte(COLONY_NATION))))
                 continue;
         }
-        int16_t resource = (int16_t)call_far_function(map_special_resource, 2, (uint16_t)x, (uint16_t)y);
+        int16_t resource = (int16_t)c_map_special_resource(x, y);
         if (resource == -1)
             continue;
         draw_sprite_on(BACKGROUND_SURFACE, PHYS0_SPRITES, (int16_t)(resource + 0x5a), (int16_t)(dx * 24 + 0xfc),
@@ -590,7 +590,7 @@ LIFTED_FAR(colony_screen_place_buildings) /* void (void) */
         uint16_t count = data_byte((uint16_t)(BUILDING_LAYOUT_SLOT_COUNTS + layout));
         uint16_t place;
         do
-            place = (uint16_t)(call_far_function(random_between, 2, 0, (uint16_t)(count - 1)) + first);
+            place = (uint16_t)(c_random_between(0, (int16_t)(count - 1)) + first);
         while ((int8_t)data_byte((uint16_t)(BUILDING_PLACE_SLOTS + place)) >= 0);
         set_data_byte((uint16_t)(BUILDING_PLACE_SLOTS + place), (uint8_t)slot);
     }
@@ -944,7 +944,7 @@ static void show_tutorial_hints(void)
             uint16_t record = selected_colony();
             int16_t x = (int16_t)(data_word(tile) + data_byte((uint16_t)(record + COLONY_X)) - 2);
             int16_t y = (int16_t)(data_word((uint16_t)(tile + 2)) + data_byte((uint16_t)(record + COLONY_Y)) - 2);
-            int16_t type = (int16_t)call_far_function(map_terrain_type, 2, (uint16_t)x, (uint16_t)y);
+            int16_t type = (int16_t)c_map_terrain_type(x, y);
             for (int16_t k = 0; k < 8; k++)
                 if (data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + TERRAIN_TYPE_YIELDS + k)) && k != job)
                     other = k;

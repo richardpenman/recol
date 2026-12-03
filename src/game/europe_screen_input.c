@@ -228,7 +228,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship_cargo) /* void (void) */
         return_nothing();
         return;
     }
-    int16_t hold = (int16_t)((int16_t)call_far_function(clamp, 3, (uint16_t)(data_word(MOUSE_X) - 0x93), 0, 0x47) / 12);
+    int16_t hold = (int16_t)((int16_t)c_clamp((uint16_t)(data_word(MOUSE_X) - 0x93), 0, 0x47) / 12);
     int16_t ship = selected_ship();
     int16_t cargo = (int16_t)call_far_function(unit_cargo_type, 2, (uint16_t)ship, (uint16_t)hold);
     if (data_word(EUROPE_SCREEN_MOUSE_AREA) == EUROPE_AREA_DRAGGED_GOODS) {
@@ -377,7 +377,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
         return_nothing();
         return;
     }
-    int16_t cargo = (int16_t)((int16_t)call_far_function(clamp, 3, data_word(MOUSE_X), 0, 0x131) / 0x13);
+    int16_t cargo = (int16_t)((int16_t)c_clamp(data_word(MOUSE_X), 0, 0x131) / 0x13);
     if (cargo >= CARGO_COUNT) {
     } else if (!data_word(MOUSE_ACTIVE)) {
         set_data_byte(EUROPE_MARKET_HOVERED, 1);
@@ -627,7 +627,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_dock_units) /* void (void) */
 /* The buttons Recruit, Purchase and Train: the one under the mouse highlighted; a click on it. */
 LIFTED_FAR_UNCHECKED(europe_screen_click_buttons) /* void (void) */
 {
-    uint16_t button = (uint16_t)((int16_t)call_far_function(clamp, 3, (uint16_t)(data_word(MOUSE_Y) - 0x59), 0, 0x20) / 0xb);
+    uint16_t button = (uint16_t)((int16_t)c_clamp((uint16_t)(data_word(MOUSE_Y) - 0x59), 0, 0x20) / 0xb);
     if (data_word(MOUSE_ACTIVE)) {
         if (data_word(MOUSE_PRESSED) || data_word(MOUSE_RELEASED) || button != data_word(EUROPE_BUTTON_HIGHLIGHT)) {
             set_data_word(EUROPE_BUTTON_HIGHLIGHT, button);

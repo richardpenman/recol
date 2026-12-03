@@ -55,7 +55,7 @@ LIFTED_FAR_UNCHECKED(report_labor_specialty_detail) /* void (int nation, int spe
         set_local_word(SPECIALTY, (int8_t)data_byte(unit_field(unit, UNIT_SPECIALTY)));
         if (local_word(SPECIALTY) != local_word(WANTED))
             continue;
-        if (!CF(map_is_inner_tile, data_byte(unit_field(unit, UNIT_X)), data_byte(unit_field(unit, UNIT_Y)))) {
+        if (!c_map_is_inner_tile(data_byte(unit_field(unit, UNIT_X)), data_byte(unit_field(unit, UNIT_Y)))) {
             local_word_add(OFF_MAP, 1);
             continue;
         }

@@ -186,13 +186,13 @@ static void unit_check_move_body(void)
         return;
     }
     int16_t ux = unit_byte(unit, UNIT_X), uy = unit_byte(unit, UNIT_Y);
-    int16_t settlement = (int16_t)CALLF(map_settlement_nation, U16(x), U16(y));
-    int16_t owner = (int16_t)CALLF(map_owner_nation, U16(x), U16(y));
+    int16_t settlement = (int16_t)c_map_settlement_nation(x, y);
+    int16_t owner = (int16_t)c_map_owner_nation(x, y);
     int16_t nation = unit_nation_of(unit);
     CALLF(unit_lift_from_map, U16(unit));
-    uint16_t terrain = CALLF(map_terrain, U16(x), U16(y)) & 0xff;
+    uint16_t terrain = c_map_terrain(x, y) & 0xff;
     uint16_t to = terrain & 0x1f;
-    uint16_t from = CALLF(map_terrain, U16(ux), U16(uy)) & 0x1f;
+    uint16_t from = c_map_terrain(ux, uy) & 0x1f;
     int ship = unit_is_ship(unit);
     if (is_water_type(to) && !ship) {
         int16_t stack = stack_at(x, y);
@@ -211,7 +211,7 @@ static void unit_check_move_body(void)
             /* a ship onto free land: one of its passengers may land */
             if (owner >= 0 && owner != nation)
                 goto done;
-            if (!is_water_type(from) && (int16_t)CALLF(map_colony_nation, U16(ux), U16(uy)) < 0)
+            if (!is_water_type(from) && (int16_t)c_map_colony_nation(ux, uy) < 0)
                 goto done;
             int16_t lander = -1;
             for (int16_t other = first_unit_on_tile(unit); lander < 0 && other >= 0;) {
@@ -232,11 +232,11 @@ static void unit_check_move_body(void)
     }
     if (ship) {
         if (is_water_type(to)) {
-            if ((uint8_t)CALLF(map_region, U16(x), U16(y)) != 1) {
+            if ((uint8_t)c_map_region(x, y) != 1) {
                 set_data_word(MOVE_REFUSAL, REFUSAL_INLAND_WATER);
                 goto done;
             }
-            int16_t others = (int16_t)CALLF(map_unit_nation, U16(x), U16(y));
+            int16_t others = (int16_t)c_map_unit_nation(x, y);
             uint8_t type = unit_type_of(unit);
             if (others >= 0 && others != nation && !(type >= PRIVATEER && type <= MAN_O_WAR)) {
                 set_data_word(MOVE_REFUSAL, REFUSAL_FOREIGN_SHIPS);
@@ -378,7 +378,7 @@ static void selected_unit_move_by_body(void)
         int found = 0;
         for (int16_t ny = (int16_t)(y - 1); !found && ny <= y + 1; ny++)
             for (int16_t nx = (int16_t)(x - 1); !found && nx <= x + 1; nx++)
-                if (!CALLF(map_is_water, U16(nx), U16(ny))) {
+                if (!c_map_is_water(nx, ny)) {
                     flags = (uint16_t)(PLAYERS + data_word(PLAYING_NATION) * PLAYER_SIZE + PLAYER_FLAGS);
                     set_data_byte(flags, (uint8_t)(data_byte(flags) | PLAYER_FLAG_LANDFALL));
                     found = 1;
