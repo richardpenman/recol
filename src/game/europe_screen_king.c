@@ -241,7 +241,7 @@ LIFTED_FAR(europe_random_immigrant) /* char (int any) */
     for (;;) {
         int not_expert = 0;
         for (int i = 0; i < DOCK_RECRUIT_COUNT; i++)
-            if (!call_far_function(specialty_is_expert, 1, record_byte((uint16_t)(EUROPEAN_NATION_DOCK_RECRUITS + i))))
+            if (!c_specialty_is_expert(record_byte((uint16_t)(EUROPEAN_NATION_DOCK_RECRUITS + i))))
                 not_expert = 1;
         if (!not_expert) {
             result = NO_SPECIALTY;
@@ -510,10 +510,10 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
             (data_byte((uint16_t)(EUROPEAN_NATIONS + other * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_FLAGS)) &
              EUROPEAN_NATION_FLAG_NO_WAR))
             continue;
-        call_far_function(nation_relation, 2, (uint16_t)nation, (uint16_t)other);
-        if (call_far_function(nation_relation, 2, (uint16_t)nation, (uint16_t)other) & RELATION_PEACE)
+        c_nation_relation(nation, other);
+        if (c_nation_relation(nation, other) & RELATION_PEACE)
             at_peace++;
-        if ((call_far_function(nation_relation, 2, (uint16_t)nation, (uint16_t)other) & (RELATION_PEACE | RELATION_MET)) ==
+        if ((c_nation_relation(nation, other) & (RELATION_PEACE | RELATION_MET)) ==
             RELATION_MET) {
             at_war++;
             for (int16_t k = 1; k < 15; k++) {
@@ -528,7 +528,7 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
         return_nothing();
         return;
     }
-    call_far_function(random_reseed, 1, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     if (difficulty() < random_number(0, (int16_t)(((at_war + 2) * 2 - at_peace) * 20))) {
         return_nothing();
         return;
@@ -538,7 +538,7 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
         enemy = random_number(0, 3);
         if (enemy == nation)
             continue;
-        if (!(call_far_function(nation_relation, 2, (uint16_t)nation, (uint16_t)enemy) & RELATION_PEACE))
+        if (!(c_nation_relation(nation, enemy) & RELATION_PEACE))
             continue;
         if (data_byte((uint16_t)(EUROPEAN_NATIONS + enemy * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_FLAGS)) &
             EUROPEAN_NATION_FLAG_NO_WAR)
@@ -559,7 +559,7 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
         fund = (int16_t)((5 - difficulty()) * 500);
     call_far_function(message_set_table_string, 2, 0, data_word((uint16_t)(DIFFICULTY_NAMES + 2 * difficulty())));
     call_far_function(message_set_string, 3, 1, (uint16_t)(PLAYERS + nation * PLAYER_SIZE), DS);
-    call_far_function(message_set_table_string, 2, 2, call_far_function(nation_adjective, 1, (uint16_t)enemy));
+    call_far_function(message_set_table_string, 2, 2, c_nation_adjective(enemy));
     set_message_number(0, fund);
     set_message_number(1, units);
     call_far_function(message_show_with_king, 1, KING_NEW_WAR_SECTION);
@@ -571,8 +571,8 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
             break;
         set_unit_byte(unit, UNIT_SPECIALTY, VETERAN_SOLDIER);
     }
-    call_far_function(nations_remove_relation_flags, 3, (uint16_t)nation, (uint16_t)enemy, RELATION_PEACE);
-    call_far_function(nations_add_relation_flags, 3, (uint16_t)nation, (uint16_t)enemy, RELATION_WAR);
+    c_nations_remove_relation_flags(nation, enemy, RELATION_PEACE);
+    c_nations_add_relation_flags(nation, enemy, RELATION_WAR);
     set_data_word((uint16_t)(WAR_DECLARED_TURNS + 2 * enemy), data_word(TURN));
     return_nothing();
 }
@@ -677,7 +677,7 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
         return;
     }
     call_far_function(european_nation_select, 1, (uint16_t)nation);
-    call_far_function(random_reseed, 1, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     set_record_byte(EUROPEAN_NATION_FLAGS, (uint8_t)(record_byte(EUROPEAN_NATION_FLAGS) & ~EUROPEAN_NATION_FLAG_20));
     call_far_function(european_market_adjust_prices, 2, 0, 0xffff);
     uint16_t saved = SP;
@@ -737,7 +737,7 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
  * market, and each market's prices adjusted. */
 LIFTED_FAR(european_nations_init) /* void (void) */
 {
-    call_far_function(random_reseed, 1, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++) {
         call_far_function(european_nation_select, 1, (uint16_t)nation);
         set_record_byte(EUROPEAN_NATION_FLAGS, 0);

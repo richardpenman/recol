@@ -288,4 +288,67 @@ void lift_no_original(const char *name);
 
 #endif /* RECOL_STANDALONE */
 
+/* ---- Native signatures (docs/NATIVE_SIGNATURES.md) ----
+ *
+ * A converted function is written with its C signature, marked with the kind of entry it has:
+ *
+ *     NATIVE_FAR uint8_t map_terrain_native(int16_t x, int16_t y)
+ *
+ * tools/native_glue.py makes from these its entry (src/game/native_adapters.c: the LIFTED_ macro
+ * of that kind, reading the arguments from the emulated stack) and c_map_terrain, what C callers
+ * call (src/game/native.h). */
+#define NATIVE_FAR
+#define NATIVE_NEAR
+#define NATIVE_FAR_UNCHECKED
+#define NATIVE_NEAR_UNCHECKED
+
+/* The return address the original's call pushed (nothing looks at it: zeros, as
+ * call_far_function's). */
+#define NATIVE_RETURN_ADDRESS_FAR() (PUSH(0), PUSH(0))
+#define NATIVE_RETURN_ADDRESS_NEAR() PUSH(0)
+
+/* Whether c_NAME calls through the entry NAME: when the function is checked (RECOL_VERIFY) or its
+ * original runs (RECOL_ORIGINAL), as the calls through the emulated machine did. Never in the
+ * standalone build. (`routed`: the caller's static int, -1 until known.) */
+#ifdef RECOL_STANDALONE
+#define NATIVE_ROUTED(routed, name) ((void)(routed), 0)
+#define NATIVE_ROUTED_UNCHECKED(routed, name) ((void)(routed), 0)
+#else
+static inline int native_routed(int *routed, const char *name, int checked)
+{
+    if (*routed < 0)
+        *routed = (checked && lift_verifying(name)) || lift_running_original(name);
+    return *routed;
+}
+#define NATIVE_ROUTED(routed, name) native_routed(routed, #name, 1)
+#define NATIVE_ROUTED_UNCHECKED(routed, name) native_routed(routed, #name, 0)
+#endif
+
+/* The entry's result (native_adapters.c): in AX, AL or DX:AX, and what the check compares (only
+ * that: what nested calls said of their own results is cleared). */
+static inline void native_result_word(uint16_t value)
+{
+    AX = value;
+    lift_result_long = lift_result_byte = lift_result_void = 0;
+}
+static inline void native_result_byte(uint8_t value)
+{
+    AX = value;
+    lift_result_long = lift_result_void = 0;
+    lift_result_byte = 1;
+}
+static inline void native_result_long(uint32_t value)
+{
+    AX = (uint16_t)value;
+    DX = (uint16_t)(value >> 16);
+    lift_result_byte = lift_result_void = 0;
+    lift_result_long = 1;
+}
+static inline void native_result_far(FarPointer value) { native_result_long((uint32_t)value.segment << 16 | value.offset); }
+static inline void native_result_void(void)
+{
+    lift_result_long = lift_result_byte = 0;
+    lift_result_void = 1;
+}
+
 #endif

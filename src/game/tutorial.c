@@ -27,7 +27,7 @@ enum {
 };
 
 static int given(uint16_t byte, uint8_t bit) { return data_byte(byte) & bit; }
-static int16_t terrain_at(int16_t x, int16_t y) { return S16(CALLF(map_terrain_type, U16(x), U16(y))); }
+static int16_t terrain_at(int16_t x, int16_t y) { return S16(c_map_terrain_type(x, y)); }
 /* The nearest colony is next to the tile and the nation's (it is selected). */
 static int next_to_own_colony(int16_t x, int16_t y, int16_t nation)
 {
@@ -67,7 +67,7 @@ static int colony_site_hint(int16_t x, int16_t y)
     if (S16(CALLF(colony_find_nearest, U16(x), U16(y), 0xffff, 0xffff)) >= 0 && data_word(NEAREST_DISTANCE) == 1)
         site = 0;
     if (!CALLF(tile_next_to_water, U16(x), U16(y)) ||
-        (uint8_t)CALLF(map_region, data_word(WATER_NEIGHBOUR_X), data_word(WATER_NEIGHBOUR_Y)) != 1)
+        (uint8_t)c_map_region(data_word(WATER_NEIGHBOUR_X), data_word(WATER_NEIGHBOUR_Y)) != 1)
         site = 0;
     if (!site)
         return 0;
@@ -77,11 +77,11 @@ static int colony_site_hint(int16_t x, int16_t y)
         int16_t type = terrain_at(tx, ty);
         if (data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + TERRAIN_TYPE_YIELDS)) != 0)
             good++;
-        int16_t resource = S16(CALLF(map_special_resource, U16(tx), U16(ty)));
+        int16_t resource = S16(c_map_special_resource(tx, ty));
         if (resource != -1)
             cargo = resource_cargo(resource, cargo);
     }
-    int16_t region = S16(CALLF(map_land_region, U16(x), U16(y)));
+    int16_t region = S16(c_map_land_region(x, y));
     if (region > 0 && S16(data_word((uint16_t)(REGION_TILE_COUNTS + region * 2))) < 7)
         good++;
     if (cargo < 0 || good < 5)
@@ -133,7 +133,7 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
     if (nation != S16(data_word(PLAYER_NATION)))
         goto done;
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
-    if (!CALLF(map_is_inner_tile, U16(x), U16(y)))
+    if (!c_map_is_inner_tile(x, y))
         goto done;
     int16_t turn = S16(data_word(TURN));
     uint8_t type = unit_type_of(unit);
@@ -155,12 +155,12 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
         goto done;
     }
     if (!given(HEADER_TUTORIAL_SHOWN, SHOWN_PIONEER) && turn < 20 && type == PIONEER && no_colony &&
-        !CALLF(map_is_water, U16(x), U16(y))) {
+        !c_map_is_water(x, y)) {
         show_with_advisor(TUTORIAL13_SECTION, 3);
         or_byte(HEADER_TUTORIAL_SHOWN, SHOWN_PIONEER);
         goto done;
     }
-    if (!given(HEADER_TUTORIAL_SHOWN, SHOWN_SOLDIER) && turn < 20 && !CALLF(map_is_water, U16(x), U16(y)) &&
+    if (!given(HEADER_TUTORIAL_SHOWN, SHOWN_SOLDIER) && turn < 20 && !c_map_is_water(x, y) &&
         type == SOLDIER) {
         show_with_advisor(TUTORIAL14_SECTION, 1);
         or_byte(HEADER_TUTORIAL_SHOWN, SHOWN_SOLDIER);
@@ -181,7 +181,7 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
         (specialty == NO_SPECIALTY || specialty == INDENTURED_SERVANT)) {
         int met = 0;
         for (int16_t tribe = 0; tribe < 8; tribe++)
-            if (CALLF(nation_relation, U16(nation), U16(tribe + 4)) & RELATION_MET)
+            if (c_nation_relation(nation, tribe + 4) & RELATION_MET)
                 met = 1;
         if (met) {
             int16_t shown = (int8_t)specialty == NO_SPECIALTY ? FREE_COLONIST : (int8_t)specialty;
@@ -192,7 +192,7 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
         }
     }
     if (!given(HEADER_TUTORIAL_SHOWN_2, SHOWN_ROAD) && type == PIONEER && next_to_own_colony(x, y, nation) &&
-        !(CALLF(map_flags, U16(x), U16(y)) & (TILE_ROAD | TILE_HAS_SETTLEMENT))) {
+        !(c_map_flags(x, y) & (TILE_ROAD | TILE_HAS_SETTLEMENT))) {
         int16_t terrain = terrain_at(x, y);
         if (is_forested(terrain) || terrain == TERRAIN_MOUNTAINS || terrain == TERRAIN_HILLS) {
             show_with_advisor(TUTORIAL9_SECTION, 3);
@@ -201,7 +201,7 @@ LIFTED_NEAR_UNCHECKED(tutorial_advise_selected_unit) /* void (void) */
         }
     }
     if (!given(HEADER_TUTORIAL_SHOWN_2, SHOWN_PLOW) && type == PIONEER && next_to_own_colony(x, y, nation) &&
-        !(CALLF(map_flags, U16(x), U16(y)) & TILE_PLOWED) && plow_hint(x, y)) {
+        !(c_map_flags(x, y) & TILE_PLOWED) && plow_hint(x, y)) {
         show_with_advisor(TUTORIAL10_SECTION, 3);
         or_byte(HEADER_TUTORIAL_SHOWN_2, SHOWN_PLOW);
         goto done;

@@ -12,28 +12,27 @@ static uint16_t relation_offset(int16_t from, int16_t to)
     return (uint16_t)(EUROPEAN_NATIONS + from * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_RELATIONS + to);
 }
 
-LIFTED_FAR(nation_relation) /* int (int from, int to) */
+NATIVE_FAR uint16_t nation_relation_native(int16_t from, int16_t to)
 {
-    AX = data_byte(relation_offset((int16_t)arg_far(0), (int16_t)arg_far(1)));
+    return data_byte(relation_offset(from, to));
 }
 
-LIFTED_FAR(nation_set_relation) /* int (int from, int to, int relation) */
+/* (returns the relation) */
+NATIVE_FAR uint16_t nation_set_relation_native(int16_t from, int16_t to, uint16_t relation)
 {
-    set_data_byte(relation_offset((int16_t)arg_far(0), (int16_t)arg_far(1)), (uint8_t)arg_far(2));
-    AX = arg_far(2);
+    set_data_byte(relation_offset(from, to), (uint8_t)relation);
+    return relation;
 }
 
 /* Whether the European nation has the founding father in its congress: the father's bit (not
  * 0 or 1), 0 for the natives, 1 for "no father" (-1). */
-LIFTED_FAR(nation_has_founding_father) /* int (int nation, int father) */
+NATIVE_FAR uint16_t nation_has_founding_father_native(int16_t nation, int16_t father)
 {
-    int16_t nation = (int16_t)arg_far(0), father = (int16_t)arg_far(1);
     if (father < 0)
-        AX = 1;
-    else if (nation >= EUROPEAN_NATION_COUNT)
-        AX = 0;
-    else
-        AX = data_byte((uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_FATHERS +
+        return 1;
+    if (nation >= EUROPEAN_NATION_COUNT)
+        return 0;
+    return data_byte((uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_FATHERS +
                                   (father >> 3))) &
              (1 << (father & 7));
 }
@@ -50,71 +49,63 @@ static uint16_t nationality_name(int16_t nation)
 
 /* Appends the country's name ("England"); "the Netherlands" (or "The" when `capitalized`; the
  * text's first letter is made small otherwise). */
-LIFTED_FAR(text_append_country_name) /* char far *(int nation, int capitalized, char *text) */
+NATIVE_FAR FarPointer text_append_country_name_native(int16_t nation, uint16_t capitalized, uint16_t text)
 {
-    int16_t nation = (int16_t)arg_far(0);
-    uint16_t text = arg_far(2);
     if (nation == 3) {
         call_far_function(text_append_table_string, 2, text, data_word(LABEL_THE));
         call_far_function(text_append_space, 1, text);
-        if (arg_far(1) == 0) {
+        if (capitalized == 0) {
             uint8_t first = data_byte(text);
             if (data_byte((uint16_t)(CTYPE_CLASSES + (int8_t)first)) & CTYPE_UPPER)
                 set_data_byte(text, (uint8_t)(first + 0x20));
         }
     }
     call_far_function(text_append_table_string, 2, text, data_word((uint16_t)(COUNTRY_NAMES + nation * 2)));
+    return far_pointer_result();
 }
 
 /* The nation's people: "English", "Incas"; "Rebels" and "Tories" after the declaration of
  * independence. A string table index. */
-LIFTED_FAR(nation_people_name) /* int (int nation) */
+NATIVE_FAR uint16_t nation_people_name_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
     if (nation >= EUROPEAN_NATION_COUNT)
-        AX = tribe_name(nation, TRIBE_NAME_PLURAL);
-    else if (independence_declared() && nation == (int16_t)data_word(PLAYER_NATION))
-        AX = data_word(LABEL_REBELS);
-    else if (independence_declared() && nation == (int16_t)data_word(TORY_NATION))
-        AX = data_word(LABEL_TORIES);
-    else
-        AX = nationality_name(nation);
+        return tribe_name(nation, TRIBE_NAME_PLURAL);
+    if (independence_declared() && nation == (int16_t)data_word(PLAYER_NATION))
+        return data_word(LABEL_REBELS);
+    if (independence_declared() && nation == (int16_t)data_word(TORY_NATION))
+        return data_word(LABEL_TORIES);
+    return nationality_name(nation);
 }
 
 /* The nation's adjective: "English", "Inca"; "Rebel" and "Tory" after the declaration. */
-LIFTED_FAR(nation_adjective) /* int (int nation) */
+NATIVE_FAR uint16_t nation_adjective_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
     if (nation >= EUROPEAN_NATION_COUNT)
-        AX = tribe_name(nation, TRIBE_NAME_ADJECTIVE);
-    else if (independence_declared() && nation == (int16_t)data_word(PLAYER_NATION))
-        AX = data_word(LABEL_REBEL);
-    else if (independence_declared() && nation == (int16_t)data_word(TORY_NATION))
-        AX = data_word(LABEL_TORY);
-    else
-        AX = nationality_name(nation);
+        return tribe_name(nation, TRIBE_NAME_ADJECTIVE);
+    if (independence_declared() && nation == (int16_t)data_word(PLAYER_NATION))
+        return data_word(LABEL_REBEL);
+    if (independence_declared() && nation == (int16_t)data_word(TORY_NATION))
+        return data_word(LABEL_TORY);
+    return nationality_name(nation);
 }
 
 /* The same without the rebels and tories. */
-LIFTED_FAR(nation_original_people_name) /* int (int nation) */
+NATIVE_FAR uint16_t nation_original_people_name_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
-    AX = nation >= EUROPEAN_NATION_COUNT ? tribe_name(nation, TRIBE_NAME_PLURAL) : nationality_name(nation);
+    return nation >= EUROPEAN_NATION_COUNT ? tribe_name(nation, TRIBE_NAME_PLURAL) : nationality_name(nation);
 }
 
-LIFTED_FAR(nation_original_adjective) /* int (int nation) */
+NATIVE_FAR uint16_t nation_original_adjective_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
-    AX = nation >= EUROPEAN_NATION_COUNT ? tribe_name(nation, TRIBE_NAME_ADJECTIVE) : nationality_name(nation);
+    return nation >= EUROPEAN_NATION_COUNT ? tribe_name(nation, TRIBE_NAME_ADJECTIVE) : nationality_name(nation);
 }
 
 /* The country name the player chose (the tories have the rebels'). A near pointer. */
-LIFTED_FAR(player_country_name) /* char *(int nation) */
+NATIVE_FAR uint16_t player_country_name_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
     if (independence_declared() && nation == (int16_t)data_word(TORY_NATION))
         nation = (int16_t)data_word(PLAYER_NATION);
-    AX = (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME);
+    return (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME);
 }
 
 /* Makes the tribe (0 to 7; others become 0) the selected one. */
@@ -149,32 +140,29 @@ LIFTED_FAR(village_select) /* (int village) */
 }
 
 /* 1 for the nomadic and agrarian tribes, 2 for the Aztecs (level 2), 3 for the Incas. */
-LIFTED_FAR(tribe_settlement_class) /* int (int tribe) */
+NATIVE_FAR uint16_t tribe_settlement_class_native(int16_t tribe)
 {
-    int level = data_byte((uint16_t)(TRIBES + (int16_t)arg_far(0) * TRIBE_SIZE + TRIBE_LEVEL));
-    AX = level <= 1 ? 1 : level == 2 ? 2 : 3;
+    int level = data_byte((uint16_t)(TRIBES + tribe * TRIBE_SIZE + TRIBE_LEVEL));
+    return level <= 1 ? 1 : level == 2 ? 2 : 3;
 }
 
 /* Which quarter of 0..100 a percentage is in: 0 to 3. */
-LIFTED_FAR(percent_quarter) /* int (int percent) */
+NATIVE_FAR uint16_t percent_quarter_native(int16_t percent)
 {
-    int16_t percent = (int16_t)arg_far(0);
-    AX = percent < 25 ? 0 : percent < 50 ? 1 : percent < 75 ? 2 : 3;
+    return percent < 25 ? 0 : percent < 50 ? 1 : percent < 75 ? 2 : 3;
 }
 
 /* The tribe's alarm at the European nation, in percent. */
-LIFTED_FAR(tribe_alarm) /* int (int tribe, int european_nation) */
+NATIVE_FAR uint16_t tribe_alarm_native(int16_t tribe, int16_t european_nation)
 {
-    AX = data_word((uint16_t)(TRIBES + (int16_t)arg_far(0) * TRIBE_SIZE + TRIBE_ALARM +
-                              (int16_t)arg_far(1) * 2));
+    return data_word((uint16_t)(TRIBES + tribe * TRIBE_SIZE + TRIBE_ALARM + european_nation * 2));
 }
 
 /* Whether a colonist's specialty is an expert's (not a free colonist, servant, criminal or
  * convert, nor none). */
-LIFTED_FAR(specialty_is_expert) /* int (int specialty) */
+NATIVE_FAR int16_t specialty_is_expert_native(int16_t specialty)
 {
-    int16_t specialty = (int16_t)arg_far(0);
-    AX = !(specialty == NO_SPECIALTY || specialty == FREE_COLONIST || specialty == INDENTURED_SERVANT ||
+    return !(specialty == NO_SPECIALTY || specialty == FREE_COLONIST || specialty == INDENTURED_SERVANT ||
            specialty == PETTY_CRIMINAL || specialty == INDIAN_CONVERT);
 }
 
@@ -188,12 +176,12 @@ static int32_t gold(int16_t nation)
     return (int32_t)(data_word(gold_offset(nation)) | (uint32_t)data_word((uint16_t)(gold_offset(nation) + 2)) << 16);
 }
 
-LIFTED_FAR(nation_gold) /* long (int nation) */
+NATIVE_FAR int32_t nation_gold_native(int16_t nation)
 {
-    return_long((uint32_t)gold((int16_t)arg_far(0)));
+    return gold(nation);
 }
 
-static void add_gold(int16_t nation, int32_t amount)
+static int32_t add_gold(int16_t nation, int32_t amount)
 {
     int32_t total = (int32_t)((uint32_t)gold(nation) + (uint32_t)amount);
     if (total < 0)
@@ -202,57 +190,53 @@ static void add_gold(int16_t nation, int32_t amount)
         total = MAXIMUM_GOLD;
     set_data_word(gold_offset(nation), (uint16_t)total);
     set_data_word((uint16_t)(gold_offset(nation) + 2), (uint16_t)((uint32_t)total >> 16));
-    return_long((uint32_t)total);
+    return total;
 }
 
 /* Adds gold to the nation's treasury (negative: takes), kept within 0 and MAXIMUM_GOLD. */
-LIFTED_FAR(nation_add_gold) /* long (int nation, long amount) */
+NATIVE_FAR int32_t nation_add_gold_native(int16_t nation, int32_t amount)
 {
-    add_gold((int16_t)arg_far(0), (int32_t)(arg_far(1) | (uint32_t)arg_far(2) << 16));
+    return add_gold(nation, amount);
 }
 
-LIFTED_FAR(nation_spend_gold) /* long (int nation, long amount) */
+NATIVE_FAR int32_t nation_spend_gold_native(int16_t nation, int32_t amount)
 {
-    add_gold((int16_t)arg_far(0), -(int32_t)(arg_far(1) | (uint32_t)arg_far(2) << 16));
+    return add_gold(nation, (int32_t)(0u - (uint32_t)amount));
 }
 
 /* Adds relation flags between two nations, both ways; a difference between the two ways in those
  * flags is reported (DEBUG.TXT). Returns the first nation's relation. */
-LIFTED_FAR(nations_add_relation_flags) /* int (int nation, int other, int flags) */
+NATIVE_FAR uint16_t nations_add_relation_flags_native(int16_t nation, int16_t other, uint16_t flags)
 {
-    uint16_t nation = arg_far(0), other = arg_far(1), flags = arg_far(2);
-    uint16_t forward = call_far_function(nation_set_relation, 3, nation, other,
-                                         call_far_function(nation_relation, 2, nation, other) | flags);
-    uint16_t backward = call_far_function(nation_set_relation, 3, other, nation,
-                                          call_far_function(nation_relation, 2, other, nation) | flags);
+    uint16_t forward = c_nation_set_relation(nation, other, c_nation_relation(nation, other) | flags);
+    uint16_t backward = c_nation_set_relation(other, nation, c_nation_relation(other, nation) | flags);
     if ((backward & flags) != (flags & forward))
         call_far_function(debug_warning, 4, 0x202, forward, backward, flags);
-    AX = forward;
+    return forward;
 }
 
 /* Removes relation flags between two nations, both ways (the same report). */
-LIFTED_FAR(nations_remove_relation_flags) /* int (int nation, int other, int flags) */
+NATIVE_FAR uint16_t nations_remove_relation_flags_native(int16_t nation, int16_t other, uint16_t flags)
 {
-    uint16_t nation = arg_far(0), other = arg_far(1), flags = arg_far(2);
-    uint16_t forward = call_far_function(nation_set_relation, 3, nation, other,
-                                         call_far_function(nation_relation, 2, nation, other) & ~flags);
-    uint16_t backward = call_far_function(nation_set_relation, 3, other, nation,
-                                          call_far_function(nation_relation, 2, other, nation) & ~flags);
+    uint16_t forward = c_nation_set_relation(nation, other, c_nation_relation(nation, other) & ~flags);
+    uint16_t backward = c_nation_set_relation(other, nation, c_nation_relation(other, nation) & ~flags);
     if ((backward & flags) != (forward & flags))
         call_far_function(debug_warning, 4, 0x212, forward, backward, flags);
-    AX = forward;
+    return forward;
 }
 
 /* Appends the nation's gold (text_append_gold) to a text in the data segment. */
-LIFTED_FAR(text_append_nation_gold) /* char far *(int nation, char *text) */
+NATIVE_FAR FarPointer text_append_nation_gold_native(int16_t nation, uint16_t text)
 {
-    call_far_function(nation_gold, 1, arg_far(0));
-    call_far_function(text_append_gold, 4, arg_far(1), DS, AX, DX);
+    uint32_t amount = (uint32_t)c_nation_gold(nation);
+    call_far_function(text_append_gold, 4, text, DS, (uint16_t)amount, (uint16_t)(amount >> 16));
+    return far_pointer_result();
 }
 
 /* The same on the status line (status_append_gold). */
-LIFTED_FAR(status_append_nation_gold) /* char far *(int nation) */
+NATIVE_FAR FarPointer status_append_nation_gold_native(int16_t nation)
 {
-    call_far_function(nation_gold, 1, arg_far(0));
-    call_far_function(status_append_gold, 2, AX, DX);
+    uint32_t amount = (uint32_t)c_nation_gold(nation);
+    call_far_function(status_append_gold, 2, (uint16_t)amount, (uint16_t)(amount >> 16));
+    return far_pointer_result();
 }

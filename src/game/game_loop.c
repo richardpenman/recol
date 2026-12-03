@@ -160,7 +160,7 @@ static void hand_over_to_next_player(int16_t nation)
     DX = 0;
     BX = 0;
     call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
-    CALLF(message_set_table_string, 0, CALLF(nation_original_adjective, U16(nation)));
+    CALLF(message_set_table_string, 0, c_nation_original_adjective(nation));
     CALLF(message_show_with_advisor, MULTINEXT_SECTION, 2);
     show_nation(nation);
     set_local_word(COLONY, CALLF(colony_find_nearest, U16(map_width() >> 1), U16(map_height() >> 1), U16(nation), 0xffff));
@@ -228,8 +228,8 @@ static void demonstration_show(void)
                 set_local_word(SHOWN, CALLF(first_event_show, data_word(DEMONSTRATION_EVENT)));
             } while (local_word(SHOWN) && (int16_t)data_word(DEMONSTRATION_EVENT) < 25);
     } else if (turn % 3 == 1) {
-        int16_t y = (int16_t)CALLF(random_between, 2, U16(map_height() - 2));
-        int16_t x = (int16_t)CALLF(random_between, 2, U16(map_width() - 2));
+        int16_t y = (int16_t)c_random_between(2, map_height() - 2);
+        int16_t x = (int16_t)c_random_between(2, map_width() - 2);
         set_local_word(COLONY, CALLF(colony_find_nearest, U16(x), U16(y), data_word(PLAYER_NATION), 0xffff));
         if (local_int(COLONY) >= 0)
             CALLF(colony_screen_run, local_word(COLONY));

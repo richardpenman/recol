@@ -60,7 +60,7 @@ LIFTED_FAR_UNCHECKED(report_foreign_affairs) /* void (int nation) */
             append_table_string(local_address(TEXT), data_word(LABEL_FREE));
             append_space(local_address(TEXT));
         }
-        append_table_string(local_address(TEXT), CF(nation_adjective, local_word(N)));
+        append_table_string(local_address(TEXT), c_nation_adjective(local_word(N)));
         append_colon(local_address(TEXT));
         draw_tiny(local_address(TEXT), local_word(COLUMN), local_word(Y), 0x61);
         uint16_t height = tiny_font_height();
@@ -74,7 +74,7 @@ LIFTED_FAR_UNCHECKED(report_foreign_affairs) /* void (int nation) */
             continue;
         }
         n = local_int(N);
-        if (CF(nation_has_founding_father, nation, JAN_DE_WITT) || data_word(REVEAL_MAP)) {
+        if (c_nation_has_founding_father(nation, JAN_DE_WITT) || data_word(REVEAL_MAP)) {
             n = local_int(N);
             draw_label_number(local_address(TEXT), LABEL_COLONIES, data_byte((uint16_t)(NATION_COLONY_COUNTS + n)), local_word(X), local_word(Y), 0x91);
             SI = (uint16_t)(2 * local_int(N));
@@ -105,7 +105,7 @@ LIFTED_FAR_UNCHECKED(report_foreign_affairs) /* void (int nation) */
         for (set_local_word(OTHER, 0); local_int(OTHER) < 4; local_word_add(OTHER, 1)) {
             if (local_word(OTHER) == local_word(N))
                 continue;
-            if (!(CF(nation_relation, local_word(N), local_word(OTHER)) & RELATION_MET))
+            if (!(c_nation_relation(local_word(N), local_word(OTHER)) & RELATION_MET))
                 continue;
             if (data_word(TORY_NATION) == local_word(OTHER))
                 continue;
@@ -115,7 +115,7 @@ LIFTED_FAR_UNCHECKED(report_foreign_affairs) /* void (int nation) */
             append_colon(local_address(TEXT));
             set_local_word(RELATION_X, draw_tiny(local_address(TEXT), local_word(COLUMN), local_word(Y), 0x91));
             text_clear(local_address(TEXT));
-            set_local_word(PEACE, CF(nation_relation, local_word(N), local_word(OTHER)) & RELATION_PEACE);
+            set_local_word(PEACE, c_nation_relation(local_word(N), local_word(OTHER)) & RELATION_PEACE);
             append_table_string(local_address(TEXT), data_word(local_word(PEACE) ? LABEL_PEACE : LABEL_WAR));
             draw_tiny(local_address(TEXT), local_word(RELATION_X), local_word(Y), local_word(PEACE) ? 0xf : 0xc);
             if (local_int(COLUMN) < 0x50)

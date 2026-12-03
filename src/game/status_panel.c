@@ -284,7 +284,7 @@ static void append_cursor_place(void)
 static void append_cursor_region(void)
 {
     append_space();
-    panel_append_number((uint8_t)CALLF(map_region, cursor_x(), cursor_y()));
+    panel_append_number((uint8_t)c_map_region(cursor_x(), cursor_y()));
 }
 static int numbers_shown(void) { return (data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_HIGH_NUMBERS) != 0; }
 
@@ -402,14 +402,14 @@ static void draw_cursor_place(int visible)
     if (data_word(REVEAL_MAP) || data_word(FIXED_VIEWING_NATION))
         append_cursor_region();
     draw_line();
-    if (!visible || CALLF(map_is_water, cursor_x(), cursor_y()))
+    if (!visible || c_map_is_water(cursor_x(), cursor_y()))
         return;
     clear_text();
-    int16_t owner = (int8_t)CALLF(map_occupant_nation, cursor_x(), cursor_y());
+    int16_t owner = (int8_t)c_map_occupant_nation(cursor_x(), cursor_y());
     if (owner < 0) {
         append_label(LABEL_WILDERNESS);
     } else if (owner < EUROPEAN_NATION_COUNT) {
-        CALLF(crt_strcat, text(), CALLF(player_country_name, U16(owner)));
+        CALLF(crt_strcat, text(), c_player_country_name(owner));
     } else {
         append_label((uint16_t)(TRIBE_NAMES + (owner - EUROPEAN_NATION_COUNT) * TRIBE_NAMES_SIZE + TRIBE_NAME_ADJECTIVE));
         append_space();
@@ -428,25 +428,25 @@ static void draw_feature_line(uint16_t name)
  * not see it. */
 static void draw_tile(int visible)
 {
-    uint8_t terrain = (uint8_t)CALLF(map_terrain, cursor_x(), cursor_y());
+    uint8_t terrain = (uint8_t)c_map_terrain(cursor_x(), cursor_y());
     if (!visible) {
         draw_feature_line(OTHER_NAME_UNEXPLORED);
         return;
     }
-    int16_t type = (int16_t)CALLF(map_terrain_type, cursor_x(), cursor_y());
-    if (type == TERRAIN_OCEAN && (uint8_t)CALLF(map_region, cursor_x(), cursor_y()) != REGION_HIGH_SEAS)
+    int16_t type = (int16_t)c_map_terrain_type(cursor_x(), cursor_y());
+    if (type == TERRAIN_OCEAN && (uint8_t)c_map_region(cursor_x(), cursor_y()) != REGION_HIGH_SEAS)
         type = TERRAIN_LAKE;
     call_far_function(status_panel_draw_terrain_line, 3, U16(type), local_address(D_X), local_address(D_Y));
     if (terrain & TERRAIN_LAYER_RIVER)
         draw_feature_line((terrain & TERRAIN_LAYER_MAJOR_RIVER) ? OTHER_NAME_MAJOR_RIVER : OTHER_NAME_MINOR_RIVER);
-    if ((uint8_t)CALLF(map_flags, cursor_x(), cursor_y()) & (TILE_ROAD | TILE_HAS_SETTLEMENT))
+    if ((uint8_t)c_map_flags(cursor_x(), cursor_y()) & (TILE_ROAD | TILE_HAS_SETTLEMENT))
         draw_parenthesized_line(data_word(LABEL_ROAD));
-    if ((uint8_t)CALLF(map_flags, cursor_x(), cursor_y()) & TILE_PLOWED)
+    if ((uint8_t)c_map_flags(cursor_x(), cursor_y()) & TILE_PLOWED)
         draw_parenthesized_line(data_word(LABEL_PLOWED));
-    int16_t resource = (int16_t)CALLF(map_special_resource, cursor_x(), cursor_y());
+    int16_t resource = (int16_t)c_map_special_resource(cursor_x(), cursor_y());
     if (resource != -1)
         draw_parenthesized_line(data_word((uint16_t)(RESOURCE_NAMES + 2 * resource)));
-    if (CALLF(map_has_rumour, cursor_x(), cursor_y()))
+    if (c_map_has_rumour(cursor_x(), cursor_y()))
         draw_parenthesized_line(data_word(LABEL_LOST_CITY_RUMOUR));
 }
 
@@ -545,7 +545,7 @@ static void draw_village(int16_t village)
             (data_byte((uint16_t)(record + VILLAGE_MISSION)) & VILLAGE_MISSION_JESUIT))
             append_label(LABEL_EXPERT);
         else
-            append_string(CALLF(nation_people_name, mission));
+            append_string(c_nation_people_name(mission));
         append_space();
         append_label(LABEL_MISSION);
         draw_line();
@@ -555,7 +555,7 @@ static void draw_village(int16_t village)
         clear_text();
         append_label(LABEL_ALARMED_BY);
         append_space();
-        append_string(CALLF(nation_people_name, U16(threat)));
+        append_string(c_nation_people_name(threat));
         draw_line();
     }
 }
@@ -641,7 +641,7 @@ static void draw_foreign_unit(int16_t unit)
     text_x = (uint16_t)(text_x + UNIT_TEXT_X);
     clear_text();
     if (unit_type_of(unit) != PRIVATEER) {
-        append_string(CALLF(nation_adjective, U16(unit_nation_of(unit))));
+        append_string(c_nation_adjective(unit_nation_of(unit)));
         draw_text(text_x, panel_y() + 4);
     }
     draw_string(unit_type_name_of(unit), text_x, panel_y() + 10);
@@ -665,7 +665,7 @@ void status_panel_draw_body(void)
     AX = stack;
     int16_t first = (int16_t)call_far_function(unit_first_on_tile, 0);
     int visible = (int16_t)data_word(VIEWING_NATION) >= EUROPEAN_NATION_COUNT ||
-                  ((uint8_t)CALLF(map_visibility, cursor_x(), cursor_y()) & nation_bit(data_byte(VIEWING_NATION))) ||
+                  ((uint8_t)c_map_visibility(cursor_x(), cursor_y()) & nation_bit(data_byte(VIEWING_NATION))) ||
                   data_word(REVEAL_MAP);
     set_panel_y(PANEL_TEXT_Y);
     set_local_word(D_X, PANEL_TEXT_X);
@@ -728,9 +728,9 @@ void status_panel_draw_body(void)
                 if (data_byte((uint16_t)(TRIBES + tribe * TRIBE_SIZE + TRIBE_FLAGS)) & TRIBE_FLAGS_EXTINCT)
                     continue;
                 clear_text();
-                append_string(CALLF(nation_people_name, data_word(SELECTED_TRIBE_NATION)));
+                append_string(c_nation_people_name(data_word(SELECTED_TRIBE_NATION)));
                 append_space();
-                panel_append_number(CALLF(tribe_alarm, U16(tribe), data_word(VIEWING_NATION)));
+                panel_append_number(c_tribe_alarm(tribe, data_word(VIEWING_NATION)));
                 draw_line();
             }
     }

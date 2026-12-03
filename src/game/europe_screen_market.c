@@ -48,7 +48,7 @@ static int16_t ask_amount(uint16_t section, int16_t amount)
     uint16_t cancelled = call_far_function(message_show_number_input, 0);
     if (cancelled)
         return -1;
-    int16_t number = (int16_t)call_far_function(clamp, 3, data_word(MESSAGE_INPUT_NUMBER), cancelled, (uint16_t)amount);
+    int16_t number = (int16_t)c_clamp(data_word(MESSAGE_INPUT_NUMBER), cancelled, amount);
     return number < amount ? number : amount;
 }
 
@@ -349,7 +349,7 @@ LIFTED_FAR(european_market_buy) /* int (int ship, int cargo, int amount) */
     if (amount > 100)
         amount = 100;
     int16_t cost = (int16_t)((uint16_t)price * (uint16_t)amount);
-    call_far_function(nation_spend_gold, 3, (uint16_t)europe_nation(), (uint16_t)cost, cost < 0 ? 0xffff : 0);
+    c_nation_spend_gold(europe_nation(), cost);
     call_far_function(european_market_record_purchase, 2, (uint16_t)cargo, (uint16_t)amount);
     call_far_function(unit_load_cargo, 3, (uint16_t)ship, (uint16_t)cargo, (uint16_t)amount);
     AX = (uint16_t)cost;
@@ -444,8 +444,7 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
                 break;
         }
         int16_t cost = (int16_t)((uint16_t)buy_price(cargo) * (uint16_t)amount);
-        call_far_function(nation_gold, 1, (uint16_t)europe_nation());
-        int32_t gold = (int32_t)((uint32_t)DX << 16 | AX);
+        int32_t gold = c_nation_gold(europe_nation());
         if (gold < cost) {
             call_far_function(status_hide, 1, 1);
             status_name(cargo);
@@ -527,7 +526,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         int8_t rate = (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE));
         int16_t tax = (int16_t)((int32_t)((uint32_t)(int32_t)earned * (uint32_t)(int32_t)rate) / 100);
         int16_t net = (int16_t)(earned - tax);
-        call_far_function(nation_add_gold, 3, (uint16_t)europe_nation(), (uint16_t)net, net < 0 ? 0xffff : 0);
+        c_nation_add_gold(europe_nation(), net);
         uint16_t record = selected_nation_record();
         add_data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND), tax);
         add_data_long((uint16_t)(record + EUROPEAN_NATION_TRADE_INCOME), net);
@@ -797,7 +796,7 @@ static void tax_rate_body(void)
     for (int16_t cargo = 0; cargo < 16; cargo++)
         if (!(boycotts & (1u << cargo)) && best_amount[cargo])
             total += volume[cargo];
-    call_far_function(random_between, 2, 1, (uint16_t)total);    /* (drawn, not used) */
+    c_random_between(1, total);    /* (drawn, not used) */
     int16_t chosen = -1;
     for (int16_t cargo = 0; cargo < 16; cargo++) {
         if (!best_amount[cargo])

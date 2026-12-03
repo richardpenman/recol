@@ -81,7 +81,7 @@ static uint16_t nation_visibility_bit(int16_t nation) { return (uint16_t)(0x10u 
 
 static uint8_t visibility_at(int16_t x, int16_t y)
 {
-    return (uint8_t)call_far_function(map_visibility, 2, (uint16_t)x, (uint16_t)y);
+    return (uint8_t)c_map_visibility(x, y);
 }
 
 /* The pixel of a tile's left (x) or top (y) on the background surface (on the screen surface, 8
@@ -327,8 +327,7 @@ static void copy_background(void)
 
 static void show_area(TileArea area)
 {
-    call_far_function(map_view_show_area, 4, (uint16_t)area.x, (uint16_t)area.y, (uint16_t)area.width,
-                      (uint16_t)area.height);
+    c_map_view_show_area(area.x, area.y, area.width, area.height);
 }
 
 /* ---- the minimap ---- */
@@ -364,16 +363,8 @@ static void minimap_centre(void)
     int16_t left = (int16_t)(data_int(VIEW_CENTRE_X) - MINIMAP_WIDTH / 2);
     set_word(MINIMAP_TOP, (int16_t)(data_int(VIEW_CENTRE_Y) - MINIMAP_HEIGHT / 2));
     set_word(MINIMAP_LEFT, left);
-    set_word(MINIMAP_LEFT, (int16_t)call_far_function(clamp, 3, (uint16_t)left, 1,
-                                                      (uint16_t)(data_int(MAP_WIDTH) - MINIMAP_WIDTH - 1)));
-    set_word(MINIMAP_TOP, (int16_t)call_far_function(clamp, 3, data_word(MINIMAP_TOP), 1,
-                                                     (uint16_t)(data_int(MAP_HEIGHT) - MINIMAP_HEIGHT - 1)));
-}
-
-static FarPointer layer_pointer(RecompFn function, int16_t x, int16_t y)
-{
-    uint16_t offset = call_far_function(function, 2, (uint16_t)x, (uint16_t)y);
-    return far_pointer(DX, offset);
+    set_word(MINIMAP_LEFT, (int16_t)c_clamp(left, 1, (uint16_t)(data_int(MAP_WIDTH) - MINIMAP_WIDTH - 1)));
+    set_word(MINIMAP_TOP, (int16_t)c_clamp(data_word(MINIMAP_TOP), 1, (uint16_t)(data_int(MAP_HEIGHT) - MINIMAP_HEIGHT - 1)));
 }
 
 /* A tile's colour on the minimap: a settlement's or a unit's nation, otherwise its terrain. */
@@ -410,10 +401,10 @@ static uint8_t minimap_tile_color(int16_t x, int16_t y, uint8_t terrain, uint8_t
 static void minimap_draw_tiles(int16_t x, int16_t y, int16_t width, int16_t height, int16_t nation, int hidden)
 {
     uint16_t seen = nation < 0 ? 0 : nation_visibility_bit(nation);
-    FarPointer terrain = layer_pointer(map_terrain_pointer, x, y);
-    FarPointer flags = layer_pointer(map_flags_pointer, x, y);
-    FarPointer visibility = layer_pointer(map_visibility_pointer, x, y);
-    FarPointer occupation = layer_pointer(map_occupation_pointer, x, y);
+    FarPointer terrain = c_map_terrain_pointer(x, y);
+    FarPointer flags = c_map_flags_pointer(x, y);
+    FarPointer visibility = c_map_visibility_pointer(x, y);
+    FarPointer occupation = c_map_occupation_pointer(x, y);
     Surface screen = surface_record(DS, SCREEN_SURFACE);
     int16_t screen_x = (int16_t)(x - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
     int16_t screen_y = (int16_t)(y - data_int(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
@@ -550,7 +541,7 @@ static void minimap_redraw_all(int show, int16_t nation)
  * it) on the background surface, the margins (a map smaller than the view) filled. */
 static void draw_view(int16_t nation)
 {
-    call_far_function(map_view_layout, 0);
+    c_map_view_layout();
     /* (in the resizable screen's map mode the margins show the sea beyond the map's edges,
      * terrain.c) */
     if ((data_int(VIEW_MARGIN_X) || data_int(VIEW_MARGIN_Y)) && !terrain_beyond_map_shown()) {
@@ -631,7 +622,7 @@ static void redraw(int show)
     }
     minimap_redraw_all(show, nation_drawn_for());
     if (show)
-        call_far_function(map_view_show, 0);
+        c_map_view_show();
 }
 
 /* ---- the entries ---- */
@@ -922,7 +913,7 @@ LIFTED_FAR(map_clear_occupant_nations) /* void (void) */
     SP = (uint16_t)(SP - 8);
     for (int16_t y = 0; y < (int16_t)data_word(MAP_HEIGHT); y++)
         for (int16_t x = 0; (int16_t)data_word(MAP_WIDTH) > x; x++)
-            call_far_function(map_set_occupant_nation, 3, (uint16_t)x, (uint16_t)y, 0xffff);
+            c_map_set_occupant_nation(x, y, 0xffff);
     SP = BP;
     BP = POP();
     return_nothing();

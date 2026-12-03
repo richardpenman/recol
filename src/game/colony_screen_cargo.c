@@ -16,7 +16,7 @@ static int16_t ask_amount(uint16_t section, int16_t amount)
     uint16_t cancelled = call_far_function(message_show_number_input, 0);
     if (cancelled)
         return -1;
-    return (int16_t)call_far_function(clamp, 3, data_word(MESSAGE_INPUT_NUMBER), cancelled, (uint16_t)amount);
+    return (int16_t)c_clamp(data_word(MESSAGE_INPUT_NUMBER), cancelled, amount);
 }
 
 /* "<amount> <goods> <label 2> <where>" on the status line. */

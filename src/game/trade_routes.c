@@ -115,7 +115,7 @@ static int16_t stop_reachable(int16_t colony, int16_t unit)
         return there == region;
     }
     uint8_t region;
-    if (!CALLF(map_is_inner_tile, U16(x), U16(y)))
+    if (!c_map_is_inner_tile(x, y))
         region = (uint8_t)high_seas_region();
     else if (!CALLF(tile_next_to_water, U16(x), U16(y)))
         region = (uint8_t)region_at(x, y);
@@ -956,8 +956,8 @@ static void create_body(void)
     if (CALLF(text_file_open_section, GAME_TEXT_FILE, TRADE_NAMES_SECTION) == 0) {
         CALLF(text_append_space, text);
         set_local_word(2, CALLF(crt_atoi, CALLF0(text_file_read_line)));
-        CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
-        set_local_word(ROLL, CALLF(random_between, 1, local_word(2)));
+        c_random_reseed(data_word(GAME_RANDOM_SEED));
+        set_local_word(ROLL, c_random_between(1, local_word(2)));
         for (set_local_word(I, 0); local_int(I) < local_int(ROLL); local_word_add(I, 1))
             CALLF0(text_file_read_line);
         CALLF(crt_far_strcat, text, SS, TEXT_FILE_LINE, DS);

@@ -24,6 +24,10 @@ PLATFORM_SRC := $(wildcard src/platform/*.c) src/engine/madspack.c
 ENGINE_SRC := $(filter-out src/engine/madspack.c,$(wildcard src/engine/*.c)) $(PLATFORM_SRC)
 DOS_SRC := $(wildcard src/dos/*.c)
 GAME_SRC := $(wildcard src/game/*.c)
+# The glue of the functions with native C signatures (docs/NATIVE_SIGNATURES.md), made from their
+# NATIVE_ definitions in src/game: their entries and the c_NAME that C callers call.
+src/game/native.h src/game/native_adapters.c &: $(filter-out src/game/native_adapters.c,$(GAME_SRC)) tools/native_glue.py
+	$(PYTHON) tools/native_glue.py
 
 build: build/recol-independent build/recol-viewer
 

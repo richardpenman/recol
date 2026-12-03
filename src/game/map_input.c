@@ -403,7 +403,7 @@ void map_view_zoom_to_body(void)
         zoom = 3;
     WW(SS, (uint16_t)(BP + 6), U16(zoom));
     set_data_word(VIEW_ZOOM, U16(zoom));
-    CALLF0(map_view_layout);
+    c_map_view_layout();
     uint16_t x = data_word(CURSOR_X), y = data_word(CURSOR_Y);
     if (!CALLF(map_view_redraw_area, x, y, x, y, 0))
         CALLF(map_view_redraw, 1);

@@ -38,7 +38,7 @@ LIFTED_FAR(turn_indicator_fill) /* void (int colour) */
 /* The cursor to the tile, when it is on the map (not its edge). */
 LIFTED_FAR(map_cursor_set) /* void (int x, int y) */
 {
-    if (call_far_function(map_is_inner_tile, 2, arg_far(0), arg_far(1))) {
+    if (c_map_is_inner_tile(arg_far(0), arg_far(1))) {
         set_data_word(CURSOR_X, arg_far(0));
         set_data_word(CURSOR_Y, arg_far(1));
     }
@@ -50,7 +50,7 @@ LIFTED_FAR(map_cursor_set) /* void (int x, int y) */
 LIFTED_FAR(map_view_centre_on) /* void (int x, int y, int restart_blink) */
 {
     uint16_t x = arg_far(0), y = arg_far(1), restart = arg_far(2);
-    if (call_far_function(map_is_inner_tile, 2, x, y)) {
+    if (c_map_is_inner_tile(x, y)) {
         if (data_word(VIEW_MODE) == 1) {
             if (restart && data_word(CURSOR_SHOWN))
                 call_far_function(map_cursor_blink, 0);
@@ -104,7 +104,7 @@ LIFTED_FAR(map_cursor_move) /* void (int direction) */
     int16_t x = (int16_t)data_word(CURSOR_X), y = (int16_t)data_word(CURSOR_Y);
     int16_t to_x = (int16_t)(x + (int8_t)data_byte((uint16_t)(DIRECTION_DX + direction)));
     int16_t to_y = (int16_t)(y + (int8_t)data_byte((uint16_t)(DIRECTION_DY + direction)));
-    if (call_far_function(map_is_inner_tile, 2, U16(to_x), U16(to_y))) {
+    if (c_map_is_inner_tile(to_x, to_y)) {
         call_far_function(map_view_redraw_area, 5, U16(x), U16(y), U16(x), U16(y), 1);
         call_far_function(map_cursor_set, 2, U16(to_x), U16(to_y));
         call_far_function(map_cursor_blink, 0);
@@ -225,7 +225,7 @@ void map_cursor_blink_body(void)
     if (data_word(END_OF_TURN))
         call_far_function(status_panel_draw_end_of_turn, 1, 1);
     int16_t x = (int16_t)data_word(CURSOR_X), y = (int16_t)data_word(CURSOR_Y);
-    if (call_far_function(map_is_inner_tile, 2, U16(x), U16(y))) {
+    if (c_map_is_inner_tile(x, y)) {
         uint16_t nation = data_word(REVEAL_MAP) ? 0xffff : data_word(VIEWING_NATION);
         call_far_function(minimap_redraw_area, 7, U16(x), U16(y), 1, 1, 1, nation, data_word(CURSOR_SHOWN));
     }

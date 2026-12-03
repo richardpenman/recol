@@ -125,7 +125,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     int16_t unit_count = (int16_t)RW(SS, (uint16_t)(SP - 8));
     set_data_word(AI_STUCK_UNIT, 0xffff);
     set_data_word(AI_UNKNOWN_1740, 0);
-    CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     set_data_word(PLAYING_NATION, (uint16_t)nation);
     CALLF(european_nation_select, U16(nation));
     CALLF(turn_indicator_fill, data_byte((uint16_t)(NATION_COLORS + nation)));
@@ -178,8 +178,8 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     }
     for (int16_t other = 0; other < EUROPEAN_NATION_COUNT; other++) {
         uint16_t record = (uint16_t)(nation_record(nation) + other);
-        if ((CALLF(nation_relation, U16(nation), U16(other)) & 8) &&
-            data_byte((uint16_t)(record + EUROPEAN_NATION_AI_COUNTDOWNS)) == 0 && CALLF(random_between, 0, 3) == 0)
+        if ((c_nation_relation(nation, other) & 8) &&
+            data_byte((uint16_t)(record + EUROPEAN_NATION_AI_COUNTDOWNS)) == 0 && c_random_between(0, 3) == 0)
             set_data_byte((uint16_t)(record + EUROPEAN_NATION_AI_STANCES),
                           (uint8_t)((data_byte((uint16_t)(record + EUROPEAN_NATION_AI_STANCES)) & 0xb7) | 1));
         if (data_byte((uint16_t)(record + EUROPEAN_NATION_AI_COUNTDOWNS)) != 0)
@@ -232,7 +232,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
                     if (turn_shown(nation)) {
                         set_data_word(VIEW_MODE, 0);
                         set_data_word(HEADER_UNIT_INDEX, (uint16_t)unit);
-                        if (CALLF(map_is_inner_tile, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y))) {
+                        if (c_map_is_inner_tile(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y))) {
                             set_data_word(CURSOR_X, unit_byte(unit, UNIT_X));
                             set_data_word(CURSOR_Y, unit_byte(unit, UNIT_Y));
                         }

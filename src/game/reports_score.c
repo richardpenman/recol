@@ -116,7 +116,7 @@ static void report_score_body(void)
         append_space(text);
         append_label(text, LABEL_OF_THE);
         append_space(text);
-        append_table_string(text, CF(nation_original_adjective, nation));
+        append_table_string(text, c_nation_original_adjective(nation));
         append_colon(text);
         append_table_string(text, data_word(U(SEASON_NAMES + 2 * data_word(SEASON))));
         append_space(text);
@@ -164,7 +164,7 @@ static void report_score_body(void)
     }
     if (show) {
         text_clear(text);
-        append_table_string(text, CF(nation_original_adjective, nation));
+        append_table_string(text, c_nation_original_adjective(nation));
         append_space(text);
         append_label(text, LABEL_CITIZENS);
         append_colon(text);
@@ -179,7 +179,7 @@ static void report_score_body(void)
     set_local_word(Y, data_word(SCORE_ICON_Y) + 0x14);
     set_local_word(FATHER_Y, local_word(Y) + tiny_font_height() + 1);
     for (set_local_word(FATHER, 0); local_int(FATHER) < 0x19; local_word_add(FATHER, 1)) {
-        if (!CF(nation_has_founding_father, nation, local_word(FATHER)))
+        if (!c_nation_has_founding_father(nation, local_word(FATHER)))
             continue;
         local_word_add(FATHER_POINTS, 5);
         if (!show)
@@ -196,7 +196,7 @@ static void report_score_body(void)
     }
     /* (drawn even when nothing is shown) */
     text_clear(text);
-    append_table_string(text, CF(nation_original_adjective, nation));
+    append_table_string(text, c_nation_original_adjective(nation));
     append_space(text);
     append_label(text, LABEL_CONTINENTAL_CONGRESS);
     append_colon(text);
@@ -360,7 +360,7 @@ static void report_score_body(void)
         BX = 0xfa;
         call_far_function_popping(fill_rectangle, 6, colour, 7, SURFACE_ARGS(SCREEN_SURFACE));
         colour = U((AX & 0xff00) | data_byte(TEXT_COLOR_DEFAULT));
-        BX = CF(clamp, U(local_int(TOTAL) >> 2), 0, 0xfa);
+        BX = c_clamp(U(local_int(TOTAL) >> 2), 0, 0xfa);
         AX = 0x23;
         DX = 0xba;
         call_far_function_popping(fill_rectangle, 6, colour, 7, SURFACE_ARGS(SCREEN_SURFACE));
@@ -655,7 +655,7 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
             append_label(text, LABEL_FREE);
             append_space(text);
         }
-        append_table_string(text, CF(nation_original_adjective, RW(SS, FIELD(i, HALL_NATION))));
+        append_table_string(text, c_nation_original_adjective(RW(SS, FIELD(i, HALL_NATION))));
         CF(large_text_draw_colored, text, SS, local_word(LEFT), local_word(Y), local_word(COLOUR), shadow_colour());
         local_word_add(Y, large_font_height() + 2);
         set_local_word(INDENT, local_word(LEFT) + 0xf);
@@ -672,7 +672,7 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
         } else {
             append_label(text, LABEL_LEADER);
             CF(text_append_comma, text);
-            append_table_string(text, CF(nation_original_adjective, RW(SS, FIELD(i, HALL_NATION))));
+            append_table_string(text, c_nation_original_adjective(RW(SS, FIELD(i, HALL_NATION))));
             append_space(text);
             append_label(text, LABEL_COLONIES);
         }

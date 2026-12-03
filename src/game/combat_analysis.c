@@ -179,7 +179,7 @@ static void side_lines(Analysis *a, int16_t unit)
     if (low & 0x80) {
         if (a->side == 0)
             set_data_byte(COMBAT_DEFENCE_FLAGS, (uint8_t)(data_byte(COMBAT_DEFENCE_FLAGS) & 0x7f));
-        int16_t terrain = (int16_t)call_far_function(map_terrain_type, 2, (uint16_t)x0, (uint16_t)y0);
+        int16_t terrain = (int16_t)c_map_terrain_type(x0, y0);
         uint16_t bonus = data_byte((uint16_t)(TERRAIN_TYPES + terrain * 16 + TERRAIN_TYPE_DEFENCE));
         if (bonus) {
             if (a->drawing) {

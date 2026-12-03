@@ -137,7 +137,7 @@ LIFTED_FAR(game_save_file) /* int (char *name) */
         for (int i = 0; i < 4; i++)
             if (!far_block(file_write_far_block, stream, data_pointer(SAVED_GRIDS[i].address), SAVED_GRIDS[i].size))
                 goto close;
-        CF(random_reseed, data_word(GAME_RANDOM_SEED));
+        c_random_reseed(data_word(GAME_RANDOM_SEED));
         /* four bytes of the frame that nothing sets (game_load_file skips them) */
         if (!far_block(file_write_far_block, stream, far_pointer(SS, local_address(SPARE)), 4) ||
             !far_block(file_write_far_block, stream, data_pointer(WORLD_RANDOM_SEED), 4) ||
@@ -283,7 +283,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
         if (!events || !background || !effects)
             CF(sound_driver_command, SOUND_NEXT_TRACK);
     }
-    CF(random_reseed, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
         CF0(tory_nation_set_color);
     CF0(nation_colors_reset);

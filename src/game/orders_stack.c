@@ -7,7 +7,7 @@
 /* Whether D does nothing: outside the cheat mode, the cursor's tile is another nation's. */
 static int disband_refused(void)
 {
-    int16_t nation = (int8_t)CALLF(map_occupant_nation, data_word(CURSOR_X), data_word(CURSOR_Y));
+    int16_t nation = (int8_t)c_map_occupant_nation(data_word(CURSOR_X), data_word(CURSOR_Y));
     return !cheat_mode() && nation != S16(data_word(VIEWING_NATION));
 }
 

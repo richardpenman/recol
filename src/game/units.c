@@ -56,7 +56,7 @@ LIFTED_FAR(unit_stack_at) /* int (int x in AX, int y in DX): the first unit on t
         /* the map says there are units, but none is there: "UNITFLAG" in GAME.TXT */
         call_far_function(message_set_number, 3, 0, (uint16_t)x, x < 0 ? 0xffff : 0);
         call_far_function(message_set_number, 3, 1, (uint16_t)y, y < 0 ? 0xffff : 0);
-        uint16_t name = call_far_function(nation_adjective, 1, (uint16_t)unit_nation_at(x, y));
+        uint16_t name = c_nation_adjective(unit_nation_at(x, y));
         call_far_function(message_set_table_string, 2, 0, name);
         AX = 0x1ea;     /* "UNITFLAG" */
         DX = 0;
@@ -73,7 +73,7 @@ LIFTED_FAR(unit_movement_points) /* char (int unit) */
     uint8_t type = data_byte((uint16_t)(record + UNIT_TYPE));
     uint8_t moves = data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_MOVES));
     uint16_t nation = data_byte((uint16_t)(record + UNIT_NATION)) & 0x0f;
-    if (call_far_function(nation_has_founding_father, 2, nation, FERDINAND_MAGELLAN) && type >= CARAVEL &&
+    if (c_nation_has_founding_father(nation, FERDINAND_MAGELLAN) && type >= CARAVEL &&
         type <= MAN_O_WAR)
         moves = (uint8_t)(moves + 3);
     return_byte(moves);
@@ -109,7 +109,7 @@ LIFTED_FAR(unit_take_off_tile) /* void (int unit in AX) */
     }
     uint8_t x = data_byte((uint16_t)(record + UNIT_X)), y = data_byte((uint16_t)(record + UNIT_Y));
     if (!linked && is_inner_tile(x, y))
-        call_far_function(map_set_flags, 4, x, y, 1, 0);    /* no more units there */
+        c_map_set_flags(x, y, 1, 0);    /* no more units there */
     set_data_byte((uint16_t)(record + UNIT_X), 0xff);
     set_data_byte((uint16_t)(record + UNIT_Y), 0xff);
     return_nothing();
@@ -173,10 +173,10 @@ LIFTED_FAR(unit_put_on_tile) /* void (int unit in AX, int x in DX, int y in BX) 
     }
     if (!is_inner_tile(x, y))
         return;
-    call_far_function(map_set_flags, 4, (uint16_t)x, (uint16_t)y, 1, 1);
+    c_map_set_flags(x, y, 1, 1);
     int nation = data_byte((uint16_t)(record + UNIT_NATION)) & 0x0f;
     if (nation < EUROPEAN_NATION_COUNT || !has_rumour(x, y))
-        call_far_function(map_set_occupant_nation, 3, (uint16_t)x, (uint16_t)y, (uint16_t)nation);
+        c_map_set_occupant_nation(x, y, nation);
 }
 
 static int16_t next_on_tile(int16_t unit)
@@ -220,7 +220,7 @@ LIFTED_FAR(unit_reveal_surroundings) /* void (int unit in AX) */
     if (type == GALLEON || type == PRIVATEER || type == FRIGATE)
         radius = 2;
     int nation = data_byte((uint16_t)(record + UNIT_NATION)) & 0x0f;
-    if (call_far_function(nation_has_founding_father, 2, nation, HERNANDO_DE_SOTO) &&
+    if (c_nation_has_founding_father(nation, HERNANDO_DE_SOTO) &&
         (type < CARAVEL || type > MAN_O_WAR))
         radius = 2;
     if (type == SCOUT)
@@ -592,8 +592,7 @@ LIFTED_FAR(unit_stack_mark_seen_by_neighbours) /* void (int unit) */
     int16_t unit = (int16_t)arg_far(0);
     uint16_t record = unit_record(unit);
     for (uint16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++)
-        if (call_far_function(map_nation_adjacent, 3, data_byte((uint16_t)(record + UNIT_X)),
-                              data_byte((uint16_t)(record + UNIT_Y)), nation))
+        if (c_map_nation_adjacent(data_byte((uint16_t)(record + UNIT_X)), data_byte((uint16_t)(record + UNIT_Y)), nation))
             call_far_function(unit_stack_set_seen_by, 2, (uint16_t)unit, nation);
     return_nothing();
 }
@@ -805,7 +804,7 @@ LIFTED_FAR(unit_set_nation) /* void (int unit, int nation) */
 LIFTED_FAR(unit_land_region) /* int (int unit) */
 {
     int16_t unit = (int16_t)arg_far(0);
-    AX = call_far_function(map_land_region, 2, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
+    AX = c_map_land_region(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
 }
 
 /* Deletes the units on the unit's tile. */
@@ -921,7 +920,7 @@ LIFTED_FAR(ship_lift_with_passengers) /* int (int ship) */
         if (unit_byte(ship, UNIT_ORDERS) == ORDERS_TRADE_ROUTE) {
             has_room = 0;
             int16_t x = unit_byte(ship, UNIT_X), y = unit_byte(ship, UNIT_Y);
-            if (!in_europe(ship) && (int16_t)call_far_function(map_settlement_nation, 2, (uint16_t)x, (uint16_t)y) < 0) {
+            if (!in_europe(ship) && (int16_t)c_map_settlement_nation(x, y) < 0) {
                 move_unit_to(ship, ASIDE_SEARCHING, ASIDE_SEARCHING);
                 int16_t other = stack_at(x, y);
                 int16_t left = (int16_t)call_far_function(unit_stack_lift_ships, 1, (uint16_t)other);
@@ -945,7 +944,7 @@ LIFTED_FAR(ship_lift_with_passengers) /* int (int ship) */
             check_water = 0;
             boards = !in_europe(unit);
         }
-        if (check_water && call_far_function(map_is_water, 2, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)))
+        if (check_water && c_map_is_water(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)))
             boards = 1;
         int16_t size = unit_type_byte(unit_type_of(unit), UNIT_TYPE_TRANSPORT_SIZE);
         if (size <= room && boards) {
@@ -990,7 +989,7 @@ LIFTED_FAR(unit_wants_orders) /* int (int unit in AX) */
     int wants = 0;
     if (unit >= 0 && unit < (int16_t)data_word(UNIT_COUNT)) {
         uint8_t orders = unit_byte(unit, UNIT_ORDERS);
-        int placed = call_far_function(map_is_inner_tile, 2, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)) ||
+        int placed = c_map_is_inner_tile(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)) ||
                      (orders == ORDERS_TRADE_ROUTE && in_europe(unit));
         if (placed && unit_nation_of(unit) == data_byte(PLAYING_NATION) && orders != ORDERS_SENTRY &&
             orders != ORDERS_FORTIFIED && not_damaged(unit))
@@ -1031,8 +1030,7 @@ LIFTED_FAR(unit_find_nearest_of_nation) /* int (int nation, int except, int x, i
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
         if (unit_nation_of(unit) != (uint8_t)arg_far(0) || (int16_t)arg_far(1) == unit)
             continue;
-        int16_t d = (int16_t)call_far_function(map_distance, 2, (uint16_t)(arg_far(2) - unit_byte(unit, UNIT_X)),
-                                               (uint16_t)(arg_far(3) - unit_byte(unit, UNIT_Y)));
+        int16_t d = (int16_t)c_map_distance((uint16_t)(arg_far(2) - unit_byte(unit, UNIT_X)), (uint16_t)(arg_far(3) - unit_byte(unit, UNIT_Y)));
         if (d <= distance) {
             nearest = unit;
             distance = d;
@@ -1051,9 +1049,7 @@ LIFTED_FAR(map_find_adjacent_foreign_unit) /* int (int x, int y, int nation) */
     set_data_word(ADJACENT_FOREIGN_NATION, 0xffff);
     for (int direction = 0; direction < DIRECTION_COUNT && (int16_t)data_word(ADJACENT_FOREIGN_NATION) < 0;
          direction++) {
-        int16_t nation = (int16_t)call_far_function(
-            map_unit_nation, 2, (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DX + direction)) + arg_far(0)),
-            (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DY + direction)) + arg_far(1)));
+        int16_t nation = (int16_t)c_map_unit_nation((uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DX + direction)) + arg_far(0)), (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DY + direction)) + arg_far(1)));
         if (nation >= 0 && (int16_t)arg_far(2) != nation)
             set_data_word(ADJACENT_FOREIGN_NATION, (uint16_t)nation);
     }
@@ -1065,16 +1061,16 @@ LIFTED_FAR(map_find_adjacent_foreign_unit) /* int (int x, int y, int nation) */
 LIFTED_FAR(map_find_adjacent_foreign_occupant) /* int (int x, int y, int nation) */
 {
     set_data_word(ADJACENT_FOREIGN_NATION, 0xffff);
-    uint16_t water = call_far_function(map_is_water, 2, arg_far(0), arg_far(1));
+    uint16_t water = c_map_is_water(arg_far(0), arg_far(1));
     for (int direction = 0; direction < DIRECTION_COUNT && (int16_t)data_word(ADJACENT_FOREIGN_NATION) < 0;
          direction++) {
         uint16_t x = (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DX + direction)) + arg_far(0));
         uint16_t y = (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DY + direction)) + arg_far(1));
-        int16_t nation = (int16_t)call_far_function(map_unit_nation, 2, x, y);
-        if (nation >= 0 && nation != (int16_t)arg_far(2) && call_far_function(map_is_water, 2, x, y) == water)
+        int16_t nation = (int16_t)c_map_unit_nation(x, y);
+        if (nation >= 0 && nation != (int16_t)arg_far(2) && c_map_is_water(x, y) == water)
             set_data_word(ADJACENT_FOREIGN_NATION, (uint16_t)nation);
-        nation = (int16_t)call_far_function(map_settlement_nation, 2, x, y);
-        if (nation >= 0 && nation != (int16_t)arg_far(2) && call_far_function(map_is_water, 2, x, y) == water)
+        nation = (int16_t)c_map_settlement_nation(x, y);
+        if (nation >= 0 && nation != (int16_t)arg_far(2) && c_map_is_water(x, y) == water)
             set_data_word(ADJACENT_FOREIGN_NATION, (uint16_t)nation);
     }
     AX = (int16_t)data_word(ADJACENT_FOREIGN_NATION) >= 0;
@@ -1085,7 +1081,7 @@ LIFTED_FAR(map_find_adjacent_foreign_occupant) /* int (int x, int y, int nation)
 LIFTED_FAR(map_open_tile_near_foreigners) /* int (int x, int y, int nation) */
 {
     int16_t found = 0;
-    if ((int16_t)call_far_function(map_settlement_nation, 2, arg_far(0), arg_far(1)) < 0)
+    if ((int16_t)c_map_settlement_nation(arg_far(0), arg_far(1)) < 0)
         found = (int16_t)call_far_function(map_find_adjacent_foreign_occupant, 3, arg_far(0), arg_far(1), arg_far(2));
     AX = (uint16_t)found;
 }
@@ -1096,17 +1092,17 @@ LIFTED_FAR(map_open_tile_near_foreigners) /* int (int x, int y, int nation) */
  * ADJACENT_FOREIGN_NATION. */
 LIFTED_FAR(map_find_adjacent_foreign_nation) /* int (int x, int y, int nation) */
 {
-    int16_t water = (int16_t)call_far_function(map_is_water, 2, arg_far(0), arg_far(1));
-    int on_settlement = (int16_t)call_far_function(map_settlement_nation, 2, arg_far(0), arg_far(1)) >= 0;
+    int16_t water = (int16_t)c_map_is_water(arg_far(0), arg_far(1));
+    int on_settlement = (int16_t)c_map_settlement_nation(arg_far(0), arg_far(1)) >= 0;
     set_data_word(ADJACENT_FOREIGN_NATION, 0xffff);
     for (int direction = 0; direction < DIRECTION_COUNT && (int16_t)data_word(ADJACENT_FOREIGN_NATION) < 0;
          direction++) {
         uint16_t x = (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DX + direction)) + arg_far(0));
         uint16_t y = (uint16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DY + direction)) + arg_far(1));
-        int16_t neighbour_water = on_settlement ? water : (int16_t)call_far_function(map_is_water, 2, x, y);
-        int16_t nation = (int16_t)call_far_function(map_settlement_nation, 2, x, y);
+        int16_t neighbour_water = on_settlement ? water : (int16_t)c_map_is_water(x, y);
+        int16_t nation = (int16_t)c_map_settlement_nation(x, y);
         if (nation < 0)
-            nation = (int16_t)call_far_function(map_unit_nation, 2, x, y);
+            nation = (int16_t)c_map_unit_nation(x, y);
         else
             water = neighbour_water;
         if (nation >= 0 && (int16_t)arg_far(2) != nation && neighbour_water == water)

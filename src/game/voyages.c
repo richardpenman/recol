@@ -12,16 +12,16 @@ LIFTED_FAR(voyage_leg_turns) /* int (int unit, int x, int y) */
 {
     int16_t unit = (int16_t)arg_far(0), x = (int16_t)arg_far(1);
     frame_enter_saving(8, 0);
-    CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
-    int16_t roll = (int16_t)CALLF(random_between, 1, 100);
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
+    int16_t roll = (int16_t)c_random_between(1, 100);
     int16_t nation = S16(unit_nation_of(unit));
     int16_t turns = 1;
     if (roll >= 90 && data_byte((uint16_t)(NATION_SHIP_COUNT + nation)) >= 3 &&
-        !CALLF(nation_has_founding_father, U16(nation), FATHER_FERDINAND_MAGELLAN))
+        !c_nation_has_founding_father(nation, FATHER_FERDINAND_MAGELLAN))
         turns = 2;
     if (x <= 2) {
-        CALLF(random_between, 0, 1);
-        CALLF(nation_has_founding_father, U16(nation), FATHER_FERDINAND_MAGELLAN);
+        c_random_between(0, 1);
+        c_nation_has_founding_father(nation, FATHER_FERDINAND_MAGELLAN);
     }
     frame_leave();
     result_word(U16(turns));
@@ -70,8 +70,8 @@ static void head_for_sea_lane_body(void)
     /* (the map_unit_nation calls as the original's: once, compared with -1 then the nation) */
 #define LOOK(at_x, at_y)                                                                     \
     do {                                                                                     \
-        if ((int16_t)CALLF(map_terrain_type, U16(at_x), U16(at_y)) == TERRAIN_SEA_LANE) {    \
-            int16_t other = (int16_t)CALLF(map_unit_nation, U16(at_x), U16(at_y));           \
+        if ((int16_t)c_map_terrain_type(at_x, at_y) == TERRAIN_SEA_LANE) {    \
+            int16_t other = (int16_t)c_map_unit_nation(at_x, at_y);           \
             if (other < 0 || other == nation) {                                              \
                 found = 1;                                                                   \
                 goal_x = (at_x);                                                             \
@@ -160,8 +160,8 @@ LIFTED_FAR(map_is_free_sea_lane) /* int (int unit, int x, int y) */
     int16_t unit = (int16_t)arg_far(0), x = (int16_t)arg_far(1), y = (int16_t)arg_far(2);
     frame_enter_saving(4, 0);
     int free = 0;
-    if (CALLF(map_is_inner_tile, U16(x), U16(y)) && (int16_t)CALLF(map_terrain_type, U16(x), U16(y)) == TERRAIN_SEA_LANE) {
-        int16_t other = (int16_t)CALLF(map_unit_nation, U16(x), U16(y));
+    if (c_map_is_inner_tile(x, y) && (int16_t)c_map_terrain_type(x, y) == TERRAIN_SEA_LANE) {
+        int16_t other = (int16_t)c_map_unit_nation(x, y);
         free = other < 0 || other == S16(unit_nation_of(unit));
     }
     frame_leave();
@@ -265,7 +265,7 @@ static void cash_treasure(int16_t unit)
     CALLF(message_set_number, 1, U16(tax_rate), U16((uint32_t)tax_rate >> 16));
     uint32_t net = (uint16_t)(gold - (uint16_t)tax);
     CALLF(message_set_number, 2, U16(net), 0);
-    CALLF(message_set_table_string, 0, CALLF(nation_adjective, U16(unit_nation_of(unit))));
+    CALLF(message_set_table_string, 0, c_nation_adjective(unit_nation_of(unit)));
     CALLF(message_set_table_string, 1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * unit_nation_of(unit))));
     uint16_t record = nation_record(playing);
     set_data_long((uint16_t)(record + EUROPEAN_NATION_GOLD),

@@ -228,7 +228,7 @@ static void add_founding_father_body(void)
     }
     if (is_human_european(nation) && father >= 0) {
         set_table_string(0, father_name(father));
-        set_table_string(1, CALLF(nation_adjective, U16(nation)));
+        set_table_string(1, c_nation_adjective(nation));
         CALLF(music_change_mood, 3);
         show_game_message(FREEDOM_SECTION);
         CALLF(continental_congress_show, U16(nation), U16(father));
@@ -362,7 +362,7 @@ static void choose_next_father_body(void)
         for (set_local_word(FATHER, 0); local_int(FATHER) < FOUNDING_FATHER_COUNT; local_word_add(FATHER, 1))
             if (!has_father(nation, local_int(FATHER)) && father_category(local_int(FATHER)) == (uint8_t)local_word(CATEGORY))
                 local_word_add(TOTAL, father_weight(local_int(FATHER), local_int(ERA)));
-        set_local_word(ROLL, CALLF(random_between, 1, local_word(TOTAL)));
+        set_local_word(ROLL, c_random_between(1, local_word(TOTAL)));
         set_local_word(CANDIDATE, -1);
         for (set_local_word(FATHER, 0); local_int(CANDIDATE) < 0; local_word_add(FATHER, 1)) {
             if (local_int(FATHER) >= FOUNDING_FATHER_COUNT)

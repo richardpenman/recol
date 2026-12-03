@@ -180,7 +180,7 @@ LIFTED_FAR_UNCHECKED(colony_find_by_name) /* void (void) */
                 continue;
             uint16_t record = data_word(SELECTED_COLONY_RECORD);
             if (S16(data_word(VIEWING_NATION)) >= 4 ||
-                ((uint8_t)CALLF(map_visibility, data_byte(record), data_byte((uint16_t)(record + 1))) &
+                ((uint8_t)c_map_visibility(data_byte(record), data_byte((uint16_t)(record + 1))) &
                  (0x10 << data_byte(VIEWING_NATION))) ||
                 data_word(REVEAL_MAP))
                 found = colony;
@@ -270,7 +270,7 @@ LIFTED_FAR_UNCHECKED(debug_show_colony_sites) /* void (void) */
     frame_enter_saving(4, 0);
     for (int16_t x = S16(data_word(VIEW_LEFT)); x <= S16(data_word(VIEW_RIGHT)); x++)
         for (int16_t y = S16(data_word(VIEW_TOP)); y <= S16(data_word(VIEW_BOTTOM)); y++)
-            CALLF(map_tile_draw_number, U16(x), U16(y), CALLF(map_visibility, U16(x), U16(y)) & 0x0f, 0x0f);
+            CALLF(map_tile_draw_number, U16(x), U16(y), c_map_visibility(x, y) & 0x0f, 0x0f);
     CALLF0(wait_for_key_or_click);
     CALLF(map_view_redraw, 1);
     frame_leave();

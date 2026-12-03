@@ -18,7 +18,7 @@
 static uint16_t goal_record(int16_t nation, int16_t index) { return (uint16_t)(AI_GOALS + (nation * 64 + index) * 4); }
 static uint16_t region_bit(int16_t region) { return (uint16_t)(1u << (region & 0x1f)); }
 static void or_unit_status(int16_t unit, uint8_t bits) { set_unit_byte(unit, UNIT_STATUS, unit_byte(unit, UNIT_STATUS) | bits); }
-static int is_lake(int16_t x, int16_t y) { return (uint8_t)CALLF(map_region, U16(x), U16(y)) == 1; }
+static int is_lake(int16_t x, int16_t y) { return (uint8_t)c_map_region(x, y) == 1; }
 
 static void colony_stack_goal(int16_t nation, int16_t peace);
 
@@ -60,7 +60,7 @@ static void own_colony(int16_t nation)
     SET(0x42, 0);
     SET(0x1de, 0);
     SET(0x46, CALLF0(selected_colony_storage_capacity));
-    SET(0x12, CALLF(map_land_region, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
+    SET(0x12, c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
     SET(0x14, stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
     int32_t worth = 0;
     for (int16_t unit = L(0x14); SET(0x152, unit), unit >= 0; unit = next_unit_on_tile(L(0x152))) {
@@ -161,14 +161,14 @@ static int foreign_colony_goals(int16_t nation)
         for (SET(8, -3); L(8) <= 3; INC(8)) {
             SET(0x38, selected_colony_byte(COLONY_Y) + L(8));
             SET(0x34, selected_colony_byte(COLONY_X) + L(4));
-            if (!CALLF(map_is_water, U16(L(0x34)), U16(L(0x38))) || !is_lake(L(0x34), L(0x38)))
+            if (!c_map_is_water(L(0x34), L(0x38)) || !is_lake(L(0x34), L(0x38)))
                 continue;
             SET(2, 0);
             for (SET(0x2e, 0); L(0x2e) < 8; INC(0x2e)) {
                 SET(0x4a, direction_dy(L(0x2e)) + L(0x38));
                 SET(0x32, direction_dx(L(0x2e)) + L(0x34));
-                if (!CALLF(map_is_water, U16(L(0x32)), U16(L(0x4a))) &&
-                    (int16_t)CALLF(map_land_region, U16(L(0x32)), U16(L(0x4a))) == region)
+                if (!c_map_is_water(L(0x32), L(0x4a)) &&
+                    (int16_t)c_map_land_region(L(0x32), L(0x4a)) == region)
                     INC(2);
             }
             if (L(2) == 0)
@@ -181,7 +181,7 @@ static int foreign_colony_goals(int16_t nation)
                 SET(0x2a, L(0x38));
             }
         }
-    if (L(0x158) <= 0 || (int16_t)CALLF(map_unit_nation, U16(L(0x22)), U16(L(0x2a))) >= 0)
+    if (L(0x158) <= 0 || (int16_t)c_map_unit_nation(L(0x22), L(0x2a)) >= 0)
         return 0;
     if (L(0x2c))
         set_data_word(AI_REGIONS_TO_TAKE, data_word(AI_REGIONS_TO_TAKE) | region_bit(region));
@@ -206,7 +206,7 @@ static int foreign_colony_goals(int16_t nation)
         colonies = (int16_t)(colonies + region_byte(REGION_COLONY_COUNTS, other, region));
     if ((int16_t)(colonies << 4) > (int16_t)data_word((uint16_t)(REGION_TILE_COUNTS + region * 2)))
         SET(0xc, L(0xc) - 1);
-    if ((CALLF(nation_relation, U16(nation), selected_colony_byte(COLONY_NATION)) & 0x60) == 0x20)
+    if ((c_nation_relation(nation, selected_colony_byte(COLONY_NATION)) & 0x60) == 0x20)
         INC(0xc);
     if ((int16_t)data_word(TURN) < 150)
         SET(0xc, L(0xc) << 1);
@@ -237,15 +237,15 @@ static void blockade_goal(int16_t nation)
                 continue;
             SET(0x38, selected_colony_byte(COLONY_Y) + L(8));
             SET(0x34, selected_colony_byte(COLONY_X) + L(4));
-            if (!CALLF(map_is_inner_tile, U16(L(0x34)), U16(L(0x38))) ||
-                !CALLF(map_is_water, U16(L(0x34)), U16(L(0x38))) || !is_lake(L(0x34), L(0x38)))
+            if (!c_map_is_inner_tile(L(0x34), L(0x38)) ||
+                !c_map_is_water(L(0x34), L(0x38)) || !is_lake(L(0x34), L(0x38)))
                 continue;
             SET(0xc, 0);
             for (SET(0x24, 0); L(0x24) < 8; INC(0x24)) {
                 SET(0x4a, direction_dy(L(0x24)) + L(0x38));
                 SET(0x32, direction_dx(L(0x24)) + L(0x34));
-                if (!CALLF(map_is_inner_tile, U16(L(0x32)), U16(L(0x4a))) ||
-                    !CALLF(map_is_water, U16(L(0x32)), U16(L(0x4a))) || !is_lake(L(0x32), L(0x4a)))
+                if (!c_map_is_inner_tile(L(0x32), L(0x4a)) ||
+                    !c_map_is_water(L(0x32), L(0x4a)) || !is_lake(L(0x32), L(0x4a)))
                     continue;
                 SET(0x1e2, L(0x32) - selected_colony_byte(COLONY_X));
                 if (abs16(L(0x1e2)) > 1)
@@ -273,19 +273,19 @@ static int colony_seen(int16_t nation, int16_t limit)
 {
     if ((int16_t)(data_byte(DIFFICULTY) * data_word(TURN)) > limit || nation >= EUROPEAN_NATION_COUNT)
         return 1;
-    uint16_t seen = (uint8_t)CALLF(map_visibility, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
+    uint16_t seen = (uint8_t)c_map_visibility(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
     return ((0x10u << (nation & 0xff)) & seen) != 0;
 }
 
 static void colony_goals(int16_t nation)
 {
     SET(0x1e2, (AX & 0xff00) | (nation & 0xff));
-    SET(0x12, CALLF(map_land_region, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
+    SET(0x12, c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
     int16_t peace;
     if (!colony_seen(nation, 180) && selected_colony_byte(COLONY_NATION) < EUROPEAN_NATION_COUNT &&
         is_human_player(selected_colony_byte(COLONY_NATION)))
         goto unseen;
-    peace = (CALLF(nation_relation, U16(nation), selected_colony_byte(COLONY_NATION)) & 0x48) == 0x40;
+    peace = (c_nation_relation(nation, selected_colony_byte(COLONY_NATION)) & 0x48) == 0x40;
     SET(0x150, peace);
     colony_stack_goal(nation, peace);
     if (L(0x150) != 0)
@@ -331,7 +331,7 @@ static void mark_units(int16_t nation)
             uint8_t seen = unit_byte(unit, UNIT_NATION);
             if (!((0x10u << (nation & 0xff)) & seen))
                 continue;
-            if ((CALLF(nation_relation, U16(nation), U16(seen & 0x0f)) & 0x60) != 0x20 && unit_type_of(unit) != PRIVATEER)
+            if ((c_nation_relation(nation, seen & 0x0f) & 0x60) != 0x20 && unit_type_of(unit) != PRIVATEER)
                 continue;
             CALLF(ai_goal_add, U16(nation), unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), AI_GOAL_KIND_SHIP, 3);
             continue;
@@ -389,7 +389,7 @@ static void mark_units(int16_t nation)
                 SET(0xa, 1);
             }
         }
-        if (!CALLF(map_is_inner_tile, U16(L(0x34)), U16(L(0x38)))) {
+        if (!c_map_is_inner_tile(L(0x34), L(0x38))) {
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_SENTRY);
             continue;
         }
@@ -401,7 +401,7 @@ static void mark_units(int16_t nation)
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
         if ((int16_t)CALLF(ai_find_adjacent_enemy, U16(L(0x34)), U16(L(0x38)), U16(nation), 1) >= 0)
             set_unit_byte(unit, UNIT_ORDERS, 10);
-        if (CALLF(map_is_water, U16(L(0x34)), U16(L(0x38))) && !is_ship_type(unit_type_of(unit)))
+        if (c_map_is_water(L(0x34), L(0x38)) && !is_ship_type(unit_type_of(unit)))
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_SENTRY);
     }
 }
@@ -413,14 +413,14 @@ static void village_goals(int16_t nation)
     for (SET(0x3c, 0); L(0x3c) < (int16_t)data_word(VILLAGE_COUNT); INC(0x3c)) {
         CALLF(village_select, U16(L(0x3c)));
         uint16_t village = data_word(SELECTED_VILLAGE_RECORD);
-        SET(0x12, CALLF(map_land_region, data_byte(village), data_byte((uint16_t)(village + 1))));
+        SET(0x12, c_map_land_region(data_byte(village), data_byte((uint16_t)(village + 1))));
         int16_t region = L(0x12);
-        SET(0x1dc, CALLF(tribe_alarm, data_word(SELECTED_TRIBE), U16(nation)));
+        SET(0x1dc, c_tribe_alarm(data_word(SELECTED_TRIBE), nation));
         village = data_word(SELECTED_VILLAGE_RECORD);
         uint16_t count = WORDS_14C(data_word(SELECTED_TRIBE) * 16 + region);
         WW(SS, count, (uint16_t)(RW(SS, count) + data_byte((uint16_t)(village + VILLAGE_POPULATION))));
         if (region_byte(REGION_COLONY_COUNTS, nation, region) + region_byte(REGION_UNIT_COUNTS, nation, region) != 0 &&
-            (L(0x1dc) >= 75 || (CALLF(nation_relation, U16(nation), data_word(SELECTED_TRIBE_NATION)) & 2))) {
+            (L(0x1dc) >= 75 || (c_nation_relation(nation, data_word(SELECTED_TRIBE_NATION)) & 2))) {
             village = data_word(SELECTED_VILLAGE_RECORD);
             CALLF(ai_goal_add, U16(nation), data_byte(village), data_byte((uint16_t)(village + 1)), AI_GOAL_KIND_ATTACK,
                   (int8_t)data_byte((uint16_t)(village + 5)) < 0 ? 2 : 4);
@@ -435,14 +435,14 @@ static void village_goals(int16_t nation)
             village = data_word(SELECTED_VILLAGE_RECORD);
             SET(0x38, direction_dy(L(0x24)) + data_byte((uint16_t)(village + 1)));
             SET(0x34, direction_dx(L(0x24)) + data_byte(village));
-            if (!CALLF(map_is_water, U16(L(0x34)), U16(L(0x38))) || !is_lake(L(0x34), L(0x38)))
+            if (!c_map_is_water(L(0x34), L(0x38)) || !is_lake(L(0x34), L(0x38)))
                 continue;
             SET(0xc, 0);
             for (SET(0x2e, 0); L(0x2e) < 8; INC(0x2e)) {
                 SET(0x4a, direction_dy(L(0x2e)) + L(0x38));
                 SET(0x32, direction_dx(L(0x2e)) + L(0x34));
-                if (!CALLF(map_is_water, U16(L(0x32)), U16(L(0x4a))) &&
-                    (int16_t)CALLF(map_land_region, U16(L(0x32)), U16(L(0x4a))) == L(0x12))
+                if (!c_map_is_water(L(0x32), L(0x4a)) &&
+                    (int16_t)c_map_land_region(L(0x32), L(0x4a)) == L(0x12))
                     INC(0xc);
             }
             if (L(0xc) > L(0x158)) {
@@ -478,8 +478,8 @@ static void rate_regions(int16_t nation)
                 continue;
             if (colonies == 0 && region_byte(REGION_UNIT_COUNTS, other, region) == 0)
                 continue;
-            if ((CALLF(nation_relation, U16(nation), U16(other)) & 0x60) != 0x20 &&
-                (CALLF(nation_relation, U16(nation), U16(L(0x48))) & 0x48) == 0x40)
+            if ((c_nation_relation(nation, other) & 0x60) != 0x20 &&
+                (c_nation_relation(nation, L(0x48)) & 0x48) == 0x40)
                 continue;
             if (region_byte(NATION_REGION_STRENGTH, nation, region) > region_byte(NATION_REGION_STRENGTH, L(0x48), region) ||
                 region_byte(REGION_COLONY_COUNTS, nation, region) == 0)
@@ -494,8 +494,8 @@ static void rate_regions(int16_t nation)
             SET(0x154, L(0x154) + (int16_t)(villagers << 1));
             if (data_byte((uint16_t)(NATION_REGION_STRENGTH + 4 * 16 + index)) == 0 && villagers == 0)
                 continue;
-            if ((int16_t)CALLF(tribe_alarm, data_word(SELECTED_TRIBE), U16(nation)) < 75 &&
-                !(CALLF(nation_relation, U16(nation), U16(L(0x48))) & 2))
+            if ((int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), nation) < 75 &&
+                !(c_nation_relation(nation, L(0x48)) & 2))
                 continue;
             uint8_t theirs = data_byte((uint16_t)(NATION_REGION_STRENGTH + 4 * 16 + data_word(SELECTED_TRIBE) * 16 + region));
             if (region_byte(NATION_REGION_STRENGTH, nation, region) > theirs || region_byte(REGION_COLONY_COUNTS, nation, region) == 0)
@@ -517,7 +517,7 @@ static void rate_regions(int16_t nation)
             CALLF(colony_select, U16(L(0x14)));
             if (selected_colony_byte(COLONY_NATION) == (uint8_t)nation)
                 continue;
-            if ((int16_t)CALLF(map_land_region, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)) != L(0x3c))
+            if ((int16_t)c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)) != L(0x3c))
                 continue;
             int16_t size = (int8_t)selected_colony_byte(COLONY_POPULATION);
             uint16_t threat = (uint16_t)(AI_REGION_THREATS + L(0x3c));
@@ -555,7 +555,7 @@ static void assign_goals(int16_t nation)
         SET(0x4c, -1);
         SET(0x34, unit_byte(unit, UNIT_X));
         SET(0x38, unit_byte(unit, UNIT_Y));
-        SET(0x12, CALLF(map_land_region, U16(L(0x34)), U16(L(0x38))));
+        SET(0x12, c_map_land_region(L(0x34), L(0x38)));
         int16_t region = L(0x12);
         if (unit_type_of(unit) == SOLDIER || unit_type_of(unit) == DRAGOON) {
             uint8_t units = region_byte(REGION_UNIT_COUNTS, nation, region);
@@ -572,20 +572,20 @@ static void assign_goals(int16_t nation)
             if (!((1u << (kind & 0x1f)) & unit_type_byte(type, UNIT_TYPE_AI_ROLES)))
                 continue;
             int16_t gx = (int8_t)data_byte((uint16_t)(record + AI_GOAL_X)), gy = (int8_t)data_byte((uint16_t)(record + AI_GOAL_Y));
-            if ((int16_t)CALLF(map_land_region, U16(gx), U16(gy)) != L(0x12) && !is_ship_type(unit_type_of(unit)))
+            if ((int16_t)c_map_land_region(gx, gy) != L(0x12) && !is_ship_type(unit_type_of(unit)))
                 continue;
             if (kind == AI_GOAL_KIND_SETTLE && !(unit_byte(unit, UNIT_STATUS) & 4))
                 continue;
             if (kind == AI_GOAL_KIND_CAPTURE && !(unit_byte(unit, UNIT_STATUS) & 8))
                 continue;
-            int16_t distance = (int16_t)CALLF(map_distance_between, U16(L(0x34)), U16(L(0x38)), U16(gx), U16(gy));
+            int16_t distance = (int16_t)c_map_distance_between(L(0x34), L(0x38), gx, gy);
             int16_t priority = (int8_t)data_byte((uint16_t)(record + AI_GOAL_PRIORITY));
             int16_t sent = (int16_t)RW(SS, WORDS_1D8(L(0x3c)));
             SET(0x10, (int16_t)(sent * distance) / (int16_t)(priority + 1));
             orders = unit_byte(unit, UNIT_ORDERS);
             if ((orders == ORDERS_FORTIFY || orders == ORDERS_FORTIFIED) && !is_ship_type(unit_type_of(unit))) {
                 /* a fortified unit leaves only its post outside a colony, for an important goal */
-                if ((int16_t)CALLF(map_colony_nation, U16(L(0x34)), U16(L(0x38))) >= 0)
+                if ((int16_t)c_map_colony_nation(L(0x34), L(0x38)) >= 0)
                     continue;
                 if (priority <= 2)
                     continue;
@@ -628,7 +628,7 @@ LIFTED_FAR(ai_nation_plan) /* void (int nation) */
     CALLF(crt_memset, AI_REGION_SETTLERS, 0, 16);
     CALLF(crt_memset, AI_REGION_THREATS, 0, 16);
     CALLF(crt_memset, (uint16_t)(BP - 0x14c), 0, 0x100);
-    SET(0x3a, CALLF(clamp, data_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation)) >> 3, 3, 99));
+    SET(0x3a, c_clamp(data_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation)) >> 3, 3, 99));
     for (SET(0x3c, 0); L(0x3c) < 64; INC(0x3c))
         WW(SS, WORDS_1D8(L(0x3c)), (uint16_t)L(0x3a));
     mark_units(nation);

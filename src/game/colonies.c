@@ -54,7 +54,7 @@ LIFTED_FAR(colony_at) /* int (int x, int y) */
 {
     int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
     int16_t found = -1;
-    if (is_inner_tile(x, y) && (int16_t)call_far_function(map_colony_nation, 2, (uint16_t)x, (uint16_t)y) >= 0) {
+    if (is_inner_tile(x, y) && (int16_t)c_map_colony_nation(x, y) >= 0) {
         for (int16_t colony = 0; found < 0 && colony < (int16_t)data_word(COLONY_COUNT); colony++) {
             uint16_t record = colony_record(colony);
             if (data_byte((uint16_t)(record + COLONY_X)) == (uint8_t)x &&
@@ -110,7 +110,7 @@ LIFTED_FAR(selected_colony_liberty_percent) /* int (void) */
     int32_t denominator = data_long((uint16_t)(record + COLONY_LIBERTY_DENOMINATOR));
     int16_t percent = denominator > 0 ? (int16_t)((int32_t)((uint32_t)numerator * 100u) / denominator) : 0;
     int nation = data_byte((uint16_t)(record + COLONY_NATION));
-    if (call_far_function(nation_has_founding_father, 2, nation, SIMON_BOLIVAR) && nation < EUROPEAN_NATION_COUNT &&
+    if (c_nation_has_founding_father(nation, SIMON_BOLIVAR) && nation < EUROPEAN_NATION_COUNT &&
         data_byte((uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_CONTROL)) == 0)
         percent = (int16_t)(percent + 20);
     AX = (uint16_t)(percent > 100 ? 100 : percent);
@@ -552,7 +552,7 @@ LIFTED_FAR(selected_colony_tile_worked) /* int (int dx_plus_2, int dy_plus_2) */
     }
     int16_t x, y;
     tile_position(&x, &y);
-    AX = call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & 0x10;
+    AX = c_map_flags(x, y) & 0x10;
 }
 
 LIFTED_FAR(selected_colony_set_tile_worked) /* void (int dx_plus_2, int dy_plus_2, int worked) */
@@ -564,7 +564,7 @@ LIFTED_FAR(selected_colony_set_tile_worked) /* void (int dx_plus_2, int dy_plus_
     }
     int16_t x, y;
     tile_position(&x, &y);
-    call_far_function(map_set_flags, 4, (uint16_t)x, (uint16_t)y, 0x10, arg_far(2));
+    c_map_set_flags(x, y, 0x10, arg_far(2));
     return_nothing();
 }
 
@@ -616,11 +616,11 @@ LIFTED_FAR(tile_next_to_water) /* int (int x, int y) */
     for (int direction = 0; direction < DIRECTION_COUNT; direction++) {
         int16_t x = (int16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DX + direction)) + arg_far(0));
         int16_t y = (int16_t)((int8_t)data_byte((uint16_t)(DIRECTION_DY + direction)) + arg_far(1));
-        if (!call_far_function(map_is_inner_tile, 2, (uint16_t)x, (uint16_t)y) ||
-            !call_far_function(map_is_water, 2, (uint16_t)x, (uint16_t)y))
+        if (!c_map_is_inner_tile(x, y) ||
+            !c_map_is_water(x, y))
             continue;
         found = 1;
-        int16_t region = (uint8_t)call_far_function(map_region, 2, (uint16_t)x, (uint16_t)y);
+        int16_t region = (uint8_t)c_map_region(x, y);
         if (region == 0)
             region = 16;
         if (best < 0 || region < best) {
@@ -641,19 +641,18 @@ LIFTED_FAR(colony_find_nearest) /* int (int x, int y, int nation, int region) */
     int coastal = 0;
     if ((int16_t)arg_far(3) == -2) {
         coastal = 1;
-        set_arg_far(3, call_far_function(map_land_region, 2, arg_far(0), arg_far(1)));
+        set_arg_far(3, c_map_land_region(arg_far(0), arg_far(1)));
     }
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
         if ((int16_t)arg_far(2) >= 0 && colony_byte(colony, COLONY_NATION) != (uint8_t)arg_far(2))
             continue;
         if ((int16_t)arg_far(3) >= 0 &&
-            call_far_function(map_land_region, 2, colony_byte(colony, COLONY_X), colony_byte(colony, COLONY_Y)) !=
+            U16(c_map_land_region(colony_byte(colony, COLONY_X), colony_byte(colony, COLONY_Y))) !=
                 arg_far(3))
             continue;
         if (coastal && !(colony_byte(colony, COLONY_FLAGS) & COLONY_FLAG_COASTAL))
             continue;
-        int16_t d = (int16_t)call_far_function(map_distance, 2, (uint16_t)(arg_far(0) - colony_byte(colony, COLONY_X)),
-                                               (uint16_t)(arg_far(1) - colony_byte(colony, COLONY_Y)));
+        int16_t d = (int16_t)c_map_distance((uint16_t)(arg_far(0) - colony_byte(colony, COLONY_X)), (uint16_t)(arg_far(1) - colony_byte(colony, COLONY_Y)));
         if (d <= distance) {
             nearest = colony;
             distance = d;
@@ -669,7 +668,7 @@ LIFTED_FAR(colony_find_nearest) /* int (int x, int y, int nation, int region) */
 LIFTED_FAR(selected_colony_covers_tile) /* int (int x, int y) */
 {
     int covered = 0;
-    if (call_far_function(map_is_inner_tile, 2, arg_far(0), arg_far(1))) {
+    if (c_map_is_inner_tile(arg_far(0), arg_far(1))) {
         uint16_t level = call_far_function(selected_colony_town_hall_level, 0);
         int16_t count = data_byte((uint16_t)(TOWN_HALL_TILE_COUNTS + level));
         uint8_t x = selected_colony_byte(COLONY_X), y = selected_colony_byte(COLONY_Y);
@@ -733,7 +732,7 @@ LIFTED_FAR(selected_colony_tile_in_reach) /* int (int dx_plus_2, int dy_plus_2) 
     int16_t y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + dy);
     int16_t distance_x = abs16(dx), distance_y = abs16(dy);
     uint16_t reach = 0;
-    if (!call_far_function(map_is_inner_tile, 2, (uint16_t)x, (uint16_t)y) ||
+    if (!c_map_is_inner_tile(x, y) ||
         !call_far_function(map_offset_within_radius, 3, (uint16_t)distance_x, (uint16_t)distance_y,
                            call_far_function(selected_colony_town_hall_level, 0))) {
         AX = REACH_OUT_OF_REACH;
@@ -741,12 +740,12 @@ LIFTED_FAR(selected_colony_tile_in_reach) /* int (int dx_plus_2, int dy_plus_2) 
     }
     uint8_t nation = data_byte((uint16_t)(record + COLONY_NATION));
     if (nation < EUROPEAN_NATION_COUNT &&
-        !((0x10 << nation) & (uint8_t)call_far_function(map_visibility, 2, (uint16_t)x, (uint16_t)y))) {
+        !((0x10 << nation) & (uint8_t)c_map_visibility(x, y))) {
         AX = REACH_OUT_OF_REACH;
         return;
     }
-    int16_t occupant = (int16_t)call_far_function(map_unit_nation, 2, (uint16_t)x, (uint16_t)y);
-    if (occupant >= 0 && occupant != nation && !call_far_function(map_is_water, 2, (uint16_t)x, (uint16_t)y) &&
+    int16_t occupant = (int16_t)c_map_unit_nation(x, y);
+    if (occupant >= 0 && occupant != nation && !c_map_is_water(x, y) &&
         occupant < EUROPEAN_NATION_COUNT) {
         for (int16_t unit = stack_at(x, y); unit >= 0; unit = next_unit_on_tile(unit)) {
             uint16_t unit_record = (uint16_t)(UNITS + unit * UNIT_SIZE);
@@ -763,7 +762,7 @@ LIFTED_FAR(selected_colony_tile_in_reach) /* int (int dx_plus_2, int dy_plus_2) 
             }
         }
     }
-    if (call_far_function(map_has_rumour, 2, (uint16_t)x, (uint16_t)y))
+    if (c_map_has_rumour(x, y))
         reach |= REACH_RUMOUR;
     for (int16_t village = 0; village < (int16_t)data_word(VILLAGE_COUNT); village++) {
         uint16_t village_record = (uint16_t)(VILLAGES + village * VILLAGE_SIZE);
@@ -1008,7 +1007,7 @@ LIFTED_FAR(job_equipment_cargoes) /* int (int *cargoes, int specialty) */
 /* Seeds the random numbers for the selected colony: from its position and WORLD_RANDOM_SEED. */
 LIFTED_FAR(selected_colony_seed_random) /* (void) */
 {
-    call_far_function(random_reseed, 1, data_word(RANDOM_RESEED_VALUE));
+    c_random_reseed(data_word(RANDOM_RESEED_VALUE));
     uint16_t record = selected_colony();
     int32_t seed = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) << 8);
     seed += data_byte((uint16_t)(record + COLONY_X));
@@ -1183,7 +1182,7 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
 {
     int16_t dx = (int16_t)arg_far(0), dy = (int16_t)arg_far(1);
     int16_t tile = (int16_t)call_far_function(colony_tile_number, 2, (uint16_t)dx, (uint16_t)dy);
-    uint16_t region = call_far_function(map_land_region, 2, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
+    uint16_t region = c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
     return_nothing();
     if (tile < 0)
         return;
@@ -1193,9 +1192,9 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
     if ((int8_t)colonist < 0 || data_byte(COLONY_TRIAL_PLACEMENT))
         return;
     int16_t y = (int16_t)(selected_colony_byte(COLONY_Y) + dy - 2), x = (int16_t)(selected_colony_byte(COLONY_X) + dx - 2);
-    if ((int16_t)call_far_function(map_unit_nation, 2, (uint16_t)x, (uint16_t)y) < 0 &&
-        (int16_t)call_far_function(map_settlement_nation, 2, (uint16_t)x, (uint16_t)y) < 0)
-        call_far_function(map_set_occupant_nation, 3, (uint16_t)x, (uint16_t)y, selected_nation());
+    if ((int16_t)c_map_unit_nation(x, y) < 0 &&
+        (int16_t)c_map_settlement_nation(x, y) < 0)
+        c_map_set_occupant_nation(x, y, selected_nation());
     uint16_t claim_address = (uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + dx * 5 + dy);
     int16_t claim = (int8_t)data_byte(claim_address);
     if (claim >= 0) {
@@ -1204,12 +1203,11 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
         if (!is_human_european(selected_nation())) {
             price = (int16_t)call_far_function(village_land_price, 4, data_word(SELECTED_VILLAGE), selected_nation(),
                                                (uint16_t)x, (uint16_t)y);
-            call_far_function(nation_gold, 1, selected_nation());
-            int32_t gold = (int32_t)((uint32_t)DX << 16 | AX);
+            int32_t gold = c_nation_gold(selected_nation());
             if (gold - price >= (int32_t)(int16_t)(price >> 1)) {
                 uint16_t sales = (uint16_t)(data_word(SELECTED_TRIBE_RECORD) + TRIBE_LAND_SALES);
                 set_data_byte(sales, (uint8_t)(data_byte(sales) + 1));
-                call_far_function(nation_spend_gold, 3, selected_nation(), (uint16_t)price, price < 0 ? 0xffff : 0);
+                c_nation_spend_gold(selected_nation(), price);
             } else {
                 price = 0;
             }
@@ -1226,7 +1224,7 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
                 alarm = (int16_t)(step << 1);
             if ((int16_t)data_word(NEAREST_DISTANCE) <= 1)
                 alarm = (int16_t)(alarm + step);
-            if ((int16_t)call_far_function(map_special_resource, 2, (uint16_t)x, (uint16_t)y) != -1)
+            if ((int16_t)c_map_special_resource(x, y) != -1)
                 alarm = (int16_t)(alarm << 1);
             call_far_function(tribe_change_alarm, 4, (uint16_t)(claim - EUROPEAN_NATION_COUNT), selected_nation(),
                               (uint16_t)alarm, 0);
@@ -1242,35 +1240,35 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
  * a claimed tile in reach where no one is. */
 LIFTED_FAR(selected_colony_compute_native_claims) /* void (void) */
 {
-    uint16_t region = call_far_function(map_land_region, 2, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
+    uint16_t region = c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
     call_far_function(selected_colony_cache_tiles_in_reach, 0);
     for (int16_t dy = 0; dy < 5; dy++)
         for (int16_t dx = 0; dx < 5; dx++) {
             int16_t claim = -1;
             int16_t x = (int16_t)(selected_colony_byte(COLONY_X) + dx - 2), y = (int16_t)(selected_colony_byte(COLONY_Y) + dy - 2);
-            if (call_far_function(map_is_inner_tile, 2, (uint16_t)x, (uint16_t)y) &&
+            if (c_map_is_inner_tile(x, y) &&
                 (int16_t)call_far_function(village_find_nearest, 4, (uint16_t)x, (uint16_t)y, 0xffff, region) >= 0 &&
                 (int16_t)data_word(NEAREST_DISTANCE) <=
-                    (int16_t)call_far_function(tribe_settlement_class, 1, data_word(SELECTED_TRIBE)))
+                    (int16_t)c_tribe_settlement_class(data_word(SELECTED_TRIBE)))
                 claim = data_byte((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_NATION));
             if ((int8_t)call_far_function(selected_colony_tile_worker, 2, (uint16_t)dx, (uint16_t)dy) >= 0)
                 claim = -1;
-            if (call_far_function(map_is_water, 2, (uint16_t)x, (uint16_t)y))
+            if (c_map_is_water(x, y))
                 claim = -1;
             if (call_far_function(selected_colony_tile_worked, 2, (uint16_t)dx, (uint16_t)dy))
                 claim = -1;
-            if (claim >= 0 && !(call_far_function(nation_relation, 2, selected_nation(), (uint16_t)claim) & RELATION_MET))
+            if (claim >= 0 && !(c_nation_relation(selected_nation(), claim) & RELATION_MET))
                 claim = -1;
-            if (call_far_function(nation_has_founding_father, 2, selected_nation(), PETER_MINUIT))
+            if (c_nation_has_founding_father(selected_nation(), PETER_MINUIT))
                 claim = -1;
             uint16_t index = (uint16_t)(dx * 5 + dy);
             set_data_byte((uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + index), (uint8_t)claim);
             set_data_byte((uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS_FOUND + index), (uint8_t)claim);
             if (claim < 0 || data_byte((uint16_t)(SELECTED_COLONY_TILE_REACH + index)) ||
-                (int16_t)call_far_function(map_unit_nation, 2, (uint16_t)x, (uint16_t)y) >= 0 ||
-                (int16_t)call_far_function(map_settlement_nation, 2, (uint16_t)x, (uint16_t)y) >= 0)
+                (int16_t)c_map_unit_nation(x, y) >= 0 ||
+                (int16_t)c_map_settlement_nation(x, y) >= 0)
                 continue;
-            call_far_function(map_set_occupant_nation, 3, (uint16_t)x, (uint16_t)y, (uint16_t)claim);
+            c_map_set_occupant_nation(x, y, claim);
         }
     return_nothing();
 }
@@ -1315,18 +1313,17 @@ LIFTED_FAR(selected_colony_tile_production) /* int (int dx_plus_2, int dy_plus_2
         return;
     }
     int16_t y = (int16_t)(selected_colony_byte(COLONY_Y) + dy - 2), x = (int16_t)(selected_colony_byte(COLONY_X) + dx - 2);
-    uint8_t terrain = (uint8_t)call_far_function(map_terrain, 2, (uint16_t)x, (uint16_t)y);
-    int16_t type = (int16_t)call_far_function(terrain_type_of, 1, terrain);
-    int16_t resource = (int16_t)call_far_function(map_special_resource, 2, (uint16_t)x, (uint16_t)y);
+    uint8_t terrain = (uint8_t)c_map_terrain(x, y);
+    int16_t type = (int16_t)c_terrain_type_of(terrain);
+    int16_t resource = (int16_t)c_map_special_resource(x, y);
     int16_t amount = data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + TERRAIN_TYPE_YIELDS + job));
     if (amount) {
         if (job >= EXPERT_FISHERMAN) {
-            int16_t water = (int16_t)call_far_function(map_count_neighbours_with_terrain_between, 4, (uint16_t)x,
-                                                       (uint16_t)y, TERRAIN_OCEAN, TERRAIN_SEA_LANE);
+            int16_t water = (int16_t)c_map_count_neighbours_with_terrain_between(x, y, TERRAIN_OCEAN, TERRAIN_SEA_LANE);
             amount = (int16_t)(amount + (water >= 8 ? -2 : water >= 6 ? -1 : 1));
         }
         if (job == EXPERT_FUR_TRAPPER) {
-            if (call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & (TILE_ROAD | TILE_HAS_SETTLEMENT))
+            if (c_map_flags(x, y) & (TILE_ROAD | TILE_HAS_SETTLEMENT))
                 amount++;
             if (terrain & TERRAIN_RIVER) {
                 amount++;
@@ -1374,10 +1371,10 @@ LIFTED_FAR(selected_colony_tile_production) /* int (int dx_plus_2, int dy_plus_2
         set_data_byte(RESOURCE_MINING, (uint8_t)(data_byte(RESOURCE_MINING) + 1));
     int no_extras = 0;
     if (worked_job == EXPERT_SILVER_MINER && resource == -1) {
-        if (!(call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_RESOURCE_USED_UP))
+        if (!(c_map_flags(x, y) & TILE_RESOURCE_USED_UP))
             no_extras = 1;
-        if (!(call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_RESOURCE_USED_UP) && amount)
-            amount = (call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & (TILE_ROAD | TILE_HAS_SETTLEMENT)) ||
+        if (!(c_map_flags(x, y) & TILE_RESOURCE_USED_UP) && amount)
+            amount = (c_map_flags(x, y) & (TILE_ROAD | TILE_HAS_SETTLEMENT)) ||
                              expert
                          ? 1
                          : 0;
@@ -1387,10 +1384,10 @@ LIFTED_FAR(selected_colony_tile_production) /* int (int dx_plus_2, int dy_plus_2
     if (amount > 0 && !no_extras) {
         int16_t step = (expert && !food) || job == EXPERT_LUMBERJACK ? 2 : 1;
         int16_t added = job == EXPERT_FARMER ? step : 0;
-        if ((call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & (TILE_ROAD | TILE_HAS_SETTLEMENT)) &&
+        if ((c_map_flags(x, y) & (TILE_ROAD | TILE_HAS_SETTLEMENT)) &&
             job > MASTER_COTTON_PLANTER)
             added = (int16_t)(added + step);
-        if ((call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_PLOWED) && job <= MASTER_COTTON_PLANTER)
+        if ((c_map_flags(x, y) & TILE_PLOWED) && job <= MASTER_COTTON_PLANTER)
             added = (int16_t)(added + step);
         if (terrain & TERRAIN_RIVER) {
             added = (int16_t)(added + step);
@@ -1401,7 +1398,7 @@ LIFTED_FAR(selected_colony_tile_production) /* int (int dx_plus_2, int dy_plus_2
     }
     if (job >= EXPERT_FISHERMAN && !has_selected_building(DOCKS))
         amount = 0;
-    if (job == EXPERT_FUR_TRAPPER && call_far_function(nation_has_founding_father, 2, selected_nation(), HENRY_HUDSON))
+    if (job == EXPERT_FUR_TRAPPER && c_nation_has_founding_father(selected_nation(), HENRY_HUDSON))
         amount = (int16_t)(amount << 1);
     if (convert && amount > 0 && (job <= EXPERT_FUR_TRAPPER || job >= EXPERT_FISHERMAN))
         amount++;
@@ -1436,7 +1433,7 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
     set_data_byte(FISHERMEN_FOOD, 0);
     set_data_byte(RESOURCE_MINING, 0);
     int16_t x = selected_colony_byte(COLONY_X), y = selected_colony_byte(COLONY_Y);
-    int16_t type = (int16_t)call_far_function(map_terrain_type, 2, (uint16_t)x, (uint16_t)y);
+    int16_t type = (int16_t)c_map_terrain_type(x, y);
     uint8_t food;
     if (type == TERRAIN_ARCTIC)
         food = 0;
@@ -1450,10 +1447,10 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
         food = (uint8_t)(food + 2);
     if (data_byte(DIFFICULTY) == 1)
         food++;
-    if (call_far_function(map_flags, 2, (uint16_t)x, (uint16_t)y) & TILE_PLOWED)
+    if (c_map_flags(x, y) & TILE_PLOWED)
         food++;
-    int16_t resource = (int16_t)call_far_function(map_special_resource, 2, (uint16_t)x, (uint16_t)y);
-    uint8_t terrain = (uint8_t)call_far_function(map_terrain, 2, (uint16_t)x, (uint16_t)y);
+    int16_t resource = (int16_t)c_map_special_resource(x, y);
+    uint8_t terrain = (uint8_t)c_map_terrain(x, y);
     uint8_t river = terrain & TERRAIN_RIVER ? (terrain & TERRAIN_MAJOR_RIVER ? 2 : 1) : 0;
     if (resource == OASIS || resource == GAME || resource == WHEAT)
         food = (uint8_t)(food + 2);
@@ -1519,14 +1516,14 @@ LIFTED_FAR(selected_colony_compute_production) /* void (void) */
     set_data_byte(EXTRA_BELLS, 0);
     add_production(bells, 1);
     uint16_t bells_address = (uint16_t)(PRODUCTION + bells * 2);
-    if (call_far_function(nation_has_founding_father, 2, selected_nation(), THOMAS_JEFFERSON))
+    if (c_nation_has_founding_father(selected_nation(), THOMAS_JEFFERSON))
         add_production(bells, (int16_t)(data_word(bells_address) >> 1));
-    if (call_far_function(nation_has_founding_father, 2, selected_nation(), THOMAS_PAINE)) {
+    if (c_nation_has_founding_father(selected_nation(), THOMAS_PAINE)) {
         uint16_t tax = (uint16_t)(int16_t)(int8_t)data_byte(
             (uint16_t)(EUROPEAN_NATIONS + selected_nation() * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_TAX_RATE));
         add_production(bells, (int16_t)((uint16_t)(tax * data_word(bells_address)) / 100));
     }
-    if (call_far_function(nation_has_founding_father, 2, selected_nation(), SIMON_BOLIVAR) &&
+    if (c_nation_has_founding_father(selected_nation(), SIMON_BOLIVAR) &&
         !is_human_european(selected_nation()))
         add_production(bells, (int16_t)((population() + 3) / 5));
     add_production(bells, data_byte(EXTRA_BELLS));
@@ -1608,7 +1605,7 @@ LIFTED_FAR(selected_colony_colonist_production) /* int (int colonist, int *cargo
         cargo = CARGO_COUNT + 1;        /* crosses */
         if (has_selected_building(CATHEDRAL))
             amount = (int16_t)(amount << 1);
-        if (call_far_function(nation_has_founding_father, 2, selected_nation(), WILLIAM_PENN))
+        if (c_nation_has_founding_father(selected_nation(), WILLIAM_PENN))
             amount = (int16_t)(amount + (amount >> 1));
         break;
     case ELDER_STATESMAN:
@@ -1712,8 +1709,8 @@ LIFTED_FAR(selected_colony_can_build) /* int (int item) */
             for (int16_t tile = 0; !found && tile < count; tile++) {
                 int16_t y = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DY + tile)) + selected_colony_byte(COLONY_Y));
                 int16_t x = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DX + tile)) + selected_colony_byte(COLONY_X));
-                if (call_far_function(map_is_inner_tile, 2, (uint16_t)x, (uint16_t)y) &&
-                    call_far_function(map_is_water, 2, (uint16_t)x, (uint16_t)y))
+                if (c_map_is_inner_tile(x, y) &&
+                    c_map_is_water(x, y))
                     found = 1;
             }
             if (!found)
@@ -1721,7 +1718,7 @@ LIFTED_FAR(selected_colony_can_build) /* int (int item) */
         }
         if (index == DRYDOCK && !(selected_colony_byte(COLONY_FLAGS) & COLONY_FLAG_COASTAL))
             ok = 0;
-        if (index == CUSTOM_HOUSE && !call_far_function(nation_has_founding_father, 2, selected_nation(), PETER_STUYVESANT))
+        if (index == CUSTOM_HOUSE && !c_nation_has_founding_father(selected_nation(), PETER_STUYVESANT))
             ok = 0;
         if (index == TOWN_HALL_2 || index == TOWN_HALL_3 || index == CAPITOL)
             ok = 0;
@@ -1729,7 +1726,7 @@ LIFTED_FAR(selected_colony_can_build) /* int (int item) */
             ok = 0;
         if ((index == TEXTILE_MILL || index == CIGAR_FACTORY || index == RUM_FACTORY || index == FUR_FACTORY ||
              index == ARSENAL || index == IRON_WORKS) &&
-            !call_far_function(nation_has_founding_father, 2, selected_nation(), ADAM_SMITH))
+            !c_nation_has_founding_father(selected_nation(), ADAM_SMITH))
             ok = 0;
     }
     if (kind == PRODUCING_UNIT) {
@@ -1831,7 +1828,7 @@ LIFTED_FAR(selected_colony_set_colonist_job) /* int (int colonist, int job) */
         call_far_function(unit_delete, 1, (uint16_t)unit);
         result = (uint16_t)joined;
         if ((int8_t)selected_colony_byte(COLONY_POPULATION) >= 3 && !data_word(COLONY_SCREEN_JOB_MENU_OPEN) &&
-            call_far_function(nation_has_founding_father, 2, selected_nation(), SIEUR_DE_LA_SALLE))
+            c_nation_has_founding_father(selected_nation(), SIEUR_DE_LA_SALLE))
             call_far_function(selected_colony_set_building, 2, STOCKADE, 1);
         call_far_function(selected_colony_count_tile_units, 0);
         break;

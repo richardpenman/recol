@@ -32,7 +32,7 @@ LIFTED_FAR(selected_colony_foreign_threat) /* int (int *nation, int *own, int *f
         uint8_t colony_nation = selected_colony_byte(COLONY_NATION);
         if (colony_nation == nation) {
             own = (int16_t)(own + strength);
-        } else if (!(call_far_function(nation_relation, 2, colony_nation, (uint16_t)nation) & RELATION_PEACE)) {
+        } else if (!(c_nation_relation(colony_nation, nation) & RELATION_PEACE)) {
             foreign = (int16_t)(foreign + strength);
             if (strongest <= strength) {
                 strongest = strength;
@@ -215,8 +215,8 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
     if (data_word(COLONY_SCREEN_JOB_TILE_SET)) {
         uint16_t tile_x = data_word(COLONY_SCREEN_JOB_TILE_X), tile_y = data_word(COLONY_SCREEN_JOB_TILE_Y);
         int16_t tribe = (int8_t)data_byte((uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + 5 * tile_x + tile_y));
-        if (tribe >= 0 && (call_far_function(nation_relation, 2, (uint16_t)tribe, selected_colony_byte(COLONY_NATION)) & RELATION_PEACE)) {
-            call_far_function(message_set_table_string, 2, 0, call_far_function(nation_adjective, 1, (uint16_t)tribe));
+        if (tribe >= 0 && (c_nation_relation(tribe, selected_colony_byte(COLONY_NATION)) & RELATION_PEACE)) {
+            call_far_function(message_set_table_string, 2, 0, c_nation_adjective(tribe));
             uint16_t record = selected_colony();
             int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + tile_y - 2);
             int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + tile_x - 2);
@@ -233,8 +233,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
             call_far_function(message_load, 0);
             FarPointer message = far_pointer(DX, AX);
             if (message.segment | message.offset) {
-                call_far_function(nation_gold, 1, selected_colony_byte(COLONY_NATION));
-                int32_t gold = (int32_t)((uint32_t)DX << 16 | AX);
+                int32_t gold = c_nation_gold(selected_colony_byte(COLONY_NATION));
                 if (long_price > gold)
                     call_far_function(message_element_set_disabled, 4, message.offset, message.segment, 2, 1);
                 int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
@@ -242,8 +241,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
                 if (choice == 1)
                     goto done;      /* (cancelled) */
                 if (choice == 2) {  /* bought */
-                    call_far_function(nation_spend_gold, 3, selected_colony_byte(COLONY_NATION), (uint16_t)long_price,
-                                      (uint16_t)((uint32_t)long_price >> 16));
+                    c_nation_spend_gold(selected_colony_byte(COLONY_NATION), long_price);
                     uint16_t sales = (uint16_t)(data_word(SELECTED_TRIBE_RECORD) + TRIBE_LAND_SALES);
                     set_data_byte(sales, (uint8_t)(data_byte(sales) + 1));
                     tile_x = data_word(COLONY_SCREEN_JOB_TILE_X);

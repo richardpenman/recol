@@ -55,7 +55,7 @@ LIFTED_FAR(europe_create_unit) /* int (int specialty) */
         if (europe_nation() < EUROPEAN_NATION_COUNT &&
             data_byte((uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_CONTROL)) == 0)
             level = data_byte(DIFFICULTY);
-        if (call_far_function(random_between, 2, 0, (uint16_t)(level + 4)) == 0)
+        if (c_random_between(0, (uint16_t)(level + 4)) == 0)
             type = DRAGOON;
     }
     int16_t position = europe_position();
@@ -136,7 +136,7 @@ LIFTED_FAR(europe_screen_describe_goods) /* void (int cargo) */
     call_far_function(text_append_close_parenthesis, 1, text);
     int16_t centre = (int16_t)(cargo * 0x13 + 0xa);
     int16_t width = (int16_t)(tiny_text_width_of(text) + 1);
-    int16_t left = (int16_t)call_far_function(clamp, 3, (uint16_t)(centre - (width >> 1)), 0, (uint16_t)(0x131 - width));
+    int16_t left = (int16_t)c_clamp((uint16_t)(centre - (width >> 1)), 0, (uint16_t)(0x131 - width));
     AX = (uint16_t)left;
     DX = 0xc1;
     BX = (uint16_t)width;
@@ -180,7 +180,7 @@ LIFTED_NEAR(europe_screen_show_title) /* void (int kind) */
     call_far_function(text_append_space, 1, text);
     call_far_function(text_append_table_string, 2, text, data_word(LABEL_TREASURY));
     call_far_function(text_append_space, 1, text);
-    call_far_function(text_append_nation_gold, 2, (uint16_t)nation, text);
+    c_text_append_nation_gold(nation, text);
     call_far_function(status_draw, 3, kind, text, SS);
     SP = saved;
 }
@@ -729,7 +729,7 @@ LIFTED_FAR(europe_screen_status_trade) /* void (int cargo, int amount, int buyin
     call_far_function(status_append_number, 1, (uint16_t)(arg_far(3) * arg_far(1)));
     call_far_function(status_append_table_string, 1, data_word(LABEL_TREASURY));
     call_far_function(status_append, 2, EUROPE_STATUS_TEXT_BEFORE_GOLD, DS);
-    call_far_function(status_append_nation_gold, 1, (uint16_t)europe_nation());
+    c_status_append_nation_gold(europe_nation());
     call_far_function(status_remove_last_character, 0);
     call_far_function(status_append, 2, EUROPE_STATUS_TEXT_AFTER_GOLD, DS);
     call_far_function(status_show_and_draw, 3, 1, 0, 0);
@@ -741,7 +741,7 @@ LIFTED_FAR(europe_screen_status_ship) /* void (int unit, int label) */
 {
     uint16_t label = arg_far(1);
     call_far_function(status_hide, 1, 1);
-    call_far_function(status_append_table_string, 1, call_far_function(nation_adjective, 1, (uint16_t)europe_nation()));
+    call_far_function(status_append_table_string, 1, c_nation_adjective(europe_nation()));
     int type = unit_byte((int16_t)arg_far(0), UNIT_TYPE);
     call_far_function(status_append_table_string, 1, data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
     call_far_function(status_append_table_string, 1, data_word((uint16_t)(LABEL_WORDS + 2 * label)));

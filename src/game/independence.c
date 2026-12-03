@@ -29,7 +29,7 @@ static inline int16_t player_nation(void) { return (int16_t)data_word(PLAYER_NAT
 
 static inline int16_t settlement_nation(int16_t x, int16_t y)
 {
-    return (int16_t)CALLF(map_settlement_nation, U16(x), U16(y));
+    return (int16_t)c_map_settlement_nation(x, y);
 }
 /* The tile next to the selected colony in the direction (DIRECTION_DX, DIRECTION_DY). */
 static inline int16_t colony_neighbour_x(int d) { return (int16_t)(direction_dx(d) + selected_colony_byte(COLONY_X)); }
@@ -111,10 +111,10 @@ LIFTED_FAR(nation_withdraw) /* void (int nation) */
 {
     frame_enter(2);
     int16_t nation = frame_int(0);
-    CALLF(nations_remove_relation_flags, U16(nation), U16(player_nation()), 0x0b);
-    CALLF(nations_remove_relation_flags, U16(nation), U16(tory_nation()), 0x0b);
-    CALLF(nations_add_relation_flags, U16(nation), U16(player_nation()), RELATION_MET | RELATION_PEACE);
-    CALLF(nations_add_relation_flags, U16(nation), U16(tory_nation()), RELATION_MET | RELATION_PEACE);
+    c_nations_remove_relation_flags(nation, player_nation(), 0x0b);
+    c_nations_remove_relation_flags(nation, tory_nation(), 0x0b);
+    c_nations_add_relation_flags(nation, player_nation(), RELATION_MET | RELATION_PEACE);
+    c_nations_add_relation_flags(nation, tory_nation(), RELATION_MET | RELATION_PEACE);
     for (int16_t unit = (int16_t)(data_word(UNIT_COUNT) - 1); unit >= 0; unit--)
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) == (uint8_t)nation)
             CALLF(unit_delete, U16(unit));
@@ -130,7 +130,7 @@ static int seizure_told(int16_t nation)
 {
     for (int16_t unit = (int16_t)(data_word(UNIT_COUNT) - 1); unit >= 0; unit--)
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) == (uint8_t)nation && is_ship_type(unit_type_of(unit)) &&
-            !CALLF(map_is_inner_tile, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)))
+            !c_map_is_inner_tile(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)))
             return 1;
     return 0;
 }
@@ -141,7 +141,7 @@ LIFTED_FAR_CHECKED_WHEN(nation_seize_units_in_europe, !seizure_told((int16_t)arg
     int16_t nation = frame_int(0);
     for (int16_t unit = (int16_t)(data_word(UNIT_COUNT) - 1); unit >= 0; unit--) {
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) != (uint8_t)nation ||
-            CALLF(map_is_inner_tile, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)))
+            c_map_is_inner_tile(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)))
             continue;
         if (is_ship_type(unit_type_of(unit))) {
             set_table_string(0, unit_type_name(unit_type_of(unit)));
@@ -211,16 +211,20 @@ static void war_of_succession_body(void)
     CALLF(music_change_mood, 3);
     CALLF(message_set_country_name, 0, 1, U16(loser));
     CALLF(message_set_string, 1, (uint16_t)(player_record(loser) + PLAYER_COUNTRY_NAME), DS);
-    set_table_string(2, CALLF(nation_people_name, U16(winner)));
-    set_table_string(3, CALLF(nation_people_name, U16(loser)));
+    set_table_string(2, c_nation_people_name(winner));
+    set_table_string(3, c_nation_people_name(loser));
     show_advisor(SUCCESSION_SECTION, 2);
     /* the map: what the loser saw, the winner sees; the loser's tiles are the winner's */
-    CALLF(map_visibility_pointer, 0, 0);
-    set_local_word(VISIBILITY, AX);
-    set_local_word(VISIBILITY_SEGMENT, DX);
-    CALLF(map_occupation_pointer, 0, 0);
-    set_local_word(OCCUPATION, AX);
-    set_local_word(OCCUPATION_SEGMENT, DX);
+    {
+        FarPointer layer = c_map_visibility_pointer(0, 0);
+        set_local_word(VISIBILITY, layer.offset);
+        set_local_word(VISIBILITY_SEGMENT, layer.segment);
+    }
+    {
+        FarPointer layer = c_map_occupation_pointer(0, 0);
+        set_local_word(OCCUPATION, layer.offset);
+        set_local_word(OCCUPATION_SEGMENT, layer.segment);
+    }
     set_local_word(LOSER_BIT, 0x10 << (loser & 0x1f));
     set_local_word(WINNER_BIT, 0x10 << (winner & 0x1f));
     for (set_local_word(Y, 0); local_int(Y) < (int16_t)data_word(MAP_HEIGHT); local_word_add(Y, 1))
@@ -240,9 +244,9 @@ static void war_of_succession_body(void)
             continue;
         set_local_word(X, unit_byte(unit, UNIT_X));
         set_local_word(Y, unit_byte(unit, UNIT_Y));
-        if (CALLF(map_is_inner_tile, local_word(X), local_word(Y))) {
+        if (c_map_is_inner_tile(local_word(X), local_word(Y))) {
             set_unit_byte(unit, UNIT_NATION, (uint8_t)winner);
-            CALLF(map_set_occupant_nation, local_word(X), local_word(Y), U16(winner));
+            c_map_set_occupant_nation(local_word(X), local_word(Y), winner);
         } else {
             CALLF(unit_delete, U16(unit));
         }
@@ -255,8 +259,7 @@ static void war_of_succession_body(void)
         set_data_byte((uint16_t)(colony + COLONY_NATION), (uint8_t)winner);
         set_data_word((uint16_t)(colony + COLONY_LIBERTY_NUMERATOR + 2), 0);
         set_data_word((uint16_t)(colony + COLONY_LIBERTY_NUMERATOR), 0);
-        CALLF(map_set_occupant_nation, data_byte((uint16_t)(colony + COLONY_X)), data_byte((uint16_t)(colony + COLONY_Y)),
-              U16(winner));
+        c_map_set_occupant_nation(data_byte((uint16_t)(colony + COLONY_X)), data_byte((uint16_t)(colony + COLONY_Y)), winner);
     }
     for (set_local_word(I, 0); (int16_t)data_word(VILLAGE_COUNT) > local_int(I); local_word_add(I, 1)) {
         CALLF(village_select, local_word(I));
@@ -367,7 +370,7 @@ static void tory_uprising_body(void)
     set_local_word(BEST_COLONY, -1);
     uint16_t odds = (uint16_t)(data_byte(DIFFICULTY) + 1);
     set_local_word(BEST_SCORE, 0);
-    if (!CALLF(random_between, 0, odds))
+    if (!c_random_between(0, odds))
         return;
     for (set_local_word(COLONY, 0); local_int(COLONY) < (int16_t)data_word(COLONY_COUNT); local_word_add(COLONY, 1)) {
         CALLF(colony_select, local_word(COLONY));
@@ -414,16 +417,16 @@ static void tory_uprising_body(void)
             set_local_word(X, colony_neighbour_x(local_int(D)));
             if (water_tile(local_int(X), local_int(Y)) || settlement_nation(local_int(X), local_int(Y)) >= 0)
                 continue;
-            set_local_word(UNIT, CALLF(map_unit_nation, local_word(X), local_word(Y)));
+            set_local_word(UNIT, c_map_unit_nation(local_word(X), local_word(Y)));
             if (local_int(UNIT) >= 0 && local_int(UNIT) != (int8_t)data_byte(TORY_NATION))
                 continue;
             set_local_word(UNIT, CALLF(unit_create, SOLDIER, data_word(TORY_NATION), local_word(X), local_word(Y)));
             if (local_int(UNIT) >= 0) {
                 set_local_word(CREATED, 1);
                 set_local_word(PLACED, 1);
-                if ((local_word(SCORE) & 1) && CALLF(random_between, 0, data_byte(DIFFICULTY) + 1))
+                if ((local_word(SCORE) & 1) && c_random_between(0, data_byte(DIFFICULTY) + 1))
                     set_unit_byte(local_int(UNIT), UNIT_SPECIALTY, VETERAN_SOLDIER);
-                if (local_int(SCORE) % 3 == 0 && CALLF(random_between, 0, data_byte(DIFFICULTY) + 1))
+                if (local_int(SCORE) % 3 == 0 && c_random_between(0, data_byte(DIFFICULTY) + 1))
                     set_unit_byte(local_int(UNIT), UNIT_TYPE, DRAGOON);
             }
             local_word_add(SCORE, -1);
@@ -584,18 +587,18 @@ static void ref_land_invasion_body(void)
 
     /* the ocean tile next to it with the most free land of its region around (a rebel
        man-of-war there leaves 1) */
-    set_local_word(REGION, CALLF(map_land_region, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
+    set_local_word(REGION, c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
     set_local_word(BEST_ADJACENT, 0);
     for (set_local_word(D, 0); local_int(D) < DIRECTION_COUNT; local_word_add(D, 1)) {
         set_local_word(Y, colony_neighbour_y(local_int(D)));
         set_local_word(ADJACENT, 0);
         set_local_word(X, colony_neighbour_x(local_int(D)));
-        if (!water_tile(local_int(X), local_int(Y)) || (uint8_t)CALLF(map_region, local_word(X), local_word(Y)) != 1)
+        if (!water_tile(local_int(X), local_int(Y)) || (uint8_t)c_map_region(local_word(X), local_word(Y)) != 1)
             continue;
         for (set_local_word(D2, 0); local_int(D2) < DIRECTION_COUNT; local_word_add(D2, 1)) {
             set_local_word(Y2, direction_dy(local_int(D2)) + local_int(Y));
             set_local_word(X2, direction_dx(local_int(D2)) + local_int(X));
-            if (!water_tile(local_int(X2), local_int(Y2)) && (int16_t)CALLF(map_land_region, local_word(X2), local_word(Y2)) == local_int(REGION) &&
+            if (!water_tile(local_int(X2), local_int(Y2)) && (int16_t)c_map_land_region(local_word(X2), local_word(Y2)) == local_int(REGION) &&
                 settlement_nation(local_int(X2), local_int(Y2)) < 0)
                 local_word_add(ADJACENT, 1);
         }
@@ -665,12 +668,12 @@ static void ref_land_invasion_body(void)
             distance = local_int(DISTANCE_Y) > 0 ? local_int(DISTANCE_Y) : (int16_t)(data_byte((uint16_t)(colony + 1)) - local_int(Y));
             if (distance > 1)
                 continue;
-            set_local_word(REGION2, CALLF(map_land_region, local_word(X), local_word(Y)));
+            set_local_word(REGION2, c_map_land_region(local_word(X), local_word(Y)));
             if (local_int(REGION2) != local_int(REGION) || local_int(SIZE) <= 0)
                 continue;
             set_local_word(KIND, FORCE_REGULARS);
             set_local_word(CAPTURE, 0);
-            if ((uint8_t)CALLF(map_occupant_nation, local_word(X), local_word(Y)) != data_byte(TORY_NATION)) {
+            if ((uint8_t)c_map_occupant_nation(local_word(X), local_word(Y)) != data_byte(TORY_NATION)) {
                 PUSH(2);    /* (unit_stack_total's second argument, pushed first) */
                 set_local_word(UNIT, stack_at(local_int(X), local_int(Y)));
                 PUSH(local_word(UNIT));
@@ -780,7 +783,7 @@ static void foreign_force_arrive_body(void)
     }
     if (!local_word(COUNT))
         return;
-    set_local_word(ROLL, CALLF(random_between, 1, local_word(TOTAL)));
+    set_local_word(ROLL, c_random_between(1, local_word(TOTAL)));
     set_local_word(COLONY, -1);
     for (set_local_word(I, 0); local_int(COLONY) < 0; local_word_add(I, 1)) {
         if (local_int(I) >= local_int(COUNT))
@@ -792,13 +795,13 @@ static void foreign_force_arrive_body(void)
     if (local_int(COLONY) < 0)
         return;
     CALLF(colony_select, local_word(COLONY));
-    set_local_word(REGION, CALLF(map_land_region, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
+    set_local_word(REGION, c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
     set_local_word(BEST, 0);
     for (set_local_word(D, 0); local_int(D) < DIRECTION_COUNT; local_word_add(D, 1)) {
         set_local_word(Y, colony_neighbour_y(local_int(D)));
         set_local_word(SCORE, 1);
         set_local_word(X, colony_neighbour_x(local_int(D)));
-        if (!water_tile(local_int(X), local_int(Y)) || (uint8_t)CALLF(map_region, local_word(X), local_word(Y)) != 1)
+        if (!water_tile(local_int(X), local_int(Y)) || (uint8_t)c_map_region(local_word(X), local_word(Y)) != 1)
             continue;
         set_local_word(UNIT, stack_at(local_int(X), local_int(Y)));
         if (local_int(UNIT) >= 0 && (unit_byte(local_int(UNIT), UNIT_NATION) & 0x0f) == data_byte(TORY_NATION))
@@ -807,13 +810,13 @@ static void foreign_force_arrive_body(void)
                     local_word_add(SCORE, -999);
         if (local_int(SCORE) < 0)
             continue;
-        set_local_word(UNIT_NATION, CALLF(map_unit_nation, local_word(X), local_word(Y)));
+        set_local_word(UNIT_NATION, c_map_unit_nation(local_word(X), local_word(Y)));
         if (local_int(UNIT_NATION) >= 0 && local_int(UNIT_NATION) != local_int(NATION))
             continue;
         for (set_local_word(D2, 0); local_int(D2) < DIRECTION_COUNT; local_word_add(D2, 1)) {
             set_local_word(Y2, direction_dy(local_int(D2)) + local_int(Y));
             set_local_word(X2, direction_dx(local_int(D2)) + local_int(X));
-            if (!water_tile(local_int(X2), local_int(Y2)) && (int16_t)CALLF(map_land_region, local_word(X2), local_word(Y2)) == local_int(REGION) &&
+            if (!water_tile(local_int(X2), local_int(Y2)) && (int16_t)c_map_land_region(local_word(X2), local_word(Y2)) == local_int(REGION) &&
                 settlement_nation(local_int(X2), local_int(Y2)) < 0)
                 local_word_add(SCORE, 1);
         }
@@ -836,12 +839,12 @@ static void foreign_force_arrive_body(void)
     CALLF(message_set_string, 0, selected_colony_name(), DS);
     if (!mercenaries) {
         CALLF(music_set_next_mood, 3);
-        set_table_string(1, CALLF(nation_adjective, data_word(INTERVENTION_NATION)));
+        set_table_string(1, c_nation_adjective(data_word(INTERVENTION_NATION)));
         AX = 0x3f;
         CALLF0(sound_command);
         show_advisor(INTERVENE_SECTION, 1);
     } else {
-        set_table_string(1, CALLF(nation_adjective, data_word(MERCENARY_NATION)));
+        set_table_string(1, c_nation_adjective(data_word(MERCENARY_NATION)));
         show_advisor(MERCS_SECTION, 1);
     }
     set_local_word(MORE, 1);
@@ -916,7 +919,7 @@ static void intervention_declare_war_body(void)
     CALLF(text_file_read_section_line, GAME_TEXT_FILE, FRIEND_SECTION, data_word(INTERVENTION_NATION));
     CALLF(message_set_string, 2, TEXT_FILE_LINE, DS);
     CALLF(message_set_string, 3, (uint16_t)(COLONIES + local_int(BEST) * COLONY_SIZE + COLONY_NAME), DS);
-    set_table_string(4, CALLF(nation_adjective, data_word(INTERVENTION_NATION)));
+    set_table_string(4, c_nation_adjective(data_word(INTERVENTION_NATION)));
     show_advisor(INTERVENTION_SECTION, 1);
     set_data_word(HEADER_FLAGS, data_word(HEADER_FLAGS) | HEADER_FLAG_INTERVENTION);
 }
@@ -1181,9 +1184,11 @@ static void declare_independence_body(void)
     set_data_word(HEADER_FLAGS, data_word(HEADER_FLAGS) | HEADER_FLAG_INDEPENDENCE);
     /* the Tories see what the rebels saw (each tile's visibility byte first loses the bits of
        the Tories' nation number, as the original masks it) */
-    CALLF(map_visibility_pointer, 0, 0);
-    set_local_word(VISIBILITY, AX);
-    set_local_word(VISIBILITY_SEGMENT, DX);
+    {
+        FarPointer layer = c_map_visibility_pointer(0, 0);
+        set_local_word(VISIBILITY, layer.offset);
+        set_local_word(VISIBILITY_SEGMENT, layer.segment);
+    }
     set_local_word(PLAYER_BIT, 0x10 << (data_byte(PLAYER_NATION) & 0x1f));
     set_local_word(TORY_BIT, 0x10 << (data_byte(TORY_NATION) & 0x1f));
     set_local_word(MASK, ~data_word(TORY_NATION));
@@ -1196,8 +1201,8 @@ static void declare_independence_body(void)
             local_word_add(VISIBILITY, 1);
         }
     set_player_control(tory_nation(), 1);
-    CALLF(nations_add_relation_flags, local_word(NATION), data_word(TORY_NATION), 0x22);
-    CALLF(nations_remove_relation_flags, local_word(NATION), data_word(TORY_NATION), RELATION_PEACE);
+    c_nations_add_relation_flags(local_word(NATION), data_word(TORY_NATION), 0x22);
+    c_nations_remove_relation_flags(local_word(NATION), data_word(TORY_NATION), RELATION_PEACE);
     CALLF(map_view_redraw, 1);
     CALLF(message_set_string, 0, player_record(local_int(NATION)) + PLAYER_LEADER_NAME, DS);
     show_advisor(INDEPENDENCE_SECTION, 1);
@@ -1407,17 +1412,17 @@ static void war_of_independence_turn_body(void)
         CALLF(foreign_force_arrive, 0);
         return;
     }
-    if (CALLF(random_between, 0, 2))
+    if (c_random_between(0, 2))
         return;
     for (set_local_word(I, 0); local_int(I) < 4; local_word_add(I, 1))
         set_data_word(force_word(MERCENARY_FORCE, local_int(I)), 0);
     set_data_word(force_word(MERCENARY_FORCE, FORCE_REGULARS),
-                  CALLF(random_between, 2, U16(((int16_t)(4 - data_byte(DIFFICULTY)) >> 1) + 2)));
-    if (CALLF(random_between, 0, 1))
+                  c_random_between(2, ((int16_t)(4 - data_byte(DIFFICULTY)) >> 1) + 2));
+    if (c_random_between(0, 1))
         set_data_word(force_word(MERCENARY_FORCE, FORCE_CAVALRY), 1);
     else
         set_data_word(force_word(MERCENARY_FORCE, FORCE_ARTILLERY), 1);
-    set_local_word(PRICE, ((int16_t)CALLF(random_between, 0, 6) + (data_byte(DIFFICULTY) + 3) * 2) * 100);
+    set_local_word(PRICE, ((int16_t)c_random_between(0, 6) + (data_byte(DIFFICULTY) + 3) * 2) * 100);
     set_local_word(PRICE, (int16_t)(((force_count(MERCENARY_FORCE, FORCE_ARTILLERY) + force_count(MERCENARY_FORCE, FORCE_CAVALRY)) * 2 +
                           force_count(MERCENARY_FORCE, FORCE_REGULARS)) * local_int(PRICE)));
     WB(SS, local_address(TEXT), 0);
@@ -1448,23 +1453,23 @@ LIFTED_FAR_UNCHECKED(war_of_independence_turn) /* void (int nation) */
 static void mercenaries_offer_body(void)
 {
     enum { TEXT = 0x50, PRICE = 0x54, I = 0x56 };
-    if (header_flag(HEADER_FLAG_INDEPENDENCE) || CALLF(random_between, 0, 20))
+    if (header_flag(HEADER_FLAG_INDEPENDENCE) || c_random_between(0, 20))
         return;
-    set_data_word(MERCENARY_NATION, CALLF(random_between, 0, 3));
+    set_data_word(MERCENARY_NATION, c_random_between(0, 3));
     if ((int16_t)data_word(MERCENARY_NATION) != player_nation() &&
-        !(CALLF(nation_relation, data_word(MERCENARY_NATION), data_word(PLAYER_NATION)) & RELATION_PEACE))
+        !(c_nation_relation(data_word(MERCENARY_NATION), data_word(PLAYER_NATION)) & RELATION_PEACE))
         return;
     for (set_local_word(I, 0); local_int(I) < 4; local_word_add(I, 1))
         set_data_word(force_word(MERCENARY_FORCE, local_int(I)), 0);
-    set_data_word(force_word(MERCENARY_FORCE, FORCE_REGULARS), CALLF(random_between, 1, 3));
-    if (CALLF(random_between, 0, 1)) {
+    set_data_word(force_word(MERCENARY_FORCE, FORCE_REGULARS), c_random_between(1, 3));
+    if (c_random_between(0, 1)) {
         force_add(MERCENARY_FORCE, FORCE_REGULARS, 1);
     } else {
         set_data_word(force_word(MERCENARY_FORCE, FORCE_ARTILLERY), 1);
-        if (!CALLF(random_between, 0, 1))
+        if (!c_random_between(0, 1))
             force_add(MERCENARY_FORCE, FORCE_ARTILLERY, 1);
     }
-    set_local_word(PRICE, ((int16_t)CALLF(random_between, 0, 6) + (data_byte(DIFFICULTY) + 4) * 2) * 100);
+    set_local_word(PRICE, ((int16_t)c_random_between(0, 6) + (data_byte(DIFFICULTY) + 4) * 2) * 100);
     set_local_word(PRICE, (int16_t)(((force_count(MERCENARY_FORCE, FORCE_ARTILLERY) + force_count(MERCENARY_FORCE, FORCE_CAVALRY)) * 2 +
                           force_count(MERCENARY_FORCE, FORCE_REGULARS)) * local_int(PRICE)));
     WB(SS, local_address(TEXT), 0);

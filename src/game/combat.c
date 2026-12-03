@@ -20,9 +20,9 @@ LIFTED_FAR(unit_stack_choose_defender) /* int (int unit, int attacker) */
     /* (the colony flag is left unset for a stack of -1: no units are then looked at) */
     if (stack >= 0) {
         int16_t x = unit_byte(stack, UNIT_X), y = unit_byte(stack, UNIT_Y);
-        colony = (int16_t)CALLF(map_colony_nation, U16(x), U16(y)) >= 0;
-        if (CALLF(map_is_inner_tile, U16(x), U16(y))) {
-            water = (int16_t)CALLF(map_is_water, U16(x), U16(y));
+        colony = (int16_t)c_map_colony_nation(x, y) >= 0;
+        if (c_map_is_inner_tile(x, y)) {
+            water = (int16_t)c_map_is_water(x, y);
             filter = 1;
         }
     }

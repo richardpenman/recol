@@ -24,7 +24,7 @@ static int16_t learn(int16_t unit, int16_t nation, int16_t tribe_nation, int16_t
             CALLF(music_set_next_mood, 6);
     }
     CALLF0(selected_village_compute_trade_values);
-    CALLF(random_reseed, data_word(RANDOM_RESEED_VALUE));
+    c_random_reseed(data_word(RANDOM_RESEED_VALUE));
     uint32_t seed = ((uint32_t)selected_village_byte(VILLAGE_Y) << 8) + selected_village_byte(VILLAGE_X) +
                     (uint32_t)data_long(WORLD_RANDOM_SEED);
     CALLF(random_seed, (uint16_t)seed, (uint16_t)(seed >> 16));
@@ -64,13 +64,13 @@ static int16_t learn(int16_t unit, int16_t nation, int16_t tribe_nation, int16_t
         for (int16_t tile = 0; tile < COLONY_TILES; tile++) {
             int16_t y = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DY + tile)) + selected_village_byte(VILLAGE_Y));
             int16_t x = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DX + tile)) + selected_village_byte(VILLAGE_X));
-            if (CALLF(map_is_water, U16(x), U16(y)))
+            if (c_map_is_water(x, y))
                 water++;
         }
         if (random_number(1, 20) < water)
             skill = EXPERT_FISHERMAN;
     }
-    CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     if (query)
         return skill;
     int16_t specialty = (int8_t)specialty_of(unit);
@@ -80,7 +80,7 @@ static int16_t learn(int16_t unit, int16_t nation, int16_t tribe_nation, int16_t
     if (quarter_of(alarm_of(nation)) > 1) {
         outcome = "MAD";
         change_selected_tribe_alarm(nation, 3);
-        if ((CALLF(nation_relation, U16(nation), U16(tribe_nation)) & (RELATION_MET | RELATION_PEACE)) == RELATION_MET)
+        if ((c_nation_relation(nation, tribe_nation) & (RELATION_MET | RELATION_PEACE)) == RELATION_MET)
             return skill;
     } else if (specialty == PETTY_CRIMINAL)
         outcome = "CRIMINAL";
@@ -94,7 +94,7 @@ static int16_t learn(int16_t unit, int16_t nation, int16_t tribe_nation, int16_t
                !(selected_village_byte(VILLAGE_FLAGS) & VILLAGE_FLAGS_CAPITAL))
         outcome = "ALREADY";
     else {
-        CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
+        c_random_reseed(data_word(GAME_RANDOM_SEED));
         if (quarter_of(alarm_of(nation)) > 0) {
             int16_t chance = random_number(1, 1000);
             if ((int16_t)(200 * data_byte(DIFFICULTY) + 100) > chance) {
@@ -466,7 +466,7 @@ static void unit_demand_tribute_body(void)
 {
     int16_t unit = (int16_t)frame_arg(0), nation = (int16_t)frame_arg(1), tribe_nation = (int16_t)frame_arg(2);
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
-    int16_t region = (int16_t)CALLF(map_land_region, U16(x), U16(y));
+    int16_t region = (int16_t)c_map_land_region(x, y);
     int16_t alarm = alarm_of(nation);
     int16_t strength = (int16_t)(data_byte((uint16_t)(REGION_FIELD_STRENGTH + nation * 16 + region)) +
                                  (data_word((uint16_t)(NATION_ATTACK + nation * 2)) >> 1));
@@ -546,7 +546,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_demand_tribute, !is_human_european((int16_t)arg_far
 
 static int16_t player_relation_known(int16_t tribe_nation)
 {
-    return (CALLF(nation_relation, U16(tribe_nation), data_word(PLAYER_NATION)) & RELATION_MET) != 0;
+    return (c_nation_relation(tribe_nation, data_word(PLAYER_NATION)) & RELATION_MET) != 0;
 }
 
 /* Whether a computer player's incitement fails before the tribe goes to war (INDIANWARFARE,
@@ -612,7 +612,7 @@ static void unit_incite_natives_body(void)
             target--;
             /* (the menu is not freed) */
         }
-        if (!(CALLF(nation_relation, U16(tribe_nation), U16(target)) & RELATION_MET)) {
+        if (!(c_nation_relation(tribe_nation, target) & RELATION_MET)) {
             set_table_string(0, people_name(target));
             show_with_leader(NO_CONTACT_SECTION);
             goto done;
@@ -632,7 +632,7 @@ static void unit_incite_natives_body(void)
         }
     } else {
         target = (int16_t)data_word(PLAYER_NATION);
-        if (!(CALLF(nation_relation, U16(tribe_nation), U16(target)) & RELATION_MET))
+        if (!(c_nation_relation(tribe_nation, target) & RELATION_MET))
             goto done;
         if (alarm_of(target) >= 75)
             goto done;
@@ -686,13 +686,13 @@ static void unit_enter_village_body(void)
     CALLF(village_select, U16(village));
     int16_t nation = (int16_t)unit_nation_of(unit);
     int16_t tribe_nation = selected_village_byte(VILLAGE_NATION);
-    int16_t alarm = (int16_t)CALLF(tribe_alarm, U16(tribe_nation - 4), U16(nation));
+    int16_t alarm = (int16_t)c_tribe_alarm(tribe_nation - 4, nation);
     int16_t village_anger = (int16_t)data_word(selected_village_alarm_field(nation));
     if (is_human_european(nation) && data_word(BACKGROUND_MUSIC_ON) == 0)
         CALLF(music_change_mood, tribe_music_mood());
     uint8_t type = unit_type_of(unit);
     if (is_ship_type(type)) {
-        if (!(CALLF(nation_relation, U16(nation), U16(tribe_nation)) & RELATION_MET)) {
+        if (!(c_nation_relation(nation, tribe_nation) & RELATION_MET)) {
             show_game_text(DONT_KNOW_SHIPS_SECTION);
             goto end;
         }
@@ -706,7 +706,7 @@ static void unit_enter_village_body(void)
         switch (type) {
         case MISSIONARY:
             if (alarm_of((int16_t)data_word(PLAYER_NATION)) < 75 &&
-                (CALLF(nation_relation, data_word(PLAYER_NATION), U16(tribe_nation)) & RELATION_MET) &&
+                (c_nation_relation(data_word(PLAYER_NATION), tribe_nation) & RELATION_MET) &&
                 data_byte((uint16_t)(NATION_RANKS + nation)) < data_byte((uint16_t)(NATION_RANKS + data_word(PLAYER_NATION))) &&
                 gold_of_nation(nation) >= 1500) {
                 if (random_number(0, 4) != 0 || mission_of_selected() >= 0) {
@@ -724,7 +724,7 @@ static void unit_enter_village_body(void)
         case SOLDIER:
         case DRAGOON:
         case ARTILLERY:
-            CALLF(map_land_region, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
+            c_map_land_region(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
             choice = 9;
             break;
         case SCOUT:
@@ -773,7 +773,7 @@ static void unit_enter_village_body(void)
             add_label_line(menu, 8, 9);
             armed = 1;
         }
-        if (CALLF(nation_relation, U16(nation), U16(tribe_nation)) & RELATION_PEACE) {
+        if (c_nation_relation(nation, tribe_nation) & RELATION_PEACE) {
             if (type == MISSIONARY) {
                 if (mission_of_selected() < 0)
                     add_label_line(menu, 2, 3);
@@ -829,7 +829,7 @@ static void unit_enter_village_body(void)
         CALLF(unit_demand_tribute, U16(unit), U16(nation), U16(tribe_nation));
         break;
     case 9:
-        CALLF(nations_add_relation_flags, U16(nation), U16(tribe_nation), 4);
+        c_nations_add_relation_flags(nation, tribe_nation, 4);
         result = 0;
         break;
     default:

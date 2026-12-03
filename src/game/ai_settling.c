@@ -83,7 +83,7 @@ static int16_t founding_modifier(int16_t nation, int16_t unit, int16_t region)
         modifier = (int16_t)(modifier - 3);
     if (unit_type_of(unit) == COLONIST) {
         modifier = (int16_t)(modifier - 2);
-        if (CALLF(specialty_is_expert, U16((int8_t)unit_byte(unit, UNIT_SPECIALTY))))
+        if (c_specialty_is_expert((int8_t)unit_byte(unit, UNIT_SPECIALTY)))
             modifier = (int16_t)(modifier - 2);
         if (unit_byte(unit, UNIT_SPECIALTY) == INDIAN_CONVERT)
             modifier = (int16_t)(modifier - 20);
@@ -103,7 +103,7 @@ LIFTED_FAR(ai_unit_colony_founding_modifier) /* int (int nation, int unit, int r
 LIFTED_FAR(ai_unit_colony_founding_score) /* int (int nation, int unit) */
 {
     int16_t nation = (int16_t)arg_far(0), unit = (int16_t)arg_far(1);
-    int16_t region = (int16_t)CALLF(map_land_region, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
+    int16_t region = (int16_t)c_map_land_region(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
     int16_t score = (int16_t)(founding_modifier(nation, unit, region) + region_colony_score(nation, region) +
                               expansion_score(nation));
     AX = (uint16_t)(score < 0 ? 0 : score);
@@ -134,9 +134,9 @@ LIFTED_FAR(ai_settler_best_direction) /* int (int nation, int x, int y, int regi
         int16_t y = (int16_t)(direction_dy(d) + cy);
         int free = 0;
         int16_t x = (int16_t)(direction_dx(d) + cx);
-        int16_t owner = (int16_t)CALLF(map_owner_nation, U16(x), U16(y));
+        int16_t owner = (int16_t)c_map_owner_nation(x, y);
         if (owner >= 0) {
-            if ((int16_t)CALLF(map_settlement_nation, U16(x), U16(y)) < 0 && nation == owner) {
+            if ((int16_t)c_map_settlement_nation(x, y) < 0 && nation == owner) {
                 int16_t unit = stack_at(x, y);
                 if (CALLF(unit_stack_total, U16(unit), STACK_UNITS) == 1) {
                     int artillery = unit_type_of(unit) == ARTILLERY;
@@ -146,28 +146,28 @@ LIFTED_FAR(ai_settler_best_direction) /* int (int nation, int x, int y, int regi
             }
         } else
             free = 1;
-        if (!CALLF(map_is_inner_tile, U16(x), U16(y)) || CALLF(map_is_water, U16(x), U16(y)))
+        if (!c_map_is_inner_tile(x, y) || c_map_is_water(x, y))
             continue;
         if (d != 8 && !free)
             continue;
-        uint16_t type = CALLF(map_terrain_type, U16(x), U16(y));
+        uint16_t type = c_map_terrain_type(x, y);
         int16_t score = data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + 3));
         for (int16_t e = 0; e < 8; e++) {
             int16_t y2 = (int16_t)(direction_dy(e) + y);
             int16_t x2 = (int16_t)(direction_dx(e) + x);
-            if (!CALLF(map_is_inner_tile, U16(x2), U16(y2)) || CALLF(map_is_water, U16(x2), U16(y2)))
+            if (!c_map_is_inner_tile(x2, y2) || c_map_is_water(x2, y2))
                 continue;
-            if ((int16_t)CALLF(map_unit_nation, U16(x2), U16(y2)) >= 0)
+            if ((int16_t)c_map_unit_nation(x2, y2) >= 0)
                 continue;
-            int16_t occupant = (int8_t)CALLF(map_occupant_nation, U16(x2), U16(y2));
+            int16_t occupant = (int8_t)c_map_occupant_nation(x2, y2);
             if (occupant >= 0 && occupant < EUROPEAN_NATION_COUNT && is_human_player(occupant) &&
-                (CALLF(nation_relation, U16(nation), U16(occupant)) & RELATION_PEACE))
+                (c_nation_relation(nation, occupant) & RELATION_PEACE))
                 continue;
             if (!arg_far(3))
                 continue;
-            int16_t region = (int16_t)CALLF(map_land_region, U16(x), U16(y));
+            int16_t region = (int16_t)c_map_land_region(x, y);
             int16_t worth = (int16_t)(region_colony_score(nation, region) << 4);
-            worth = (int16_t)(worth + (CALLF(map_visibility, U16(x2), U16(y2)) & 0x0f));
+            worth = (int16_t)(worth + (c_map_visibility(x2, y2) & 0x0f));
             score = (int16_t)(score + worth);
         }
         if (best < score) {
@@ -187,7 +187,7 @@ static int16_t enemy_nation(int16_t nation, int16_t other, int16_t natives, int1
     if (!natives)
         return -1;
     int hostile = 0;
-    if ((int16_t)CALLF(tribe_alarm, U16(other - 4), U16(nation)) >= 75)
+    if ((int16_t)c_tribe_alarm(other - 4, nation) >= 75)
         hostile = 1;
     if (unit >= 0) {
         int16_t village = (int8_t)unit_byte(unit, UNIT_HOME_VILLAGE);
@@ -209,15 +209,15 @@ LIFTED_FAR(ai_find_adjacent_enemy) /* int (int x, int y, int nation, int natives
 {
     int16_t x0 = (int16_t)arg_far(0), y0 = (int16_t)arg_far(1), nation = (int16_t)arg_far(2);
     int16_t natives = (int16_t)arg_far(3);
-    uint16_t water = CALLF(map_is_water, U16(x0), U16(y0));
+    uint16_t water = c_map_is_water(x0, y0);
     int16_t result = -1;
     set_data_word(AI_ADJACENT_EUROPEAN_SETTLEMENT, 0xffff);
     for (int16_t d = 0; result < 0 && d < 8; d++) {
         int16_t y = (int16_t)(direction_dy(d) + y0);
         int16_t x = (int16_t)(direction_dx(d) + x0);
-        if (CALLF(map_is_water, U16(x), U16(y)) != water)
+        if (c_map_is_water(x, y) != water)
             continue;
-        int16_t other = (int16_t)CALLF(map_unit_nation, U16(x), U16(y));
+        int16_t other = (int16_t)c_map_unit_nation(x, y);
         if (other >= 0 && other != nation) {
             int16_t unit = other < EUROPEAN_NATION_COUNT ? -1 : stack_at(x, y);
             result = enemy_nation(nation, other, natives, unit);
@@ -232,7 +232,7 @@ LIFTED_FAR(ai_find_adjacent_enemy) /* int (int x, int y, int nation, int natives
                     result = -1;
             }
         }
-        int16_t settlement = (int16_t)CALLF(map_settlement_nation, U16(x), U16(y));
+        int16_t settlement = (int16_t)c_map_settlement_nation(x, y);
         if (settlement >= 0 && settlement != nation) {
             result = enemy_nation(nation, settlement, natives, -1);
             if (result < EUROPEAN_NATION_COUNT && (int16_t)data_word(AI_ADJACENT_EUROPEAN_SETTLEMENT) < 0)

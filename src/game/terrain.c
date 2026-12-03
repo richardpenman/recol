@@ -271,7 +271,7 @@ static void draw_neighbour_edges(int tile_hidden, int tile_is_water, int water_e
                 int16_t nx = (int16_t)(x + table_byte(DIRECTION_DX, i)), ny = (int16_t)(y + table_byte(DIRECTION_DY, i));
                 if ((i & 1) || nx < 0 || ny < 0 || nx >= data_int(MAP_WIDTH) || ny >= data_int(MAP_HEIGHT))
                     continue;
-                type = unforested_type_shown((uint8_t)call_far_function(map_terrain, 2, (uint16_t)nx, (uint16_t)ny));
+                type = unforested_type_shown((uint8_t)c_map_terrain(nx, ny));
             }
             if (is_water_type(type))
                 continue;
@@ -288,7 +288,7 @@ static void draw_neighbour_edges(int tile_hidden, int tile_is_water, int water_e
 
 static void draw_special_resource(int not_in_small_view)
 {
-    uint16_t resource = call_far_function(map_special_resource, 2, data_word(DRAW_TILE_X), data_word(DRAW_TILE_Y));
+    uint16_t resource = c_map_special_resource(data_word(DRAW_TILE_X), data_word(DRAW_TILE_Y));
     if (resource != NO_RESOURCE && !(not_in_small_view && data_int(VIEW_SMALL)))
         draw_phys0_sprite((uint16_t)(resource + SPRITE_SPECIAL_RESOURCE));
 }
@@ -552,7 +552,7 @@ static void advance_draw_pointer(uint16_t global, uint16_t bytes)
 static void draw_terrain(int16_t x, int16_t y, int16_t width, int16_t nation, int16_t height)
 {
     set_data_byte(DRAW_VISIBILITY_MASK, nation >= 0 ? (uint8_t)(1u << ((nation + 4) & 31)) : 0);
-    call_far_function(map_view_layout, 0);
+    c_map_view_layout();
     if (data_int(VIEW_RIGHT) < x || data_int(VIEW_BOTTOM) < y)
         return;
     int16_t right = (int16_t)(width + x - 1), bottom = (int16_t)(height + y - 1);

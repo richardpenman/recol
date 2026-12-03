@@ -182,11 +182,10 @@ LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
             set_data_word(MESSAGE_NUMBERS, (uint16_t)long_price);
             set_data_word(MESSAGE_NUMBERS + 2, (uint16_t)((uint32_t)long_price >> 16));
             uint8_t nation = selected_colony_byte(COLONY_NATION);
-            call_far_function(nation_gold, 1, nation);
-            set_data_word(MESSAGE_NUMBERS + 4, AX);
-            set_data_word(MESSAGE_NUMBERS + 6, DX);
-            call_far_function(nation_gold, 1, selected_colony_byte(COLONY_NATION));
-            int32_t gold = (int32_t)((uint32_t)DX << 16 | AX);
+            uint32_t treasury = (uint32_t)c_nation_gold(nation);
+            set_data_word(MESSAGE_NUMBERS + 4, (uint16_t)treasury);
+            set_data_word(MESSAGE_NUMBERS + 6, (uint16_t)(treasury >> 16));
+            int32_t gold = c_nation_gold(selected_colony_byte(COLONY_NATION));
             int16_t answer;
             if (gold >= long_price) {
                 answer = (int16_t)call_far_function(message_show_with_advisor, 2, BUY_SECTION, 5);
@@ -202,8 +201,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
                                   (uint16_t)(data_word((uint16_t)(record + COLONY_HAMMERS_BOUGHT)) + added));
                 record = selected_colony();
                 set_data_word((uint16_t)(record + COLONY_HAMMERS), (uint16_t)cost);
-                call_far_function(nation_spend_gold, 3, data_byte((uint16_t)(record + COLONY_NATION)),
-                                  (uint16_t)long_price, (uint16_t)((uint32_t)long_price >> 16));
+                c_nation_spend_gold(data_byte((uint16_t)(record + COLONY_NATION)), long_price);
                 if (data_word(tools_pointer)) {
                     uint16_t tools = (uint16_t)(selected_colony() + COLONY_GOODS + 2 * TOOLS);
                     set_data_word(tools, (uint16_t)(data_word(tools) + tools_missing));

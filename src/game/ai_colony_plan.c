@@ -123,7 +123,7 @@ static void set_local_array_int(uint16_t array, int16_t i, int v) { WW(SS, (uint
 static void selected_colony_set_bits(uint16_t o, uint8_t bits) { set_selected_colony_byte(o, (uint8_t)(selected_colony_byte(o) | bits)); }
 static void selected_colony_mask_bits(uint16_t o, uint8_t bits) { set_selected_colony_byte(o, (uint8_t)(selected_colony_byte(o) & bits)); }
 static int16_t tile_colonists(void) { return (int16_t)data_word(SELECTED_COLONY_TILE_COLONISTS); }
-static int expert(int16_t specialty) { return CALLF(specialty_is_expert, U16(specialty)) != 0; }
+static int expert(int16_t specialty) { return c_specialty_is_expert(specialty) != 0; }
 static int selected_colony_has(int building) { return CALLF(current_colony_has_building, U16(building)) != 0; }
 static uint16_t try_build(int16_t building)
 {
@@ -137,7 +137,7 @@ static int16_t place(int16_t colonist, int16_t specialty)
 }
 static int16_t best_production(void) { return (int16_t)data_word(BEST_TILE_PRODUCTION); }
 static int16_t terrain_byte(int16_t type, int field) { return data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + field)); }
-static uint16_t flags_at(uint16_t xo, uint16_t yo) { return CALLF(map_flags, local_word(xo), local_word(yo)); }
+static uint16_t flags_at(uint16_t xo, uint16_t yo) { return c_map_flags(local_word(xo), local_word(yo)); }
 static int16_t chain_byte(int16_t chain, int field) { return data_byte((uint16_t)(AI_FACTORY_CHAINS + chain * 4 + field)); }
 
 LIFTED_FAR(ai_colony_plan) /* void (int colony) */
@@ -171,7 +171,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     set_local_word(F_TX, selected_colony_byte(COLONY_X));
     set_local_word(F_TY, selected_colony_byte(COLONY_Y));
     set_local_word(F_NATION, selected_colony_byte(COLONY_NATION));
-    set_local_word(F_REGION, CALLF(map_land_region, local_word(F_TX), local_word(F_TY)));
+    set_local_word(F_REGION, c_map_land_region(local_word(F_TX), local_word(F_TY)));
     set_local_word(F_REGION_VALUE, data_byte((uint16_t)(AI_REGION_VALUES + local_word(F_NATION) * 16 + local_word(F_REGION))));
     set_local_word(F_SOLDIERS, 0);
     set_local_word(F_THREAT, 0);
@@ -183,14 +183,14 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     set_local_word(F_VILLAGE, CALLF(village_find_nearest, local_word(F_TX), local_word(F_TY), 0xffff, local_word(F_REGION)));
     set_local_word(F_VILLAGE_DISTANCE, data_word(NEAREST_DISTANCE));
     if (local_int(F_VILLAGE) >= 0)
-        set_local_word(F_ALARM, CALLF(tribe_alarm, data_word(SELECTED_TRIBE), local_word(F_NATION)));
+        set_local_word(F_ALARM, c_tribe_alarm(data_word(SELECTED_TRIBE), local_word(F_NATION)));
 
     /* the threat: the armed units of others within 5 tiles */
     for (set_local_word(F_DY, -5); local_int(F_DY) <= 5; increment_local(F_DY))
         for (set_local_word(F_DX, -5); local_int(F_DX) <= 5; increment_local(F_DX)) {
             set_local_word(F_Y, local_int(F_DY) + local_int(F_TY));
             set_local_word(F_X, local_int(F_DX) + local_int(F_TX));
-            if (!CALLF(map_is_inner_tile, local_word(F_X), local_word(F_Y)))
+            if (!c_map_is_inner_tile(local_word(F_X), local_word(F_Y)))
                 continue;
             set_local_word(F_UNIT, stack_at(local_int(F_X), local_int(F_Y)));
             if (local_int(F_UNIT) < 0 || unit_nation_of(local_int(F_UNIT)) == (uint8_t)local_word(F_NATION))
@@ -201,7 +201,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
                 if (is_ship_type(unit_type_of(unit)))
                     continue;
                 if (unit_nation_of(unit) >= EUROPEAN_NATION_COUNT) {
-                    set_local_word(F_ALARM, CALLF(tribe_alarm, U16(unit_nation_of(unit) - 4), local_word(F_NATION)));
+                    set_local_word(F_ALARM, c_tribe_alarm(unit_nation_of(unit) - 4, local_word(F_NATION)));
                     if (local_int(F_ALARM) < 25)
                         set_local_word(F_THREAT_UNIT, 0);
                     int16_t village = (int8_t)unit_byte(unit, UNIT_HOME_VILLAGE);
@@ -218,9 +218,9 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
                         increment_local(F_ADJACENT_EUROPEANS);
                 }
             settled:
-                if ((int16_t)CALLF(map_settlement_nation, local_word(F_X), local_word(F_Y)) >= 0)
+                if ((int16_t)c_map_settlement_nation(local_word(F_X), local_word(F_Y)) >= 0)
                     set_local_word(F_THREAT_UNIT, local_int(F_THREAT_UNIT) >> 1);
-                v = (int16_t)(8 - (int16_t)CALLF(map_distance, local_word(F_DX), local_word(F_DY)));
+                v = (int16_t)(8 - (int16_t)c_map_distance(local_word(F_DX), local_word(F_DY)));
                 set_local_word(F_THREAT_UNIT, (int16_t)(v * local_int(F_THREAT_UNIT)) >> 3);
                 set_local_word(F_THREAT, local_int(F_THREAT) + local_int(F_THREAT_UNIT));
             }
@@ -282,12 +282,12 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
         int16_t i = local_int(F_I);
         set_local_word(F_TY, (int8_t)data_byte((uint16_t)(COLONY_TILE_DY + i)) + selected_colony_byte(COLONY_Y));
         set_local_word(F_TX, (int8_t)data_byte((uint16_t)(COLONY_TILE_DX + i)) + selected_colony_byte(COLONY_X));
-        if (!CALLF(map_is_inner_tile, local_word(F_TX), local_word(F_TY))) {
+        if (!c_map_is_inner_tile(local_word(F_TX), local_word(F_TY))) {
             increment_local(F_SEA);
             increment_local(F_POOR);
             continue;
         }
-        int16_t type = (int16_t)CALLF(map_terrain_type, local_word(F_TX), local_word(F_TY));
+        int16_t type = (int16_t)c_map_terrain_type(local_word(F_TX), local_word(F_TY));
         set_local_word(F_TERRAIN, type);
         if (type == TERRAIN_OCEAN || type == TERRAIN_SEA_LANE) {
             increment_local(F_POOR);
@@ -362,8 +362,8 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
                 int16_t tribe = (int16_t)data_word(SELECTED_TRIBE);
                 if (data_byte((uint16_t)(NATION_STRENGTH + 4 + tribe)) <= local_int(F_T82) &&
                     data_byte((uint16_t)(NATION_REGION_STRENGTH + 0x40 + tribe * 16 + local_int(F_REGION))) < local_int(F_T9A) &&
-                    ((int16_t)CALLF(tribe_alarm, U16(tribe), local_word(F_NATION)) > 25 || local_int(F_NATION) == 2))
-                    CALLF(nations_add_relation_flags, local_word(F_NATION), data_word(SELECTED_TRIBE_NATION), 2);
+                    ((int16_t)c_tribe_alarm(tribe, local_word(F_NATION)) > 25 || local_int(F_NATION) == 2))
+                    c_nations_add_relation_flags(local_word(F_NATION), data_word(SELECTED_TRIBE_NATION), 2);
             }
         }
     }
@@ -404,7 +404,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
                 set_local_word(F_SPECIALTY, saved_ax);
                 if (local_int(F_JOB) == JOB_SOLDIER || local_int(F_JOB) == JOB_DRAGOON) {
                     if (local_int(F_SOLDIERS) >= 0 || (selected_colony_byte(COLONY_AI_FLAGS) & 8)) {
-                        if (CALLF(specialty_is_expert, saved_ax) && local_int(F_SPECIALTY) != VETERAN_SOLDIER &&
+                        if (c_specialty_is_expert(saved_ax) && local_int(F_SPECIALTY) != VETERAN_SOLDIER &&
                             (local_word(F_U40) != 0 || local_word(F_U3C) != 0))
                             goto join;
                         if (!(selected_colony_byte(COLONY_AI_FLAGS) & 4))
@@ -478,7 +478,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
                 set_local_word(F_SPECIALTY, saved_ax);
                 if (local_int(F_SPECIALTY) == local_int(F_EXPERT_JOB))
                     set_local_word(F_POOR, 4);
-                else if (!CALLF(specialty_is_expert, saved_ax))
+                else if (!c_specialty_is_expert(saved_ax))
                     increment_local(F_POOR);
                 else if (local_int(F_EXPERT_JOB) == 0x15 && !(selected_colony_byte(COLONY_AI_FLAGS) & 0x40))
                     set_local_word(F_POOR, -99);
@@ -561,12 +561,12 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
         set_local_word(F_X, dx + 2);
         set_local_word(F_Y, dy + 2);
         set_local_word(F_TX, dx + selected_colony_byte(COLONY_X));
-        if (!CALLF(map_is_inner_tile, local_word(F_TX), local_word(F_TY)) || CALLF(map_is_water, local_word(F_TX), local_word(F_TY)))
+        if (!c_map_is_inner_tile(local_word(F_TX), local_word(F_TY)) || c_map_is_water(local_word(F_TX), local_word(F_TY)))
             continue;
         if (data_byte((uint16_t)(SELECTED_COLONY_TILE_REACH + local_int(F_X) * 5 + local_int(F_Y))) != 0)
             continue;
-        set_local_word(F_TERRAIN, CALLF(map_terrain_type, local_word(F_TX), local_word(F_TY)));
-        set_local_word(F_RESOURCE, CALLF(map_special_resource, local_word(F_TX), local_word(F_TY)));
+        set_local_word(F_TERRAIN, c_map_terrain_type(local_word(F_TX), local_word(F_TY)));
+        set_local_word(F_RESOURCE, c_map_special_resource(local_word(F_TX), local_word(F_TY)));
         set_local_word(F_SCORE, terrain_byte(local_int(F_TERRAIN), 5));
         if (local_int(F_RESOURCE) != -1)
             set_local_word(F_SCORE, data_byte((uint16_t)(RESOURCE_TILE_VALUES + local_int(F_RESOURCE))));
@@ -585,7 +585,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
         }
         set_local_word(F_CLAIMANT, (int8_t)data_byte((uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + local_int(F_X) * 5 + local_int(F_Y))));
         if (local_int(F_CLAIMANT) >= 0) {
-            set_local_word(F_ALARM, CALLF(tribe_alarm, local_word(F_CLAIMANT), local_word(F_NATION)));
+            set_local_word(F_ALARM, c_tribe_alarm(local_word(F_CLAIMANT), local_word(F_NATION)));
             set_local_word(F_ALARM, 4 - local_int(F_ALARM));
             if (local_int(F_RESOURCE) != -1)
                 set_local_word(F_ALARM, local_int(F_ALARM) << 1);
@@ -613,15 +613,15 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     for (set_local_word(F_INDEX, 0); local_int(F_INDEX) < 8; increment_local(F_INDEX)) {
         set_local_word(F_Y, direction_dy(local_int(F_INDEX)) + local_int(F_TY));
         set_local_word(F_X, direction_dx(local_int(F_INDEX)) + local_int(F_TX));
-        set_local_word(F_NATION, CALLF(map_owner_nation, local_word(F_X), local_word(F_Y)));    /* (the nation's local reused) */
+        set_local_word(F_NATION, c_map_owner_nation(local_word(F_X), local_word(F_Y)));    /* (the nation's local reused) */
         if (local_int(F_NATION) >= 0 && local_int(F_NATION) < EUROPEAN_NATION_COUNT && is_human_player(local_int(F_NATION)))
             set_local_word(F_OWNERS_FREE, 0);
     }
-    if ((uint16_t)selected_colony_byte(COLONY_NATION) == CALLF(map_owner_nation, local_word(F_TX), local_word(F_TY)))
+    if ((uint16_t)selected_colony_byte(COLONY_NATION) == U16(c_map_owner_nation(local_word(F_TX), local_word(F_TY))))
         set_local_word(F_OWNERS_FREE, 1);
     if (local_word(F_OWNERS_FREE) == 0)
         goto colonists;
-    set_local_word(F_TERRAIN, CALLF(map_terrain_type, local_word(F_TX), local_word(F_TY)));
+    set_local_word(F_TERRAIN, c_map_terrain_type(local_word(F_TX), local_word(F_TY)));
     set_local_word(F_POOR, terrain_byte(local_int(F_TERRAIN), 4) + 2);
     set_local_word(F_PLOW, ((local_int(F_TERRAIN) >= 8 && local_int(F_TERRAIN) < 16) || (local_int(F_TERRAIN) >= 16 && local_int(F_TERRAIN) < 0x18)) &&
                    (selected_colony_byte(COLONY_AI_FLAGS) & 0x20));
@@ -926,7 +926,7 @@ experts:
                     set_local_word(F_DIVISOR, local_int(F_DIVISOR) + (selected_colony_byte(0x96) << 2));
                     if (local_int(F_TORIES) >= 10)
                         set_local_word(F_DIVISOR, local_int(F_DIVISOR) << 1);
-                    if (CALLF(nation_has_founding_father, selected_colony_byte(COLONY_NATION), THOMAS_JEFFERSON))
+                    if (c_nation_has_founding_father(selected_colony_byte(COLONY_NATION), THOMAS_JEFFERSON))
                         set_local_word(F_DIVISOR, local_int(F_DIVISOR) << 1);
                     if ((int16_t)data_word(YEAR) < 0x604)
                         set_local_word(F_DIVISOR, 0);
@@ -949,7 +949,7 @@ experts:
                     if (data_byte(selected_nation_record()) & 4)
                         set_local_word(F_DIVISOR, local_int(F_DIVISOR) >> 1);
                     set_local_word(F_DIVISOR, local_int(F_DIVISOR) - production_of(local_int(F_BEST)));
-                    set_local_word(F_DIVISOR, CALLF(clamp, local_word(F_DIVISOR), 1, 100));
+                    set_local_word(F_DIVISOR, c_clamp(local_word(F_DIVISOR), 1, 100));
                 }
                 if (local_int(F_INDEX) == 0xd) {
                     /* hammers */
@@ -1004,7 +1004,7 @@ experts:
         else
             saved_ax = (uint16_t)local_array_int(F_SPECIALTIES, local_int(F_I));
         set_local_word(F_SPECIALTY, saved_ax);
-        if (!CALLF(specialty_is_expert, saved_ax))
+        if (!c_specialty_is_expert(saved_ax))
             continue;
         increment_local(F_EXPERTS);
         v = (int16_t)((int16_t)data_word((uint16_t)(JOBS + JOB_SKILL + (local_int(F_SPECIALTY) << JOB_SIZE_SHIFT))) % 4);
@@ -1041,7 +1041,7 @@ experts:
     }
     if (!(selected_colony_byte(COLONY_FLAGS) & COLONY_FLAG_WAGON_TRAIN) && (int16_t)data_word(YEAR) < 0x640 &&
         (data_byte((uint16_t)(REGION_FLAGS + local_int(F_REGION))) & 1) &&
-        (int16_t)CALLF(tribe_alarm, data_word(SELECTED_TRIBE), local_word(F_NATION)) < 0x32 && local_word(F_ADJACENT_EUROPEANS) == 0) {
+        (int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), local_word(F_NATION)) < 0x32 && local_word(F_ADJACENT_EUROPEANS) == 0) {
         v = WAGON_TRAIN;
         goto produce_unit;
     }
@@ -1175,7 +1175,7 @@ school:
             set_local_word(F_JOB, CALLF(selected_colony_colonist_job, local_word(F_I)));
             saved_ax = CALLF(selected_colony_colonist_specialty, local_word(F_I));
             set_local_word(F_SPECIALTY, saved_ax);
-            if (CALLF(specialty_is_expert, saved_ax) && (local_int(F_SPECIALTY) == local_int(F_JOB) || local_int(F_JOB) == 0x13))
+            if (c_specialty_is_expert(saved_ax) && (local_int(F_SPECIALTY) == local_int(F_JOB) || local_int(F_JOB) == 0x13))
                 continue;
             if (local_int(F_SPECIALTY) == INDIAN_CONVERT || local_int(F_PICKS) >= 0x19)
                 continue;
@@ -1206,7 +1206,7 @@ school:
                 WB(SS, (uint16_t)(BP - F_EXPERTS), (uint8_t)(RB(SS, (uint16_t)(BP - F_EXPERTS)) | 1));
             if (saved_ax == EXPERT_FISHERMAN)
                 WB(SS, (uint16_t)(BP - F_EXPERTS), (uint8_t)(RB(SS, (uint16_t)(BP - F_EXPERTS)) | 2));
-            if (!CALLF(specialty_is_expert, saved_ax) && local_int(F_JOB) != INDIAN_CONVERT)
+            if (!c_specialty_is_expert(saved_ax) && local_int(F_JOB) != INDIAN_CONVERT)
                 set_local_word(F_PICKED, local_word(F_I));
         }
         set_local_word(F_JOB, NO_SPECIALTY);

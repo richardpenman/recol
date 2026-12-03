@@ -35,7 +35,7 @@ static void selected_village_compute_trade_values_body(void)
                 uint16_t village = selected_village(), record = data_word(SELECTED_COLONY_RECORD);
                 int16_t y = (int16_t)(data_byte((uint16_t)(village + VILLAGE_Y)) - data_byte((uint16_t)(record + COLONY_Y)) + i);
                 int16_t x = (int16_t)(data_byte((uint16_t)(village + VILLAGE_X)) - data_byte((uint16_t)(record + COLONY_X)) + j);
-                if (!CALLF(map_is_inner_tile, U16(x - 2), U16(y - 2)))
+                if (!c_map_is_inner_tile(x - 2, y - 2))
                     continue;
                 if (x < 0 || x >= 5 || y < 0 || y >= 5)
                     continue;
@@ -50,13 +50,13 @@ static void selected_village_compute_trade_values_body(void)
          data_byte((uint16_t)(village + VILLAGE_Y)) + 2 >= y; y++)
         for (int16_t x = (int16_t)(data_byte((uint16_t)(village + VILLAGE_X)) - 2);
              data_byte((uint16_t)(village + VILLAGE_X)) + 2 >= x; x++) {
-            if (!CALLF(map_is_inner_tile, U16(x), U16(y)))
+            if (!c_map_is_inner_tile(x, y))
                 continue;
             int16_t index = (int16_t)((y - data_byte((uint16_t)(village + VILLAGE_Y)) + 2) * 5 +
                                       (x - data_byte((uint16_t)(village + VILLAGE_X)) + 2));
             if (worked[index])
                 continue;
-            int16_t terrain = (int16_t)CALLF(map_terrain_type, U16(x), U16(y));
+            int16_t terrain = (int16_t)c_map_terrain_type(x, y);
             if (terrain == 0x1b)
                 hills++;
             if (terrain == 0x1c)
@@ -170,7 +170,7 @@ static void selected_village_compute_trade_values_body(void)
     set_demand(HORSES, (int16_t)((9 - (int8_t)selected_tribe_byte(TRIBE_HORSE_HERDS) - lvl) * 4));
     set_supply(MUSKETS, 0);
     for (int cargo = 0; cargo < CARGO_COUNT; cargo++)
-        set_demand(cargo, (int16_t)CALLF(clamp, U16(demand(cargo)), 0, 50));
+        set_demand(cargo, (int16_t)c_clamp(demand(cargo), 0, 50));
     if (selected_village_byte(VILLAGE_FLAGS) & VILLAGE_FLAGS_CAPITAL) {
         for (int cargo = 0; cargo <= 7; cargo++)
             set_demand(cargo, (int16_t)(demand(cargo) << 1));
@@ -283,7 +283,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
         WB(SS, (uint16_t)(buy_keys + i), (uint8_t)i);
         WB(SS, (uint16_t)(sell_keys + i), (uint8_t)i);
     }
-    CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     CALLF0(selected_village_compute_trade_values);
     int16_t food = supply(FOOD);
     set_supply(FOOD, 0);
@@ -361,7 +361,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
             base = (int16_t)(base + 10 - (int8_t)selected_tribe_byte(TRIBE_HORSE_HERDS));
         if (cargo == TOOLS)
             base++;
-        int16_t mistrust = (int16_t)(CALLF(percent_quarter, U16(alarm)) << 1);
+        int16_t mistrust = (int16_t)(c_percent_quarter(alarm) << 1);
         if (cargo == MUSKETS || cargo == HORSES)
             mistrust = 0;
         if (demand(cargo) >= 20)
@@ -447,7 +447,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                 }
                 set_selected_village_byte(VILLAGE_HAGGLED_CARGO, (uint8_t)cargo);
                 change_selected_tribe_alarm(nation, (int16_t)((mistrust >> 1) + 1));
-                if (CALLF(nation_relation, U16(nation), U16(tribe_nation)) & RELATION_PEACE)
+                if (c_nation_relation(nation, tribe_nation) & RELATION_PEACE)
                     show_with_leader(BAD_HAGGLE_0_SECTION);
                 buying = 0;
                 break;
@@ -597,13 +597,13 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                         price = 10;
                     if (random_number(1, (int16_t)(8 - data_byte(DIFFICULTY))) == 1)
                         change_selected_tribe_alarm(nation, 1);
-                    if (CALLF(nation_relation, U16(nation), U16(tribe_nation)) & RELATION_PEACE) {
+                    if (c_nation_relation(nation, tribe_nation) & RELATION_PEACE) {
                         haggles = 1;
                         again = 1;
                     }
                 } else {
                     change_selected_tribe_alarm(nation, 2);
-                    if (CALLF(nation_relation, U16(nation), U16(tribe_nation)) & RELATION_PEACE) {
+                    if (c_nation_relation(nation, tribe_nation) & RELATION_PEACE) {
                         set_selected_village_byte(VILLAGE_HAGGLED_CARGO, 0xfe);
                         show_with_leader(BAD_HAGGLE_2_SECTION);
                     }

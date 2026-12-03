@@ -62,7 +62,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
         if ((data_byte(unit_field(unit, UNIT_NATION)) & 0xf) != (uint8_t)nation)
             continue;
         if (!is_ship_type(data_byte(unit_field(unit, UNIT_TYPE))) &&
-            !CF(map_is_water, data_byte(unit_field(unit, UNIT_X)), data_byte(unit_field(unit, UNIT_Y))))
+            !c_map_is_water(data_byte(unit_field(unit, UNIT_X)), data_byte(unit_field(unit, UNIT_Y))))
             continue;
         int ship = is_ship_type(data_byte(unit_field(unit, UNIT_TYPE)));
         AX = (uint16_t)unit;
@@ -104,7 +104,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
             set_local_word(TILE_Y, data_byte(unit_field(unit, UNIT_GOTO_Y)));
             text_clear(local_address(TEXT));
             CF(text_append_tile_location, local_address(TEXT), local_word(TILE_X), local_word(TILE_Y), nation, 1);
-        } else if (!CF(map_is_inner_tile, local_word(TILE_X), local_word(TILE_Y))) {
+        } else if (!c_map_is_inner_tile(local_word(TILE_X), local_word(TILE_Y))) {
             text_clear(local_address(TEXT));
             uint8_t place = (uint8_t)(nation - local_byte(TILE_X));
             if (place == 0x18 || place == 0x1c)

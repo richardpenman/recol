@@ -54,7 +54,7 @@ static void label_regions_body(void)
         int16_t next = 0, current = 0, run = 0;
         for (int16_t y = 1; map_height() - 1 > y; y++) {
             for (int16_t x = (int16_t)(map_width() - 2); x >= 1; x--) {
-                if (!inner_tile(x, y) || (int16_t)CALLF(map_is_water, U16(x), U16(y)) != water) {
+                if (!inner_tile(x, y) || (int16_t)c_map_is_water(x, y) != water) {
                     run = 0;
                     current = 0;
                     continue;
@@ -174,7 +174,7 @@ LIFTED_NEAR_POPPING(path_grid_cell_tile, 4) /* int (int x in AX, int y in DX, in
     int found = 0;
     for (int16_t x = x0; x0 + 1 >= x && !found; x++)
         for (int16_t y = y0; y0 + 1 >= y && !found; y++) {
-            if ((int16_t)CALLF(map_is_water, U16(x), U16(y)) != water)
+            if ((int16_t)c_map_is_water(x, y) != water)
                 continue;
             region = region_at(x, y);
             if (water == 0 || region == 1) {
@@ -252,7 +252,7 @@ static void build_coarse_grid_body(void)
             if (!inner_tile(x, y))
                 continue;
             int16_t type = terrain_type_at(x, y);
-            int16_t region = (int16_t)CALLF(map_land_region, U16(x), U16(y));
+            int16_t region = (int16_t)c_map_land_region(x, y);
             if (region < 0)
                 continue;
             if (type < TERRAIN_ARCTIC && (type & 7) >= 2 && (type & 7) <= 5) {
@@ -288,7 +288,7 @@ LIFTED_FAR(path_build_coarse_grid) /* void (void) */
 static int16_t site_tile_value(int16_t x, int16_t y, int i)
 {
     int16_t type = terrain_type_at(x, y);
-    int16_t resource = (int16_t)CALLF(map_special_resource, U16(x), U16(y));
+    int16_t resource = (int16_t)c_map_special_resource(x, y);
     int16_t value;
     if (resource != -1)
         value = data_byte((uint16_t)(RESOURCE_TILE_VALUES + resource));
@@ -300,7 +300,7 @@ static int16_t site_tile_value(int16_t x, int16_t y, int i)
         value >>= 2;
     } else
         value = data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + TERRAIN_TYPE_SITE_VALUE));
-    if ((uint8_t)CALLF(map_terrain, U16(x), U16(y)) & TERRAIN_RIVER)
+    if ((uint8_t)c_map_terrain(x, y) & TERRAIN_RIVER)
         value++;
     int16_t weight = 2;
     if (i < 4) {
@@ -339,8 +339,8 @@ static void site_values_body(void)
                 sum = 0;
             if (terrain_type_at(x, y) == TERRAIN_HILLS)
                 sum >>= 1;
-            uint16_t value = CALLF(clamp, U16(sum / 10), 0, 15);
-            FarPointer tile = layer_byte(map_visibility_pointer, x, y);
+            uint16_t value = c_clamp(sum / 10, 0, 15);
+            FarPointer tile = c_map_visibility_pointer(x, y);
             set_far_byte(tile, 0, (uint8_t)value);
         }
         show_voyage();
@@ -1099,14 +1099,14 @@ static void generate_body(void)
         for (int16_t x = 1; (america ? map_width() - 0x10 : map_width() >> 1) > x; x++) {
             if (!water_tile(x, y))
                 break;
-            CALLF(map_set_flags, U16(x), U16(y), TILE_PACIFIC, 1);
+            c_map_set_flags(x, y, TILE_PACIFIC, 1);
         }
         show_voyage();
     }
     /* the special resources of water tiles away from land are used up */
     for (int16_t y = 0; y < map_height(); y++) {
         for (int16_t x = 0; x < map_width(); x++) {
-            if (!water_tile(x, y) || CALLF(map_special_resource, U16(x), U16(y)) == 0xffff)
+            if (!water_tile(x, y) || c_map_special_resource(x, y) == -1)
                 continue;
             int land = 0;
             for (int i = 0; !land && i < COLONY_TILES; i++) {
@@ -1115,14 +1115,14 @@ static void generate_body(void)
                     land = 1;
             }
             if (!land)
-                CALLF(map_set_flags, U16(x), U16(y), TILE_RESOURCE_USED_UP, 1);
+                c_map_set_flags(x, y, TILE_RESOURCE_USED_UP, 1);
         }
         show_voyage();
     }
     if (america && data_word(CUSTOM_MAP_CHOSEN) == 0) {
-        FarPointer tile = layer_byte(map_terrain_pointer, 0x15, 1);
+        FarPointer tile = c_map_terrain_pointer(0x15, 1);
         set_far_byte(tile, 0, (uint8_t)(far_byte(tile, 0) | 0xa0));
-        tile = layer_byte(map_terrain_pointer, 0x2b, 0x44);
+        tile = c_map_terrain_pointer(0x2b, 0x44);
         set_far_byte(tile, 0, (uint8_t)(far_byte(tile, 0) | 0xa0));
     }
     place_europeans(america);
@@ -1207,7 +1207,7 @@ static int place_capital(int16_t tribe, int16_t *x_out, int16_t *y_out)
         int16_t x = random_number(8, (int16_t)(map_width() - 8));
         int16_t y = random_number(0xc, (int16_t)(map_height() - 0xc));
         int good = 0;
-        if (!water_tile(x, y) && !((uint8_t)CALLF(map_terrain, U16(x), U16(y)) & TERRAIN_RAISED)) {
+        if (!water_tile(x, y) && !((uint8_t)c_map_terrain(x, y) & TERRAIN_RAISED)) {
             find_nearest_village(x, y);
             int16_t distance = (int16_t)data_word(NEAREST_DISTANCE);
             if (distance != 0 && 0x5a - (tries >> 2) <= distance && !(distance < 8 && (8 - distance) * 1000 > tries) &&
@@ -1327,7 +1327,7 @@ static void more_villages(int16_t *made)
 static void villages_body(void)
 {
     enum { PATH = 0xa8, SECTION = 0x56 };
-    CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     CALLF(text_file_open_section, TRIBES_NAMES_FILE_NAME, TRIBES_SECTION_NAME);
     CALLF(crt_memset, AI_COARSE_MAP, 0, AI_COARSE_MAP_SIZE);
     int16_t made = 0;
@@ -1385,7 +1385,7 @@ static void villages_body(void)
         do {
             x = (int16_t)(data_byte(record) + random_number(-2, 2));
             y = (int16_t)(random_number(-2, 2) + data_byte((uint16_t)(record + 1)));
-            good = (int16_t)CALLF(map_is_inner_tile, U16(x), U16(y));
+            good = (int16_t)c_map_is_inner_tile(x, y);
             if (good) {
                 if (region_at(x, y) != region)
                     good = 0;

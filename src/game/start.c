@@ -315,7 +315,7 @@ LIFTED_FAR_UNCHECKED(new_game_choose_settings) /* int (void) */
         if (CF0(player_nation_choose))
             goto end;
     } else {
-        set_data_word(PLAYER_NATION, CF(random_between, 0, 3));
+        set_data_word(PLAYER_NATION, c_random_between(0, 3));
     }
     set_local_word(CHOICE, data_word(PLAYER_NATION));
     if (local_int(CHOICE) > 3)
@@ -363,7 +363,7 @@ LIFTED_FAR_UNCHECKED(new_game_choose_settings) /* int (void) */
             goto end;
         set_local_word(MESSAGE, message.offset);
         for (uint16_t nation = 0; nation < 4; nation++) {
-            CF(string_table_entry_far, CF(nation_original_people_name, nation));
+            CF(string_table_entry_far, c_nation_original_people_name(nation));
             CF(message_add_checkbox, message.offset, message.segment, AX, DX, U(nation + 1), 1);
         }
         run_message(message);
@@ -442,7 +442,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     for (set_local_word(I, 0); local_int(I) < 4; local_word_add(I, 1))
         set_data_word(U(WAR_DECLARED_TURNS + 2 * local_word(I)), 0xffff);
     for (set_local_word(I, 0); local_int(I) < 16; local_word_add(I, 1))
-        set_data_word(U(MARKET_FOREIGN_VOLUME + 2 * local_word(I)), CF(random_between, 600, 1000));
+        set_data_word(U(MARKET_FOREIGN_VOLUME + 2 * local_word(I)), c_random_between(600, 1000));
     for (set_local_word(I, 0); local_int(I) < 4; local_word_add(I, 1)) {
         set_data_word(U(REF_UNIT_COUNTS + 2 * local_word(I)), 0);
         set_data_word(U(INTERVENTION_UNIT_COUNTS + 2 * local_word(I)), 0);
@@ -490,7 +490,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
         call_far_function_popping(fill_rectangle, 6, 0x18, 1, SURFACE_ARGS(TERRAIN_LAYER_SURFACE));
     }
     CF0(voyage_step);
-    CF(random_reseed, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     CF(map_generate, america);
     CF0(voyage_step);
     CF0(map_clear_occupant_nations);
@@ -500,7 +500,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     CF0(voyage_step);
     CF(crt_memset, FATHER_FIRST_NATION, 0xffff, 0x19);
     set_data_byte(KING_WIFE_ORDINAL, 0);
-    set_data_byte(KING_WAR_COUNTRY, (uint8_t)CF(random_between, 1, 8));
+    set_data_byte(KING_WAR_COUNTRY, (uint8_t)c_random_between(1, 8));
     set_data_word(YEAR, 1492);
     set_data_word(TURN, 0);
     set_data_word(SEASON, 0);
@@ -508,7 +508,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     set_data_word(VIEWING_NATION, data_word(PLAYER_NATION));
     if ((int16_t)data_word(0x53a4) >= 0)
         set_data_word(VIEWING_NATION, data_word(0x53a4));
-    CF(random_reseed, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     /* the nations in the game: their relations cleared, their first units */
     for (set_local_word(NATION, 0); local_int(NATION) < 4; local_word_add(NATION, 1)) {
         uint16_t nation = local_word(NATION);
@@ -681,7 +681,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
             /* a new game: the world's options at random (a custom world: the middle ones, then
              * chosen) */
             for (set_local_word(I, 0); local_int(I) < 5; local_word_add(I, 1))
-                set_data_word(U(WORLD_OPTIONS + 2 * local_word(I)), choice == BEGIN_CUSTOM_WORLD ? 1 : CF(random_between, 0, 3));
+                set_data_word(U(WORLD_OPTIONS + 2 * local_word(I)), choice == BEGIN_CUSTOM_WORLD ? 1 : c_random_between(0, 3));
             if (choice == BEGIN_CUSTOM_WORLD && CF0(world_options_choose))
                 set_local_word(AGAIN, 1);
             CF0(screen_prepare_for_game);
@@ -807,11 +807,11 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     CF0(timer_install);
     /* three seeds (random_initial_seed: 0 in this version), the clock's seed after each */
     set_data_word(GAME_RANDOM_SEED, CF0(random_initial_seed));
-    CF0(random_seed_from_clock);
+    c_random_seed_from_clock();
     set_data_word(RANDOM_RESEED_VALUE, CF0(random_initial_seed));
-    CF0(random_seed_from_clock);
+    c_random_seed_from_clock();
     set_data_word(EXTRA_RANDOM_SEED, CF0(random_initial_seed));
-    CF0(random_seed_from_clock);
+    c_random_seed_from_clock();
     CF0(bios_timer_ticks);
     set_data_word(WORLD_RANDOM_SEED, AX);
     set_data_word(U(WORLD_RANDOM_SEED + 2), DX);

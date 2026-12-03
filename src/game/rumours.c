@@ -20,7 +20,7 @@ enum { MOUNDS_NOTHING = 1, MOUNDS_TRINKETS = 2, MOUNDS_TREASURE = 3 };
 static int16_t unit_nation(int16_t unit) { return (int16_t)(unit_byte(unit, UNIT_NATION) & 0x0f); }
 static int met_selected_tribe(void)
 {
-    return (CALLF(nation_relation, data_word(PLAYING_NATION), data_word(SELECTED_TRIBE_NATION)) & RELATION_MET) != 0;
+    return (c_nation_relation(data_word(PLAYING_NATION), data_word(SELECTED_TRIBE_NATION)) & RELATION_MET) != 0;
 }
 static void music_mood(uint16_t mood)
 {
@@ -76,12 +76,12 @@ static void explore_body(void)
     int16_t scout = 0;
     if (unit_type_of(unit) == SCOUT)
         scout = unit_byte(unit, UNIT_SPECIALTY) == SEASONED_SCOUT ? 2 : 1;
-    if (CALLF(nation_has_founding_father, U16(nation), HERNANDO_DE_SOTO) && scout) {
+    if (c_nation_has_founding_father(nation, HERNANDO_DE_SOTO) && scout) {
         de_soto = 1;
         scout++;
     }
     set_data_byte(RUMOURS_EXPLORED, (uint8_t)(data_byte(RUMOURS_EXPLORED) + 1));
-    CALLF(random_reseed, data_word(GAME_RANDOM_SEED));
+    c_random_reseed(data_word(GAME_RANDOM_SEED));
     int16_t result, luck, terrain;
     for (;;) {
         result = random_number(1, 9);
@@ -90,7 +90,7 @@ static void explore_body(void)
         if (result < tries)
             result = tries;
         luck = (int16_t)(random_number(1, 100) + scout * 10);
-        terrain = (int16_t)CALLF(map_terrain_type, x, y);
+        terrain = (int16_t)c_map_terrain_type(x, y);
         if (result == RUMOUR_UNIT_LOST && random_number(1, (int16_t)(scout + 1)) != 1) {
             if (de_soto)
                 continue;
@@ -136,7 +136,7 @@ static void explore_body(void)
             else {
                 tribe = (int16_t)data_word(SELECTED_TRIBE);
                 alarm = (int16_t)(random_number(1, 6) + 5 * (data_byte(DIFFICULTY) - scout + 1));
-                CALLF(message_set_table_string, 0, CALLF(nation_adjective, data_word(SELECTED_TRIBE_NATION)));
+                CALLF(message_set_table_string, 0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
                 if (!met_selected_tribe()) {
                     tribe = -1;
                     result = RUMOUR_NOTHING;
@@ -230,7 +230,7 @@ static void explore_body(void)
         if (tribe >= 0) {
             if (human)
                 CALLF(music_play_track, 0x32);
-            CALLF(message_set_table_string, 0, CALLF(nation_adjective, U16(tribe + 4)));
+            CALLF(message_set_table_string, 0, c_nation_adjective(tribe + 4));
             if (human)
                 CALLF(message_show_with_advisor, SCREWED_SECTION, 3);
             CALLF(tribe_change_alarm, U16(tribe), U16(nation), 100, 0);

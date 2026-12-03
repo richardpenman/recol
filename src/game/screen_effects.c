@@ -66,7 +66,7 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
             break;
         case 4:
             WB(SS, local_address(NAME), 0);
-            call_far_function(text_append_country_name, 3, nation, 0, local_address(NAME));
+            c_text_append_country_name(nation, 0, local_address(NAME));
             call_far_function(message_set_string, 3, 0, local_address(NAME), SS);
             call_far_function(text_file_read_section_line, 3, GAME_TEXT_FILE, MY_LEADER_SECTION, data_word(PLAYER_NATION));
             call_far_function(message_set_string, 3, 1, TEXT_FILE_LINE, DS);
@@ -135,18 +135,18 @@ LIFTED_FAR(music_update) /* void (void) */
             set_local_word(TRACK, data_word(MUSIC_REQUESTED_TRACK));
             set_data_word(MUSIC_REQUESTED_TRACK, 0xffff);
         } else {
-            call_far_function(random_reseed, 1, data_word(EXTRA_RANDOM_SEED));
+            c_random_reseed(data_word(EXTRA_RANDOM_SEED));
             if (!(data_byte(HEADER_FLAGS) & 1)) {
                 set_local_word(BASE, 1);
                 set_local_word(RANGE, 0xc);
-                if (!call_far_function(random_between, 2, 0, 8)) {
+                if (!c_random_between(0, 8)) {
                     set_local_word(BASE, 0xd);
                     set_local_word(RANGE, 0xb);
                 }
             } else {
                 set_local_word(BASE, 0xd);
                 set_local_word(RANGE, 6);
-                if (!call_far_function(random_between, 2, 0, 4)) {
+                if (!c_random_between(0, 4)) {
                     set_local_word(BASE, 1);
                     set_local_word(RANGE, 0xc);
                 }
@@ -166,10 +166,10 @@ LIFTED_FAR(music_update) /* void (void) */
             case 7: if (playing != 0x36) { set_local_word(BASE, 0x1a); set_local_word(RANGE, 1); } break;
             }
             do {
-                set_local_word(PIECE, call_far_function(random_between, 2, 0, (uint16_t)(local_word(RANGE) - 1)) + local_word(BASE));
+                set_local_word(PIECE, c_random_between(0, (int16_t)(local_word(RANGE) - 1)) + local_word(BASE));
                 set_local_word(TRACK, call_far_function(music_piece_track, 1, local_word(PIECE)));
             } while (data_word(MUSIC_TRACK) == local_word(TRACK));
-            call_far_function(random_reseed, 1, data_word(GAME_RANDOM_SEED));
+            c_random_reseed(data_word(GAME_RANDOM_SEED));
             if (data_word(MUSIC_NEXT_MOOD) == 0) {
                 /* (the mood of the piece chosen) */
                 static const struct { int16_t up_to; uint16_t mood; } moods[] = {

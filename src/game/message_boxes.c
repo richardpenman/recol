@@ -302,8 +302,8 @@ LIFTED_NEAR_POPPING(message_set_tribe_leader_portrait, 4) /* void (Message far *
         set_data_word(MESSAGE_KING_ANIMATION_TIME + 2, (uint16_t)(time >> 16));
     } else {
         SP = (uint16_t)(entry - PORTRAIT_FRAME);
-        uint16_t alarm = call_far_function(tribe_alarm, 2, data_word(MESSAGE_TRIBE), data_word(PLAYER_NATION));
-        uint16_t mood = call_far_function(percent_quarter, 1, alarm);
+        uint16_t alarm = c_tribe_alarm(data_word(MESSAGE_TRIBE), data_word(PLAYER_NATION));
+        uint16_t mood = c_percent_quarter(alarm);
         SP = entry;
         buffer = portrait_name_begin(MESSAGE_PORTRAIT_TRIBE);
         add_to_name(buffer, 3, data_byte(MESSAGE_TRIBE));

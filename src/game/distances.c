@@ -2,50 +2,46 @@
 #include "frame.h"
 
 /* Exchanges two words (near pointers). */
-LIFTED_FAR(swap_words) /* void (int *a, int *b) */
+NATIVE_FAR void swap_words_native(uint16_t a, uint16_t b)
 {
-    uint16_t a = arg_far(0), b = arg_far(1);
-    uint16_t first = RW(DS, a);
-    AX = RW(DS, b);
+    uint16_t first = RW(DS, a), second = RW(DS, b);
+    WW(DS, a, second);
+    WW(DS, b, first);
+    /* (the registers as the original leaves them) */
+    AX = second;
     DX = first;
-    WW(DS, a, AX);
-    WW(DS, b, DX);
-    return_nothing();
 }
 
 /* The larger of the two distances along x and y. */
-LIFTED_FAR(map_distance_max) /* int (int dx, int dy) */
+NATIVE_FAR int16_t map_distance_max_native(int16_t dx, int16_t dy)
 {
-    int16_t dx = (int16_t)arg_far(0), dy = (int16_t)arg_far(1);
     if (dx <= 0)
         dx = (int16_t)-dx;
     if (dy <= 0)
         dy = (int16_t)-dy;
-    AX = CX = (uint16_t)(dy < dx ? dx : dy);
+    CX = (uint16_t)(dy < dx ? dx : dy);  /* (as the original leaves it) */
+    return dy < dx ? dx : dy;
 }
 
-static uint16_t distance_of(RecompFn measure)
-{
-    int16_t dx = (int16_t)(arg_far(0) - arg_far(2)), dy = (int16_t)(arg_far(1) - arg_far(3));
-    return call_far_function(measure, 2, U16(dx > 0 ? dx : -dx), U16(dy > 0 ? dy : -dy));
-}
+static int16_t magnitude(int16_t d) { return (int16_t)(d > 0 ? d : -d); }
 
 /* The distance between two tiles as map_distance counts it (the longer side and half the
  * shorter). */
-LIFTED_FAR(map_distance_between) /* int (int x1, int y1, int x2, int y2) */
+NATIVE_FAR int16_t map_distance_between_native(int16_t x1, int16_t y1, int16_t x2, int16_t y2)
 {
-    result_word(distance_of(map_distance));
+    return c_map_distance(magnitude((int16_t)(x1 - x2)), magnitude((int16_t)(y1 - y2)));
 }
 
 /* The larger of the distances along x and y between two tiles. */
-LIFTED_FAR(map_distance_max_between) /* int (int x1, int y1, int x2, int y2) */
+NATIVE_FAR int16_t map_distance_max_between_native(int16_t x1, int16_t y1, int16_t x2, int16_t y2)
 {
-    result_word(distance_of(map_distance_max));
+    return c_map_distance_max(magnitude((int16_t)(x1 - x2)), magnitude((int16_t)(y1 - y2)));
 }
 
 /* Whether two directions (0-7, round the compass) are next to each other. */
-LIFTED_FAR(directions_adjacent) /* int (int direction, int other) */
+NATIVE_FAR int16_t directions_adjacent_native(uint16_t direction, uint16_t other)
 {
-    uint16_t direction = arg_far(0), other = arg_far(1);
-    AX = DX = ((other + 1) & 7) == direction || ((other - 1) & 7) == direction;
+    int16_t adjacent = ((other + 1) & 7) == direction || ((other - 1) & 7) == direction;
+    DX = (uint16_t)adjacent;  /* (as the original leaves it) */
+    return adjacent;
 }

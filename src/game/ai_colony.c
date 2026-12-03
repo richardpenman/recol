@@ -94,7 +94,7 @@ LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
 {
     uint16_t record = selected_colony();
     int16_t x = data_byte((uint16_t)(record + COLONY_X)), y = data_byte((uint16_t)(record + COLONY_Y));
-    int16_t region = (int16_t)CALLF(map_land_region, U16(x), U16(y));
+    int16_t region = (int16_t)c_map_land_region(x, y);
     int16_t nation = data_byte((uint16_t)(selected_colony() + COLONY_NATION));
     uint8_t count = data_byte((uint16_t)(REGION_COLONY_COUNTS + nation * 16 + region));
     AX = 0;
@@ -111,9 +111,9 @@ LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
         /* (either distance below 7 will do) */
         if ((dx > 0 ? dx : (int16_t)-dx) >= 7 && (dy > 0 ? dy : (int16_t)-dy) >= 7)
             continue;
-        if ((int16_t)CALLF(map_land_region, U16(ox), U16(oy)) != region)
+        if ((int16_t)c_map_land_region(ox, oy) != region)
             continue;
-        if (CALLF(random_between, 0, U16(chance)) != 0)
+        if (c_random_between(0, chance) != 0)
             continue;
         set_data_word(PATH_NATION, 0xffff);
         set_data_word(PATH_TARGET_X, (uint16_t)ox);
@@ -132,8 +132,8 @@ LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
             x = (int16_t)(x + direction_dx(d));
             if (x == ox && y == oy)
                 break;
-            if ((int16_t)CALLF(map_settlement_nation, U16(x), U16(y)) < 0 &&
-                !(CALLF(map_flags, U16(x), U16(y)) & (TILE_HAS_SETTLEMENT | TILE_ROAD)))
+            if ((int16_t)c_map_settlement_nation(x, y) < 0 &&
+                !(c_map_flags(x, y) & (TILE_HAS_SETTLEMENT | TILE_ROAD)))
                 roads = 0;
             if (!roads)
                 break;
@@ -141,13 +141,13 @@ LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
         set_data_word(PATH_FLAT_COST, 0);
         if (roads)
             continue;
-        int16_t owner = (int16_t)CALLF(map_owner_nation, U16(x), U16(y));
+        int16_t owner = (int16_t)c_map_owner_nation(x, y);
         if (owner >= 0 && owner != nation)
             continue;
-        int16_t peace = (int16_t)CALLF(map_nation_at_peace_on_tile, U16(x), U16(y), U16(nation));
+        int16_t peace = (int16_t)c_map_nation_at_peace_on_tile(x, y, nation);
         if (peace >= 0 && peace != nation)
             continue;
-        uint16_t type = CALLF(map_terrain_type, U16(x), U16(y));
+        uint16_t type = c_map_terrain_type(x, y);
         uint8_t cost = (uint8_t)(data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + 4)) + 2);
         if ((int8_t)cost > (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_UNKNOWN_8C))) {
             AX = 0;
