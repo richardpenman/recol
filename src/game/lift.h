@@ -194,6 +194,7 @@ static inline void lift_run_unchecked(RecompFn replacement)
 #define LIFTED_INTERRUPT(name) LIFTED_(name, 1, (void)0)
 #define LIFTED_NEAR_UNCHECKED(name) LIFTED_(name, 0, RET_NEAR(0))
 #define LIFTED_NEAR_POPPING(name, bytes) LIFTED_(name, 0, RET_NEAR(bytes))
+#define LIFTED_NEAR_UNCHECKED_POPPING(name, bytes) LIFTED_(name, 0, RET_NEAR(bytes))
 /* There is no original to run: the program ends with the name. */
 void lift_no_original(const char *name);
 #define RUN_ORIGINAL(name, popped) lift_no_original(#name)
@@ -274,6 +275,11 @@ void lift_no_original(const char *name);
     static void lifted_##name(void);                                   \
     void name(void) { LIFT_POLL(); lifted_##name(); RET_NEAR(0); }     \
     static void lifted_##name(void)
+/* The same for one that removes its `bytes` of stack arguments itself (ret n). */
+#define LIFTED_NEAR_UNCHECKED_POPPING(name, bytes)                     \
+    static void lifted_##name(void);                                   \
+    void name(void) { LIFT_POLL(); lifted_##name(); RET_NEAR(bytes); } \
+    static void lifted_##name(void)
 /* A near function that removes its `bytes` of stack arguments itself (ret n). */
 #define LIFTED_NEAR_POPPING(name, bytes) LIFTED_(name, 0, RET_NEAR(bytes))
 
@@ -311,6 +317,7 @@ void lift_no_original(const char *name);
 #define NATIVE_NEAR_REGISTERS(...)
 #define NATIVE_NEAR_POPPING(...)
 #define NATIVE_NEAR_UNCHECKED_REGISTERS(...)
+#define NATIVE_NEAR_UNCHECKED_POPPING(...)
 /* A far function checked only on the calls where `when` (int when(void), in its file) says so
  * (LIFTED_FAR_CHECKED_WHEN): NATIVE_FAR_CHECKED_WHEN(clock_ticks_checked). */
 #define NATIVE_FAR_CHECKED_WHEN(when)

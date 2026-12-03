@@ -92,7 +92,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, has_no_cargo()) /* void (void)
         FarPointer message = load_game_message(OVERBOARD_SECTION);
         if (!far_pointer_is_null(message)) {
             FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_NOTHING));
-            CALLF(message_add_element, message.offset, message.segment, string_entry.offset, string_entry.segment, 99);
+            c_message_add_element(message, string_entry, 99);
             uint16_t line = local_address(0x50);
             for (int16_t hold = 0; hold < unit_byte(unit, UNIT_CARGO_COUNT); hold++) {
                 uint16_t cargo = CALLF(unit_cargo_type, U16(unit), U16(hold));
@@ -101,7 +101,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, has_no_cargo()) /* void (void)
                 c_text_append_number(far_pointer(SS, line), amount);
                 c_text_append_space(line);
                 c_text_append_table_string(line, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
-                CALLF(message_add_element, message.offset, message.segment, line, SS, U16(hold + 1));
+                c_message_add_element(message, far_pointer(SS, line), hold + 1);
             }
             int16_t chosen = S16(c_message_run(message));
             if (chosen > 0 && chosen != 99)
@@ -202,7 +202,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
         set_unit_orders(first, ORDERS_NONE);
         chosen = first;
     } else {
-        CALLF(message_create, 0x800, data_word(LARGE_FONT), data_word(LARGE_FONT + 2));
+        c_message_create(0x800, data_far_pointer(LARGE_FONT));
         message = far_pointer_result();
         set_local_word(0x5c, message.offset);
         set_local_word(0x5a, message.segment);
@@ -233,14 +233,12 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
                 c_crt_far_strcat(far_pointer(SS, text), c_string_table_entry_far(name));
                 c_crt_strcat(text, CLOSE_PARENTHESIS);
             }
-            CALLF(message_add_icon, message.offset, message.segment, data_word(ICON_SPRITES),
-                  data_word(ICON_SPRITES + 2), U16(unit), text, SS, line);
+            c_message_add_icon(message, data_far_pointer(ICON_SPRITES), unit, far_pointer(SS, text), line);
             line++;
             unit = next_unit_on_tile(unit);
             count++;
         } while (unit >= 0 && count < STACK_MENU_LINES);
-        CALLF(message_set_picture, message.offset, message.segment, data_word(ICON_SPRITES),
-              data_word(ICON_SPRITES + 2), STACK_MENU_PICTURE);
+        c_message_set_picture(message, data_far_pointer(ICON_SPRITES), STACK_MENU_PICTURE);
         int16_t answer = S16(c_message_run(message));
         if (answer < 1)
             goto done;

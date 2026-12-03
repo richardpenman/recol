@@ -390,7 +390,7 @@ static void choose_next_father_body(void)
                     c_text_append_space(local_address(TEXT));
                     c_text_append_table_string(local_address(TEXT), data_word(LABEL_ADVISER));
                     c_text_append_close_parenthesis(local_address(TEXT));
-                    CALLF(message_add_element, local_word(MENU), local_word(MENU_SEGMENT), local_address(TEXT), SS, local_word(CATEGORY) + 1);
+                    c_message_add_element(far_pointer(local_word(MENU_SEGMENT), local_word(MENU)), far_pointer(SS, local_address(TEXT)), local_word(CATEGORY) + 1);
                 }
             set_data_word(MESSAGE_HELP_AVAILABLE, 1);
             /* (the original leaves message_run's arguments on the stack) */

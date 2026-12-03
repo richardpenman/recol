@@ -3021,6 +3021,29 @@ static inline void c_error_print_file(uint16_t file)
     SP = sp;
 }
 
+/* error_print_message (errors.c) */
+void error_print_message_native(uint16_t description, uint16_t data, uint16_t module, int16_t code, int32_t memory, uint16_t number);
+static inline void c_error_print_message(uint16_t description, uint16_t data, uint16_t module, int16_t code, int32_t memory, uint16_t number)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)number);
+    PUSH((uint16_t)((uint32_t)memory >> 16));
+    PUSH((uint16_t)memory);
+    PUSH((uint16_t)code);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    AX = (uint16_t)description;
+    DX = (uint16_t)data;
+    BX = (uint16_t)module;
+    static int routed = -1;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, error_print_message))
+        error_print_message();
+    else {
+        LIFT_POLL();
+        error_print_message_native(description, data, module, code, memory, number);
+    }
+    SP = sp;
+}
+
 /* error_report (errors.c) */
 void error_report_native(int16_t code, int16_t severity, int16_t module, int32_t a, int32_t b);
 static inline void c_error_report(int16_t code, int16_t severity, int16_t module, int32_t a, int32_t b)
@@ -6531,6 +6554,136 @@ static inline uint16_t c_menu_bar_create(void)
     return result;
 }
 
+/* message_add_checkbox (message_boxes.c) */
+FarPointer message_add_checkbox_native(FarPointer message, FarPointer text, uint16_t id, uint16_t value);
+static inline FarPointer c_message_add_checkbox(FarPointer message, FarPointer text, uint16_t id, uint16_t value)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)value);
+    PUSH((uint16_t)id);
+    PUSH(text.segment);
+    PUSH(text.offset);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_add_checkbox)) {
+        message_add_checkbox();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_add_checkbox_native(message, text, id, value);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_add_element (message_boxes.c) */
+FarPointer message_add_element_native(FarPointer message, FarPointer text, uint16_t id);
+static inline FarPointer c_message_add_element(FarPointer message, FarPointer text, uint16_t id)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)id);
+    PUSH(text.segment);
+    PUSH(text.offset);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_add_element)) {
+        message_add_element();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_add_element_native(message, text, id);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_add_icon (message_boxes.c) */
+FarPointer message_add_icon_native(FarPointer message, FarPointer sheet, uint16_t sprite, FarPointer text, uint16_t value);
+static inline FarPointer c_message_add_icon(FarPointer message, FarPointer sheet, uint16_t sprite, FarPointer text, uint16_t value)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)value);
+    PUSH(text.segment);
+    PUSH(text.offset);
+    PUSH((uint16_t)sprite);
+    PUSH(sheet.segment);
+    PUSH(sheet.offset);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_add_icon)) {
+        message_add_icon();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_add_icon_native(message, sheet, sprite, text, value);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_add_line (message_boxes.c) */
+FarPointer message_add_line_native(FarPointer message, FarPointer text_argument);
+static inline FarPointer c_message_add_line(FarPointer message, FarPointer text_argument)
+{
+    uint16_t sp = SP;
+    PUSH(text_argument.segment);
+    PUSH(text_argument.offset);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_add_line)) {
+        message_add_line();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_add_line_native(message, text_argument);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_add_text_field (message_boxes.c) */
+FarPointer message_add_text_field_native(FarPointer message, FarPointer label, FarPointer default_text, uint16_t length);
+static inline FarPointer c_message_add_text_field(FarPointer message, FarPointer label, FarPointer default_text, uint16_t length)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)length);
+    PUSH(default_text.segment);
+    PUSH(default_text.offset);
+    PUSH(label.segment);
+    PUSH(label.offset);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_add_text_field)) {
+        message_add_text_field();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_add_text_field_native(message, label, default_text, length);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
 /* message_clear_flags (messages.c) */
 void message_clear_flags_native(void);
 static inline void c_message_clear_flags(void)
@@ -6545,6 +6698,384 @@ static inline void c_message_clear_flags(void)
         message_clear_flags_native();
     }
     SP = sp;
+}
+
+/* message_create (message_boxes.c) */
+FarPointer message_create_native(uint16_t size, FarPointer font);
+static inline FarPointer c_message_create(uint16_t size, FarPointer font)
+{
+    uint16_t sp = SP;
+    PUSH(font.segment);
+    PUSH(font.offset);
+    PUSH((uint16_t)size);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_create)) {
+        message_create();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_create_native(size, font);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_draw (message_boxes.c) */
+uint16_t message_draw_native(FarPointer message);
+static inline uint16_t c_message_draw(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_draw)) {
+        message_draw();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_draw_native(message);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_draw_elements (message_boxes.c) */
+void message_draw_elements_native(uint16_t whole, FarPointer message);
+static inline void c_message_draw_elements(uint16_t whole, FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    AX = (uint16_t)whole;
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_draw_elements))
+        message_draw_elements();
+    else {
+        LIFT_POLL();
+        message_draw_elements_native(whole, message);
+    }
+    SP = sp;
+}
+
+/* message_draw_frame (message_boxes.c) */
+uint16_t message_draw_frame_native(FarPointer message, int16_t x, int16_t y, int16_t width, int16_t height);
+static inline uint16_t c_message_draw_frame(FarPointer message, int16_t x, int16_t y, int16_t width, int16_t height)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)height);
+    PUSH((uint16_t)width);
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_draw_frame)) {
+        message_draw_frame();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_draw_frame_native(message, x, y, width, height);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_draw_help_hint (message_boxes.c) */
+void message_draw_help_hint_native(FarPointer message);
+static inline void c_message_draw_help_hint(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_draw_help_hint))
+        message_draw_help_hint();
+    else {
+        LIFT_POLL();
+        message_draw_help_hint_native(message);
+    }
+    SP = sp;
+}
+
+/* message_draw_icons (message_boxes.c) */
+void message_draw_icons_native(uint16_t texts, uint16_t clear, uint16_t show_choice, FarPointer message);
+static inline void c_message_draw_icons(uint16_t texts, uint16_t clear, uint16_t show_choice, FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    AX = (uint16_t)texts;
+    DX = (uint16_t)clear;
+    BX = (uint16_t)show_choice;
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_draw_icons))
+        message_draw_icons();
+    else {
+        LIFT_POLL();
+        message_draw_icons_native(texts, clear, show_choice, message);
+    }
+    SP = sp;
+}
+
+/* message_draw_line (message_boxes.c) */
+uint16_t message_draw_line_native(uint16_t x, uint16_t y, FarPointer text, FarPointer message);
+static inline uint16_t c_message_draw_line(uint16_t x, uint16_t y, FarPointer text, FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    PUSH(text.segment);
+    PUSH(text.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    AX = (uint16_t)x;
+    DX = (uint16_t)y;
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_draw_line)) {
+        message_draw_line();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_draw_line_native(x, y, text, message);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_draw_portrait (message_boxes.c) */
+void message_draw_portrait_native(FarPointer message);
+static inline void c_message_draw_portrait(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_draw_portrait))
+        message_draw_portrait();
+    else {
+        LIFT_POLL();
+        message_draw_portrait_native(message);
+    }
+    SP = sp;
+}
+
+/* message_draw_text (message_boxes.c) */
+uint16_t message_draw_text_native(uint16_t x, uint16_t y, uint16_t flags, FarPointer text, FarPointer style);
+static inline uint16_t c_message_draw_text(uint16_t x, uint16_t y, uint16_t flags, FarPointer text, FarPointer style)
+{
+    uint16_t sp = SP;
+    PUSH(style.segment);
+    PUSH(style.offset);
+    PUSH(text.segment);
+    PUSH(text.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    AX = (uint16_t)x;
+    DX = (uint16_t)y;
+    BX = (uint16_t)flags;
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_draw_text)) {
+        message_draw_text();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_draw_text_native(x, y, flags, text, style);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_draw_text_fields (message_boxes.c) */
+void message_draw_text_fields_native(uint16_t show, FarPointer message);
+static inline void c_message_draw_text_fields(uint16_t show, FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    AX = (uint16_t)show;
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_draw_text_fields))
+        message_draw_text_fields();
+    else {
+        LIFT_POLL();
+        message_draw_text_fields_native(show, message);
+    }
+    SP = sp;
+}
+
+/* message_element_set_disabled (message_boxes.c) */
+void message_element_set_disabled_native(FarPointer message, uint16_t id, uint16_t disabled);
+static inline void c_message_element_set_disabled(FarPointer message, uint16_t id, uint16_t disabled)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)disabled);
+    PUSH((uint16_t)id);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_element_set_disabled))
+        message_element_set_disabled();
+    else {
+        LIFT_POLL();
+        message_element_set_disabled_native(message, id, disabled);
+    }
+    SP = sp;
+}
+
+/* message_element_set_highlighted (message_boxes.c) */
+void message_element_set_highlighted_native(FarPointer message, uint16_t id, uint16_t highlighted);
+static inline void c_message_element_set_highlighted(FarPointer message, uint16_t id, uint16_t highlighted)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)highlighted);
+    PUSH((uint16_t)id);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_element_set_highlighted))
+        message_element_set_highlighted();
+    else {
+        LIFT_POLL();
+        message_element_set_highlighted_native(message, id, highlighted);
+    }
+    SP = sp;
+}
+
+/* message_element_set_value (message_boxes.c) */
+void message_element_set_value_native(FarPointer message, uint16_t id, uint16_t value);
+static inline void c_message_element_set_value(FarPointer message, uint16_t id, uint16_t value)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)value);
+    PUSH((uint16_t)id);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_element_set_value))
+        message_element_set_value();
+    else {
+        LIFT_POLL();
+        message_element_set_value_native(message, id, value);
+    }
+    SP = sp;
+}
+
+/* message_element_value (message_boxes.c) */
+uint16_t message_element_value_native(FarPointer message, uint16_t id);
+static inline uint16_t c_message_element_value(FarPointer message, uint16_t id)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)id);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_element_value)) {
+        message_element_value();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_element_value_native(message, id);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_enable_all_elements (message_boxes.c) */
+void message_enable_all_elements_native(FarPointer message);
+static inline void c_message_enable_all_elements(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_enable_all_elements))
+        message_enable_all_elements();
+    else {
+        LIFT_POLL();
+        message_enable_all_elements_native(message);
+    }
+    SP = sp;
+}
+
+/* message_fill_rectangle (message_boxes.c) */
+uint16_t message_fill_rectangle_native(uint16_t x, uint16_t y, uint16_t width, uint16_t unused_0, uint16_t unused_1, uint16_t colour_2, uint16_t colour, uint16_t width_2, uint16_t origin_y, uint16_t origin_x, uint16_t height, Surface surface);
+static inline uint16_t c_message_fill_rectangle(uint16_t x, uint16_t y, uint16_t width, uint16_t unused_0, uint16_t unused_1, uint16_t colour_2, uint16_t colour, uint16_t width_2, uint16_t origin_y, uint16_t origin_x, uint16_t height, Surface surface)
+{
+    uint16_t sp = SP;
+    PUSH(surface.segment);
+    PUSH(surface.offset);
+    PUSH((uint16_t)surface.width);
+    PUSH((uint16_t)surface.height);
+    PUSH((uint16_t)height);
+    PUSH((uint16_t)origin_x);
+    PUSH((uint16_t)origin_y);
+    PUSH((uint16_t)width_2);
+    PUSH((uint16_t)colour);
+    PUSH((uint16_t)colour_2);
+    PUSH((uint16_t)unused_1);
+    PUSH((uint16_t)unused_0);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    AX = (uint16_t)x;
+    DX = (uint16_t)y;
+    BX = (uint16_t)width;
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_fill_rectangle)) {
+        message_fill_rectangle();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_fill_rectangle_native(x, y, width, unused_0, unused_1, colour_2, colour, width_2, origin_y, origin_x, height, surface);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_find_element (message_boxes.c) */
+FarPointer message_find_element_native(uint16_t id, FarPointer message);
+static inline FarPointer c_message_find_element(uint16_t id, FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    AX = (uint16_t)id;
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_find_element)) {
+        message_find_element();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_find_element_native(id, message);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
 }
 
 /* message_flag (messages.c) */
@@ -6568,6 +7099,127 @@ static inline uint16_t c_message_flag(uint16_t flag)
     return result;
 }
 
+/* message_font_height (message_boxes.c) */
+uint16_t message_font_height_native(FarPointer font);
+static inline uint16_t c_message_font_height(FarPointer font)
+{
+    uint16_t sp = SP;
+    PUSH(font.segment);
+    PUSH(font.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_font_height)) {
+        message_font_height();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_font_height_native(font);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_layout (message_boxes.c) */
+uint16_t message_layout_native(FarPointer message);
+static inline uint16_t c_message_layout(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_layout)) {
+        message_layout();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_layout_native(message);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_load (message_boxes.c) */
+FarPointer message_load_native(uint16_t section, uint16_t file, uint16_t default_choice);
+static inline FarPointer c_message_load(uint16_t section, uint16_t file, uint16_t default_choice)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    AX = (uint16_t)section;
+    BX = (uint16_t)file;
+    DX = (uint16_t)default_choice;
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_load)) {
+        message_load();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_load_native(section, file, default_choice);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_load_colors (message_boxes.c) */
+void message_load_colors_native(void);
+static inline void c_message_load_colors(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_load_colors))
+        message_load_colors();
+    else {
+        LIFT_POLL();
+        message_load_colors_native();
+    }
+    SP = sp;
+}
+
+/* message_load_portrait (message_boxes.c) */
+uint16_t message_load_portrait_native(FarPointer message);
+static inline uint16_t c_message_load_portrait(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_load_portrait)) {
+        message_load_portrait();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_load_portrait_native(message);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_next_without_box (message_boxes.c) */
+void message_next_without_box_native(void);
+static inline void c_message_next_without_box(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_next_without_box))
+        message_next_without_box();
+    else {
+        LIFT_POLL();
+        message_next_without_box_native();
+    }
+    SP = sp;
+}
+
 /* message_run (widescreen.c) */
 uint16_t message_run_native(FarPointer message);
 static inline uint16_t c_message_run(FarPointer message)
@@ -6588,6 +7240,63 @@ static inline uint16_t c_message_run(FarPointer message)
     }
     SP = sp;
     return result;
+}
+
+/* message_select_element (message_boxes.c) */
+void message_select_element_native(FarPointer message, uint16_t id);
+static inline void c_message_select_element(FarPointer message, uint16_t id)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)id);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_select_element))
+        message_select_element();
+    else {
+        LIFT_POLL();
+        message_select_element_native(message, id);
+    }
+    SP = sp;
+}
+
+/* message_select_icon (message_boxes.c) */
+void message_select_icon_native(FarPointer message, FarPointer icon);
+static inline void c_message_select_icon(FarPointer message, FarPointer icon)
+{
+    uint16_t sp = SP;
+    PUSH(icon.segment);
+    PUSH(icon.offset);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_select_icon))
+        message_select_icon();
+    else {
+        LIFT_POLL();
+        message_select_icon_native(message, icon);
+    }
+    SP = sp;
+}
+
+/* message_set_advisor_portrait (message_boxes.c) */
+void message_set_advisor_portrait_native(FarPointer message);
+static inline void c_message_set_advisor_portrait(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_set_advisor_portrait))
+        message_set_advisor_portrait();
+    else {
+        LIFT_POLL();
+        message_set_advisor_portrait_native(message);
+    }
+    SP = sp;
 }
 
 /* message_set_country_name (messages.c) */
@@ -6613,6 +7322,24 @@ static inline FarPointer c_message_set_country_name(uint16_t slot, uint16_t capi
     return result;
 }
 
+/* message_set_european_portrait (message_boxes.c) */
+void message_set_european_portrait_native(FarPointer message);
+static inline void c_message_set_european_portrait(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_set_european_portrait))
+        message_set_european_portrait();
+    else {
+        LIFT_POLL();
+        message_set_european_portrait_native(message);
+    }
+    SP = sp;
+}
+
 /* message_set_flag (messages.c) */
 void message_set_flag_native(uint16_t flag, uint16_t on);
 static inline void c_message_set_flag(uint16_t flag, uint16_t on)
@@ -6627,6 +7354,45 @@ static inline void c_message_set_flag(uint16_t flag, uint16_t on)
     else {
         LIFT_POLL();
         message_set_flag_native(flag, on);
+    }
+    SP = sp;
+}
+
+/* message_set_font (message_boxes.c) */
+void message_set_font_native(FarPointer font, uint16_t arena_size);
+static inline void c_message_set_font(FarPointer font, uint16_t arena_size)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)arena_size);
+    PUSH(font.segment);
+    PUSH(font.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_set_font))
+        message_set_font();
+    else {
+        LIFT_POLL();
+        message_set_font_native(font, arena_size);
+    }
+    SP = sp;
+}
+
+/* message_set_font_colors (message_boxes.c) */
+void message_set_font_colors_native(uint16_t disabled, uint16_t highlighted, FarPointer style);
+static inline void c_message_set_font_colors(uint16_t disabled, uint16_t highlighted, FarPointer style)
+{
+    uint16_t sp = SP;
+    PUSH(style.segment);
+    PUSH(style.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    AX = (uint16_t)disabled;
+    DX = (uint16_t)highlighted;
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_set_font_colors))
+        message_set_font_colors();
+    else {
+        LIFT_POLL();
+        message_set_font_colors_native(disabled, highlighted, style);
     }
     SP = sp;
 }
@@ -6646,6 +7412,50 @@ static inline void c_message_set_number(uint16_t slot, int32_t number)
     else {
         LIFT_POLL();
         message_set_number_native(slot, number);
+    }
+    SP = sp;
+}
+
+/* message_set_picture (message_boxes.c) */
+FarPointer message_set_picture_native(FarPointer message, FarPointer sheet, uint16_t x);
+static inline FarPointer c_message_set_picture(FarPointer message, FarPointer sheet, uint16_t x)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)x);
+    PUSH(sheet.segment);
+    PUSH(sheet.offset);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_set_picture)) {
+        message_set_picture();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_set_picture_native(message, sheet, x);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_set_portrait_name (message_boxes.c) */
+void message_set_portrait_name_native(uint16_t name, FarPointer message);
+static inline void c_message_set_portrait_name(uint16_t name, FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    BX = (uint16_t)name;
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_set_portrait_name))
+        message_set_portrait_name();
+    else {
+        LIFT_POLL();
+        message_set_portrait_name_native(name, message);
     }
     SP = sp;
 }
@@ -6693,6 +7503,43 @@ static inline FarPointer c_message_set_table_string(uint16_t slot, uint16_t inde
     }
     SP = sp;
     return result;
+}
+
+/* message_set_tribe_leader_portrait (message_boxes.c) */
+void message_set_tribe_leader_portrait_native(FarPointer message);
+static inline void c_message_set_tribe_leader_portrait(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_set_tribe_leader_portrait))
+        message_set_tribe_leader_portrait();
+    else {
+        LIFT_POLL();
+        message_set_tribe_leader_portrait_native(message);
+    }
+    SP = sp;
+}
+
+/* message_set_width (message_boxes.c) */
+void message_set_width_native(FarPointer message, uint16_t width);
+static inline void c_message_set_width(FarPointer message, uint16_t width)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)width);
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_set_width))
+        message_set_width();
+    else {
+        LIFT_POLL();
+        message_set_width_native(message, width);
+    }
+    SP = sp;
 }
 
 /* message_show (messages.c) */
@@ -6760,6 +7607,24 @@ static inline uint16_t c_message_show_number_input(uint16_t section, uint16_t fi
     }
     SP = sp;
     return result;
+}
+
+/* message_show_on_screen (message_boxes.c) */
+void message_show_on_screen_native(FarPointer message);
+static inline void c_message_show_on_screen(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, message_show_on_screen))
+        message_show_on_screen();
+    else {
+        LIFT_POLL();
+        message_show_on_screen_native(message);
+    }
+    SP = sp;
 }
 
 /* message_show_text_input (messages.c) */
@@ -6867,6 +7732,105 @@ static inline uint16_t c_message_show_with_tribe_leader(uint16_t section, uint16
     } else {
         LIFT_POLL();
         result = message_show_with_tribe_leader_native(section, tribe);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_text_hotkey (message_boxes.c) */
+uint16_t message_text_hotkey_native(FarPointer text);
+static inline uint16_t c_message_text_hotkey(FarPointer text)
+{
+    uint16_t sp = SP;
+    PUSH(text.segment);
+    PUSH(text.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_text_hotkey)) {
+        message_text_hotkey();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_text_hotkey_native(text);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_text_style_init (message_boxes.c) */
+FarPointer message_text_style_init_native(FarPointer style, FarPointer font, uint16_t color0, uint16_t color1, uint16_t color2, uint16_t color3, uint16_t color4, uint16_t color5);
+static inline FarPointer c_message_text_style_init(FarPointer style, FarPointer font, uint16_t color0, uint16_t color1, uint16_t color2, uint16_t color3, uint16_t color4, uint16_t color5)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)color5);
+    PUSH((uint16_t)color4);
+    PUSH((uint16_t)color3);
+    PUSH((uint16_t)color2);
+    PUSH((uint16_t)color1);
+    PUSH((uint16_t)color0);
+    PUSH(font.segment);
+    PUSH(font.offset);
+    PUSH(style.segment);
+    PUSH(style.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, message_text_style_init)) {
+        message_text_style_init();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = message_text_style_init_native(style, font, color0, color1, color2, color3, color4, color5);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_text_width (message_boxes.c) */
+uint16_t message_text_width_native(FarPointer text, FarPointer style);
+static inline uint16_t c_message_text_width(FarPointer text, FarPointer style)
+{
+    uint16_t sp = SP;
+    PUSH(style.segment);
+    PUSH(style.offset);
+    PUSH(text.segment);
+    PUSH(text.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_text_width)) {
+        message_text_width();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_text_width_native(text, style);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_wrap_lines (message_boxes.c) */
+uint16_t message_wrap_lines_native(uint16_t draw, FarPointer message);
+static inline uint16_t c_message_wrap_lines(uint16_t draw, FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_NEAR();
+    AX = (uint16_t)draw;
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, message_wrap_lines)) {
+        message_wrap_lines();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_wrap_lines_native(draw, message);
         AX = (uint16_t)result;
     }
     SP = sp;

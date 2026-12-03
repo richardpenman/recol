@@ -41,7 +41,7 @@ static void free_message(FarPointer message)
 static void add_icon(FarPointer message, uint16_t icon)
 {
     FarPointer icons = data_far_pointer(ICON_SPRITES);
-    call_far_function(message_add_icon, 8, message.offset, message.segment, icons.offset, icons.segment, icon, 0, 0, 0);
+    c_message_add_icon(message, icons, icon, far_pointer(0, 0), 0);
 }
 
 /* The rectangle of the n-th ship of a row (europe_ship_slot_position: the ships in port at x 146,
@@ -133,7 +133,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
                 else if (line == 3)
                     shown = unit_byte(ship, UNIT_CARGO_COUNT) != 0 && !no_sailing;
                 if (shown)
-                    call_far_function(message_add_element, 5, message.offset, message.segment, text, SS, (uint16_t)line);
+                    c_message_add_element(message, far_pointer(SS, text), line);
             }
             int16_t choice = (int16_t)c_message_run(message);
             c_memory_free(message);
@@ -520,10 +520,9 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
                 if (goods >= 0 && boycotted((int16_t)goods))
                     shown = 0;
                 if (shown) {
-                    call_far_function(message_add_element, 5, message.offset, message.segment, text, SS, (uint16_t)line);
+                    c_message_add_element(message, far_pointer(SS, text), line);
                     if (price != 0 && nation_gold_value() < (int32_t)price)
-                        call_far_function(message_element_set_disabled, 4, message.offset, message.segment,
-                                          (uint16_t)line, 1);
+                        c_message_element_set_disabled(message, line, 1);
                 }
             }
             int16_t choice = (int16_t)c_message_run(message);

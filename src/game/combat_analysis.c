@@ -269,7 +269,7 @@ static void analysis_body(void)
                 lines = (int16_t)RW(SS, (uint16_t)(BP - COUNTS));
             int16_t height = (int16_t)(lines * 0x14 + 6);
             int16_t box_top = (int16_t)(0x64 - (height >> 1));
-            call_far_function(message_draw_frame, 6, 0, 0, 0x35, (uint16_t)box_top, 0xd6, (uint16_t)height);
+            c_message_draw_frame(far_pointer(0, 0), 0x35, box_top, 0xd6, height);
             top = (int16_t)(box_top + 3);
             FarPointer title = c_string_table_entry_far(data_word(ANALYSIS_TITLE));
             c_tiny_text_draw_centered(title, 0x38, 0xd0, (uint16_t)(top + 6), data_byte(TEXT_COLOR_DEFAULT));

@@ -132,12 +132,10 @@ static void call_exit_hook(uint16_t at)
 }
 
 /* The error printed (its description, module and data, the memory, the DOS error and the stack),
- * the warning file shown, the program left. */
-LIFTED_NEAR_UNCHECKED(error_print_message) /* void (char *description in AX, char *data in DX, char *module in BX;
-                                              int code, long memory, char *number) */
+ * the warning file shown, the program left. (It does not return; ret 8 for its 4 words.) */
+NATIVE_NEAR_UNCHECKED_POPPING(AX, DX, BX) void error_print_message_native(uint16_t description, uint16_t data, uint16_t module, int16_t code, int32_t memory, uint16_t number)
 {
     enum { TEXT = 0x50 };
-    uint16_t description = AX, data = DX, module = BX;
     frame_enter(0x52);
     PUSH(DX);
     PUSH(AX);
@@ -145,11 +143,10 @@ LIFTED_NEAR_UNCHECKED(error_print_message) /* void (char *description in AX, cha
     PUSH(DI);
     PUSH(SI);
     WW(SS, local_address(0x52), module);
-    uint16_t number = RW(SS, (uint16_t)(BP + 0xa));
     uint16_t text = local_address(TEXT);
     c_program_shutdown();
     uint16_t warning = ERROR_WARNING_MEMORY_FILE;
-    if (RW(SS, (uint16_t)(BP + 4)) != ERROR_CODE_OUT_OF_MEMORY) {
+    if ((uint16_t)code != ERROR_CODE_OUT_OF_MEMORY) {
         c_crt_strcpy(text, ERROR_TEXT_ERROR);
         c_crt_strcat(text, module);
         c_crt_strcat(text, ERROR_TEXT_IN_MODULE);
@@ -173,7 +170,7 @@ LIFTED_NEAR_UNCHECKED(error_print_message) /* void (char *description in AX, cha
         }
         console_line(ERROR_TEXT_BLANK, DS);
         c_crt_strcpy(text, ERROR_TEXT_MEMORY_CHECK);
-        c_crt_ltoa((int32_t)((uint32_t)RW(SS, (uint16_t)(BP + 8)) << 16 | RW(SS, (uint16_t)(BP + 6))), data, 10);
+        c_crt_ltoa(memory, data, 10);
         c_crt_strcat(text, data);
         console_line(text, SS);
         c_crt_strcpy(text, ERROR_TEXT_DOS_ERROR);
@@ -196,8 +193,6 @@ LIFTED_NEAR_UNCHECKED(error_print_message) /* void (char *description in AX, cha
     SI = POP();
     DI = POP();
     frame_leave();
-    /* (ret 8: the macro's return adds the near return address) */
-    SP = (uint16_t)(SP + 8);
 }
 
 /* An error: when its severity reaches ERROR_REPORT_THRESHOLD, its description (ERRORS.DB, line
@@ -218,18 +213,13 @@ NATIVE_FAR_UNCHECKED_POPPING(AX, DX, BX) void error_report_native(int16_t code, 
         c_crt_ltoa(a, local_address(A_TEXT), 10);
         c_error_database_line(ERROR_DATABASE_ERRORS, (int16_t)-code, local_address(CODE_TEXT));
         c_error_database_line(ERROR_DATABASE_MODULES, module, local_address(MODULE_TEXT));
+        /* (the original pushes 6 words: the first 2 are below the 4 error_print_message reads, its
+           "number" the 0 after the memory) */
         PUSH(local_address(A_TEXT));
         PUSH(0);
-        PUSH(0);
         uint32_t largest = c_memory_largest_free();
-        PUSH((uint16_t)(largest >> 16));
-        PUSH((uint16_t)largest);
-        PUSH((uint16_t)code);
-        AX = local_address(MODULE_TEXT);
-        DX = local_address(B_TEXT);
-        BX = local_address(CODE_TEXT);
-        PUSH(0);
-        error_print_message();
+        c_error_print_message(local_address(MODULE_TEXT), local_address(B_TEXT), local_address(CODE_TEXT), code,
+                              (int32_t)largest, 0);
     }
     SI = POP();
     DI = POP();

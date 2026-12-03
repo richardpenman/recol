@@ -92,8 +92,6 @@ class Function:
             sys.exit('native_glue: %s: %s_native: unsupported result "%s"' % (where, name, self.result))
         if registers_kind == 'REGISTERS' and not self.registers:
             sys.exit('native_glue: %s: %s_native: NATIVE_..._REGISTERS() names no register' % (where, name))
-        if self.popping and not self.far and self.unchecked:
-            sys.exit('native_glue: %s: %s_native: no LIFTED_NEAR_UNCHECKED_POPPING' % (where, name))
         if len(self.registers) > len(self.params):
             sys.exit('native_glue: %s: %s_native: more registers than arguments' % (where, name))
         for register, (type_, param) in zip(self.registers, self.params):

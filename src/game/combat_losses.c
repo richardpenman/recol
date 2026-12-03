@@ -25,14 +25,11 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
         return choice;
     if (is_human_european(nation)) {
         uint16_t text = frame_local(entry, 0x50);
-        AX = COMBAT_PICKACARGO_SECTION;
-        BX = GAME_TEXT_FILE;
-        DX = 0;
-        CALLF0(message_load);
+        c_message_load(COMBAT_PICKACARGO_SECTION, GAME_TEXT_FILE, 0);
         FarPointer message = far_pointer_result();
         if (!far_pointer_is_null(message)) {
             FarPointer nothing = c_string_table_entry_far(data_word(LABEL_NOTHING));
-            CALLF(message_add_element, message.offset, message.segment, nothing.offset, nothing.segment, 99);
+            c_message_add_element(message, nothing, 99);
             for (int16_t i = 0; i < count; i++) {
                 int16_t cargo = (int16_t)CALLF(unit_cargo_type, U16(loser), U16(i));
                 WB(SS, text, 0);
@@ -40,7 +37,7 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
                 c_text_append_number(far_pointer(SS, text), amount);
                 c_text_append_space(text);
                 c_text_append_table_string(text, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
-                CALLF(message_add_element, message.offset, message.segment, text, SS, U16(i + 1));
+                c_message_add_element(message, far_pointer(SS, text), i + 1);
             }
             choice = (int16_t)c_message_run(message);
             c_memory_free(message);

@@ -35,7 +35,7 @@ NATIVE_FAR void pedia_show_text_native(uint16_t section)
 {
     pedia_frame_enter(0);
     c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, BACKGROUND_SURFACE), surface_record(DS, SCREEN_SURFACE));
-    call_far_function(message_next_without_box, 0);
+    c_message_next_without_box();
     set_data_byte(MESSAGE_NEXT_FLAGS, (uint8_t)(data_byte(MESSAGE_NEXT_FLAGS) | 0x20));
     set_data_word(MESSAGE_FONT, data_word(TINY_FONT));
     set_data_word(MESSAGE_FONT + 2, data_word(TINY_FONT + 2));

@@ -609,10 +609,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         goto done_talking;
     {
         /* war on a third nation, for gold */
-        AX = MILITARY_SECTION;
-        BX = GAME_TEXT_FILE;
-        DX = 0;
-        CALLF0(message_load);
+        c_message_load(MILITARY_SECTION, GAME_TEXT_FILE, 0);
         FarPointer menu = far_pointer(DX, AX);
         if (far_pointer_is_null(menu))
             goto end;
@@ -631,7 +628,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
             }
             uint16_t name = c_nation_people_name(i);
             FarPointer string_entry = c_string_table_entry_far(name);
-            CALLF(message_add_element, menu.offset, menu.segment, string_entry.offset, string_entry.segment, U16(i + 1));
+            c_message_add_element(menu, string_entry, i + 1);
             any = 1;
         }
         if (!any) {

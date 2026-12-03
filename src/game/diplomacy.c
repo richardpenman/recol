@@ -588,10 +588,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
     }
     int16_t hold = 0;
     if (unit_byte(unit, UNIT_CARGO_COUNT) > 1) {
-        AX = TRADE_WHICH_SECTION;
-        BX = GAME_TEXT_FILE;
-        DX = 0;
-        CALLF0(message_load);
+        c_message_load(TRADE_WHICH_SECTION, GAME_TEXT_FILE, 0);
         FarPointer menu = far_pointer(DX, AX);
         if (far_pointer_is_null(menu)) {
             SP = saved;
@@ -604,10 +601,10 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
             c_crt_itoa(amount, text, 10);
             c_text_append_space(text);
             c_text_append_table_string(text, cargo_name(cargo));
-            CALLF(message_add_element, menu.offset, menu.segment, text, SS, U16(h + 1));
+            c_message_add_element(menu, far_pointer(SS, text), h + 1);
         }
         FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_NOTHING));
-        CALLF(message_add_element, menu.offset, menu.segment, string_entry.offset, string_entry.segment, 0x63);
+        c_message_add_element(menu, string_entry, 0x63);
         int16_t choice = S16(c_message_run(menu));
         c_memory_free(menu);
         if (choice == 0 || choice == 0x63) {

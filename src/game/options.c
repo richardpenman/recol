@@ -106,14 +106,11 @@ LIFTED_FAR_UNCHECKED(music_pick_dialog) /* void (void) */
     uint16_t playing = (uint16_t)(data_word(MUSIC_TRACK) - 0x20);
     if (playing < sizeof MUSIC_LINES)
         line = MUSIC_LINES[playing];
-    AX = PICK_MUSIC_SECTION;
-    BX = GAME_TEXT_FILE;
-    DX = line;
-    CALLF0(message_load);
+    c_message_load(PICK_MUSIC_SECTION, GAME_TEXT_FILE, line);
     FarPointer message = far_pointer_result();
     if (!far_pointer_is_null(message)) {
         if (line)
-            CALLF(message_element_set_highlighted, message.offset, message.segment, line, 1);
+            c_message_element_set_highlighted(message, line, 1);
         int16_t answer = S16(c_message_run(message));
         c_memory_free(message);
         if (answer >= 1 && answer <= 12) {

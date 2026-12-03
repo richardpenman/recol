@@ -24,8 +24,8 @@ import sys
 
 REPO = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
 ADDRESS = re.compile(r'^(res|ovl(\d\d))_([0-9a-f]{4})_([0-9a-f]{4})$')
-LIFTED = re.compile(r'^LIFTED_(?:FAR|NEAR|FAR_UNCHECKED|FAR_UNCHECKED_POPPING|NEAR_UNCHECKED|FAR_POPPING|NEAR_POPPING|FAR_CHECKED_WHEN|FAR_CHECKED_WHEN_POPPING|INTERRUPT)\((\w+)[,)]', re.M)
-LIFTED_NEAR = re.compile(r'^LIFTED_NEAR(?:_POPPING|_UNCHECKED)?\((\w+)[,)]', re.M)
+LIFTED = re.compile(r'^LIFTED_(?:FAR|NEAR|FAR_UNCHECKED|FAR_UNCHECKED_POPPING|NEAR_UNCHECKED|NEAR_UNCHECKED_POPPING|FAR_POPPING|NEAR_POPPING|FAR_CHECKED_WHEN|FAR_CHECKED_WHEN_POPPING|INTERRUPT)\((\w+)[,)]', re.M)
+LIFTED_NEAR = re.compile(r'^LIFTED_NEAR(?:_POPPING|_UNCHECKED|_UNCHECKED_POPPING)?\((\w+)[,)]', re.M)
 
 
 def names():

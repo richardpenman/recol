@@ -822,18 +822,15 @@ static void tax_rate_body(void)
     text_table_string(text, cargo_name(chosen));
     c_message_set_string(3, far_pointer(SS, text));
     set_data_word(MESSAGE_TRIBE, MESSAGE_KING);
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    call_far_function(message_load, 0);
+    c_message_load(section, GAME_TEXT_FILE, 0);
     FarPointer message = far_pointer_result();
     if (!far_pointer_is_null(message)) {
         c_text_file_open_section(GAME_TEXT_FILE, TAX_OPTIONS_SECTION);
         c_text_file_read_line();
-        call_far_function(message_add_element, 5, message.offset, message.segment, TEXT_FILE_LINE, DS, 1);
+        c_message_add_element(message, far_pointer(DS, TEXT_FILE_LINE), 1);
         c_text_file_read_line();
         call_far_function(message_expand_text, 2, TEXT_FILE_LINE, text);
-        call_far_function(message_add_element, 5, message.offset, message.segment, text, SS, 2);
+        c_message_add_element(message, far_pointer(SS, text), 2);
         c_sound_command(0x3e);
         int16_t choice = (int16_t)c_message_run(message);
         c_memory_free(message);

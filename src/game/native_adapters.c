@@ -742,6 +742,12 @@ LIFTED_FAR(error_print_file) /* void error_print_file_native(uint16_t file (BX))
     native_result_void();
 }
 
+LIFTED_NEAR_UNCHECKED_POPPING(error_print_message, 8) /* void error_print_message_native(uint16_t description (AX), uint16_t data (DX), uint16_t module (BX), int16_t code, int32_t memory, uint16_t number) */
+{
+    error_print_message_native((uint16_t)AX, (uint16_t)DX, (uint16_t)BX, (int16_t)arg_near(0), (int32_t)((uint32_t)arg_near(1) | (uint32_t)arg_near(2) << 16), (uint16_t)arg_near(3));
+    native_result_void();
+}
+
 LIFTED_FAR_UNCHECKED_POPPING(error_report, 8) /* void error_report_native(int16_t code (AX), int16_t severity (DX), int16_t module (BX), int32_t a, int32_t b) */
 {
     error_report_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (int32_t)((uint32_t)arg_far(0) | (uint32_t)arg_far(1) << 16), (int32_t)((uint32_t)arg_far(2) | (uint32_t)arg_far(3) << 16));
@@ -1582,10 +1588,129 @@ LIFTED_FAR(menu_bar_create) /* uint16_t menu_bar_create_native(void) */
     native_result_word(menu_bar_create_native());
 }
 
+LIFTED_FAR(message_add_checkbox) /* FarPointer message_add_checkbox_native(FarPointer message, FarPointer text, uint16_t id, uint16_t value) */
+{
+    native_result_far(message_add_checkbox_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4), (uint16_t)arg_far(5)));
+}
+
+LIFTED_FAR(message_add_element) /* FarPointer message_add_element_native(FarPointer message, FarPointer text, uint16_t id) */
+{
+    native_result_far(message_add_element_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4)));
+}
+
+LIFTED_FAR(message_add_icon) /* FarPointer message_add_icon_native(FarPointer message, FarPointer sheet, uint16_t sprite, FarPointer text, uint16_t value) */
+{
+    native_result_far(message_add_icon_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4), far_pointer(arg_far(6), arg_far(5)), (uint16_t)arg_far(7)));
+}
+
+LIFTED_FAR(message_add_line) /* FarPointer message_add_line_native(FarPointer message, FarPointer text_argument) */
+{
+    native_result_far(message_add_line_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2))));
+}
+
+LIFTED_FAR(message_add_text_field) /* FarPointer message_add_text_field_native(FarPointer message, FarPointer label, FarPointer default_text, uint16_t length) */
+{
+    native_result_far(message_add_text_field_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), far_pointer(arg_far(5), arg_far(4)), (uint16_t)arg_far(6)));
+}
+
 LIFTED_FAR(message_clear_flags) /* void message_clear_flags_native(void) */
 {
     message_clear_flags_native();
     native_result_void();
+}
+
+LIFTED_FAR(message_create) /* FarPointer message_create_native(uint16_t size, FarPointer font) */
+{
+    native_result_far(message_create_native((uint16_t)arg_far(0), far_pointer(arg_far(2), arg_far(1))));
+}
+
+LIFTED_FAR(message_draw) /* uint16_t message_draw_native(FarPointer message) */
+{
+    native_result_word(message_draw_native(far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_NEAR_POPPING(message_draw_elements, 4) /* void message_draw_elements_native(uint16_t whole (AX), FarPointer message) */
+{
+    message_draw_elements_native((uint16_t)AX, far_pointer(arg_near(1), arg_near(0)));
+    native_result_void();
+}
+
+LIFTED_FAR(message_draw_frame) /* uint16_t message_draw_frame_native(FarPointer message, int16_t x, int16_t y, int16_t width, int16_t height) */
+{
+    native_result_word(message_draw_frame_native(far_pointer(arg_far(1), arg_far(0)), (int16_t)arg_far(2), (int16_t)arg_far(3), (int16_t)arg_far(4), (int16_t)arg_far(5)));
+}
+
+LIFTED_FAR(message_draw_help_hint) /* void message_draw_help_hint_native(FarPointer message) */
+{
+    message_draw_help_hint_native(far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
+LIFTED_NEAR_POPPING(message_draw_icons, 4) /* void message_draw_icons_native(uint16_t texts (AX), uint16_t clear (DX), uint16_t show_choice (BX), FarPointer message) */
+{
+    message_draw_icons_native((uint16_t)AX, (uint16_t)DX, (uint16_t)BX, far_pointer(arg_near(1), arg_near(0)));
+    native_result_void();
+}
+
+LIFTED_NEAR_POPPING(message_draw_line, 8) /* uint16_t message_draw_line_native(uint16_t x (AX), uint16_t y (DX), FarPointer text, FarPointer message) */
+{
+    native_result_word(message_draw_line_native((uint16_t)AX, (uint16_t)DX, far_pointer(arg_near(1), arg_near(0)), far_pointer(arg_near(3), arg_near(2))));
+}
+
+LIFTED_FAR(message_draw_portrait) /* void message_draw_portrait_native(FarPointer message) */
+{
+    message_draw_portrait_native(far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
+LIFTED_NEAR_POPPING(message_draw_text, 8) /* uint16_t message_draw_text_native(uint16_t x (AX), uint16_t y (DX), uint16_t flags (BX), FarPointer text, FarPointer style) */
+{
+    native_result_word(message_draw_text_native((uint16_t)AX, (uint16_t)DX, (uint16_t)BX, far_pointer(arg_near(1), arg_near(0)), far_pointer(arg_near(3), arg_near(2))));
+}
+
+LIFTED_NEAR_POPPING(message_draw_text_fields, 4) /* void message_draw_text_fields_native(uint16_t show (AX), FarPointer message) */
+{
+    message_draw_text_fields_native((uint16_t)AX, far_pointer(arg_near(1), arg_near(0)));
+    native_result_void();
+}
+
+LIFTED_FAR(message_element_set_disabled) /* void message_element_set_disabled_native(FarPointer message, uint16_t id, uint16_t disabled) */
+{
+    message_element_set_disabled_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3));
+    native_result_void();
+}
+
+LIFTED_FAR(message_element_set_highlighted) /* void message_element_set_highlighted_native(FarPointer message, uint16_t id, uint16_t highlighted) */
+{
+    message_element_set_highlighted_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3));
+    native_result_void();
+}
+
+LIFTED_FAR(message_element_set_value) /* void message_element_set_value_native(FarPointer message, uint16_t id, uint16_t value) */
+{
+    message_element_set_value_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3));
+    native_result_void();
+}
+
+LIFTED_FAR(message_element_value) /* uint16_t message_element_value_native(FarPointer message, uint16_t id) */
+{
+    native_result_word(message_element_value_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(message_enable_all_elements) /* void message_enable_all_elements_native(FarPointer message) */
+{
+    message_enable_all_elements_native(far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
+LIFTED_NEAR_POPPING(message_fill_rectangle, 24) /* uint16_t message_fill_rectangle_native(uint16_t x (AX), uint16_t y (DX), uint16_t width (BX), uint16_t unused_0, uint16_t unused_1, uint16_t colour_2, uint16_t colour, uint16_t width_2, uint16_t origin_y, uint16_t origin_x, uint16_t height, Surface surface) */
+{
+    native_result_word(message_fill_rectangle_native((uint16_t)AX, (uint16_t)DX, (uint16_t)BX, (uint16_t)arg_near(0), (uint16_t)arg_near(1), (uint16_t)arg_near(2), (uint16_t)arg_near(3), (uint16_t)arg_near(4), (uint16_t)arg_near(5), (uint16_t)arg_near(6), (uint16_t)arg_near(7), surface_record(SS, (uint16_t)(SP + 18))));
+}
+
+LIFTED_FAR_POPPING(message_find_element, 4) /* FarPointer message_find_element_native(uint16_t id (AX), FarPointer message) */
+{
+    native_result_far(message_find_element_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0))));
 }
 
 LIFTED_FAR(message_flag) /* uint16_t message_flag_native(uint16_t flag (AX)) */
@@ -1593,14 +1718,70 @@ LIFTED_FAR(message_flag) /* uint16_t message_flag_native(uint16_t flag (AX)) */
     native_result_word(message_flag_native((uint16_t)AX));
 }
 
+LIFTED_NEAR(message_font_height) /* uint16_t message_font_height_native(FarPointer font) */
+{
+    native_result_word(message_font_height_native(far_pointer(arg_near(1), arg_near(0))));
+}
+
+LIFTED_NEAR_POPPING(message_layout, 4) /* uint16_t message_layout_native(FarPointer message) */
+{
+    native_result_word(message_layout_native(far_pointer(arg_near(1), arg_near(0))));
+}
+
+LIFTED_FAR(message_load) /* FarPointer message_load_native(uint16_t section (AX), uint16_t file (BX), uint16_t default_choice (DX)) */
+{
+    native_result_far(message_load_native((uint16_t)AX, (uint16_t)BX, (uint16_t)DX));
+}
+
+LIFTED_FAR(message_load_colors) /* void message_load_colors_native(void) */
+{
+    message_load_colors_native();
+    native_result_void();
+}
+
+LIFTED_NEAR_POPPING(message_load_portrait, 4) /* uint16_t message_load_portrait_native(FarPointer message) */
+{
+    native_result_word(message_load_portrait_native(far_pointer(arg_near(1), arg_near(0))));
+}
+
+LIFTED_FAR(message_next_without_box) /* void message_next_without_box_native(void) */
+{
+    message_next_without_box_native();
+    native_result_void();
+}
+
 LIFTED_FAR_UNCHECKED_POPPING(message_run, 4) /* uint16_t message_run_native(FarPointer message) */
 {
     native_result_word(message_run_native(far_pointer(arg_far(1), arg_far(0))));
 }
 
+LIFTED_FAR(message_select_element) /* void message_select_element_native(FarPointer message, uint16_t id) */
+{
+    message_select_element_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2));
+    native_result_void();
+}
+
+LIFTED_FAR(message_select_icon) /* void message_select_icon_native(FarPointer message, FarPointer icon) */
+{
+    message_select_icon_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)));
+    native_result_void();
+}
+
+LIFTED_NEAR_POPPING(message_set_advisor_portrait, 4) /* void message_set_advisor_portrait_native(FarPointer message) */
+{
+    message_set_advisor_portrait_native(far_pointer(arg_near(1), arg_near(0)));
+    native_result_void();
+}
+
 LIFTED_FAR(message_set_country_name) /* FarPointer message_set_country_name_native(uint16_t slot, uint16_t capitalized, uint16_t nation) */
 {
     native_result_far(message_set_country_name_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_NEAR_POPPING(message_set_european_portrait, 4) /* void message_set_european_portrait_native(FarPointer message) */
+{
+    message_set_european_portrait_native(far_pointer(arg_near(1), arg_near(0)));
+    native_result_void();
 }
 
 LIFTED_FAR(message_set_flag) /* void message_set_flag_native(uint16_t flag (AX), uint16_t on (DX)) */
@@ -1609,9 +1790,32 @@ LIFTED_FAR(message_set_flag) /* void message_set_flag_native(uint16_t flag (AX),
     native_result_void();
 }
 
+LIFTED_FAR(message_set_font) /* void message_set_font_native(FarPointer font, uint16_t arena_size) */
+{
+    message_set_font_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2));
+    native_result_void();
+}
+
+LIFTED_NEAR_POPPING(message_set_font_colors, 4) /* void message_set_font_colors_native(uint16_t disabled (AX), uint16_t highlighted (DX), FarPointer style) */
+{
+    message_set_font_colors_native((uint16_t)AX, (uint16_t)DX, far_pointer(arg_near(1), arg_near(0)));
+    native_result_void();
+}
+
 LIFTED_FAR(message_set_number) /* void message_set_number_native(uint16_t slot, int32_t number) */
 {
     message_set_number_native((uint16_t)arg_far(0), (int32_t)((uint32_t)arg_far(1) | (uint32_t)arg_far(2) << 16));
+    native_result_void();
+}
+
+LIFTED_FAR(message_set_picture) /* FarPointer message_set_picture_native(FarPointer message, FarPointer sheet, uint16_t x) */
+{
+    native_result_far(message_set_picture_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4)));
+}
+
+LIFTED_NEAR_POPPING(message_set_portrait_name, 4) /* void message_set_portrait_name_native(uint16_t name (BX), FarPointer message) */
+{
+    message_set_portrait_name_native((uint16_t)BX, far_pointer(arg_near(1), arg_near(0)));
     native_result_void();
 }
 
@@ -1623,6 +1827,18 @@ LIFTED_FAR(message_set_string) /* FarPointer message_set_string_native(uint16_t 
 LIFTED_FAR(message_set_table_string) /* FarPointer message_set_table_string_native(uint16_t slot, uint16_t index) */
 {
     native_result_far(message_set_table_string_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_NEAR_POPPING(message_set_tribe_leader_portrait, 4) /* void message_set_tribe_leader_portrait_native(FarPointer message) */
+{
+    message_set_tribe_leader_portrait_native(far_pointer(arg_near(1), arg_near(0)));
+    native_result_void();
+}
+
+LIFTED_FAR(message_set_width) /* void message_set_width_native(FarPointer message, uint16_t width) */
+{
+    message_set_width_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2));
+    native_result_void();
 }
 
 LIFTED_FAR_UNCHECKED(message_show) /* uint16_t message_show_native(uint16_t section (AX), uint16_t file (BX), uint16_t extra (DX)) */
@@ -1638,6 +1854,12 @@ LIFTED_FAR_UNCHECKED(message_show_game_text) /* uint16_t message_show_game_text_
 LIFTED_FAR_UNCHECKED(message_show_number_input) /* uint16_t message_show_number_input_native(uint16_t section (AX), uint16_t file (BX), uint16_t number (DX)) */
 {
     native_result_word(message_show_number_input_native((uint16_t)AX, (uint16_t)BX, (uint16_t)DX));
+}
+
+LIFTED_NEAR_POPPING(message_show_on_screen, 4) /* void message_show_on_screen_native(FarPointer message) */
+{
+    message_show_on_screen_native(far_pointer(arg_near(1), arg_near(0)));
+    native_result_void();
 }
 
 LIFTED_FAR_UNCHECKED_POPPING(message_show_text_input, 2) /* uint16_t message_show_text_input_native(uint16_t section (AX), uint16_t file (BX), uint16_t default_text (DX), uint16_t length) */
@@ -1663,6 +1885,26 @@ LIFTED_FAR_UNCHECKED(message_show_with_king) /* uint16_t message_show_with_king_
 LIFTED_FAR_UNCHECKED(message_show_with_tribe_leader) /* uint16_t message_show_with_tribe_leader_native(uint16_t section, uint16_t tribe) */
 {
     native_result_word(message_show_with_tribe_leader_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_NEAR_POPPING(message_text_hotkey, 4) /* uint16_t message_text_hotkey_native(FarPointer text) */
+{
+    native_result_word(message_text_hotkey_native(far_pointer(arg_near(1), arg_near(0))));
+}
+
+LIFTED_FAR(message_text_style_init) /* FarPointer message_text_style_init_native(FarPointer style, FarPointer font, uint16_t color0, uint16_t color1, uint16_t color2, uint16_t color3, uint16_t color4, uint16_t color5) */
+{
+    native_result_far(message_text_style_init_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4), (uint16_t)arg_far(5), (uint16_t)arg_far(6), (uint16_t)arg_far(7), (uint16_t)arg_far(8), (uint16_t)arg_far(9)));
+}
+
+LIFTED_NEAR_POPPING(message_text_width, 8) /* uint16_t message_text_width_native(FarPointer text, FarPointer style) */
+{
+    native_result_word(message_text_width_native(far_pointer(arg_near(1), arg_near(0)), far_pointer(arg_near(3), arg_near(2))));
+}
+
+LIFTED_NEAR_POPPING(message_wrap_lines, 4) /* uint16_t message_wrap_lines_native(uint16_t draw (AX), FarPointer message) */
+{
+    native_result_word(message_wrap_lines_native((uint16_t)AX, far_pointer(arg_near(1), arg_near(0))));
 }
 
 LIFTED_FAR(minimap_handle_click) /* void minimap_handle_click_native(void) */

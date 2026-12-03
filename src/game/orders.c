@@ -240,7 +240,7 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
         return 0;
     int32_t gold = c_nation_gold(data_word(PLAYING_NATION));
     if (gold < price)
-        CALLF(message_element_set_disabled, message.offset, message.segment, 2, 1);
+        c_message_element_set_disabled(message, 2, 1);
     set_data_word(MESSAGE_TRIBE, data_word(SELECTED_TRIBE));
     int16_t answer = S16(c_message_run(message));
     set_local_word(2, U16(answer));

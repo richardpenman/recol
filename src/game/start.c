@@ -100,7 +100,7 @@ static void show_background(void)
  * between the new game's questions. */
 static void show_background_for_message(void)
 {
-    CF0(message_next_without_box);
+    c_message_next_without_box();
     show_background();
 }
 
@@ -337,7 +337,7 @@ LIFTED_FAR_UNCHECKED(new_game_choose_settings) /* int (void) */
         set_local_word(MESSAGE, message.offset);
         for (uint16_t nation = 0; nation < 4; nation++) {
             FarPointer string_entry = c_string_table_entry_far(c_nation_original_people_name(nation));
-            CF(message_add_checkbox, message.offset, message.segment, string_entry.offset, string_entry.segment, U(nation + 1), 1);
+            c_message_add_checkbox(message, string_entry, U(nation + 1), 1);
         }
         run_message(message);
         free_memory(message);
@@ -799,7 +799,7 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     } menu_colors[] = {{0x0c, 5}, {0x08, 5}, {0x18, 0}, {0x12, 0}, {0x1a, 2}, {0x14, 2}, {0x1c, 1}, {0x16, 1}};
     for (unsigned i = 0; i < sizeof menu_colors / sizeof menu_colors[0]; i++)
         set_data_word(U(MENU_COLORS + menu_colors[i].word), data_byte(U(GAME_COLORS + menu_colors[i].color)));
-    CF(message_set_font, data_word(LARGE_FONT), data_word(U(LARGE_FONT + 2)), 0x1000);
+    c_message_set_font(far_pointer(data_word(U(LARGE_FONT + 2)), data_word(LARGE_FONT)), 0x1000);
     if (CF0(terrain_sprites_load))
         goto shut_down;
     c_sprite_sheet_load(0x4000, MOUSE_ARROW_SHEET_NAME);

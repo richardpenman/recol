@@ -33,10 +33,7 @@ static uint16_t route_label(int index) { return data_word((uint16_t)(TRADE_ROUTE
 /* A GAME.TXT section loaded as a menu (message_load): null when it fails. */
 static FarPointer load_menu(uint16_t section)
 {
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    CALLF0(message_load);
+    c_message_load(section, GAME_TEXT_FILE, 0);
     return far_pointer_result();
 }
 /* The menus' settings: shown as a list (flags bit 0), 10 lines at a time (+0x22). */
@@ -45,7 +42,7 @@ static void menu_set_list(FarPointer menu)
     set_far_byte(menu, 0x0a, (uint8_t)(far_byte(menu, 0x0a) | 1));
     set_far_word(menu, 0x22, 10);
 }
-static void menu_select(FarPointer menu, uint16_t line) { CALLF(message_select_element, menu.offset, menu.segment, line); }
+static void menu_select(FarPointer menu, uint16_t line) { c_message_select_element(menu, line); }
 static int16_t menu_run(FarPointer menu) { return (int16_t)c_message_run(menu); }
 
 static int16_t show_game_message(uint16_t section)
@@ -204,7 +201,7 @@ static void choose_destination_body(void)
                     uint16_t line = U16(local_int(I) + 1);
                     add_message_line(menu, far_pointer(DS, (uint16_t)(record + COLONY_NAME)), line);
                     if (here)
-                        CALLF(message_element_set_disabled, menu.offset, menu.segment, line, 1);
+                        c_message_element_set_disabled(menu, line, 1);
                     else if (local_int(I) == current)
                         menu_select(menu, line);
                 }
@@ -519,7 +516,7 @@ LIFTED_FAR_UNCHECKED(trade_route_choose_cargo) /* int (char *section) */
     enum { CHOICE = 0x02, MENU = 0x06, I = 0x08 };
     frame_enter_saving(8, 0);
     FarPointer tiny = data_far_pointer(TINY_FONT);
-    CALLF(message_set_font, tiny.offset, tiny.segment, 0x800);
+    c_message_set_font(tiny, 0x800);
     set_local_word(CHOICE, 0);
     FarPointer menu = load_menu(frame_arg(0));
     set_local_word(MENU, menu.offset);
@@ -533,7 +530,7 @@ LIFTED_FAR_UNCHECKED(trade_route_choose_cargo) /* int (char *section) */
     if (!far_pointer_is_null(menu))
         free_memory(menu);
     FarPointer large = data_far_pointer(LARGE_FONT);
-    CALLF(message_set_font, large.offset, large.segment, 0x800);
+    c_message_set_font(large, 0x800);
     result_word_keeping_void(U16(local_int(CHOICE) - 1));
     frame_leave();
 }

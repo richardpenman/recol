@@ -195,7 +195,7 @@ static void cheat_kill_indians(void)
         redraw_map_view();
         return;
     }
-    CALLF(message_create, 0x800, data_word(LARGE_FONT), data_word(LARGE_FONT + 2));
+    c_message_create(0x800, data_far_pointer(LARGE_FONT));
     FarPointer message = far_pointer_result();
     if (far_pointer_is_null(message)) {
         redraw_map_view();
@@ -209,7 +209,7 @@ static void cheat_kill_indians(void)
         uint16_t name = c_nation_people_name((uint16_t)(tribe + FIRST_TRIBE_NATION));
         FarPointer text = c_string_table_entry_far(name);
         SP = (uint16_t)(SP + 2);
-        CALLF(message_add_element, message.offset, message.segment, text.offset, text.segment, (uint16_t)(tribe + 1));
+        c_message_add_element(message, text, (uint16_t)(tribe + 1));
     }
     /* (message_run removes its arguments itself: retf 4) */
     PUSH(message.segment);

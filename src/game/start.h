@@ -43,10 +43,7 @@ static inline void set_local_far(uint16_t offset_local, uint16_t segment_local, 
 /* message_load of a section of a text file (DX: 0): the message, or a null pointer. */
 static inline FarPointer load_message(uint16_t file, uint16_t section)
 {
-    AX = section;
-    BX = file;
-    DX = 0;
-    CF0(message_load);
+    c_message_load(section, file, 0);
     return far_pointer(DX, AX);
 }
 /* message_show of a section of a text file (DX: 0): the answer. */

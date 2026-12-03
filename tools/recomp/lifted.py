@@ -10,7 +10,7 @@ import re
 import sys
 
 REPO = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..'))
-PATTERN = re.compile(r'^LIFTED_(?:FAR|NEAR|FAR_UNCHECKED|FAR_UNCHECKED_POPPING|NEAR_UNCHECKED|FAR_POPPING|'
+PATTERN = re.compile(r'^LIFTED_(?:FAR|NEAR|FAR_UNCHECKED|FAR_UNCHECKED_POPPING|NEAR_UNCHECKED|NEAR_UNCHECKED_POPPING|FAR_POPPING|'
                      r'NEAR_POPPING|FAR_CHECKED_WHEN|FAR_CHECKED_WHEN_POPPING|INTERRUPT)\((\w+)[,)]', re.M)
 
 

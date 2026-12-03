@@ -116,15 +116,14 @@ NATIVE_FAR_UNCHECKED uint16_t debug_warning_native(uint16_t text, int16_t a, int
     return c_message_show(DEBUG_WARNING_SECTION, DEBUG_TEXT_FILE, 0);
 }
 
-/* Loads the message (message_load: AX the section, BX the file, DX ...), runs it (the player's
- * answer) and frees it; 0 if it could not be loaded. Not checked: it waits for the player. */
-static uint16_t load_and_run(void)
+/* Loads the message (message_load: the section, the file, the default choice), runs it (the
+ * player's answer) and frees it; 0 if it could not be loaded. Not checked: it waits for the player. */
+static uint16_t load_and_run(uint16_t section, uint16_t file, uint16_t default_choice)
 {
     uint16_t answer = 0;
     uint16_t entry = SP;
     SP = (uint16_t)(entry - 8);
-    call_far_function(message_load, 0);
-    FarPointer message = far_pointer_result();
+    FarPointer message = c_message_load(section, file, default_choice);
     if (!far_pointer_is_null(message)) {
         answer = c_message_run(message);
         c_memory_free(message);
@@ -133,23 +132,20 @@ static uint16_t load_and_run(void)
     return answer;
 }
 
-/* (message_load takes the section, the file and `extra` in AX, BX and DX, as the call leaves
- * them.) */
+/* (`extra`: message_load's default choice.) */
 NATIVE_FAR_UNCHECKED_REGISTERS(AX, BX, DX) uint16_t message_show_native(uint16_t section, uint16_t file, uint16_t extra)
 {
-    return load_and_run();
+    return load_and_run(section, file, extra);
 }
 
 /* A message with a text field: `default_text` shown in it, at most `length` characters; the
- * text typed is left at MESSAGE_INPUT_TEXT. (message_load takes the section and the file in AX
- * and BX, as the call leaves them, and 0 in DX.) */
+ * text typed is left at MESSAGE_INPUT_TEXT. */
 NATIVE_FAR_UNCHECKED_POPPING(AX, BX, DX) uint16_t message_show_text_input_native(uint16_t section, uint16_t file, uint16_t default_text, uint16_t length)
 {
     set_data_word(MESSAGE_INPUT_MODE, 1);
     set_data_word(MESSAGE_INPUT_LENGTH, length);
     set_data_word(MESSAGE_INPUT_DEFAULT, default_text);
-    DX = 0;
-    uint16_t answer = load_and_run();
+    uint16_t answer = load_and_run(section, file, 0);
     set_data_word(MESSAGE_INPUT_MODE, 0);
     return answer;
 }

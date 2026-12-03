@@ -158,7 +158,6 @@ enum {
     MESSAGE_CHECK_BOX_TEXT = 0x1f91,/* the check box put before an element's text (3 characters) */
     MESSAGE_HINT_COLOR = 0x831,     /* byte */
 };
-static FarPointer near_far_argument(int n) { return far_pointer(arg_near(n + 1), arg_near(n)); }
 static FarPointer arena_piece(FarPointer message, uint16_t size);
 
 /* ---- elements ---- */
@@ -172,82 +171,88 @@ static FarPointer find_element(FarPointer message, uint16_t id)
     return far_pointer(0, 0);
 }
 
-LIFTED_FAR_POPPING(message_find_element, 4) /* Element far *(int id in AX, Message far *message) */
+NATIVE_FAR_POPPING(AX) FarPointer message_find_element_native(uint16_t id, FarPointer message)
 {
-    return_far(find_element(arg_far_pointer(0), AX));
+    return find_element(message, id);
 }
 
-/* (An element not found: the byte at 0000:0000 is changed, as in the original.) */
-static void set_element_flag(uint8_t flag)
+/* (An element not found: the byte at 0000:0000 is changed, as in the original. The element is left
+ * in DX:AX.) */
+static void set_element_flag(FarPointer message, uint16_t id, uint16_t on, uint8_t flag)
 {
-    FarPointer element = find_element(arg_far_pointer(0), arg_far(2));
+    FarPointer element = find_element(message, id);
     uint8_t flags = far_byte(element, ELEMENT_FLAGS);
-    set_far_byte(element, ELEMENT_FLAGS, arg_far(3) ? (uint8_t)(flags | flag) : (uint8_t)(flags & ~flag));
+    set_far_byte(element, ELEMENT_FLAGS, on ? (uint8_t)(flags | flag) : (uint8_t)(flags & ~flag));
     AX = element.offset;
     DX = element.segment;
 }
 
-LIFTED_FAR(message_element_set_disabled) /* void (Message far *message, int id, int disabled) */
+NATIVE_FAR void message_element_set_disabled_native(FarPointer message, uint16_t id, uint16_t disabled)
 {
-    set_element_flag(ELEMENT_DISABLED);
+    set_element_flag(message, id, disabled, ELEMENT_DISABLED);
 }
 
-LIFTED_FAR(message_element_set_highlighted) /* void (Message far *message, int id, int highlighted) */
+NATIVE_FAR void message_element_set_highlighted_native(FarPointer message, uint16_t id, uint16_t highlighted)
 {
-    set_element_flag(ELEMENT_HIGHLIGHTED);
+    set_element_flag(message, id, highlighted, ELEMENT_HIGHLIGHTED);
 }
 
-LIFTED_FAR(message_enable_all_elements) /* void (Message far *message) */
+/* (AX left 0.) */
+NATIVE_FAR void message_enable_all_elements_native(FarPointer message)
 {
-    for (FarPointer element = far_pointer_at(arg_far_pointer(0), MESSAGE_FIRST_ELEMENT);
+    for (FarPointer element = far_pointer_at(message, MESSAGE_FIRST_ELEMENT);
          !far_pointer_is_null(element); element = far_pointer_at(element, ELEMENT_NEXT))
         set_far_byte(element, ELEMENT_FLAGS, (uint8_t)(far_byte(element, ELEMENT_FLAGS) & ~ELEMENT_DISABLED));
     AX = 0;
 }
 
-LIFTED_FAR(message_element_value) /* int (Message far *message, int id): 0 if there is no such element */
+/* 0 if there is no such element. */
+NATIVE_FAR uint16_t message_element_value_native(FarPointer message, uint16_t id)
 {
-    FarPointer element = find_element(arg_far_pointer(0), arg_far(2));
-    AX = far_pointer_is_null(element) ? 0 : far_word(element, ELEMENT_VALUE);
+    FarPointer element = find_element(message, id);
+    return far_pointer_is_null(element) ? 0 : far_word(element, ELEMENT_VALUE);
 }
 
-LIFTED_FAR(message_element_set_value) /* void (Message far *message, int id, int value) */
+/* (AX left the value, or the offset of the element not found.) */
+NATIVE_FAR void message_element_set_value_native(FarPointer message, uint16_t id, uint16_t value)
 {
-    FarPointer element = find_element(arg_far_pointer(0), arg_far(2));
+    FarPointer element = find_element(message, id);
     AX = element.offset;
     if (!far_pointer_is_null(element)) {
-        AX = arg_far(3);
+        AX = value;
         set_far_word(element, ELEMENT_VALUE, AX);
     }
 }
 
-/* The element the box opens with chosen (none if there is no such element). */
-LIFTED_FAR(message_select_element) /* void (Message far *message, int id) */
+/* The element the box opens with chosen (none if there is no such element; left in DX:AX). */
+NATIVE_FAR void message_select_element_native(FarPointer message, uint16_t id)
 {
-    FarPointer element = find_element(arg_far_pointer(0), arg_far(2));
-    set_far_pointer_at(arg_far_pointer(0), MESSAGE_SELECTED_ELEMENT, element);
+    FarPointer element = find_element(message, id);
+    set_far_pointer_at(message, MESSAGE_SELECTED_ELEMENT, element);
     AX = element.offset;
     DX = element.segment;
 }
 
-LIFTED_FAR(message_set_width) /* void (Message far *message, int width) */
+/* (AX left the width.) */
+NATIVE_FAR void message_set_width_native(FarPointer message, uint16_t width)
 {
-    AX = arg_far(2);
-    set_far_word(arg_far_pointer(0), MESSAGE_WIDTH, AX);
+    AX = width;
+    set_far_word(message, MESSAGE_WIDTH, AX);
 }
 
-/* The font and arena size of the messages message_load makes. */
-LIFTED_FAR(message_set_font) /* void (Font far *font, int arena_size) */
+/* The font and arena size of the messages message_load makes (AX left the size, DX the font's
+ * segment). */
+NATIVE_FAR void message_set_font_native(FarPointer font, uint16_t arena_size)
 {
-    set_data_word(MESSAGE_FONT, arg_far(0));
-    set_data_word(MESSAGE_FONT + 2, arg_far(1));
-    set_data_word(MESSAGE_ARENA_SIZE, arg_far(2));
-    AX = arg_far(2);
-    DX = arg_far(1);
+    set_data_word(MESSAGE_FONT, font.offset);
+    set_data_word(MESSAGE_FONT + 2, font.segment);
+    set_data_word(MESSAGE_ARENA_SIZE, arena_size);
+    AX = arena_size;
+    DX = font.segment;
 }
 
 /* The next message is shown without its box (and without saving the screen under it). */
-LIFTED_FAR(message_next_without_box) /* void (void) */
+NATIVE_FAR void message_next_without_box_native(void)
 {
     set_data_word(MESSAGE_NEXT_FLAGS, (uint16_t)(data_word(MESSAGE_NEXT_FLAGS) | 0x18));
 }
@@ -263,9 +268,9 @@ static void set_portrait_name(FarPointer message, uint16_t name)
     c_crt_far_strcpy(far_pointer(DX, AX), far_pointer(DS, name));
 }
 
-LIFTED_NEAR_POPPING(message_set_portrait_name, 4) /* void (char *name in BX, Message far *message) */
+NATIVE_NEAR_POPPING(BX) void message_set_portrait_name_native(uint16_t name, FarPointer message)
 {
-    set_portrait_name(near_far_argument(0), BX);
+    set_portrait_name(message, name);
 }
 
 /* The portraits' names are made in a buffer on the stack, where the originals have theirs. */
@@ -285,9 +290,8 @@ static void add_to_name(uint16_t buffer, int index, uint8_t amount)
 }
 
 /* The tribe's leader (MESSAGE_TRIBE), in the mood of its alarm at the player; above 7 the king. */
-LIFTED_NEAR_POPPING(message_set_tribe_leader_portrait, 4) /* void (Message far *message) */
+NATIVE_NEAR_POPPING() void message_set_tribe_leader_portrait_native(FarPointer message)
 {
-    FarPointer message = near_far_argument(0);
     uint16_t entry = SP;
     uint16_t buffer;
     if ((int16_t)data_word(MESSAGE_TRIBE) > 7) {
@@ -310,9 +314,8 @@ LIFTED_NEAR_POPPING(message_set_tribe_leader_portrait, 4) /* void (Message far *
     SP = entry;
 }
 
-static void numbered_portrait(uint16_t template_name, uint16_t number)
+static void numbered_portrait(FarPointer message, uint16_t template_name, uint16_t number)
 {
-    FarPointer message = near_far_argument(0);
     uint16_t entry = SP;
     uint16_t buffer = portrait_name_begin(template_name);
     add_to_name(buffer, 3, (uint8_t)data_word(number));
@@ -320,14 +323,14 @@ static void numbered_portrait(uint16_t template_name, uint16_t number)
     SP = entry;
 }
 
-LIFTED_NEAR_POPPING(message_set_advisor_portrait, 4) /* void (Message far *message) */
+NATIVE_NEAR_POPPING() void message_set_advisor_portrait_native(FarPointer message)
 {
-    numbered_portrait(MESSAGE_PORTRAIT_ADVISOR, MESSAGE_ADVISOR);
+    numbered_portrait(message, MESSAGE_PORTRAIT_ADVISOR, MESSAGE_ADVISOR);
 }
 
-LIFTED_NEAR_POPPING(message_set_european_portrait, 4) /* void (Message far *message) */
+NATIVE_NEAR_POPPING() void message_set_european_portrait_native(FarPointer message)
 {
-    numbered_portrait(MESSAGE_PORTRAIT_EUROPEAN, MESSAGE_EUROPEAN);
+    numbered_portrait(message, MESSAGE_PORTRAIT_EUROPEAN, MESSAGE_EUROPEAN);
 }
 
 /* A portrait's sprite sheet (its name at SS:name) loaded on its own, or into the emptied sprite
@@ -341,14 +344,13 @@ static FarPointer load_portrait_sheet(uint16_t name)
 /* The portrait whose sheet message_set_*_portrait named (and the king's animation, its name with
  * a letter added), its palette into the palette's scratch area, the palette set. The sprite
  * cycling is held meanwhile. */
-LIFTED_NEAR_POPPING(message_load_portrait, 4) /* int (Message far *message) */
+/* (The result: the palette cycling's setting, 0 without a portrait.) */
+NATIVE_NEAR_POPPING() uint16_t message_load_portrait_native(FarPointer message)
 {
     enum { SCRATCH_SEGMENT = 0xa000, SCRATCH_OFFSET = 0xfc00, SCRATCH_SIZE = 0x30 };
-    FarPointer message = near_far_argument(0);
     FarPointer name_pointer = far_pointer_at(message, MESSAGE_PORTRAIT_NAME);
-    AX = (uint16_t)(name_pointer.segment | name_pointer.offset);
     if (far_pointer_is_null(name_pointer))
-        return;
+        return (uint16_t)(name_pointer.segment | name_pointer.offset);
     uint16_t entry = SP;
     uint16_t frame = (uint16_t)(entry - 2);         /* the original's BP */
     uint16_t name = (uint16_t)(frame - 0x80), saved_palette = (uint16_t)(frame - 0x30);
@@ -405,18 +407,18 @@ LIFTED_NEAR_POPPING(message_load_portrait, 4) /* int (Message far *message) */
     set_data_long(SPRITE_PALETTE_DESTINATION, 0);
     set_data_word(PALETTE_CYCLING, cycling);
     SP = entry;
-    AX = cycling;
+    return cycling;
 }
 
 /* ---- text ---- */
 
-LIFTED_FAR(message_text_style_init) /* Font far *(TextStyle far *style, Font far *font, int colours[6]) */
+NATIVE_FAR FarPointer message_text_style_init_native(FarPointer style, FarPointer font, uint16_t color0, uint16_t color1, uint16_t color2, uint16_t color3, uint16_t color4, uint16_t color5)
 {
-    FarPointer style = arg_far_pointer(0), font = arg_far_pointer(2);
+    const uint16_t colors[6] = {color0, color1, color2, color3, color4, color5};
     for (int i = 0; i < 6; i++)
-        set_far_word(style, (uint16_t)(2 * i), arg_far(4 + i));
+        set_far_word(style, (uint16_t)(2 * i), colors[i]);
     set_far_pointer_at(style, STYLE_FONT, font);
-    return_far(font);
+    return font;
 }
 
 /* The font's height (its first byte; 6 counted as 5 in a box). */
@@ -428,9 +430,9 @@ static uint16_t font_height(FarPointer font)
     return height;
 }
 
-LIFTED_NEAR(message_font_height) /* int (Font far *font) */
+NATIVE_NEAR uint16_t message_font_height_native(FarPointer font)
 {
-    AX = font_height(near_far_argument(0));
+    return font_height(font);
 }
 
 
@@ -455,9 +457,9 @@ static uint16_t text_width(FarPointer text, FarPointer style)
     return width;
 }
 
-LIFTED_NEAR_POPPING(message_text_width, 8) /* int (char far *text, TextStyle far *style) */
+NATIVE_NEAR_POPPING() uint16_t message_text_width_native(FarPointer text, FarPointer style)
 {
-    text_width(near_far_argument(0), near_far_argument(2));
+    return text_width(text, style);
 }
 
 /* The font's colours for an element: disabled (AX), highlighted (DX) or normal. */
@@ -467,10 +469,9 @@ static void set_font_colors(uint16_t disabled, uint16_t highlighted, FarPointer 
     c_font_set_colors(0xffff, far_word(style, color), far_word(style, STYLE_SHADOW), far_word(style, STYLE_COLOR_3));
 }
 
-LIFTED_NEAR_POPPING(message_set_font_colors, 4) /* void (int disabled in AX, int highlighted in DX,
-                                                   TextStyle far *style) */
+NATIVE_NEAR_POPPING(AX, DX) void message_set_font_colors_native(uint16_t disabled, uint16_t highlighted, FarPointer style)
 {
-    set_font_colors(AX, DX, near_far_argument(0));
+    set_font_colors(disabled, highlighted, style);
 }
 
 /* Draws the text on the screen surface from x, y up to its end or a '|': '{' to '}' in the
@@ -511,25 +512,22 @@ static uint16_t draw_text(uint16_t x, uint16_t y, uint16_t flags, FarPointer tex
     return x;
 }
 
-LIFTED_NEAR_POPPING(message_draw_text, 8) /* int (int x in AX, int y in DX, int flags in BX, char far *text,
-                                             TextStyle far *style) */
+NATIVE_NEAR_POPPING(AX, DX, BX) uint16_t message_draw_text_native(uint16_t x, uint16_t y, uint16_t flags, FarPointer text, FarPointer style)
 {
-    AX = draw_text(AX, DX, BX, near_far_argument(0), near_far_argument(2));
+    return draw_text(x, y, flags, text, style);
 }
 
 /* One of the message's lines of text (message_add_line), indented by the frame. */
-LIFTED_NEAR_POPPING(message_draw_line, 8) /* int (int x in AX, int y in DX, char far *text,
-                                             Message far *message) */
+NATIVE_NEAR_POPPING(AX, DX) uint16_t message_draw_line_native(uint16_t x, uint16_t y, FarPointer text, FarPointer message)
 {
-    FarPointer message = near_far_argument(2);
-    uint16_t x = (uint16_t)(AX + far_word(message, MESSAGE_ELEMENT_INDENT) + far_word(message, MESSAGE_LINE_INDENT));
-    AX = draw_text(x, DX, 0, near_far_argument(0), far_pointer_add(message, MESSAGE_TEXT_STYLE));
+    x = (uint16_t)(x + far_word(message, MESSAGE_ELEMENT_INDENT) + far_word(message, MESSAGE_LINE_INDENT));
+    return draw_text(x, y, 0, text, far_pointer_add(message, MESSAGE_TEXT_STYLE));
 }
 
-/* A line of text added to the message: a leading "^" centres it, "^^" ... (flag 1). */
-LIFTED_FAR(message_add_line) /* Line far *(Message far *message, char far *text) */
+/* A line of text added to the message: a leading "^" centres it, "^^" ... (flag 1). (The text
+ * argument is read in the call's frame, arg_far(2), where it is moved past the marks.) */
+NATIVE_FAR FarPointer message_add_line_native(FarPointer message, FarPointer text_argument)
 {
-    FarPointer message = arg_far_pointer(0);
     FarPointer last = far_pointer(0, 0);
     for (FarPointer line = far_pointer_at(message, MESSAGE_FIRST_LINE); !far_pointer_is_null(line);
          line = far_pointer_at(line, LINE_NEXT))
@@ -554,7 +552,7 @@ LIFTED_FAR(message_add_line) /* Line far *(Message far *message, char far *text)
     set_far_pointer_at(line, LINE_TEXT, copy);
     far_string_copy(copy, text);
     set_far_word(message, MESSAGE_LINE_COUNT, (uint16_t)(far_word(message, MESSAGE_LINE_COUNT) + 1));
-    return_far(line);
+    return line;
 }
 
 /* The key that chooses the text: the letter after its last '~' (upper case), or F1 to F9 when the
@@ -582,26 +580,22 @@ static uint16_t text_hotkey(FarPointer text)
                                                                              : after_last;
 }
 
-LIFTED_NEAR_POPPING(message_text_hotkey, 4) /* int (char far *text) */
+NATIVE_NEAR_POPPING() uint16_t message_text_hotkey_native(FarPointer text)
 {
-    AX = text_hotkey(near_far_argument(0));
+    return text_hotkey(text);
 }
 
 /* ---- making a message ---- */
 
 /* A new message with room for `size` bytes of elements and texts, placed and flagged as the
  * MESSAGE_NEXT_* say (which are reset). */
-LIFTED_FAR(message_create) /* Message far *(int size, Font far *font) */
+NATIVE_FAR FarPointer message_create_native(uint16_t size, FarPointer font)
 {
-    uint16_t size = arg_far(0);
-    FarPointer font = arg_far_pointer(1);
     set_data_word(MESSAGE_KING_SHOWN, 0);
     set_data_word(MESSAGE_PORTRAIT_IN_ARENA, 0);
     FarPointer message = c_memory_allocate((uint16_t)(size + MESSAGE_SIZE), 0);
-    if (far_pointer_is_null(message)) {
-        return_far(message);
-        return;
-    }
+    if (far_pointer_is_null(message))
+        return message;
     c_arena_init(MESSAGE_ARENA_ID, (uint32_t)(int32_t)(int16_t)size, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_SIZE)), far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     uint16_t colors[5];
     for (int i = 0; i < 5; i++)
@@ -633,19 +627,17 @@ LIFTED_FAR(message_create) /* Message far *(int size, Font far *font) */
     for (unsigned i = 0; i < sizeof cleared_words / sizeof *cleared_words; i++)
         set_far_word(message, cleared_words[i], 0);
     set_data_word(MESSAGE_NEXT_FLAGS, 0);
-    call_far_function(message_text_style_init, 10, (uint16_t)(message.offset + MESSAGE_TEXT_STYLE), message.segment,
-                      font.offset, font.segment, 0, colors[0], colors[1], colors[2], colors[3], colors[4]);
+    c_message_text_style_init(far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_TEXT_STYLE)), font, 0,
+                              colors[0], colors[1], colors[2], colors[3], colors[4]);
     if (!data_word(MOUSE_PRESENT))
         set_far_byte(message, MESSAGE_FLAGS_FIELD, (uint8_t)(far_byte(message, MESSAGE_FLAGS_FIELD) | MESSAGE_NO_MOUSE));
-    return_far(message);
+    return message;
 }
 
 /* An element (a choice) added at the end of the message's list, with its text (behind a check
  * box's "[ ]" when the message has check boxes): the element. */
-LIFTED_FAR(message_add_element) /* Element far *(Message far *message, char far *text, int id) */
+NATIVE_FAR FarPointer message_add_element_native(FarPointer message, FarPointer text, uint16_t id)
 {
-    FarPointer message = arg_far_pointer(0), text = arg_far_pointer(2);
-    uint16_t id = arg_far(4);
     FarPointer last = far_pointer(0, 0);
     for (FarPointer element = far_pointer_at(message, MESSAGE_FIRST_ELEMENT); !far_pointer_is_null(element);
          element = far_pointer_at(element, ELEMENT_NEXT))
@@ -691,20 +683,18 @@ LIFTED_FAR(message_add_element) /* Element far *(Message far *message, char far 
     set_far_word(message, MESSAGE_ELEMENTS_WIDTH, (uint16_t)width);
     set_far_word(message, MESSAGE_ELEMENT_COUNT, (uint16_t)(far_word(message, MESSAGE_ELEMENT_COUNT) + 1));
     SP = (uint16_t)(SP + 0x24);
-    return_far(element);
+    return element;
 }
 
 /* An element with a check box (the message then has check boxes), ticked or not. */
-LIFTED_FAR(message_add_checkbox) /* Element far *(Message far *message, char far *text, int id, int value) */
+NATIVE_FAR FarPointer message_add_checkbox_native(FarPointer message, FarPointer text, uint16_t id, uint16_t value)
 {
-    FarPointer message = arg_far_pointer(0);
     set_far_byte(message, MESSAGE_FLAGS_FIELD,
                  (uint8_t)(far_byte(message, MESSAGE_FLAGS_FIELD) | MESSAGE_CHECK_BOXES | 1));
-    call_far_function(message_add_element, 5, message.offset, message.segment, arg_far(2), arg_far(3), arg_far(4));
-    FarPointer element = far_pointer_result();
+    FarPointer element = c_message_add_element(message, text, id);
     if (!far_pointer_is_null(element))
-        set_far_word(element, ELEMENT_VALUE, arg_far(5));
-    return_far(element);
+        set_far_word(element, ELEMENT_VALUE, value);
+    return element;
 }
 
 static FarPointer arena_piece(FarPointer message, uint16_t size)
@@ -714,11 +704,8 @@ static FarPointer arena_piece(FarPointer message, uint16_t size)
 
 /* A text field (a label, then room for `length` characters, the default text in it) added at the
  * end of the message's fields. */
-LIFTED_FAR(message_add_text_field) /* TextField far *(Message far *message, char far *label,
-                                      char far *default_text, int length) */
+NATIVE_FAR FarPointer message_add_text_field_native(FarPointer message, FarPointer label, FarPointer default_text, uint16_t length)
 {
-    FarPointer message = arg_far_pointer(0), label = arg_far_pointer(2), default_text = arg_far_pointer(4);
-    uint16_t length = arg_far(6);
     FarPointer style = far_pointer_add(message, MESSAGE_TEXT_STYLE);
     FarPointer last = far_pointer(0, 0);
     for (FarPointer field = far_pointer_at(message, MESSAGE_FIRST_FIELD); !far_pointer_is_null(field);
@@ -753,16 +740,13 @@ LIFTED_FAR(message_add_text_field) /* TextField far *(Message far *message, char
             set_far_byte(field, FIELD_FLAGS, (uint8_t)(far_byte(field, FIELD_FLAGS) | FIELD_FILLED));
     }
     set_far_word(message, MESSAGE_FIELD_COUNT, (uint16_t)(far_word(message, MESSAGE_FIELD_COUNT) + 1));
-    return_far(field);
+    return field;
 }
 
 /* An icon (a sprite of the sheet, with a text below it or none) added at the end of the
  * message's row of icons. */
-LIFTED_FAR(message_add_icon) /* Icon far *(Message far *message, SpriteSheet far *sheet, int sprite,
-                                char far *text, int value) */
+NATIVE_FAR FarPointer message_add_icon_native(FarPointer message, FarPointer sheet, uint16_t sprite, FarPointer text, uint16_t value)
 {
-    FarPointer message = arg_far_pointer(0), sheet = arg_far_pointer(2), text = arg_far_pointer(5);
-    uint16_t sprite = arg_far(4);
     FarPointer last = far_pointer(0, 0);
     for (FarPointer icon = far_pointer_at(message, MESSAGE_FIRST_ICON); !far_pointer_is_null(icon);
          icon = far_pointer_at(icon, ICON_NEXT))
@@ -781,7 +765,7 @@ LIFTED_FAR(message_add_icon) /* Icon far *(Message far *message, SpriteSheet far
     set_far_long(icon, ICON_NEXT, 0);
     set_far_pointer_at(icon, ICON_SHEET, sheet);
     set_far_word(icon, ICON_SPRITE, sprite);
-    set_far_word(icon, ICON_VALUE, arg_far(7));
+    set_far_word(icon, ICON_VALUE, value);
     uint16_t text_width_used = 0, text_line_height = 0;
     if (!far_pointer_is_null(text)) {
         if (far_pointer_is_null(far_pointer_at(message, MESSAGE_FIRST_ELEMENT)))
@@ -812,26 +796,24 @@ LIFTED_FAR(message_add_icon) /* Icon far *(Message far *message, SpriteSheet far
     if ((int16_t)far_word(message, MESSAGE_ICON_TEXTS_WIDTH) < (int16_t)text_width_used)
         set_far_word(message, MESSAGE_ICON_TEXTS_WIDTH, text_width_used);
     set_far_word(message, MESSAGE_ICON_COUNT, (uint16_t)(far_word(message, MESSAGE_ICON_COUNT) + 1));
-    return_far(icon);
+    return icon;
 }
 
 /* A picture (a sprite of the sheet) shown in the message, `x` its place: its record. */
-LIFTED_FAR(message_set_picture) /* Picture far *(Message far *message, SpriteSheet far *sheet, int x) */
+NATIVE_FAR FarPointer message_set_picture_native(FarPointer message, FarPointer sheet, uint16_t x)
 {
-    FarPointer message = arg_far_pointer(0);
     FarPointer picture = c_arena_allocate(PICTURE_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     set_far_pointer_at(message, MESSAGE_PICTURE, picture);
-    set_far_pointer_at(picture, PICTURE_SHEET, arg_far_pointer(2));
-    set_far_word(picture, PICTURE_X, arg_far(4));
-    return_far(picture);
+    set_far_pointer_at(picture, PICTURE_SHEET, sheet);
+    set_far_word(picture, PICTURE_X, x);
+    return picture;
 }
 
 /* "(F1 for Help)" at the box's bottom right when help is available. */
-LIFTED_FAR(message_draw_help_hint) /* void (Message far *message) */
+NATIVE_FAR void message_draw_help_hint_native(FarPointer message)
 {
     if (!data_word(MESSAGE_HELP_AVAILABLE))
         return;
-    FarPointer message = arg_far_pointer(0);
     uint16_t entry = SP;
     uint16_t buffer = (uint16_t)(entry - 2 - 0x52);
     SP = (uint16_t)(entry - 2 - 0x54);
@@ -847,9 +829,8 @@ LIFTED_FAR(message_draw_help_hint) /* void (Message far *message) */
 }
 
 /* The box copied to the screen (unless it is to be shown later). */
-LIFTED_NEAR_POPPING(message_show_on_screen, 4) /* void (Message far *message) */
+NATIVE_NEAR_POPPING() void message_show_on_screen_native(FarPointer message)
 {
-    FarPointer message = near_far_argument(0);
     if (data_word(MESSAGE_SHOW_LATER) && (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_LATER))
         return;
     c_screen_show_rectangle(far_word(message, MESSAGE_SCREEN_X), far_word(message, MESSAGE_SCREEN_Y),
@@ -858,9 +839,9 @@ LIFTED_NEAR_POPPING(message_show_on_screen, 4) /* void (Message far *message) */
 }
 
 /* The portrait (and the king's animation over it). */
-LIFTED_FAR(message_draw_portrait) /* void (Message far *message) */
+/* (AX left the portrait pointer's segment | offset when it is not drawn, as the original leaves it.) */
+NATIVE_FAR void message_draw_portrait_native(FarPointer message)
 {
-    FarPointer message = arg_far_pointer(0);
     int king = (int16_t)data_word(MESSAGE_TRIBE) > 7;
     FarPointer portrait = far_pointer_at(message, MESSAGE_PORTRAIT);
     AX = (uint16_t)(portrait.segment | portrait.offset);
@@ -878,30 +859,25 @@ LIFTED_FAR(message_draw_portrait) /* void (Message far *message) */
 
 /* A rectangle filled with a colour; colour 7 with a background (MESSAGE_BACKGROUND): what is under
  * a transparent box, or the background's pattern. */
-LIFTED_NEAR_POPPING(message_fill_rectangle, 0x18) /* int (int x in AX, int y in DX, int width in BX, ...,
-                                                     char colour (3), int origin_y (5), int origin_x (6),
-                                                     int height (7), Surface (8)) */
+/* (The stack arguments 0, 1, 2 and 4 are not read. Returns what the drawing leaves in AX.) */
+NATIVE_NEAR_POPPING(AX, DX, BX) uint16_t message_fill_rectangle_native(uint16_t x, uint16_t y, uint16_t width, uint16_t unused_0, uint16_t unused_1, uint16_t colour_2, uint16_t colour, uint16_t width_2, uint16_t origin_y, uint16_t origin_x, uint16_t height, Surface surface)
 {
-    uint16_t x = AX, y = DX, width = BX;
     uint16_t background = data_word(MESSAGE_BACKGROUND);
-    if (background && (uint8_t)arg_near(3) == 7) {
-        if (data_word(MESSAGE_TRANSPARENT)) {
-            c_surface_copy_rectangle(x, y, width, arg_near(7),
-                                     surface_words(arg_near(8), arg_near(9), arg_near(10), arg_near(11)),
-                                     surface_record(DS, BACKGROUND_SURFACE));
-            return;
-        }
-        c_surface_blit_tiled(surface_words(arg_near(8), arg_near(9), arg_near(10), arg_near(11)), surface_record(DS, background), x, y, width, arg_near(7), arg_near(6), arg_near(5));
-        return;
+    if (background && (uint8_t)colour == 7) {
+        if (data_word(MESSAGE_TRANSPARENT))
+            return c_surface_copy_rectangle((int16_t)x, (int16_t)y, width, height, surface,
+                                            surface_record(DS, BACKGROUND_SURFACE));
+        return c_surface_blit_tiled(surface, surface_record(DS, background), (int16_t)x, (int16_t)y, (int16_t)width,
+                                    (int16_t)height, (int16_t)origin_x, (int16_t)origin_y);
     }
-    c_fill_rectangle(x, y, width, (uint16_t)((x & 0xff00) | (uint8_t)arg_near(3)), arg_near(7),
-                     surface_words(arg_near(8), arg_near(9), arg_near(10), arg_near(11)));
+    return c_fill_rectangle((int16_t)x, (int16_t)y, (int16_t)width, (uint16_t)((x & 0xff00) | (uint8_t)colour),
+                            (int16_t)height, surface);
 }
 
 /* MESSAGE_COLORS from the pixels of the sprites 1 to 7 of TEXTCOLR.SS (drawn onto a surface of one
  * pixel on the stack, as the original; a transparent pixel keeps the one before), then the
  * palette set. */
-LIFTED_FAR(message_load_colors) /* void (void) */
+NATIVE_FAR void message_load_colors_native(void)
 {
     static const uint16_t colors[7] = {0x00, 0x02, 0x04, 0x06, 0x0e, 0x12, 0x10};
     uint16_t entry = SP;
@@ -922,7 +898,6 @@ LIFTED_FAR(message_load_colors) /* void (void) */
         c_memory_free(sheet);
     }
     SP = entry;
-    return_nothing();
 }
 
 /* ---- the box ---- */
@@ -951,10 +926,9 @@ static void line(uint16_t (*function)(int16_t, int16_t, int16_t, uint16_t, Surfa
 
 /* The box's frame (a black outline, a coloured one, a bevel) unless the message has no box, and
  * its inside filled (the pattern placed from the message's box, or from x, y without a message). */
-LIFTED_FAR(message_draw_frame) /* int (Message far *message, int x, int y, int width, int height) */
+/* (The result: what message_fill_rectangle leaves.) */
+NATIVE_FAR uint16_t message_draw_frame_native(FarPointer message, int16_t x, int16_t y, int16_t width, int16_t height)
 {
-    FarPointer message = arg_far_pointer(0);
-    int16_t x = (int16_t)arg_far(2), y = (int16_t)arg_far(3), width = (int16_t)arg_far(4), height = (int16_t)arg_far(5);
     int has_message = !far_pointer_is_null(message);
     uint16_t origin_x = (uint16_t)x, origin_y = (uint16_t)y, origin_width = (uint16_t)width;
     if (has_message) {
@@ -982,12 +956,9 @@ LIFTED_FAR(message_draw_frame) /* int (Message far *message, int x, int y, int w
         inset = (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_NO_BOX) ? 0 : 3;
     uint16_t s[4];
     screen_surface_arguments(s);
-    AX = (uint16_t)(x + inset);
-    DX = (uint16_t)(y + inset);
-    BX = (uint16_t)(width - 2 * inset);
-    call_near_function_popping(message_fill_rectangle, 12, 0, 0, data_byte(MESSAGE_COLORS + 2),
-                               data_byte(MESSAGE_COLORS + 0), origin_width, origin_y, origin_x,
-                               (uint16_t)(height - 2 * inset), s[0], s[1], s[2], s[3]);
+    return c_message_fill_rectangle((uint16_t)(x + inset), (uint16_t)(y + inset), (uint16_t)(width - 2 * inset), 0, 0,
+                                    data_byte(MESSAGE_COLORS + 2), data_byte(MESSAGE_COLORS + 0), origin_width, origin_y,
+                                    origin_x, (uint16_t)(height - 2 * inset), surface_words(s[0], s[1], s[2], s[3]));
 }
 
 /* The message's icons, one under the other: AX also their texts, DX the area cleared first (and
@@ -1014,15 +985,12 @@ static void draw_icons(FarPointer message, uint16_t texts, uint16_t clear, uint1
     uint16_t height = (uint16_t)(far_word(last, ICON_BOTTOM) - far_word(first, ICON_TOP) + 1);
     uint16_t s[4];
     screen_surface_arguments(s);
-    if (clear) {
-        AX = (uint16_t)(left - 1);
-        DX = (uint16_t)(far_word(first, ICON_TOP) + top - 1);
-        BX = (uint16_t)(width + 2);
-        call_near_function_popping(message_fill_rectangle, 12, 0, 0, far_byte(message, MESSAGE_BOX_COLORS + 2),
-                                   far_byte(message, MESSAGE_BOX_COLORS), far_word(message, MESSAGE_BOX_WIDTH),
-                                   far_word(message, MESSAGE_BOX_Y), far_word(message, MESSAGE_BOX_X),
-                                   (uint16_t)(height + 2), s[0], s[1], s[2], s[3]);
-    }
+    if (clear)
+        c_message_fill_rectangle((uint16_t)(left - 1), (uint16_t)(far_word(first, ICON_TOP) + top - 1),
+                                 (uint16_t)(width + 2), 0, 0, far_byte(message, MESSAGE_BOX_COLORS + 2),
+                                 far_byte(message, MESSAGE_BOX_COLORS), far_word(message, MESSAGE_BOX_WIDTH),
+                                 far_word(message, MESSAGE_BOX_Y), far_word(message, MESSAGE_BOX_X),
+                                 (uint16_t)(height + 2), surface_words(s[0], s[1], s[2], s[3]));
     for (FarPointer icon = first; !far_pointer_is_null(icon); icon = far_pointer_at(icon, ICON_NEXT)) {
         uint16_t y = (uint16_t)(far_word(icon, ICON_TOP) + top);
         if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_SMALL_ICONS) {
@@ -1051,22 +1019,20 @@ static void draw_icons(FarPointer message, uint16_t texts, uint16_t clear, uint1
         }
     }
     if (clear) {
-        call_far_function(message_draw_help_hint, 2, message.offset, message.segment);
-        call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+        c_message_draw_help_hint(message);
+        c_message_show_on_screen(message);
     }
 }
 
-LIFTED_NEAR_POPPING(message_draw_icons, 4) /* void (int texts in AX, int clear in DX, int show_choice in BX,
-                                              Message far *message) */
+NATIVE_NEAR_POPPING(AX, DX, BX) void message_draw_icons_native(uint16_t texts, uint16_t clear, uint16_t show_choice, FarPointer message)
 {
-    draw_icons(near_far_argument(0), AX, DX, BX);
+    draw_icons(message, texts, clear, show_choice);
 }
 
 /* The icon chosen (framed when there is no mouse), the icons redrawn. */
-LIFTED_FAR(message_select_icon) /* void (Message far *message, Icon far *icon) */
+NATIVE_FAR void message_select_icon_native(FarPointer message, FarPointer icon)
 {
-    FarPointer message = arg_far_pointer(0);
-    set_far_pointer_at(message, MESSAGE_SELECTED_ICON, arg_far_pointer(2));
+    set_far_pointer_at(message, MESSAGE_SELECTED_ICON, icon);
     draw_icons(message, 0, 1, 1);
 }
 
@@ -1077,13 +1043,9 @@ static void fill_in_box(FarPointer message, uint16_t x, uint16_t y, uint16_t wid
 {
     uint16_t s[4];
     screen_surface_arguments(s);
-    AX = x;
-    DX = y;
-    BX = width;
-    call_near_function_popping(message_fill_rectangle, 12, 0, 0, far_byte(message, (uint16_t)(colors + 2)),
-                               far_byte(message, colors), far_word(message, MESSAGE_BOX_WIDTH),
-                               far_word(message, MESSAGE_BOX_Y), far_word(message, MESSAGE_BOX_X), height, s[0], s[1],
-                               s[2], s[3]);
+    c_message_fill_rectangle(x, y, width, 0, 0, far_byte(message, (uint16_t)(colors + 2)), far_byte(message, colors),
+                             far_word(message, MESSAGE_BOX_WIDTH), far_word(message, MESSAGE_BOX_Y),
+                             far_word(message, MESSAGE_BOX_X), height, surface_words(s[0], s[1], s[2], s[3]));
 }
 
 static uint16_t message_font_height_of(FarPointer message)
@@ -1094,10 +1056,8 @@ static uint16_t message_font_height_of(FarPointer message)
 /* The message's elements, one per line: the chosen one on its own background, a separator (an
  * empty text) as a line, a check box's mark, a second column after a '|' aligned right. AX:
  * the whole list (cleared first, the box shown on the screen after). */
-LIFTED_NEAR_POPPING(message_draw_elements, 4) /* void (int whole in AX, Message far *message) */
+NATIVE_NEAR_POPPING(AX) void message_draw_elements_native(uint16_t whole, FarPointer message)
 {
-    uint16_t whole = AX;
-    FarPointer message = near_far_argument(0);
     FarPointer style = far_pointer_add(message, MESSAGE_TEXT_STYLE);
     uint16_t padding = far_word(message, MESSAGE_PADDING), indent = far_word(message, MESSAGE_ELEMENT_INDENT);
     uint16_t x = (uint16_t)(far_word(message, MESSAGE_ELEMENTS_X) + indent + padding);
@@ -1140,18 +1100,16 @@ LIFTED_NEAR_POPPING(message_draw_elements, 4) /* void (int whole in AX, Message 
     AX = 0;     /* (as the original leaves it) */
     if (whole) {
         if ((int16_t)data_word(MESSAGE_TRIBE) < 0)
-            call_far_function(message_draw_portrait, 2, message.offset, message.segment);
-        call_far_function(message_draw_help_hint, 2, message.offset, message.segment);
-        call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+            c_message_draw_portrait(message);
+        c_message_draw_help_hint(message);
+        c_message_show_on_screen(message);
     }
 }
 
 /* The message's text fields: the label, a framed field with the text typed (and the cursor, while
  * there is room), the default text on its own background. AX: the box shown on the screen after. */
-LIFTED_NEAR_POPPING(message_draw_text_fields, 4) /* void (int show in AX, Message far *message) */
+NATIVE_NEAR_POPPING(AX) void message_draw_text_fields_native(uint16_t show, FarPointer message)
 {
-    uint16_t show = AX;
-    FarPointer message = near_far_argument(0);
     FarPointer style = far_pointer_add(message, MESSAGE_TEXT_STYLE);
     uint16_t entry = SP;
     uint16_t buffer = (uint16_t)(entry - 2 - 0x5c);     /* where the original has it */
@@ -1182,17 +1140,15 @@ LIFTED_NEAR_POPPING(message_draw_text_fields, 4) /* void (int show in AX, Messag
     AX = 0;
     SP = entry;
     if (show) {
-        call_far_function(message_draw_help_hint, 2, message.offset, message.segment);
-        call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+        c_message_draw_help_hint(message);
+        c_message_show_on_screen(message);
     }
 }
 
 /* The message's lines of text, their words wrapped to the box's width (a line marked "^" or
  * "^^" stands alone, "^^" centred), drawn when AX is set: the height they take. */
-LIFTED_NEAR_POPPING(message_wrap_lines, 4) /* int (int draw in AX, Message far *message) */
+NATIVE_NEAR_POPPING(AX) uint16_t message_wrap_lines_native(uint16_t draw, FarPointer message)
 {
-    uint16_t draw = AX;
-    FarPointer message = near_far_argument(0);
     FarPointer style = far_pointer_add(message, MESSAGE_TEXT_STYLE);
     uint16_t entry = SP;
     uint16_t frame = (uint16_t)(entry - 2);         /* the original's BP: its buffers are there */
@@ -1208,13 +1164,7 @@ LIFTED_NEAR_POPPING(message_wrap_lines, 4) /* int (int draw in AX, Message far *
         total = (uint16_t)(total + step);                                                  \
         y = (uint16_t)(y + step);                                                          \
     } while (0)
-#define DRAW_LINE(x, text)                                                                  \
-    do {                                                                                    \
-        AX = (x);                                                                           \
-        DX = y;                                                                             \
-        call_near_function_popping(message_draw_line, 4, (text).offset, (text).segment, message.offset, \
-                                   message.segment);                                        \
-    } while (0)
+#define DRAW_LINE(x, text) c_message_draw_line((x), y, (text), message)
     for (FarPointer line = far_pointer_at(message, MESSAGE_FIRST_LINE); !far_pointer_is_null(line);
          line = far_pointer_at(line, LINE_NEXT)) {
         FarPointer text = far_pointer_at(line, LINE_TEXT);
@@ -1277,45 +1227,37 @@ LIFTED_NEAR_POPPING(message_wrap_lines, 4) /* int (int draw in AX, Message far *
 #undef NEXT_LINE
 #undef DRAW_LINE
     SP = entry;
-    AX = total;
+    return total;
 }
 
 /* The whole message drawn on the screen surface and shown: laid out, its portrait (behind, or in
  * front for a negative MESSAGE_TRIBE), frame, icons, lines, elements, text fields and help hint.
  * 0, or 1 when it could not be laid out. */
-LIFTED_FAR(message_draw) /* int (Message far *message) */
+NATIVE_FAR uint16_t message_draw_native(FarPointer message)
 {
-    FarPointer message = arg_far_pointer(0);
     uint16_t entry = SP;
     SP = (uint16_t)(entry - 2 - 0x5e);
     uint16_t failed = 1;
-    AX = call_near_function_popping(message_layout, 2, message.offset, message.segment);
-    if (!AX) {
+    if (!c_message_layout(message)) {
         set_data_word(MESSAGE_HIGHLIGHT, 0);
         uint16_t x = far_word(message, MESSAGE_BOX_X), y = far_word(message, MESSAGE_BOX_Y);
         uint16_t width = far_word(message, MESSAGE_BOX_WIDTH), height = far_word(message, MESSAGE_BOX_HEIGHT);
         if ((int16_t)data_word(MESSAGE_TRIBE) >= 0)
-            call_far_function(message_draw_portrait, 2, message.offset, message.segment);
-        call_far_function(message_draw_frame, 6, message.offset, message.segment, x, y, width, height);
-        AX = 1;
-        DX = 0;
-        BX = 1;
-        call_near_function_popping(message_draw_icons, 2, message.offset, message.segment);
+            c_message_draw_portrait(message);
+        c_message_draw_frame(message, (int16_t)x, (int16_t)y, (int16_t)width, (int16_t)height);
+        c_message_draw_icons(1, 0, 1, message);
         set_data_word(MESSAGE_HIGHLIGHT, 0);
-        AX = 1;
-        call_near_function_popping(message_wrap_lines, 2, message.offset, message.segment);
-        AX = 0;
-        call_near_function_popping(message_draw_elements, 2, message.offset, message.segment);
-        AX = 0;
-        call_near_function_popping(message_draw_text_fields, 2, message.offset, message.segment);
+        c_message_wrap_lines(1, message);
+        c_message_draw_elements(0, message);
+        c_message_draw_text_fields(0, message);
         if ((int16_t)data_word(MESSAGE_TRIBE) < 0)
-            call_far_function(message_draw_portrait, 2, message.offset, message.segment);
-        call_far_function(message_draw_help_hint, 2, message.offset, message.segment);
-        call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+            c_message_draw_portrait(message);
+        c_message_draw_help_hint(message);
+        c_message_show_on_screen(message);
         failed = 0;
     }
     SP = entry;
-    AX = failed;
+    return failed;
 }
 
 /* ---- the layout ---- */
@@ -1368,17 +1310,16 @@ static uint16_t message_layout_body(FarPointer m)
             icons_height = (int16_t)far_word(icon, 2);
     }
     if (far_word(m, 0x5a) | far_word(m, 0x58)) {
-        AX = 0;
-        wrapped = (int16_t)call_near_function_popping(message_wrap_lines, 2, m.offset, m.segment);
+        wrapped = (int16_t)c_message_wrap_lines(0, m);
         ADD(0x26, W(0x46) + wrapped);
         ADD(0x38, W(0x46) + wrapped);
     }
     if (far_word(m, 0x56) | far_word(m, 0x54)) {
-        int16_t height = (int16_t)call_near_function(message_font_height, 2, far_word(m, 0x80), far_word(m, 0x82));
+        int16_t height = (int16_t)c_message_font_height(far_pointer_at(m, 0x80));
         choices = (int16_t)((height + W(0x46)) * W(2));
     }
     if (far_word(m, 0x62) | far_word(m, 0x60)) {
-        int16_t height = (int16_t)call_near_function(message_font_height, 2, far_word(m, 0x80), far_word(m, 0x82));
+        int16_t height = (int16_t)c_message_font_height(far_pointer_at(m, 0x80));
         fields = (int16_t)((height + W(0x46) + 5) * W(8));
     }
     int16_t texts = (int16_t)(fields + choices + wrapped);
@@ -1500,20 +1441,18 @@ static uint16_t message_layout_body(FarPointer m)
     return 0;
 }
 
-LIFTED_NEAR_POPPING(message_layout, 4) /* int (Message far *message) */
+/* (In the original's frame, as the original makes it.) */
+NATIVE_NEAR_POPPING() uint16_t message_layout_native(FarPointer message)
 {
     PUSH(BP);
     BP = SP;
     SP = (uint16_t)(SP - 0x2c);
     PUSH(SI);
-    uint16_t result = message_layout_body(far_pointer(RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 4))));
+    uint16_t result = message_layout_body(message);
     SI = POP();
     SP = BP;
     BP = POP();
-    AX = result;
-    lift_result_long = 0;
-    lift_result_byte = 0;
-    lift_result_void = 0;
+    return result;
 }
 
 /* ---- loading a message from a text file ---- */
@@ -1533,7 +1472,7 @@ static uint16_t directive_number(uint16_t text)
  * @Y=, @WIDTH=, @LENGTH= (a field's characters, unless set), @CHECKBOX (the choices are check
  * boxes, unticked), @DEFAULT= (the choice selected, unless given in DX; a field's text). The
  * section's name kept (MESSAGE_SECTION_LOADED). The message, or null (no portrait then). */
-static void message_load_body(void)
+static FarPointer message_load_body(void)
 {
     enum { DEFAULT_CHOICE = 0x16a, CHOICE_ID = 0x162, DEFAULT_TEXT = 0x160, LINE = 0x110, ELEMENT = 0x166,
            FIELD = 8 };
@@ -1544,9 +1483,7 @@ static void message_load_body(void)
     FarPointer message = far_pointer(0, 0);
     c_crt_strcpy(MESSAGE_SECTION_LOADED, section);
     if (c_text_file_open_section(file, section) == 0) {
-        call_far_function(message_create, 3, data_word(MESSAGE_ARENA_SIZE), data_word(MESSAGE_FONT),
-                          data_word(MESSAGE_FONT + 2));
-        message = far_pointer_result();
+        message = c_message_create(data_word(MESSAGE_ARENA_SIZE), data_far_pointer(MESSAGE_FONT));
     }
     uint16_t line = (uint16_t)(BP - LINE), default_text = (uint16_t)(BP - DEFAULT_TEXT);
     if (!far_pointer_is_null(message)) {
@@ -1576,7 +1513,7 @@ static void message_load_body(void)
                 else if (c_crt_strncmp(word, MESSAGE_DIRECTIVE_WIDTH, 5) == 0) {
                     uint16_t width = directive_number(word);
                     WW(SS, (uint16_t)(BP - 2), width);
-                    call_far_function(message_set_width, 3, message.offset, message.segment, width);
+                    c_message_set_width(message, width);
                 } else if (c_crt_strnicmp(word, MESSAGE_DIRECTIVE_LENGTH, 6) == 0) {
                     uint16_t at = word;
                     while (data_byte(at) && !(data_byte((uint16_t)(CTYPE_CLASSES + (int8_t)data_byte(at))) & CTYPE_NUMERAL))
@@ -1608,21 +1545,21 @@ static void message_load_body(void)
             }
             if (part == 1) {
                 call_far_function(message_expand_text, 2, text, line);
-                call_far_function(message_add_line, 4, message.offset, message.segment, line, SS);
+                c_message_add_line(message, far_pointer(SS, line));
             } else if (part == 2) {
                 if (data_word(MESSAGE_INPUT_MODE)) {
                     if (data_word(MESSAGE_INPUT_LENGTH) == 0)
                         set_data_word(MESSAGE_INPUT_LENGTH, 5);
                     call_far_function(message_expand_text, 2, text, line);
-                    call_far_function(message_add_text_field, 7, message.offset, message.segment, line, SS,
-                                      default_text, SS, data_word(MESSAGE_INPUT_LENGTH));
-                    WW(SS, (uint16_t)(BP - FIELD), AX);
-                    WW(SS, (uint16_t)(BP - FIELD + 2), DX);
+                    FarPointer field = c_message_add_text_field(message, far_pointer(SS, line),
+                                                                far_pointer(SS, default_text),
+                                                                data_word(MESSAGE_INPUT_LENGTH));
+                    WW(SS, (uint16_t)(BP - FIELD), field.offset);
+                    WW(SS, (uint16_t)(BP - FIELD + 2), field.segment);
                 } else {
                     call_far_function(message_expand_text, 2, text, line);
                     uint16_t id = RW(SS, (uint16_t)(BP - CHOICE_ID));
-                    call_far_function(message_add_element, 5, message.offset, message.segment, line, SS, id);
-                    FarPointer element = far_pointer_result();
+                    FarPointer element = c_message_add_element(message, far_pointer(SS, line), id);
                     WW(SS, (uint16_t)(BP - ELEMENT), element.offset);
                     WW(SS, (uint16_t)(BP - ELEMENT + 2), element.segment);
                     if (checkbox)
@@ -1642,28 +1579,26 @@ static void message_load_body(void)
         set_data_word(MESSAGE_EUROPEAN, 0xffff);
         set_data_word(MESSAGE_HELP_AVAILABLE, 0);
     }
-    AX = message.offset;
-    DX = message.segment;
+    return message;
 }
 
-LIFTED_FAR(message_load) /* Message far *(char *section in AX, char *file in BX, int default choice in DX) */
+/* (In the original's frame, as the original makes it: its arguments kept there.) */
+NATIVE_FAR_REGISTERS(AX, BX, DX) FarPointer message_load_native(uint16_t section, uint16_t file, uint16_t default_choice)
 {
     PUSH(BP);
     BP = SP;
     SP = (uint16_t)(SP - 0x168);
-    PUSH(DX);
-    PUSH(AX);
-    PUSH(BX);
+    PUSH(default_choice);
+    PUSH(section);
+    PUSH(file);
     PUSH(DI);
     PUSH(SI);
-    message_load_body();
-    lift_result_long = 1;
-    lift_result_byte = 0;
-    lift_result_void = 0;
+    FarPointer message = message_load_body();
     SI = POP();
     DI = POP();
     SP = BP;
     BP = POP();
+    return message;
 }
 
 /* ---- running a message ---- */
@@ -1693,7 +1628,7 @@ enum {
 
 static void select_icon(FarPointer message, FarPointer icon)
 {
-    call_far_function(message_select_icon, 4, message.offset, message.segment, icon.offset, icon.segment);
+    c_message_select_icon(message, icon);
 }
 
 /* The selected small icon's unit, if it has orders: they are cleared and it is selected again (1);
@@ -1752,8 +1687,7 @@ static int field_key(FarPointer message, uint16_t key)
             c_crt_far_strcat(value, far_pointer(SS, (uint16_t)(BP - RUN_TYPED)));
         break;
     }
-    AX = 1;
-    call_near_function_popping(message_draw_text_fields, 2, message.offset, message.segment);
+    c_message_draw_text_fields(1, message);
     return 1;
 }
 
@@ -1940,27 +1874,24 @@ void message_run_body(void)
         c_key_read();
     if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_CHECK_BOXES)
         for (int16_t i = 0; i < (int16_t)far_word(message, MESSAGE_ELEMENT_COUNT); i++)
-            call_far_function(message_element_set_value, 4, message.offset, message.segment, (uint16_t)(i + 1),
-                              (uint16_t)((1u << (i & 0x1f)) & data_word(MESSAGE_FLAGS)));
+            c_message_element_set_value(message, (uint16_t)(i + 1), (uint16_t)((1u << (i & 0x1f)) & data_word(MESSAGE_FLAGS)));
     set_far_word(message, MESSAGE_RESULT, 0);
-    uint16_t line_height = (uint16_t)(call_near_function(message_font_height, 2,
-                                                         far_word(message, MESSAGE_TEXT_STYLE + STYLE_FONT),
-                                                         far_word(message, MESSAGE_TEXT_STYLE + STYLE_FONT + 2)) +
+    uint16_t line_height = (uint16_t)(c_message_font_height(far_pointer_at(message, MESSAGE_TEXT_STYLE + STYLE_FONT)) +
                                       far_word(message, MESSAGE_FRAME_WIDTH));
     if ((int16_t)data_word(MESSAGE_TRIBE) >= 0)
-        call_near_function_popping(message_set_tribe_leader_portrait, 2, message.offset, message.segment);
+        c_message_set_tribe_leader_portrait(message);
     if ((int16_t)data_word(MESSAGE_ADVISOR) >= 0)
-        call_near_function_popping(message_set_advisor_portrait, 2, message.offset, message.segment);
+        c_message_set_advisor_portrait(message);
     if ((int16_t)data_word(MESSAGE_EUROPEAN) >= 0)
-        call_near_function_popping(message_set_european_portrait, 2, message.offset, message.segment);
-    call_near_function_popping(message_load_portrait, 2, message.offset, message.segment);
+        c_message_set_european_portrait(message);
+    c_message_load_portrait(message);
     FarPointer portrait = far_pointer_at(message, MESSAGE_PORTRAIT);
     if (!far_pointer_is_null(portrait)) {
         /* (without a portrait the original reads whatever is in its frame there) */
         set_local_word(RUN_ANIMATION, far_word(portrait, PICTURE_NEXT));
         set_local_word(RUN_ANIMATION - 2, far_word(portrait, PICTURE_NEXT + 2));
     }
-    if (call_near_function_popping(message_layout, 2, message.offset, message.segment))
+    if (c_message_layout(message))
         goto end;
     if (data_word(MESSAGE_KING_SHOWN)) {
         /* the screen kept on the background surface (the king's animation is drawn over it) */
@@ -1984,7 +1915,7 @@ void message_run_body(void)
         set_data_word(PALETTE_CYCLING, cycling);
     }
     if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_LATER) {
-        call_far_function(message_draw, 2, message.offset, message.segment);
+        c_message_draw(message);
         goto end;
     }
     do {
@@ -2020,10 +1951,9 @@ void message_run_body(void)
             set_data_long(MESSAGE_KING_ANIMATION_TIME, clock_now() + RUN_KING_FRAME_TICKS);
         }
         if (redraw) {
-            call_far_function(message_draw, 2, message.offset, message.segment);
+            c_message_draw(message);
         } else if (changed) {
-            AX = 1;
-            call_near_function_popping(message_draw_elements, 2, message.offset, message.segment);
+            c_message_draw_elements(1, message);
         }
         redraw = 0;
         changed = 0;
@@ -2082,7 +2012,7 @@ void message_run_body(void)
             c_memory_free(sheet);
         }
     }
-    call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
+    c_message_show_on_screen(message);
 end:
     set_data_word(MESSAGE_TRIBE, 0xffff);
     set_data_word(MESSAGE_ADVISOR, 0xffff);
@@ -2092,7 +2022,7 @@ end:
     if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_CHECK_BOXES) {
         set_data_word(MESSAGE_FLAGS, 0);
         for (int16_t i = 0; i < (int16_t)far_word(message, MESSAGE_ELEMENT_COUNT); i++)
-            if (call_far_function(message_element_value, 3, message.offset, message.segment, (uint16_t)(i + 1)))
+            if (c_message_element_value(message, (uint16_t)(i + 1)))
                 set_data_word(MESSAGE_FLAGS, (uint16_t)(data_word(MESSAGE_FLAGS) | (uint16_t)(1u << (i & 0x1f))));
     }
     c_mouse_reset_events();

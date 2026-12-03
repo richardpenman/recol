@@ -290,15 +290,12 @@ static inline int16_t world_option(int16_t option) { return (int16_t)data_word((
 
 static inline FarPointer load_game_message(uint16_t section)
 {
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    CALLF0(message_load);
+    c_message_load(section, GAME_TEXT_FILE, 0);
     return far_pointer(DX, AX);
 }
 static inline void add_message_line(FarPointer message, FarPointer text, uint16_t line)
 {
-    CALLF(message_add_element, message.offset, message.segment, text.offset, text.segment, line);
+    c_message_add_element(message, text, line);
 }
 static inline FarPointer table_string(uint16_t index)
 {

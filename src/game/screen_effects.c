@@ -61,7 +61,7 @@ NATIVE_FAR_UNCHECKED void voyage_show_frame_native(int16_t frame)
             c_message_set_string(1, far_pointer(DS, TEXT_FILE_LINE));
             break;
         }
-        call_far_function(message_next_without_box, 0);
+        c_message_next_without_box();
         set_data_word(MESSAGE_NEXT_FLAGS, (uint16_t)(data_word(MESSAGE_NEXT_FLAGS) | 0x20));
         set_data_word(MESSAGE_SHOW_LATER, 1);
         set_data_word(MESSAGE_GAME_STYLE, 0);

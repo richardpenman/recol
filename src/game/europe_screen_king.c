@@ -36,12 +36,12 @@ static int16_t show_message(uint16_t section)
 
 static void add_element(FarPointer message, FarPointer text, uint16_t line)
 {
-    call_far_function(message_add_element, 5, message.offset, message.segment, text.offset, text.segment, line);
+    c_message_add_element(message, text, line);
 }
 
 static void disable_element(FarPointer message, uint16_t line)
 {
-    call_far_function(message_element_set_disabled, 4, message.offset, message.segment, line, 1);
+    c_message_element_set_disabled(message, line, 1);
 }
 
 /* A choice list: its flag 1 and 8 lines at most per page (as the menus of Europe set them). */

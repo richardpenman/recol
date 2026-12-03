@@ -225,15 +225,12 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
             int32_t long_price = price;
             c_message_set_number(1, long_price);
             set_data_word(MESSAGE_TRIBE, data_word(SELECTED_TRIBE));
-            AX = INDIAN_LAND_SECTION;
-            BX = GAME_TEXT_FILE;
-            DX = 0;
-            call_far_function(message_load, 0);
+            c_message_load(INDIAN_LAND_SECTION, GAME_TEXT_FILE, 0);
             FarPointer message = far_pointer(DX, AX);
             if (message.segment | message.offset) {
                 int32_t gold = c_nation_gold(selected_colony_byte(COLONY_NATION));
                 if (long_price > gold)
-                    call_far_function(message_element_set_disabled, 4, message.offset, message.segment, 2, 1);
+                    c_message_element_set_disabled(message, 2, 1);
                 int16_t choice = (int16_t)c_message_run(message);
                 c_memory_free(message);
                 if (choice == 1)

@@ -442,10 +442,7 @@ static int16_t run_unit_menu(int16_t unit, uint16_t text, uint16_t section, uint
                              int (*shown)(int16_t unit, int16_t line), FarPointer *message)
 {
     c_message_set_string(1, far_pointer(SS, text));
-    AX = section;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    call_far_function(message_load, 0);
+    c_message_load(section, GAME_TEXT_FILE, 0);
     *message = far_pointer(DX, AX);
     if (!(message->segment | message->offset))
         return 0;
@@ -453,15 +450,14 @@ static int16_t run_unit_menu(int16_t unit, uint16_t text, uint16_t section, uint
     if (c_text_file_open_section(GAME_TEXT_FILE, options))
         return 0;
     FarPointer icons = data_far_pointer(ICON_SPRITES);
-    call_far_function(message_add_icon, 8, message->offset, message->segment, icons.offset, icons.segment,
-                      (uint16_t)unit, 0, 0, 0);
+    c_message_add_icon(far_pointer(message->segment, message->offset), icons, unit, far_pointer(0, 0), 0);
     for (int16_t line = 1; line <= lines; line++) {
         PUSH(text);   /* (the original pushes a word the function does not read) */
         uint16_t read = c_text_file_read_line();
         SP = (uint16_t)(SP + 2);
         call_far_function(message_expand_text, 2, read, text);
         if (shown(unit, line))
-            call_far_function(message_add_element, 5, message->offset, message->segment, text, SS, (uint16_t)line);
+            c_message_add_element(far_pointer(message->segment, message->offset), far_pointer(SS, text), line);
     }
     int16_t choice = (int16_t)c_message_run(*message);
     free_message(message);
@@ -814,15 +810,12 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_buildings) /* void (void) */
 /* The custom house: a check box per cargo, set for those it sells. */
 LIFTED_FAR_UNCHECKED(colony_screen_custom_house_dialog) /* void (void) */
 {
-    AX = CUSTOM_HOUSE_SECTION;
-    BX = GAME_TEXT_FILE;
-    DX = 0;
-    call_far_function(message_load, 0);
+    c_message_load(CUSTOM_HOUSE_SECTION, GAME_TEXT_FILE, 0);
     FarPointer message = far_pointer(DX, AX);
     if (message.segment | message.offset) {
         for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++) {
             FarPointer string_entry = c_string_table_entry_far(data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
-            call_far_function(message_add_element, 5, message.offset, message.segment, string_entry.offset, string_entry.segment, (uint16_t)(cargo + 1));
+            c_message_add_element(message, string_entry, (uint16_t)(cargo + 1));
             uint16_t exported = call_far_function(selected_colony_exports, 1, (uint16_t)cargo);
             c_message_set_flag((uint16_t)(cargo + 1), exported);
         }

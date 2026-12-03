@@ -17,7 +17,7 @@ LIFTED_FAR(production_menu_add_line) /* void (Message far *menu, int item) */
     uint16_t text = stack_reserve(0x54);
     if (item == -1) {
         FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_PRODUCE_NOTHING));
-        call_far_function(message_add_element, 5, menu_offset, menu_segment, string_entry.offset, string_entry.segment, line);
+        c_message_add_element(far_pointer(menu_segment, menu_offset), string_entry, line);
     } else {
         int16_t kind = (int16_t)call_far_function(production_decode, 2, (uint16_t)item, 0);
         int16_t cost = (int16_t)call_far_function(production_cost, 2, (uint16_t)item, tools_pointer);
@@ -47,7 +47,7 @@ LIFTED_FAR(production_menu_add_line) /* void (Message far *menu, int item) */
             c_text_append_table_string(text, cargo_name(TOOLS));
             c_text_append_close_parenthesis(text);
         }
-        call_far_function(message_add_element, 5, menu_offset, menu_segment, text, SS, line);
+        c_message_add_element(far_pointer(menu_segment, menu_offset), far_pointer(SS, text), line);
     }
     SP = saved;
     return_nothing();
@@ -55,8 +55,8 @@ LIFTED_FAR(production_menu_add_line) /* void (Message far *menu, int item) */
 
 static void select_line(FarPointer menu, uint16_t line)
 {
-    call_far_function(message_select_element, 3, menu.offset, menu.segment, line);
-    call_far_function(message_element_set_highlighted, 4, menu.offset, menu.segment, line, 1);
+    c_message_select_element(menu, line);
+    c_message_element_set_highlighted(menu, line, 1);
 }
 
 /* The production menu: what the colony can build (the one being built selected), in pages of 16
@@ -77,16 +77,16 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
     }
     for (;;) {
         int selected = 0;
-        call_far_function(message_create, 3, 0x800, font.offset, font.segment);
+        c_message_create(0x800, font);
         menu = far_pointer(DX, AX);
         if (!(menu.segment | menu.offset))
             break;
         set_far_byte(menu, 0xa, (uint8_t)(far_byte(menu, 0xa) | 1));
         FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_PRODUCTION_TITLE));
-        call_far_function(message_add_line, 4, menu.offset, menu.segment, string_entry.offset, string_entry.segment);
+        c_message_add_line(menu, string_entry);
         if (page > 0) {
             FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_MORE));
-            call_far_function(message_add_element, 5, menu.offset, menu.segment, string_entry.offset, string_entry.segment, 0x62);
+            c_message_add_element(menu, string_entry, 0x62);
         }
         int16_t first = (int16_t)(per_page * page);
         for (int16_t i = 0; i < per_page; i++) {
@@ -102,7 +102,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
         }
         if (pages - 1 > page) {
             FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_MORE));
-            call_far_function(message_add_element, 5, menu.offset, menu.segment, string_entry.offset, string_entry.segment, 0x63);
+            c_message_add_element(menu, string_entry, 0x63);
             if (!selected) {
                 select_line(menu, 0x65);
                 selected = 1;

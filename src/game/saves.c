@@ -324,7 +324,7 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
     set_local_word(ATTEMPTS, 0);
     set_local_word(MESSAGE_SEGMENT, 0);
     set_local_word(MESSAGE, 0);
-    CF(message_set_font, data_word(TINY_FONT), data_word(TINY_FONT + 2), data_word(MESSAGE_ARENA_SIZE));
+    c_message_set_font(data_far_pointer(TINY_FONT), data_word(MESSAGE_ARENA_SIZE));
     uint16_t text = local_address(TEXT), name = local_address(NAME);
     for (;;) {
         set_local_word(TOO_WIDE, 0);
@@ -365,7 +365,7 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
                 c_crt_strcpy(text, SAVE_SLOT_EMPTY);
                 set_data_byte(U(SAVE_SLOT_FILLED + slot), 0);
             }
-            CF(message_add_element, message.offset, message.segment, text, SS, U(slot + 1));
+            c_message_add_element(message, far_pointer(SS, text), U(slot + 1));
             if (text_width_in(text, MESSAGE_FONT, 1) > 0x130)
                 set_local_word(TOO_WIDE, 1);
         }
@@ -378,7 +378,7 @@ LIFTED_FAR(save_slots_message_create) /* Message far *(char *section, int count)
         if (!local_word(TOO_WIDE) || local_int(ATTEMPTS) > 1)
             break;
     }
-    CF(message_set_font, data_word(LARGE_FONT), data_word(LARGE_FONT + 2), data_word(MESSAGE_ARENA_SIZE));
+    c_message_set_font(data_far_pointer(LARGE_FONT), data_word(MESSAGE_ARENA_SIZE));
     FarPointer message = local_far(MESSAGE, MESSAGE_SEGMENT);
     SI = POP();
     frame_leave();
@@ -545,17 +545,17 @@ LIFTED_FAR_UNCHECKED(file_choose_dialog) /* int (char *file, char *section, char
                 goto end;
             }
             if (local_word(PAGE))
-                CF(message_add_element, message.offset, message.segment, FILE_LIST_PREVIOUS, DS, PREVIOUS);
+                c_message_add_element(message, far_pointer(DS, FILE_LIST_PREVIOUS), PREVIOUS);
             if (count > 0) {
                 set_local_word(COUNT, count);
                 set_local_word(MESSAGE, message.offset);
                 set_local_word(REPEAT, local_address(NAMES));
                 set_local_word(LAST, 0);
                 for (int16_t i = 0; i < count; i++)
-                    CF(message_add_element, message.offset, message.segment, U(local_address(NAMES) + i * NAME_SIZE), SS, U(i + 1));
+                    c_message_add_element(message, far_pointer(SS, U(local_address(NAMES) + i * NAME_SIZE)), U(i + 1));
             }
             if (local_int(PAGES) - 1 > local_int(PAGE))
-                CF(message_add_element, message.offset, message.segment, FILE_LIST_NEXT, DS, NEXT);
+                c_message_add_element(message, far_pointer(DS, FILE_LIST_NEXT), NEXT);
             set_local_word(REPEAT, 0);
             set_local_word(CHOICE, run_message(message) - 1);
             if (local_int(CHOICE) == PREVIOUS - 1) {
