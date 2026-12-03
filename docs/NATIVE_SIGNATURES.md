@@ -279,7 +279,26 @@ originals do, and so do the fifth slice's `message_add_line` (its text moved pas
 `icon_row_spacing`), `icon_rows_draw` (its gap), `unit_set_cargo_type` (its cargo),
 `unit_stack_swap` and `unit_stack_sort`; `message_layout`, `message_load`, `saves.c`'s,
 `voyages.c`'s, `program_main`, `report_foreign_affairs` and `path_finding.c`'s keep the original's
-frame (`frame_enter`, the registers pushed there) and read their arguments in it. A function whose callers push a word more than it reads takes it as a parameter it
+frame (`frame_enter`, the registers pushed there) and read their arguments in it. In the sixth
+slice: `colonies.c`'s `colony_select`, `specialty_or_free_colonist`, the building levels
+(`selected_colony_building_level`, `colony_building_level`, `building_top_level`,
+`building_base_level`, `selected_colony_highest_level`), `colony_tile_number`, the tile positions
+of `selected_colony_tile_worked` and `_set_tile_worked`, `colony_find_nearest`'s region,
+`selected_colony_set_colonist_experience`, `_set_colonist_specialty` and `_colonist_icon` change
+their arguments in place; `selected_colony_load_unit`, `_unload_unit_hold`,
+`_set_colonist_job`, `european_market_sell` and `unit_lose_battle` read the original's
+uninitialised words below the frame; `mapview.c`'s drawing entries clip their rectangles in
+place, `report_draw_ok_button`, `colony_screen_draw_tile_colonists`, `_draw_building_workers`,
+`_draw_building`, `colony_screen_colonist_job_menu`, `ai_colony`'s
+`selected_colony_set_wanted_cargo`, `unit_stack_lose_battle`, `hall_of_fame_show`,
+`trade_route_edit` and `combat_show_analysis` change and read arguments there; `zoom.c`'s
+`unit_draw`, `village_draw` and `colony_draw` set the registers again for the bodies of
+`icons.c`, which read them and the frame; and the frame-keeping files (`trade_routes.c`,
+`unit_moves.c`, the reports, `unit_actions.c`, `colony_best_tile.c`, `path_finding.c`'s searches)
+keep their bodies reading the frame. Functions whose entry left a value in AX that the check
+compared (no `return_nothing`) return it (`selected_colony_set_building`'s bit,
+`trade_route_select_stop`'s offset, with DX set as the original leaves it, ...); those that did
+call `return_nothing` are `void`, the AX they happened to leave dropped. A function whose callers push a word more than it reads takes it as a parameter it
 does not read (`tribe_change_alarm`'s `kind`), or the caller pushes it by hand around the call
 (`text_file_read_line`'s callers in the colony and Europe screens).
 
@@ -308,7 +327,7 @@ its C makes direct calls only, and its callers' conversion removes the most call
 machine. `python tools/native_progress.py --order` lists the files still to convert: first those
 whose callees (the functions of `re/names.txt` they name that other files define) are all native,
 then by the number of callees still to convert; among equals the most called first. After the
-fifth slice (1 to 4 below done but for the functions listed above as left for now, 5 begun):
+sixth slice (1 to 5 below done but for the functions listed above as left for now, 6 begun):
 
 | order | files | why |
 |---|---|---|
@@ -316,8 +335,8 @@ fifth slice (1 to 4 below done but for the functions listed above as left for no
 | 2 | `crt.c`, `sound.c`, `crt_io.c`, `timer.c`, `vga.c` | the C library and the machine (done) |
 | 3 | `text.c`, `messages.c`, `strings.c`, `mouse.c`, `surface_tools.c`, `madspack_files.c`, `terrain.c`, `game_files.c`, `files.c`, `europe.c`, `ai_settling.c` | the text, the files and the screen's tools (done) |
 | 4 | `text_files.c`, `madspack_fab.c`, `madspack_entries.c`, `memory.c`, `errors.c`, `hardware.c`, `crt_start.c`, `status.c`, `input.c`, `screen.c`, `tribes.c`, `widescreen.c`, `sprites.c`, `forms.c`, the pedia's files, ... | no callees left or one or two (done) |
-| 5 | `message_boxes.c`, `icons.c`, `map_cursor.c`, `units.c`, `combat_rewards.c`, `voyages.c`, `saves.c`, ... (done); `europe_screen_draw.c`, `colonies.c`, `unit_moves.c`, `trade_routes.c`, `mapview.c`, ... | the game's records (next: `europe_screen_draw.c`, then `colonies.c`, whose `unit_load_cargo` and `map_offset_within_radius` callees stay through the machine) |
-| 6 | the screens, the AI's turns, `independence.c`, `ai_colony_plan.c` | the callers at the top, last |
+| 5 | `message_boxes.c`, `icons.c`, `map_cursor.c`, `units.c`, `combat_rewards.c`, `voyages.c`, `saves.c`, `europe_screen_draw.c`, `colonies.c`, `unit_moves.c`, `trade_routes.c`, `mapview.c`, `zoom.c`, ... | the game's records (done) |
+| 6 | the screens (`colony_screen*.c` done, `europe_screen_input.c`, `europe_screen_market.c` (4 left)), the AI's turns (`ai_turn.c`, `ai_colony_plan.c`, ...), `independence.c`, `colony_turn.c`, `natives.c`, `fathers.c`, `map_generate.c`, `start.c`, `game_loop.c` | the callers at the top, last (next: `independence.c`, then `europe_screen_market.c`'s rest, `unit_trade_routes.c`, `natives.c`, `map_input.c`) |
 
 The files with the most emulated-register and stack references (`mouse.c`, `crt_io.c`,
 `madspack_fab.c`, `message_boxes.c`, `ai_nation_plan.c`) are register routines or keep the
@@ -342,13 +361,13 @@ with the counts at the commit before the first conversion (`1016b74`) and the pe
 since. `--files` gives each file's counts. (Macros that hide a reference, such as a file's own
 `L(offset)` for `local_int`, count once, at their definition.)
 
-| | before (`1016b74`) | after the first slice | after the second | after the third | after the fourth | after the fifth |
-|---|---|---|---|---|---|---|
-| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) | 369 (27.7%) | 589 (44.2%) | 752 (56.4%) |
-| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) | 8,395 (12.6% removed) | 7,802 (18.8% removed) | 7,313 (23.9% removed) |
-| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) | 8,004 (7.0% removed) | 7,677 (10.8% removed) | 7,441 (13.6% removed) |
-| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) | 3,140 (46.3% removed) | 2,413 (58.8% removed) | 1,691 (71.1% removed) |
-| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) | 19,539 (18.8% removed) | 17,892 (25.7% removed) | 16,445 (31.7% removed) |
+| | before (`1016b74`) | after the first slice | after the second | after the third | after the fourth | after the fifth | after the sixth |
+|---|---|---|---|---|---|---|---|
+| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) | 369 (27.7%) | 589 (44.2%) | 752 (56.4%) | 1,132 (84.9%) |
+| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) | 8,395 (12.6% removed) | 7,802 (18.8% removed) | 7,313 (23.9% removed) | 6,725 (30.0% removed) |
+| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) | 8,004 (7.0% removed) | 7,677 (10.8% removed) | 7,441 (13.6% removed) | 6,931 (19.5% removed) |
+| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) | 3,140 (46.3% removed) | 2,413 (58.8% removed) | 1,691 (71.1% removed) | 383 (93.5% removed) |
+| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) | 19,539 (18.8% removed) | 17,892 (25.7% removed) | 16,445 (31.7% removed) | 14,039 (41.7% removed) |
 
 The first slice: `map.c` (40 of its 42 functions: the map's layers, the tiles' nations, regions
 and terrain, the view's layout and clipping), `distances.c` (5), `nations.c` (20 of 22: relations,
@@ -408,3 +427,22 @@ stacks, the units around a tile; all but `unit_load_cargo`), `voyages.c` (all 9)
 of 7: the coarse cells, `direction_from_delta`, `path_local_distance`), `tutorial.c` and
 `reports_foreign.c`. The callers of `units.c`'s register routines (`AX = unit;
 call_far_function(unit_next_on_tile, 0)` and the like) pass the unit as an argument.
+
+The sixth slice (380 functions; some 1,300 calls through the machine became direct C calls), with
+`NATIVE_FAR_CHECKED_WHEN(when, registers...)` and `NATIVE_FAR_CHECKED_WHEN_POPPING`:
+`europe_screen_draw.c` (all 34: the Europe screen's panels, ships, docks, buttons and dragging),
+`colonies.c` (all 84: the selected colony's colonists, jobs, tiles, buildings, production and
+goods), `unit_moves.c` (all 8), `trade_routes.c` (all 24), `path_finding.c`'s three searches
+(the last of the file), `mapview.c` (all 29), `zoom.c` (all 7: the unit, village and colony
+drawings, the slide, the click, the zoom), `colony_screen.c` (all 40), `colony_screen_panels.c`
+(all 9), `colony_screen_input.c` (all 19), `colony_screen_cargo.c` (3),
+`colony_screen_production.c` (3), `colony_screen_jobs.c` (3), `colony_screen_job_menu.c`,
+`colony_best_tile.c`, `europe_screen_king.c` (all 11), `europe_screen_market.c` (11 of 15),
+`orders.c` (all 12), `orders_menu.c` (3), `options.c` (all 13), `reports.c` (all 7),
+`reports_score.c` (all 6), `reports_economy.c`, `reports_labor.c`, `reports_naval.c`,
+`reports_colonies.c`, `statistics.c` (all 4), `ai_colony.c` (all 6), `combat_losses.c` (all 4),
+`natives_trade.c` (2), `unit_actions.c` (all 9), `diplomacy.c` (all 13), `rumours.c` and
+`combat_analysis.c`. The calls of `unit_try_move.c` that passed the tile as its `XY` macro's two
+words (`colony_at`, `unit_animate_move`, `unit_explore_rumour`, `unit_check_contacts`) pass x and
+y. A call that used the AX a void function left (`map_view_draw_area`'s in `combat_attack.c`,
+`map_view_handle_click`'s in `map_input.c`) reads AX after the `c_` call, as before.
