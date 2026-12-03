@@ -197,7 +197,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
                 continue;
             for (; local_int(F_UNIT) >= 0; set_local_word(F_UNIT, next_unit_on_tile(local_int(F_UNIT)))) {
                 int16_t unit = local_int(F_UNIT);
-                set_local_word(F_THREAT_UNIT, CALLF(unit_combat_strength, U16(unit), 1));
+                set_local_word(F_THREAT_UNIT, c_unit_combat_strength(unit, 1));
                 if (is_ship_type(unit_type_of(unit)))
                     continue;
                 if (unit_nation_of(unit) >= EUROPEAN_NATION_COUNT) {
@@ -379,7 +379,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
         selected_colony_set_bits(COLONY_AI_FLAGS, 0x80);
     set_local_word(F_EXPANSION, c_ai_nation_expansion_score(selected_colony_byte(COLONY_NATION)));
     if (selected_colony_population() < 0x20) {
-        uint8_t limit = (uint8_t)(CALLF0(selected_colony_population_limit) + (uint8_t)(local_word(F_HALL_LEVEL) << 1));
+        uint8_t limit = (uint8_t)(c_selected_colony_population_limit() + (uint8_t)(local_word(F_HALL_LEVEL) << 1));
         if ((int8_t)limit > (int8_t)selected_colony_byte(COLONY_POPULATION) &&
             (int16_t)(selected_colony_population() - (local_int(F_HALL_LEVEL) << 1)) < (int16_t)(local_int(F_TILES) - local_int(F_SEA)))
             selected_colony_set_bits(COLONY_AI_FLAGS, 0x10);
@@ -445,7 +445,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
         set_local_word(F_NEW_JOB, 0x13);
         set_local_word(F_LEVEL, 0);
         if (selected_colony_goods(HORSES) >= 0x66) {
-            if (selected_colony_population() >= 10 || (int8_t)CALLF0(selected_colony_population_limit) <= (int8_t)selected_colony_byte(COLONY_POPULATION)) {
+            if (selected_colony_population() >= 10 || (int8_t)c_selected_colony_population_limit() <= (int8_t)selected_colony_byte(COLONY_POPULATION)) {
                 if (!(selected_colony_byte(COLONY_AI_FLAGS) & 0x10)) {
                     set_local_word(F_NEW_JOB, 0x16);
                     set_local_word(F_LEVEL, 1);
@@ -729,7 +729,7 @@ planning:
     set_data_word(AI_COLONY_PLANNING, 1);
     if (local_word(F_SEA) != 0 && local_int(F_TILES) - local_int(F_SEA) <= selected_colony_population())
         goto lumber;
-    if ((int8_t)CALLF0(selected_colony_population_limit) <= (int8_t)selected_colony_byte(COLONY_POPULATION))
+    if ((int8_t)c_selected_colony_population_limit() <= (int8_t)selected_colony_byte(COLONY_POPULATION))
         goto lumber;
     /* the best tile for one more colonist */
     set_local_word(F_BEST_SCORE, -1);

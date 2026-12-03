@@ -108,7 +108,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
         AX = 0;
         c_mouse_poll();
         uint16_t key = c_key_available();
-        if (key || (AX = 0, call_far_function_popping(form_check_click, 2, data_word(CURRENT_FORM), data_word(CURRENT_FORM + 2)))) {
+        if (key || c_form_check_click(0, data_far_pointer(CURRENT_FORM))) {
             int32_t now = data_long(MAP_INPUT_CLOCK);
             set_data_long(CURSOR_BLINK_TIME, data_word(CURSOR_SHOWN) ? now : now + CURSOR_BLINK_TICKS);
         }
@@ -127,14 +127,10 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
                 (data_byte((uint16_t)(CTYPE_CLASSES + pressed_key())) & CTYPE_LOWER))
                 set_data_word(KEY_PRESSED, U16(pressed_key() - 0x20));
             if (!data_word(KEY_HANDLED)) {
-                AX = data_word(KEY_PRESSED);
-                set_data_word(KEY_HANDLED, call_far_function_popping(form_check_menu_hotkey, 2, data_word(CURRENT_FORM),
-                                                 data_word(CURRENT_FORM + 2)));
+                set_data_word(KEY_HANDLED, c_form_check_menu_hotkey(data_word(KEY_PRESSED), data_far_pointer(CURRENT_FORM)));
             }
             if (!data_word(KEY_HANDLED)) {
-                AX = data_word(KEY_PRESSED);
-                set_data_word(KEY_HANDLED, call_far_function_popping(form_check_option_hotkey, 2, data_word(CURRENT_FORM),
-                                                 data_word(CURRENT_FORM + 2)));
+                set_data_word(KEY_HANDLED, c_form_check_option_hotkey(data_word(KEY_PRESSED), data_far_pointer(CURRENT_FORM)));
             }
             if (!data_word(KEY_HANDLED))
                 set_data_word(KEY_HANDLED, CALLF0(map_handle_key));
@@ -145,8 +141,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
             done = 1;
         }
         if (!key && form_command() == 0) {
-            AX = 1;
-            call_far_function_popping(form_check_click, 2, data_word(CURRENT_FORM), data_word(CURRENT_FORM + 2));
+            c_form_check_click(1, data_far_pointer(CURRENT_FORM));
             if (form_command() == 0)
                 done |= CALLF0(map_handle_mouse);
         }
@@ -172,7 +167,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
                 } else {
                     done = 1;
                     FarPointer form = data_far_pointer(CURRENT_FORM);
-                    call_far_function_popping(form_item_pull_down, 2, far_word(form, FORM_FIRST_ITEM), far_word(form, FORM_FIRST_ITEM + 2));
+                    c_form_item_pull_down(far_pointer(far_word(form, FORM_FIRST_ITEM + 2), far_word(form, FORM_FIRST_ITEM)));
                 }
             } else {
                 alt_before = alt_before && alt_now;
@@ -316,7 +311,7 @@ static void scroll_view(int vertical, int16_t delta)
 static void toggle_cheat_mode(void)
 {
     FarPointer form = data_far_pointer(CURRENT_FORM);
-    CALLF(form_item_set_hidden, form.offset, form.segment, CHEAT_MENU_ITEM, U16(cheat_mode() << 8));
+    c_form_item_set_hidden(form, CHEAT_MENU_ITEM, cheat_mode() << 8);
     CALLF(top_line_redraw, 1);
     set_data_byte(HEADER_FLAGS_HIGH, (uint8_t)(data_byte(HEADER_FLAGS_HIGH) ^ HEADER_FLAG_CHEAT_MODE));
 }

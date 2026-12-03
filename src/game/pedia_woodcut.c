@@ -9,10 +9,9 @@
 #include "helpers.h"
 
 /* Sprite 1 of the sheet, placed by sprite 0's +8 and +10 words (its centre's x, its bottom). */
-LIFTED_NEAR(woodcut_draw_centred) /* void (SpriteSheet far *sheet) */
+NATIVE_NEAR void woodcut_draw_centred_native(FarPointer sheet)
 {
     pedia_frame_enter(8);
-    FarPointer sheet = far_pointer(RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 4)));
     int16_t x = (int16_t)-(int16_t)((int16_t)((int16_t)far_word(sheet, 0x4a) >> 1) - (int16_t)far_word(sheet, 0x46));
     uint16_t y = (uint16_t)(far_word(sheet, 0x48) - far_word(sheet, 0x4c) + 1);
     c_sprite_draw(1, x, SCREEN_SURFACE, y, sheet);
@@ -73,7 +72,7 @@ void woodcut_show_body(void)
     if (!no_wait)
         set_data_word(PALETTE_CYCLING, 0);
     c_palette_set(far_pointer(SS, palette));
-    call_near_function(woodcut_draw_centred, 2, frame.offset, frame.segment);
+    c_woodcut_draw_centred(frame);
     int16_t left = (int16_t)far_word(plate, 0x4a), middle = (int16_t)far_word(plate, 0x56),
             right = (int16_t)far_word(plate, 0x62);
     if (no_wait && RW(SS, event_arg) == 1)
@@ -111,7 +110,7 @@ void woodcut_show_body(void)
     c_font_draw_text((uint16_t)-(int16_t)((int16_t)(width >> 1) - 0xa0), 0xa5, SCREEN_SURFACE, 0, far_pointer(SS, text), font);
     c_fill_rectangle(0x3f, 0x28, 0xc0, 0xa, 0x70, surface_record(DS, SCREEN_SURFACE));
     show_rectangle(0, 0, 0x140, 0xc8);
-    call_near_function(woodcut_draw_centred, 2, picture.offset, picture.segment);
+    c_woodcut_draw_centred(picture);
     c_screen_show_bytes(8);
     if (!no_wait) {
         c_keys_discard();

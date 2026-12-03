@@ -436,7 +436,7 @@ void menu_command_execute_body(void)
     case COMMAND_TEST_ROUTINE: CALLF0(debug_test_routine); break;
     default:
         if (command >= COMMAND_PEDIA_FIRST && command <= COMMAND_PEDIA_LAST) {
-            CALLF(pedia_browse, (uint16_t)(command - COMMAND_PEDIA_FIRST));
+            c_pedia_browse((uint16_t)(command - COMMAND_PEDIA_FIRST));
             redraw_screen();
         }
         break;

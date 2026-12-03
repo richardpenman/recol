@@ -335,7 +335,7 @@ static void colony_defence_strength_body(void)
     for (set_local_word(UNIT, stack_at(data_byte(colony), data_byte((uint16_t)(colony + 1)))); local_int(UNIT) >= 0;
          set_local_word(UNIT, next_unit_on_tile(local_int(UNIT))))
         if (!is_ship_type(unit_type_of(local_int(UNIT))))
-            strength = (int16_t)(strength + ((int16_t)CALLF(unit_combat_strength, local_word(UNIT), 1) >> 4));
+            strength = (int16_t)(strength + ((int16_t)c_unit_combat_strength(local_word(UNIT), 1) >> 4));
     if (CALLF(current_colony_has_building, FORTRESS))
         strength = (int16_t)(strength << 1);
     else if (CALLF(current_colony_has_building, FORT))

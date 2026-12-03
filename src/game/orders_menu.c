@@ -5,19 +5,19 @@
 static void option_hidden(uint16_t option)
 {
     FarPointer form = data_far_pointer(CURRENT_FORM);
-    CALLF(form_option_set_hidden, form.offset, form.segment, option, 1);
+    c_form_option_set_hidden(form, option, 1);
 }
 static void option_disabled(uint16_t option)
 {
     FarPointer form = data_far_pointer(CURRENT_FORM);
-    CALLF(form_option_set_disabled, form.offset, form.segment, option, 1);
+    c_form_option_set_disabled(form, option, 1);
 }
 static void all_options_shown(void)
 {
     FarPointer form = data_far_pointer(CURRENT_FORM);
-    CALLF(form_enable_all_options, form.offset, form.segment);
+    c_form_enable_all_options(form);
     form = data_far_pointer(CURRENT_FORM);
-    CALLF(form_show_all_options, form.offset, form.segment);
+    c_form_show_all_options(form);
 }
 
 /* The view mode: the cursor moves freely over the map (the selected unit drawn still). The ORDERS

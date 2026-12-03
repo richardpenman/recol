@@ -39,7 +39,7 @@ static void append_and(uint16_t text, uint16_t name_index)
     text_table_string(text, name_index);
 }
 
-LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void (int type) */
+NATIVE_FAR_UNCHECKED void pedia_show_unit_native(uint16_t type)
 {
     pedia_frame_enter(0x62);
     PUSH(SI);
@@ -50,7 +50,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void (int type) */
         return;
     }
     set_unit_byte(unit, UNIT_ORDERS, 0);
-    set_unit_byte(unit, UNIT_TYPE, (uint8_t)RW(SS, (uint16_t)(BP + 6)));
+    set_unit_byte(unit, UNIT_TYPE, (uint8_t)type);
     set_unit_byte(unit, UNIT_SPECIALTY, FREE_COLONIST);
     int16_t y = pedia_draw_title();
     pedia_heading_open(text, unit_type_name_of(unit));
@@ -157,7 +157,7 @@ LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void (int type) */
     }
     tiny_text_colored(text, x, y, text_colour());
 
-    pedia_show_page(text, PEDIA_SECTION_UNIT, RW(SS, (uint16_t)(BP + 6)), (int16_t)(y + 0xc), unit_type_name_of(unit));
+    pedia_show_page(text, PEDIA_SECTION_UNIT, type, (int16_t)(y + 0xc), unit_type_name_of(unit));
     call_far_function(unit_delete, 1, (uint16_t)(data_word(UNIT_COUNT) - 1));
     frame_leave();
 }

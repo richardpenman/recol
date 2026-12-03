@@ -198,9 +198,7 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
             CALLF(map_view_centre_on, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 0);
             show_with_leader(CHIEF_AREA_SECTION);
         }
-        AX = (uint16_t)unit;
-        DX = 6;
-        CALLF0(unit_reveal_map_around);
+        c_unit_reveal_map_around(unit, 6);
         if (is_human_european(nation)) {
             CALLF(map_view_redraw, 0);
             CALLF0(map_view_dissolve);

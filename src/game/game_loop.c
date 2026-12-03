@@ -240,7 +240,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     frame_enter(0x16);
     PUSH(SI);
     set_local_word(PANEL_DRAWN, 0);
-    CALLF0(menu_bar_create);
+    c_menu_bar_create();
     CALLF(turn_indicator_fill, 4);
     CALLF0(minimap_centre_on_view);
     CALLF(turn_indicator_fill, 5);

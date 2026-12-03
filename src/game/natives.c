@@ -557,8 +557,8 @@ static void native_unit_choose_direction_body(void)
                 score = (int16_t)(score + 500);
             } else if (units_nation >= 0) {
                 int16_t defender = (int16_t)CALLF(unit_stack_choose_defender, U16(stack_at(x, y)), U16(nation));
-                int16_t attack = (int16_t)((int16_t)(CALLF(unit_combat_strength, U16(unit), 1) * 3) >> 1);
-                int16_t defence = (int16_t)CALLF(unit_defence_strength, U16(defender), U16(unit));
+                int16_t attack = (int16_t)((int16_t)(U16(c_unit_combat_strength(unit, 1)) * 3) >> 1);
+                int16_t defence = (int16_t)c_unit_defence_strength(defender, unit);
                 if (unit_type_of(defender) == ARTILLERY)
                     defence = (int16_t)(defence >> 3);
                 AX = (uint16_t)defender;

@@ -70,11 +70,11 @@ static void gather_units(int16_t nation)
         }
         if (is_ship_type(type))
             continue;
-        int16_t strength = (int16_t)CALLF(unit_combat_strength, U16(unit), 0);
+        int16_t strength = (int16_t)c_unit_combat_strength(unit, 0);
         add_capped((uint16_t)(NATION_STRENGTH + nation), strength);
         if (region >= 0)
             add_capped(region_field(NATION_REGION_STRENGTH, nation, region), strength);
-        strength = (int16_t)CALLF(unit_combat_strength, U16(unit), 1);
+        strength = (int16_t)c_unit_combat_strength(unit, 1);
         uint16_t attack = (uint16_t)(NATION_ATTACK + 2 * nation);
         set_data_word(attack, (uint16_t)(data_word(attack) + strength));
         if (region >= 0)
@@ -266,7 +266,7 @@ LIFTED_FAR(tribe_gather_statistics) /* void (int tribe) */
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
         if ((uint8_t)unit_nation_of(unit) != (uint8_t)nation)
             continue;
-        int16_t strength = (int16_t)CALLF(unit_combat_strength, U16(unit), 1);
+        int16_t strength = (int16_t)c_unit_combat_strength(unit, 1);
         add_capped((uint16_t)(NATION_STRENGTH + nation), strength);
         int16_t region = (int16_t)CALLF(unit_land_region, U16(unit));
         if (region >= 0)

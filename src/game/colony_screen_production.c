@@ -127,7 +127,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
                     if (kind == PRODUCING_BUILDING)
                         c_pedia_show_building(data_word(index_pointer));
                     else if (kind == PRODUCING_UNIT)
-                        call_far_function(pedia_show_unit, 1, data_word(index_pointer));
+                        c_pedia_show_unit(data_word(index_pointer));
                     call_far_function(colony_screen_reload, 0);
                     continue;   /* (the menu again, whatever `again` says) */
                 }

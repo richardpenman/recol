@@ -27,7 +27,7 @@ static int under_repair(int16_t unit)
 }
 static void show_unit_in_pedia(int16_t unit)
 {
-    call_far_function(pedia_show_unit, 1, unit_byte(unit, UNIT_TYPE));
+    c_pedia_show_unit(unit_byte(unit, UNIT_TYPE));
     call_far_function(europe_screen_reload, 0);
 }
 static void redraw(void) { call_far_function(europe_screen_redraw, 0); }
@@ -772,12 +772,11 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
         case EUROPE_FOCUS_MARKET: c_pedia_show_cargo(market_cargo()); break;
         case EUROPE_FOCUS_DOCKS:
             if (data_word(EUROPE_SHIP_COUNT))
-                call_far_function(pedia_show_unit, 1, unit_byte(selected_ship(), UNIT_TYPE));
+                c_pedia_show_unit(unit_byte(selected_ship(), UNIT_TYPE));
             break;
         case EUROPE_FOCUS_DOCK_UNITS:
             if (data_word(EUROPE_DOCK_UNIT_COUNT))
-                call_far_function(pedia_show_unit, 1,
-                                  unit_byte(nth_dock_unit((int16_t)data_word(EUROPE_DOCK_SCROLL)), UNIT_TYPE));
+                c_pedia_show_unit(unit_byte(nth_dock_unit((int16_t)data_word(EUROPE_DOCK_SCROLL)), UNIT_TYPE));
             break;
         }
         call_far_function(europe_screen_reload, 0);

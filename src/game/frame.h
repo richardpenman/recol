@@ -13,7 +13,7 @@
 static inline int8_t local_signed_byte(uint16_t offset) { return (int8_t)RB(SS, local_address(offset)); }
 static inline int16_t near_int(int n) { return (int16_t)RW(SS, (uint16_t)(BP + 4 + 2 * n)); }
 
-static inline void show_voyage(void) { CALLF0(voyage_step); }
+static inline void show_voyage(void) { c_voyage_step(); }
 static inline int inner_tile(int16_t x, int16_t y) { return c_map_is_inner_tile(x, y) != 0; }
 static inline int16_t terrain_type_at(int16_t x, int16_t y) { return (int16_t)c_map_terrain_type(x, y); }
 static inline uint8_t flags_at(int16_t x, int16_t y) { return (uint8_t)c_map_flags(x, y); }

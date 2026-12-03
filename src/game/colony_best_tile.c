@@ -176,8 +176,7 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
                     SET(WEIGHT_EXTRA, L(WEIGHT_EXTRA) - 1);
                 }
                 SET(WEIGHT_EXTRA, L(WEIGHT_EXTRA) +
-                                      (int16_t)call_far_function(job_building_kind, 1,
-                                                                 (uint16_t)(int8_t)data_byte((uint16_t)(JOB_CARGOS + L(JOB)))));
+                                      (int16_t)c_job_building_kind((uint16_t)(int8_t)data_byte((uint16_t)(JOB_CARGOS + L(JOB)))));
                 SET(CLAIM, (int8_t)data_byte((uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + L(DX2) * 5 + L(DY2))));
                 if (L(CLAIM) >= 0) {
                     /* (land the natives claim: less the more alarmed and the stronger they are) */

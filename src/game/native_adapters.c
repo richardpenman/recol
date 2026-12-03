@@ -173,6 +173,12 @@ LIFTED_FAR_CHECKED_WHEN(clock_ticks, clock_ticks_checked()) /* uint32_t clock_ti
     native_result_long(clock_ticks_native());
 }
 
+LIFTED_FAR(colony_reveal_area) /* void colony_reveal_area_native(uint16_t colony_argument, uint16_t nation) */
+{
+    colony_reveal_area_native((uint16_t)arg_far(0), (uint16_t)arg_far(1));
+    native_result_void();
+}
+
 LIFTED_FAR_POPPING(console_write_line, 4) /* void console_write_line_native(uint16_t new_line (AX), FarPointer text) */
 {
     console_write_line_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0)));
@@ -868,10 +874,133 @@ LIFTED_FAR_POPPING(font_text_width, 8) /* uint16_t font_text_width_native(uint16
     native_result_word(font_text_width_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2))));
 }
 
+LIFTED_FAR(form_add_item) /* FarPointer form_add_item_native(FarPointer form, FarPointer text, uint16_t id, uint16_t right) */
+{
+    native_result_far(form_add_item_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4), (uint16_t)arg_far(5)));
+}
+
+LIFTED_FAR(form_add_option) /* FarPointer form_add_option_native(FarPointer form, uint16_t item_id, FarPointer text, uint16_t id) */
+{
+    native_result_far(form_add_option_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), far_pointer(arg_far(4), arg_far(3)), (uint16_t)arg_far(5)));
+}
+
+LIFTED_FAR_UNCHECKED_POPPING(form_check_click, 4) /* uint16_t form_check_click_native(uint16_t pull_down (AX), FarPointer form) */
+{
+    native_result_word(form_check_click_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR_UNCHECKED_POPPING(form_check_menu_hotkey, 4) /* uint16_t form_check_menu_hotkey_native(uint16_t key (AX), FarPointer form) */
+{
+    native_result_word(form_check_menu_hotkey_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR_POPPING(form_check_option_hotkey, 4) /* uint16_t form_check_option_hotkey_native(uint16_t key (AX), FarPointer form) */
+{
+    native_result_word(form_check_option_hotkey_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR(form_create) /* FarPointer form_create_native(int16_t size, FarPointer font) */
+{
+    native_result_far(form_create_native((int16_t)arg_far(0), far_pointer(arg_far(2), arg_far(1))));
+}
+
 LIFTED_FAR(form_draw_bar) /* void form_draw_bar_native(FarPointer form, FarPointer highlighted, uint16_t show) */
 {
     form_draw_bar_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4));
     native_result_void();
+}
+
+LIFTED_FAR(form_draw_text) /* uint16_t form_draw_text_native(FarPointer style, FarPointer text, uint16_t x_argument, uint16_t y_argument, uint16_t plain) */
+{
+    native_result_word(form_draw_text_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4), (uint16_t)arg_far(5), (uint16_t)arg_far(6)));
+}
+
+LIFTED_FAR(form_enable_all_options) /* void form_enable_all_options_native(FarPointer form) */
+{
+    form_enable_all_options_native(far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
+LIFTED_NEAR_POPPING(form_fill_rectangle, 24) /* uint16_t form_fill_rectangle_native(uint16_t x (AX), uint16_t y (DX), uint16_t width (BX), uint16_t unused_0, uint16_t unused_1, uint16_t colour_2, uint16_t colour, uint16_t width_2, uint16_t origin_y, uint16_t origin_x, uint16_t height, Surface surface) */
+{
+    native_result_word(form_fill_rectangle_native((uint16_t)AX, (uint16_t)DX, (uint16_t)BX, (uint16_t)arg_near(0), (uint16_t)arg_near(1), (uint16_t)arg_near(2), (uint16_t)arg_near(3), (uint16_t)arg_near(4), (uint16_t)arg_near(5), (uint16_t)arg_near(6), (uint16_t)arg_near(7), surface_record(SS, (uint16_t)(SP + 18))));
+}
+
+LIFTED_FAR(form_find_item) /* FarPointer form_find_item_native(FarPointer form, uint16_t id) */
+{
+    native_result_far(form_find_item_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(form_find_option) /* FarPointer form_find_option_native(FarPointer form, uint16_t id) */
+{
+    native_result_far(form_find_option_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2)));
+}
+
+LIFTED_NEAR(form_font_height) /* uint16_t form_font_height_native(FarPointer font) */
+{
+    native_result_word(form_font_height_native(far_pointer(arg_near(1), arg_near(0))));
+}
+
+LIFTED_FAR(form_item_draw_dropdown) /* void form_item_draw_dropdown_native(FarPointer item, FarPointer highlighted) */
+{
+    form_item_draw_dropdown_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)));
+    native_result_void();
+}
+
+LIFTED_FAR(form_item_dropdown_rectangle) /* uint16_t form_item_dropdown_rectangle_native(FarPointer item, uint16_t x_at, uint16_t y_at, uint16_t width_at, uint16_t height_at, uint16_t inner_x_at, uint16_t inner_y_at) */
+{
+    native_result_word(form_item_dropdown_rectangle_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (uint16_t)arg_far(4), (uint16_t)arg_far(5), (uint16_t)arg_far(6), (uint16_t)arg_far(7)));
+}
+
+LIFTED_FAR_UNCHECKED_POPPING(form_item_pull_down, 4) /* void form_item_pull_down_native(FarPointer item) */
+{
+    form_item_pull_down_native(far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
+LIFTED_FAR(form_item_set_hidden) /* void form_item_set_hidden_native(FarPointer form, uint16_t id, uint16_t hidden) */
+{
+    form_item_set_hidden_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3));
+    native_result_void();
+}
+
+LIFTED_FAR(form_load_colors) /* void form_load_colors_native(void) */
+{
+    form_load_colors_native();
+    native_result_void();
+}
+
+LIFTED_FAR(form_option_set_disabled) /* void form_option_set_disabled_native(FarPointer form, uint16_t id, uint16_t disabled) */
+{
+    form_option_set_disabled_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3));
+    native_result_void();
+}
+
+LIFTED_FAR(form_option_set_hidden) /* void form_option_set_hidden_native(FarPointer form, uint16_t id, uint16_t hidden) */
+{
+    form_option_set_hidden_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3));
+    native_result_void();
+}
+
+LIFTED_FAR(form_show_all_options) /* void form_show_all_options_native(FarPointer form) */
+{
+    form_show_all_options_native(far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
+LIFTED_FAR(form_text_hotkey) /* uint16_t form_text_hotkey_native(FarPointer text) */
+{
+    native_result_word(form_text_hotkey_native(far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR(form_text_style_init) /* FarPointer form_text_style_init_native(FarPointer style, FarPointer font, uint16_t color0, uint16_t color1, uint16_t color2, uint16_t color3) */
+{
+    native_result_far(form_text_style_init_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4), (uint16_t)arg_far(5), (uint16_t)arg_far(6), (uint16_t)arg_far(7)));
+}
+
+LIFTED_FAR(form_text_width) /* uint16_t form_text_width_native(FarPointer style, FarPointer text) */
+{
+    native_result_word(form_text_width_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2))));
 }
 
 LIFTED_FAR(game_file_exists) /* uint16_t game_file_exists_native(uint16_t name (BX)) */
@@ -892,6 +1021,11 @@ LIFTED_FAR(game_file_path) /* FarPointer game_file_path_native(FarPointer path, 
 LIFTED_FAR(game_file_test_open) /* uint16_t game_file_test_open_native(uint16_t name) */
 {
     native_result_word(game_file_test_open_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(job_building_kind) /* int16_t job_building_kind_native(int16_t job) */
+{
+    native_result_word((uint16_t)job_building_kind_native((int16_t)arg_far(0)));
 }
 
 LIFTED_FAR(key_alt_to_letter) /* uint16_t key_alt_to_letter_native(uint16_t key (AX)) */
@@ -1191,6 +1325,18 @@ LIFTED_FAR(map_region) /* uint8_t map_region_native(int16_t x, int16_t y) */
     native_result_byte(map_region_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_NEAR_POPPING(map_reveal_around, 4) /* void map_reveal_around_native(int16_t x (AX), int16_t y (DX), int16_t nation (BX), uint16_t water, int16_t radius) */
+{
+    map_reveal_around_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (uint16_t)arg_near(0), (int16_t)arg_near(1));
+    native_result_void();
+}
+
+LIFTED_NEAR_POPPING(map_reveal_tile, 2) /* void map_reveal_tile_native(int16_t x (AX), int16_t y (DX), uint16_t nation (BX), uint16_t far) */
+{
+    map_reveal_tile_native((int16_t)AX, (int16_t)DX, (uint16_t)BX, (uint16_t)arg_near(0));
+    native_result_void();
+}
+
 LIFTED_FAR(map_save) /* uint16_t map_save_native(void) */
 {
     native_result_word(map_save_native());
@@ -1429,6 +1575,11 @@ LIFTED_FAR(memory_largest_free) /* uint32_t memory_largest_free_native(void) */
 LIFTED_FAR_POPPING(memory_resize, 4) /* uint16_t memory_resize_native(uint16_t size_low (AX), uint16_t size_high (DX), FarPointer block) */
 {
     native_result_word(memory_resize_native((uint16_t)AX, (uint16_t)DX, far_pointer(arg_far(1), arg_far(0))));
+}
+
+LIFTED_FAR(menu_bar_create) /* uint16_t menu_bar_create_native(void) */
+{
+    native_result_word(menu_bar_create_native());
 }
 
 LIFTED_FAR(message_clear_flags) /* void message_clear_flags_native(void) */
@@ -1810,14 +1961,65 @@ LIFTED_FAR_POPPING(palette_write_timed, 4) /* uint16_t palette_write_timed_nativ
     native_result_word(palette_write_timed_native((uint16_t)AX, (uint16_t)DX, far_pointer(arg_far(1), arg_far(0))));
 }
 
+LIFTED_FAR(pedia_add_entry) /* void pedia_add_entry_native(uint16_t name, uint16_t kind, uint16_t subtype) */
+{
+    pedia_add_entry_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2));
+    native_result_void();
+}
+
+LIFTED_FAR(pedia_allocate_entries) /* uint16_t pedia_allocate_entries_native(void) */
+{
+    native_result_word(pedia_allocate_entries_native());
+}
+
 LIFTED_FAR(pedia_append_text) /* uint16_t pedia_append_text_native(uint16_t text, int16_t kind) */
 {
     native_result_word(pedia_append_text_native((uint16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR_UNCHECKED(pedia_browse) /* void pedia_browse_native(uint16_t kind) */
+{
+    pedia_browse_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR(pedia_draw_cargo_row) /* void pedia_draw_cargo_row_native(int16_t cargo, int16_t job_argument, int16_t y) */
 {
     pedia_draw_cargo_row_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    native_result_void();
+}
+
+LIFTED_FAR(pedia_draw_index) /* void pedia_draw_index_native(int16_t selected, uint16_t show) */
+{
+    pedia_draw_index_native((int16_t)arg_far(0), (uint16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR(pedia_entry_at_mouse) /* int16_t pedia_entry_at_mouse_native(void) */
+{
+    native_result_word((uint16_t)pedia_entry_at_mouse_native());
+}
+
+LIFTED_FAR(pedia_entry_name) /* void pedia_entry_name_native(int16_t n, uint16_t text) */
+{
+    pedia_entry_name_native((int16_t)arg_far(0), (uint16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR(pedia_entry_position) /* int16_t pedia_entry_position_native(int16_t n, uint16_t x_at, uint16_t y_at) */
+{
+    native_result_word((uint16_t)pedia_entry_position_native((int16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(pedia_fill_category) /* void pedia_fill_category_native(uint16_t kind) */
+{
+    pedia_fill_category_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(pedia_free_entries) /* void pedia_free_entries_native(void) */
+{
+    pedia_free_entries_native();
     native_result_void();
 }
 
@@ -1860,6 +2062,24 @@ LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void pedia_show_terrain_native(int16
 LIFTED_FAR(pedia_show_text) /* void pedia_show_text_native(uint16_t section) */
 {
     pedia_show_text_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(pedia_show_unit) /* void pedia_show_unit_native(uint16_t type) */
+{
+    pedia_show_unit_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(pedia_sort_entries) /* void pedia_sort_entries_native(void) */
+{
+    pedia_sort_entries_native();
+    native_result_void();
+}
+
+LIFTED_FAR(pedia_swap_entries) /* void pedia_swap_entries_native(int16_t a, int16_t b) */
+{
+    pedia_swap_entries_native((int16_t)arg_far(0), (int16_t)arg_far(1));
     native_result_void();
 }
 
@@ -2014,6 +2234,26 @@ LIFTED_FAR(screen_show_set_source) /* void screen_show_set_source_native(FarPoin
 {
     screen_show_set_source_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2));
     native_result_void();
+}
+
+LIFTED_FAR(selected_colony_building_family_slot) /* int16_t selected_colony_building_family_slot_native(uint16_t building) */
+{
+    native_result_word((uint16_t)selected_colony_building_family_slot_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(selected_colony_building_slot) /* int16_t selected_colony_building_slot_native(int16_t building) */
+{
+    native_result_word((uint16_t)selected_colony_building_slot_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR(selected_colony_fortification_level) /* int16_t selected_colony_fortification_level_native(void) */
+{
+    native_result_word((uint16_t)selected_colony_fortification_level_native());
+}
+
+LIFTED_FAR(selected_colony_population_limit) /* uint16_t selected_colony_population_limit_native(void) */
+{
+    native_result_word(selected_colony_population_limit_native());
 }
 
 LIFTED_FAR_POPPING(sort_byte_keys_with_bytes, 8) /* void sort_byte_keys_with_bytes_native(uint16_t count (AX), FarPointer keys, FarPointer bytes) */
@@ -2761,6 +3001,22 @@ LIFTED_FAR(tribe_settlement_class) /* uint16_t tribe_settlement_class_native(int
     native_result_word(tribe_settlement_class_native((int16_t)arg_far(0)));
 }
 
+LIFTED_FAR(unit_combat_strength) /* int16_t unit_combat_strength_native(int16_t unit, uint16_t attacking_argument) */
+{
+    native_result_word((uint16_t)unit_combat_strength_native((int16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(unit_defence_strength) /* int16_t unit_defence_strength_native(int16_t unit, int16_t attacker) */
+{
+    native_result_word((uint16_t)unit_defence_strength_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR(unit_reveal_map_around) /* void unit_reveal_map_around_native(uint16_t unit (AX), uint16_t radius (DX)) */
+{
+    unit_reveal_map_around_native((uint16_t)AX, (uint16_t)DX);
+    native_result_void();
+}
+
 LIFTED_FAR(vga_pixel_address) /* FarPointer vga_pixel_address_native(uint16_t x (CX), uint16_t y (DX)) in ES:DI */
 {
     native_result_far_in(&ES, &DI, vga_pixel_address_native((uint16_t)CX, (uint16_t)DX));
@@ -2797,6 +3053,11 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void voyage_show_frame_native(int16_t
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(voyage_step) /* uint16_t voyage_step_native(void) */
+{
+    native_result_word(voyage_step_native());
+}
+
 LIFTED_FAR_UNCHECKED(wait_for_key) /* uint16_t wait_for_key_native(void) */
 {
     native_result_word(wait_for_key_native());
@@ -2816,6 +3077,12 @@ LIFTED_FAR_UNCHECKED(wait_for_next_tick) /* void wait_for_next_tick_native(uint1
 LIFTED_FAR(wait_vertical_retrace) /* uint16_t wait_vertical_retrace_native(void) */
 {
     native_result_word(wait_vertical_retrace_native());
+}
+
+LIFTED_NEAR(woodcut_draw_centred) /* void woodcut_draw_centred_native(FarPointer sheet) */
+{
+    woodcut_draw_centred_native(far_pointer(arg_near(1), arg_near(0)));
+    native_result_void();
 }
 
 LIFTED_FAR_UNCHECKED(woodcut_show) /* uint16_t woodcut_show_native(uint16_t event) */

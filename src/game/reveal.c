@@ -11,14 +11,12 @@ static void mark_visible(int16_t x, int16_t y, uint16_t nation)
 /* A tile seen by the nation (AX, DX the tile, BX the nation): its visibility bit, the land claimed
  * for the nation when no one holds it (and it has no rumour), the units on it seen (when `far`, not
  * those of a European nation) and the colony on it seen. Near. */
-LIFTED_NEAR_POPPING(map_reveal_tile, 2) /* void (int x in AX, int y in DX, int nation in BX, int far) */
+NATIVE_NEAR_POPPING(AX, DX, BX) void map_reveal_tile_native(int16_t x, int16_t y, uint16_t nation, uint16_t far)
 {
-    int16_t x = (int16_t)AX, y = (int16_t)DX;
-    uint16_t nation = BX, far = arg_near(0);
     PUSH(BP);
     BP = SP;
     SP = (uint16_t)(SP - 2);
-    PUSH(BX);
+    PUSH(nation);
     mark_visible(x, y, nation);
     if ((int8_t)c_map_occupant_nation(x, y) < 0 && !c_map_has_rumour(x, y))
         c_map_set_occupant_nation(x, y, nation);
@@ -32,17 +30,15 @@ LIFTED_NEAR_POPPING(map_reveal_tile, 2) /* void (int x in AX, int y in DX, int n
         CALLF(colony_update_seen_by_nation, U16(colony), nation);
     SP = BP;
     BP = POP();
-    result_none();
 }
 
 /* The tiles within 5 of the colony seen by the nation; the colonies among them seen with their
  * population and stockade unknown until they are looked at. (The colony argument ends as the
  * last colony_at's answer, as in the original.) */
-LIFTED_FAR(colony_reveal_area) /* void (int colony, int nation) */
+NATIVE_FAR void colony_reveal_area_native(uint16_t colony_argument, uint16_t nation)
 {
-    uint16_t record = (uint16_t)(COLONIES + arg_far(0) * COLONY_SIZE);
+    uint16_t record = (uint16_t)(COLONIES + colony_argument * COLONY_SIZE);
     int16_t cx = data_byte((uint16_t)(record + COLONY_X)), cy = data_byte((uint16_t)(record + COLONY_Y));
-    uint16_t nation = arg_far(1);
     for (int16_t x = (int16_t)(cx - 5); x <= cx + 5; x++)
         for (int16_t y = (int16_t)(cy - 5); y <= cy + 5; y++) {
             if (!c_map_is_inner_tile(x, y))
@@ -58,24 +54,19 @@ LIFTED_FAR(colony_reveal_area) /* void (int colony, int nation) */
                 }
             }
         }
-    result_none();
 }
 
 /* The tiles within `radius` of (AX, DX) seen by the nation (BX): next to it all; farther, only the
  * water from a ship (`water`), or the land of the same land mass. The first time a human player's
  * unit is next to the Pacific, its "first" is shown. Near. */
-LIFTED_NEAR_POPPING(map_reveal_around, 4) /* void (int x in AX, int y in DX, int nation in BX, int water,
-                                             int radius) */
+NATIVE_NEAR_POPPING(AX, DX, BX) void map_reveal_around_native(int16_t x, int16_t y, int16_t nation, uint16_t water, int16_t radius)
 {
-    int16_t x = (int16_t)AX, y = (int16_t)DX, nation = (int16_t)BX;
-    uint16_t water = arg_near(0);
-    int16_t radius = (int16_t)arg_near(1);
     PUSH(BP);
     BP = SP;
     SP = (uint16_t)(SP - 0xc);
-    PUSH(BX);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH((uint16_t)nation);
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
     if (c_map_is_inner_tile(x, y) && nation < 4) {
         int16_t region = (int16_t)c_map_land_region(x, y);
         for (int16_t dy = (int16_t)-radius; dy <= radius; dy++)
@@ -97,26 +88,19 @@ LIFTED_NEAR_POPPING(map_reveal_around, 4) /* void (int x in AX, int y in DX, int
                     set_data_word(PACIFIC_SEEN, 1);
                     c_first_event_show(FIRST_EVENT_PACIFIC);
                 }
-                AX = U16(tx);
-                DX = U16(ty);
-                BX = U16(nation);
-                call_near_function_popping(map_reveal_tile, 1, (uint16_t)far);
+                c_map_reveal_tile(tx, ty, U16(nation), (uint16_t)far);
             }
     }
     SP = BP;
     BP = POP();
-    result_none();
 }
 
 /* The tiles a unit (AX) sees within the radius (DX). */
-LIFTED_FAR(unit_reveal_map_around) /* void (int unit in AX, int radius in DX) */
+NATIVE_FAR_REGISTERS(AX, DX) void unit_reveal_map_around_native(uint16_t unit, uint16_t radius)
 {
-    uint16_t record = (uint16_t)(UNITS + AX * UNIT_SIZE);
+    uint16_t record = (uint16_t)(UNITS + unit * UNIT_SIZE);
     uint8_t type = data_byte((uint16_t)(record + UNIT_TYPE));
-    uint16_t radius = DX;
-    AX = data_byte((uint16_t)(record + UNIT_X));
-    BX = data_byte((uint16_t)(record + UNIT_NATION)) & 0xf;
-    DX = data_byte((uint16_t)(record + UNIT_Y));
-    call_near_function_popping(map_reveal_around, 2, type >= CARAVEL && type <= MAN_O_WAR, radius);
-    result_none();
+    c_map_reveal_around(data_byte((uint16_t)(record + UNIT_X)), data_byte((uint16_t)(record + UNIT_Y)),
+                        data_byte((uint16_t)(record + UNIT_NATION)) & 0xf, type >= CARAVEL && type <= MAN_O_WAR,
+                        (int16_t)radius);
 }

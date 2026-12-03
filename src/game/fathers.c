@@ -297,7 +297,7 @@ static void add_founding_father_body(void)
     if (father == FRANCISCO_CORONADO)
         for (set_local_word(COLONY, 0); (int16_t)data_word(COLONY_COUNT) > local_int(COLONY); local_word_add(COLONY, 1)) {
             CALLF(colony_select, local_word(COLONY));
-            CALLF(colony_reveal_area, local_word(COLONY), U16(nation));
+            c_colony_reveal_area(local_word(COLONY), nation);
         }
     if (father == WILLIAM_BREWSTER)
         for (set_local_word(I, 0); local_int(I) < DOCK_RECRUIT_COUNT; local_word_add(I, 1)) {

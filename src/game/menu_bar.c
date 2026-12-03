@@ -44,15 +44,15 @@ static const struct {
 static FarPointer menu_form(void) { return data_far_pointer(CURRENT_FORM); }
 
 /* CURRENT_FORM made: 0, or 1 when it could not be (a section missing). */
-LIFTED_FAR(menu_bar_create) /* int (void) */
+NATIVE_FAR uint16_t menu_bar_create_native(void)
 {
     enum { HOTKEY_OPTION_SEGMENT = 0x02 };
     frame_enter(4);
     save_si_di();
     uint16_t failed = 1;
-    CF(form_create, MENU_FORM_SIZE, data_word(TINY_FONT), data_word(U(TINY_FONT + 2)));
-    set_data_word(CURRENT_FORM, AX);
-    set_data_word(U(CURRENT_FORM + 2), DX);
+    FarPointer form = c_form_create(MENU_FORM_SIZE, data_far_pointer(TINY_FONT));
+    set_data_word(CURRENT_FORM, form.offset);
+    set_data_word(U(CURRENT_FORM + 2), form.segment);
     if (far_pointer_is_null(menu_form()))
         goto end;
     FarPointer hotkey_option = far_pointer(0, 0);
@@ -62,19 +62,19 @@ LIFTED_FAR(menu_bar_create) /* int (void) */
         if (opened)
             goto end;
         uint16_t title = c_text_file_read_line();
-        CF(form_add_item, menu_form().offset, menu_form().segment, title, DS, item, MENUS[m].right ? 1 : opened);
+        c_form_add_item(far_pointer(menu_form().segment, menu_form().offset), far_pointer(DS, title), item, MENUS[m].right ? 1 : opened);
         for (const MenuEntry *entry = MENUS[m].entries; entry->id || entry->separator; entry++) {
             uint16_t text = entry->separator ? entry->separator : c_text_file_read_line();
-            CF(form_add_option, menu_form().offset, menu_form().segment, item, text, DS, entry->id);
+            FarPointer option = c_form_add_option(menu_form(), item, far_pointer(DS, text), entry->id);
             if (item == MENU_CHEATS && entry->id == MENU_CHEAT_HOTKEY_OPTION) {
-                hotkey_option = far_pointer_result();
+                hotkey_option = option;
                 set_local_word(HOTKEY_OPTION_SEGMENT, hotkey_option.segment);
             }
         }
         if (item == MENU_CHEATS) {
             set_far_word(hotkey_option, 2, 0x13);
             if (!(data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE))
-                CF(form_item_set_hidden, menu_form().offset, menu_form().segment, MENU_CHEATS, 1);
+                c_form_item_set_hidden(far_pointer(menu_form().segment, menu_form().offset), MENU_CHEATS, 1);
         }
     }
     failed = 0;
@@ -82,5 +82,5 @@ end:
     c_text_file_close();
     restore_si_di();
     frame_leave();
-    result_word(failed);
+    return failed;
 }

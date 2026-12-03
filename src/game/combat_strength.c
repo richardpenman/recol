@@ -12,20 +12,19 @@ enum {
 };
 
 /* The colony's stockade, fort and fortress (0 to 3). */
-LIFTED_FAR(selected_colony_fortification_level) /* int (void) */
+NATIVE_FAR int16_t selected_colony_fortification_level_native(void)
 {
     int16_t level = 0;
     for (int16_t building = STOCKADE; building <= FORTRESS; building++)
         if (call_far_function(current_colony_has_building, 1, U16(building)))
             level++;
-    result_word(U16(level));
+    return level;
 }
 
 /* A unit's strength attacking (or defending), in eighths. */
-LIFTED_FAR(unit_combat_strength) /* int (int unit, int attacking) */
+NATIVE_FAR int16_t unit_combat_strength_native(int16_t unit, uint16_t attacking_argument)
 {
-    int16_t unit = (int16_t)arg_far(0);
-    int attacking = arg_far(1) != 0;
+    int attacking = attacking_argument != 0;
     uint16_t side = (uint16_t)(2 * !attacking);
     uint16_t record = (uint16_t)(UNITS + unit * UNIT_SIZE);
     uint8_t type = data_byte((uint16_t)(record + UNIT_TYPE));
@@ -51,7 +50,7 @@ LIFTED_FAR(unit_combat_strength) /* int (int unit, int attacking) */
         if (holds)
             set_data_byte((uint16_t)(COMBAT_ATTACK_FLAGS + side), (uint8_t)(data_byte((uint16_t)(COMBAT_ATTACK_FLAGS + side)) | 4));
     }
-    result_word(U16(eighths));
+    return eighths;
 }
 
 static uint8_t terrain_defence(int16_t terrain)
@@ -66,13 +65,12 @@ static uint8_t terrain_defence(int16_t terrain)
  * (a native attacker, or a human player's after the declaration) the attacker's, unless the
  * defender is fortified (a native's attack) or the fight is on or from a colony's tile (a human
  * player's: then the defender's again). Fortified (not ships): 50% more, up to 125%. */
-LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
+NATIVE_FAR int16_t unit_defence_strength_native(int16_t unit, int16_t attacker)
 {
-    int16_t unit = (int16_t)arg_far(0), attacker = (int16_t)arg_far(1);
     uint16_t record = (uint16_t)(UNITS + unit * UNIT_SIZE);
     int16_t x = data_byte((uint16_t)(record + UNIT_X)), y = data_byte((uint16_t)(record + UNIT_Y));
     int16_t attacker_nation = data_byte((uint16_t)(UNITS + attacker * UNIT_SIZE + UNIT_NATION)) & 0xf;
-    int16_t strength = (int16_t)CALLF(unit_combat_strength, U16(unit), 0);
+    int16_t strength = c_unit_combat_strength(unit, 0);
     int16_t bonus = 0;
     set_data_word(COMBAT_ATTACK_BONUS, 0);
     if ((int16_t)c_map_village_nation(x, y) >= 0) {
@@ -93,7 +91,7 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
         int16_t colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
         set_data_word(COMBAT_ANALYSIS_Y, U16(colony));      /* (the colony, for the analysis) */
         CALLF(colony_select, U16(colony));
-        bonus = (int16_t)(bonus + ((int16_t)CALLF0(selected_colony_fortification_level) + 1) * 2);
+        bonus = (int16_t)(bonus + (c_selected_colony_fortification_level() + 1) * 2);
         or_byte(COMBAT_DEFENCE_FLAGS, 0x40);
     } else {
         int16_t terrain = (int16_t)c_map_terrain_type(x, y);
@@ -129,5 +127,5 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
         bonus = (int16_t)(bonus + 2);
         or_byte((uint16_t)(COMBAT_DEFENCE_FLAGS + 1), 0x20);
     }
-    result_word(U16((int16_t)(uint16_t)((bonus + 4) * strength) >> 2));
+    return (int16_t)((int16_t)(uint16_t)((bonus + 4) * strength) >> 2);
 }

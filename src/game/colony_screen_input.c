@@ -243,7 +243,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_units_present) /* void (void) */
                 AX = data_word(SELECTED_COLONY_TILE_UNITS);
                 DX = data_word(COLONY_SCREEN_SELECTED_UNIT);
                 int16_t found = (int16_t)call_far_function(unit_nth_non_carrier_on_tile, 0);
-                call_far_function(pedia_show_unit, 1, data_byte((uint16_t)(UNITS + found * UNIT_SIZE + UNIT_TYPE)));
+                c_pedia_show_unit(data_byte((uint16_t)(UNITS + found * UNIT_SIZE + UNIT_TYPE)));
                 call_far_function(colony_screen_reload, 0);
             }
         }
@@ -384,7 +384,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_ship) /* void (void) */
                 call_far_function(colony_screen_ship_options, 0);
         } else if (data_word(SELECTED_COLONY_CARRIER_COUNT)) {
             int16_t ship = (int16_t)call_far_function(selected_colony_nth_carrier, 1, data_word(COLONY_SCREEN_SELECTED_SHIP));
-            call_far_function(pedia_show_unit, 1, data_byte((uint16_t)(UNITS + ship * UNIT_SIZE + UNIT_TYPE)));
+            c_pedia_show_unit(data_byte((uint16_t)(UNITS + ship * UNIT_SIZE + UNIT_TYPE)));
             call_far_function(colony_screen_reload, 0);
         }
     }

@@ -444,7 +444,7 @@ static void colony_create_body(void)
         set_data_byte((uint16_t)(record + COLONY_PRODUCING), DOCKS);
     for (int16_t other = 0; other < EUROPEAN_NATION_COUNT; other++)
         if (c_nation_has_founding_father(other, FRANCISCO_CORONADO))
-            CALLF(colony_reveal_area, data_word(SELECTED_COLONY), U16(other));
+            c_colony_reveal_area(data_word(SELECTED_COLONY), other);
     result_word_keeping_void(U16(colony));
 }
 

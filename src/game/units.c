@@ -222,9 +222,7 @@ LIFTED_FAR(unit_reveal_surroundings) /* void (int unit in AX) */
         radius = 2;
     if (type == SCOUT)
         radius++;
-    AX = (uint16_t)unit;
-    DX = (uint16_t)radius;
-    call_far_function(unit_reveal_map_around, 0);
+    c_unit_reveal_map_around(unit, radius);
     return_nothing();
 }
 
@@ -327,7 +325,7 @@ LIFTED_FAR(unit_stack_total) /* int (int unit, int what) */
             break;
         case STACK_ATTACK_STRENGTH:
             if (is_water(data_byte((uint16_t)(record + UNIT_X)), data_byte((uint16_t)(record + UNIT_Y))) == is_ship_type(type))
-                total = (int16_t)(total + call_far_function(unit_combat_strength, 2, (uint16_t)unit, 1));
+                total = (int16_t)(total + U16(c_unit_combat_strength(unit, 1)));
             break;
         case STACK_ARTILLERY:
             total = (int16_t)(total + (type == ARTILLERY));

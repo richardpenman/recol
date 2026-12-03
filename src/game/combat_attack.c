@@ -182,9 +182,9 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     }
     int16_t defender_nation = (int16_t)unit_nation_of(defender);
     int16_t defender_type = unit_type_of(defender);
-    int16_t defence = (int16_t)CALLF(unit_defence_strength, U16(defender), U16(attacker));
+    int16_t defence = (int16_t)c_unit_defence_strength(defender, attacker);
     int defender_ship = unit_is_ship(defender);
-    int16_t attack = (int16_t)CALLF(unit_combat_strength, U16(attacker), 1);
+    int16_t attack = (int16_t)c_unit_combat_strength(attacker, 1);
     attack = (int16_t)((int16_t)((data_word(COMBAT_ATTACK_BONUS) + 4) * attack) >> 2);
     attack = (int16_t)((int16_t)(attack * 3) >> 1);
     if (is_human_european(nation))

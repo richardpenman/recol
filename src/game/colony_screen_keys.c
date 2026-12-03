@@ -51,7 +51,7 @@ static void show_pedia(void)
     case FOCUS_PORT:
         if (data_word(SELECTED_COLONY_CARRIER_COUNT)) {
             int16_t ship = (int16_t)selected_ship_unit();
-            call_far_function(pedia_show_unit, 1, data_byte((uint16_t)(UNITS + ship * UNIT_SIZE + UNIT_TYPE)));
+            c_pedia_show_unit(data_byte((uint16_t)(UNITS + ship * UNIT_SIZE + UNIT_TYPE)));
         }
         break;
     case FOCUS_INFORMATION:
@@ -59,7 +59,7 @@ static void show_pedia(void)
             AX = data_word(SELECTED_COLONY_TILE_UNITS);
             DX = data_word(COLONY_SCREEN_SELECTED_UNIT);
             int16_t unit = (int16_t)call_far_function(unit_nth_non_carrier_on_tile, 0);
-            call_far_function(pedia_show_unit, 1, data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE)));
+            c_pedia_show_unit(data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE)));
         }
         break;
     case FOCUS_GOODS:

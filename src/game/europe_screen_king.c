@@ -409,7 +409,7 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
         int16_t price = (int16_t)data_word((uint16_t)(offer + PURCHASE_PRICE));
         int type = data_byte((uint16_t)(offer + PURCHASE_UNIT_TYPE));
         if (data_word(MESSAGE_HELP_REQUESTED)) {
-            call_far_function(pedia_show_unit, 1, (uint16_t)type);
+            c_pedia_show_unit(type);
             call_far_function(europe_screen_reload, 0);
             continue;
         }

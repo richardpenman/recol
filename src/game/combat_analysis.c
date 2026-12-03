@@ -202,7 +202,7 @@ static void side_lines(Analysis *a, int16_t unit)
             label = data_word((uint16_t)(ANALYSIS_STOCKADE_NAMES + call_far_function(selected_colony_highest_level, 1, 0) * 12));
         else
             label = data_word(ANALYSIS_COLONY);
-        percent_line(a, label, '+', (int16_t)((call_far_function(selected_colony_fortification_level, 0) + 1) * 0x32), 1);
+        percent_line(a, label, '+', (int16_t)((U16(c_selected_colony_fortification_level()) + 1) * 0x32), 1);
     }
     if (low & 8) {
         if (a->drawing) {

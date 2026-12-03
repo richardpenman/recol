@@ -27,7 +27,8 @@ static void free_if_set(uint16_t pointer)
         c_memory_free(block);
 }
 
-LIFTED_FAR(pedia_free_entries) /* void (void) */
+/* (Leaves AX 0, as the original.) */
+NATIVE_FAR void pedia_free_entries_native(void)
 {
     free_if_set(PEDIA_ENTRY_SUBTYPES);
     free_if_set(PEDIA_ENTRY_KINDS);
@@ -39,15 +40,15 @@ LIFTED_FAR(pedia_free_entries) /* void (void) */
 
 static uint16_t allocate(uint16_t pointer, uint16_t size)
 {
-    c_memory_allocate(size, 0);
-    set_data_word(pointer, AX);
-    set_data_word((uint16_t)(pointer + 2), DX);
-    return AX | DX;
+    FarPointer block = c_memory_allocate(size, 0);
+    set_data_word(pointer, block.offset);
+    set_data_word((uint16_t)(pointer + 2), block.segment);
+    return block.offset | block.segment;
 }
 
 /* Returns 0 when the three arrays could be allocated (the count set to 0); otherwise frees what
  * was. */
-LIFTED_FAR(pedia_allocate_entries) /* int (void) */
+NATIVE_FAR uint16_t pedia_allocate_entries_native(void)
 {
     pedia_frame_enter(2);
     uint16_t failed = 1;
@@ -57,21 +58,20 @@ LIFTED_FAR(pedia_allocate_entries) /* int (void) */
         failed = 0;
     }
     if (failed)
-        call_far_function(pedia_free_entries, 0);
-    AX = failed;
+        c_pedia_free_entries();
     frame_leave();
+    return failed;
 }
 
-LIFTED_FAR(pedia_add_entry) /* void (int name, char kind, char subtype) */
+NATIVE_FAR void pedia_add_entry_native(uint16_t name, uint16_t kind, uint16_t subtype)
 {
     uint16_t count = pedia_count();
     if ((int16_t)count < PEDIA_MAXIMUM_ENTRIES) {
-        set_far_word(data_far_pointer(PEDIA_ENTRY_NAMES), (uint16_t)(2 * count), arg_far(0));
-        set_far_byte(data_far_pointer(PEDIA_ENTRY_KINDS), count, (uint8_t)arg_far(1));
-        set_far_byte(data_far_pointer(PEDIA_ENTRY_SUBTYPES), count, (uint8_t)arg_far(2));
+        set_far_word(data_far_pointer(PEDIA_ENTRY_NAMES), (uint16_t)(2 * count), name);
+        set_far_byte(data_far_pointer(PEDIA_ENTRY_KINDS), count, (uint8_t)kind);
+        set_far_byte(data_far_pointer(PEDIA_ENTRY_SUBTYPES), count, (uint8_t)subtype);
         set_data_word(PEDIA_ENTRY_COUNT, (uint16_t)(count + 1));
     }
-    return_nothing();
 }
 
 static void swap_entries(int16_t a, int16_t b)
@@ -88,14 +88,13 @@ static void swap_entries(int16_t a, int16_t b)
     set_far_byte(subtypes, (uint16_t)b, subtype);
 }
 
-LIFTED_FAR(pedia_swap_entries) /* void (int a, int b) */
+NATIVE_FAR void pedia_swap_entries_native(int16_t a, int16_t b)
 {
-    swap_entries((int16_t)arg_far(0), (int16_t)arg_far(1));
-    return_nothing();
+    swap_entries(a, b);
 }
 
 /* By name, ignoring the case: neighbours swapped, going back one after a swap. */
-LIFTED_FAR(pedia_sort_entries) /* void (void) */
+NATIVE_FAR void pedia_sort_entries_native(void)
 {
     pedia_frame_enter(0x1c);
     PUSH(DI);
@@ -104,40 +103,37 @@ LIFTED_FAR(pedia_sort_entries) /* void (void) */
     do {
         swapped = 0;
         for (int16_t i = start; !swapped && i < (int16_t)(pedia_count() - 1); i++) {
-            c_string_table_entry_far(pedia_entry_name_index((int16_t)(i + 1)));
-            uint16_t next_offset = AX, next_segment = DX;
-            if ((int16_t)c_crt_far_stricmp(c_string_table_entry_far(pedia_entry_name_index(i)), far_pointer(next_segment, next_offset)) > 0) {
+            FarPointer next = c_string_table_entry_far(pedia_entry_name_index((int16_t)(i + 1)));
+            if ((int16_t)c_crt_far_stricmp(c_string_table_entry_far(pedia_entry_name_index(i)), next) > 0) {
                 swapped = 1;
                 start = (int16_t)(i - 1 < 0 ? 0 : i - 1);
                 swap_entries(i, (int16_t)(i + 1));
             }
         }
     } while (swapped);
-    return_nothing();
     frame_leave();
 }
 
 /* Where entry n is in the index: its x and y (near pointers), -1 when its column is not shown.
  * Returns the y. */
-LIFTED_FAR(pedia_entry_position) /* int (int n, int *x, int *y) */
+NATIVE_FAR int16_t pedia_entry_position_native(int16_t n, uint16_t x_at, uint16_t y_at)
 {
-    int16_t n = (int16_t)arg_far(0);
     int16_t row = (int16_t)(n % PEDIA_ROWS), column = (int16_t)(n / PEDIA_ROWS - (int16_t)data_word(PEDIA_FIRST_COLUMN));
     int16_t y;
     if (column < 0 || column > 2) {
         y = -1;
-        set_data_word(arg_far(1), 0xffff);
+        set_data_word(x_at, 0xffff);
     } else {
-        set_data_word(arg_far(1), (uint16_t)(column * 100 + 5));
+        set_data_word(x_at, (uint16_t)(column * 100 + 5));
         y = (int16_t)(row * 7 + 0x19);
     }
-    set_data_word(arg_far(2), (uint16_t)y);
-    AX = (uint16_t)y;
+    set_data_word(y_at, (uint16_t)y);
+    return y;
 }
 
 /* The entry under the mouse, PEDIA_MORE or PEDIA_EXIT on the top line (left or right half), or
  * -1. */
-LIFTED_FAR(pedia_entry_at_mouse) /* int (void) */
+NATIVE_FAR int16_t pedia_entry_at_mouse_native(void)
 {
     pedia_frame_enter(8);
     uint16_t x = (uint16_t)(BP - 2), y = (uint16_t)(BP - 4);
@@ -145,21 +141,19 @@ LIFTED_FAR(pedia_entry_at_mouse) /* int (void) */
     if ((int16_t)data_word(MOUSE_Y) <= 0xf)
         found = (int16_t)data_word(MOUSE_X) < 0xa0 ? PEDIA_MORE : PEDIA_EXIT;
     for (int16_t i = 0; found < 0 && i < (int16_t)pedia_count(); i++) {
-        call_far_function(pedia_entry_position, 3, (uint16_t)i, x, y);
+        c_pedia_entry_position(i, x, y);
         if ((int16_t)RW(SS, x) >= 0 && c_mouse_in_rectangle(RW(SS, x), RW(SS, y), 100, 7))
             found = i;
     }
-    AX = (uint16_t)found;
     frame_leave();
+    return found;
 }
 
 /* The entry's name into the text (a forested terrain: with "Forest"). */
-LIFTED_FAR(pedia_entry_name) /* void (int n, char *text) */
+NATIVE_FAR void pedia_entry_name_native(int16_t n, uint16_t text)
 {
     pedia_frame_enter(4);
     PUSH(SI);
-    int16_t n = (int16_t)RW(SS, (uint16_t)(BP + 6));
-    uint16_t text = RW(SS, (uint16_t)(BP + 8));
     c_crt_far_strcpy(far_pointer(DS, text), c_string_table_entry_far(pedia_entry_name_index(n)));
     if (pedia_entry_kind(n) == 2 && pedia_entry_subtype(n) >= 8 && pedia_entry_subtype(n) < 0x10) {
         c_text_append_space(text);
@@ -170,43 +164,42 @@ LIFTED_FAR(pedia_entry_name) /* void (int n, char *text) */
 
 /* The entries of a kind (left out: the terrain types 16 to 23, the expert teacher, the second and third
  * town halls, the capitol and its expansion). */
-LIFTED_FAR(pedia_fill_category) /* void (int kind) */
+NATIVE_FAR void pedia_fill_category_native(uint16_t kind)
 {
     pedia_frame_enter(4);
-    switch (RW(SS, (uint16_t)(BP + 6))) {
+    switch (kind) {
     case 0:
         for (int16_t i = 0; i < CARGO_COUNT; i++)
-            call_far_function(pedia_add_entry, 3, data_word((uint16_t)(CARGO_NAMES + 2 * i)), 0, (uint16_t)i);
+            c_pedia_add_entry(data_word((uint16_t)(CARGO_NAMES + 2 * i)), 0, (uint16_t)i);
         break;
     case 1:
         for (int16_t i = 0; i < UNIT_TYPE_COUNT; i++)
-            call_far_function(pedia_add_entry, 3, data_word((uint16_t)(UNIT_TYPES + i * UNIT_TYPE_SIZE)), 1, (uint16_t)i);
+            c_pedia_add_entry(data_word((uint16_t)(UNIT_TYPES + i * UNIT_TYPE_SIZE)), 1, (uint16_t)i);
         break;
     case 2:
         for (int16_t i = 0; i < 0x1d; i++)
             if (i < 0x10 || i >= TERRAIN_ARCTIC)
-                call_far_function(pedia_add_entry, 3, data_word((uint16_t)(TERRAIN_TYPES + i * 16)), 2, (uint16_t)i);
+                c_pedia_add_entry(data_word((uint16_t)(TERRAIN_TYPES + i * 16)), 2, (uint16_t)i);
         break;
     case 3:
         for (int16_t i = 0; i < NO_SPECIALTY; i++)
             if (i != EXPERT_TEACHER)
-                call_far_function(pedia_add_entry, 3, data_word((uint16_t)(JOBS + i * JOB_SIZE)), 3, (uint16_t)i);
+                c_pedia_add_entry(data_word((uint16_t)(JOBS + i * JOB_SIZE)), 3, (uint16_t)i);
         break;
     case 4:
         for (int16_t i = 0; i < BUILDING_COUNT; i++)
             if (i != CAPITOL && i != CAPITOL_EXPANSION && i != TOWN_HALL_2 && i != TOWN_HALL_3)
-                call_far_function(pedia_add_entry, 3, data_word((uint16_t)(BUILDINGS + i * BUILDING_SIZE)), 4, (uint16_t)i);
+                c_pedia_add_entry(data_word((uint16_t)(BUILDINGS + i * BUILDING_SIZE)), 4, (uint16_t)i);
         break;
     case 5:
         for (int16_t i = 0; i < 25; i++)
-            call_far_function(pedia_add_entry, 3, data_word((uint16_t)(FATHERS + i * FATHER_SIZE)), 5, (uint16_t)i);
+            c_pedia_add_entry(data_word((uint16_t)(FATHERS + i * FATHER_SIZE)), 5, (uint16_t)i);
         break;
     case 6:
         for (int16_t i = 0; i < (int16_t)data_word(PEDIA_CONCEPT_COUNT); i++)
-            call_far_function(pedia_add_entry, 3, data_word((uint16_t)(PEDIA_CONCEPT_NAMES + 2 * i)), 6, (uint16_t)i);
+            c_pedia_add_entry(data_word((uint16_t)(PEDIA_CONCEPT_NAMES + 2 * i)), 6, (uint16_t)i);
         break;
     }
-    return_nothing();
     frame_leave();
 }
 
@@ -219,21 +212,20 @@ static void restore_from_background(int16_t x, int16_t y, int16_t width, int16_t
 
 /* The shown columns, `selected` highlighted (an entry, PEDIA_MORE or PEDIA_EXIT); then the screen
  * shown if `show`. */
-LIFTED_FAR(pedia_draw_index) /* void (int selected, int show) */
+NATIVE_FAR void pedia_draw_index_native(int16_t selected, uint16_t show)
 {
     pedia_frame_enter(0x62);
-    int16_t selected = (int16_t)RW(SS, (uint16_t)(BP + 6));
     uint16_t text = (uint16_t)(BP - 0x50), px = (uint16_t)(BP - 0x52), py = (uint16_t)(BP - 0x56);
     restore_from_background(0, 0xf, 0x140, 0xb9);
     int16_t first = (int16_t)data_word(PEDIA_FIRST_COLUMN);
     for (int16_t i = (int16_t)(first * PEDIA_ROWS); i < (int16_t)pedia_count() &&
                                                    (int16_t)(((int16_t)data_word(PEDIA_FIRST_COLUMN) + 3) * PEDIA_ROWS) > i;
          i++) {
-        call_far_function(pedia_entry_position, 3, (uint16_t)i, px, py);
+        c_pedia_entry_position(i, px, py);
         int16_t x = (int16_t)RW(SS, px), y = (int16_t)RW(SS, py);
         if (x < 0)
             continue;
-        call_far_function(pedia_entry_name, 2, (uint16_t)i, text);
+        c_pedia_entry_name(i, text);
         FarPointer font = data_far_pointer(TINY_FONT);
         int16_t width = (int16_t)(c_font_text_width(0, far_pointer(SS, text), font) + 4);
         int16_t height = (int16_t)(tiny_font_height() + 1);
@@ -252,7 +244,7 @@ LIFTED_FAR(pedia_draw_index) /* void (int selected, int show) */
     }
     uint16_t colour = selected == PEDIA_EXIT ? highlight_colour() : text_colour();
     c_tiny_text_draw_right_aligned(c_string_table_entry_far(data_word(LABEL_PEDIA_EXIT)), 0x13b, 5, colour);
-    if (RW(SS, (uint16_t)(BP + 8)))
+    if (show)
         show_rectangle(0, 0, 0x140, 0xc8);
     frame_leave();
 }
@@ -263,7 +255,7 @@ static void show_entry(int16_t kind, uint16_t subtype)
 {
     switch (kind) {
     case 0: c_pedia_show_cargo((int16_t)subtype); break;
-    case 1: call_far_function(pedia_show_unit, 1, subtype); break;
+    case 1: c_pedia_show_unit(subtype); break;
     case 2: c_pedia_show_terrain((int16_t)subtype); break;
     case 3: c_pedia_show_job((int16_t)subtype); break;
     case 4: c_pedia_show_building((int16_t)subtype); break;
@@ -273,25 +265,24 @@ static void show_entry(int16_t kind, uint16_t subtype)
 }
 
 /* The Colonizopedia of a kind (7: all of it), from the index to the pages and back until left. */
-LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
+NATIVE_FAR_UNCHECKED void pedia_browse_native(uint16_t kind)
 {
     pedia_frame_enter(0x12);
     PUSH(SI);
-    uint16_t kind = RW(SS, (uint16_t)(BP + 6));
-    if (call_far_function(pedia_allocate_entries, 0) == 0) {
+    if (c_pedia_allocate_entries() == 0) {
         if (kind == 7)
             for (int16_t i = 0; i < 7; i++)
-                call_far_function(pedia_fill_category, 1, (uint16_t)i);
+                c_pedia_fill_category(i);
         else
-            call_far_function(pedia_fill_category, 1, kind);
+            c_pedia_fill_category(kind);
         while (pedia_count()) {
             int16_t selected = 0, pointed = 0, running, open, redraw;
             set_data_word(PEDIA_FIRST_COLUMN, 0);
-            call_far_function(pedia_sort_entries, 0);
+            c_pedia_sort_entries();
             c_screen_draw_wood_panel();
             c_tiny_text_draw_centered(c_string_table_entry_far(data_word(LABEL_PEDIA_TITLE)), 0, 0x140, 5, 0xf);
             running = 1;
-            call_far_function(pedia_draw_index, 2, 0, 1);
+            c_pedia_draw_index(0, 1);
             c_mouse_reset_events();
             open = 1;
             do {
@@ -347,7 +338,7 @@ LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
                     redraw = 1;
                 }
                 if (data_word(MOUSE_ACTIVE)) {
-                    int16_t at = (int16_t)call_far_function(pedia_entry_at_mouse, 0);
+                    int16_t at = (int16_t)c_pedia_entry_at_mouse();
                     if (at != -1 && at != selected) {
                         pointed = at;
                         redraw = 1;
@@ -373,7 +364,7 @@ LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
                     pointed = selected;
                 }
                 if (redraw)
-                    call_far_function(pedia_draw_index, 2, (uint16_t)pointed, 1);
+                    c_pedia_draw_index(pointed, 1);
                 AX = 0;
                 c_wait_for_next_tick(running);
             } while (running);
@@ -382,6 +373,6 @@ LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
             show_entry(pedia_entry_kind(selected), pedia_entry_subtype(selected));
         }
     }
-    call_far_function(pedia_free_entries, 0);
+    c_pedia_free_entries();
     frame_leave();
 }

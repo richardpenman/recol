@@ -279,8 +279,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
     CF0(nation_colors_reset);
     /* the cheats' menu shown in cheat mode */
     if (data_word(CURRENT_FORM) | data_word(CURRENT_FORM + 2))
-        CF(form_item_set_hidden, data_word(CURRENT_FORM), data_word(CURRENT_FORM + 2), 6,
-           !(data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE));
+        c_form_item_set_hidden(data_far_pointer(CURRENT_FORM), 6, !(data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE));
     set_local_word(STATUS, LOAD_OK);
 end:
     if (local_word(STREAM))

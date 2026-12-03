@@ -16,7 +16,7 @@ static void quit_if_requested(void)
  * mouse. Returns whether the voyage is over. Not checked against the original: showing a
  * picture shows messages, which wait for the player, and reads the clock, which does not move
  * while the check holds the interrupts. */
-LIFTED_FAR_UNCHECKED(voyage_step) /* int (void) */
+NATIVE_FAR_UNCHECKED uint16_t voyage_step_native(void)
 {
     uint32_t now = clock_now();
     int32_t shown = (int32_t)(data_word(VOYAGE_FRAME_TIME) | (uint32_t)data_word(VOYAGE_FRAME_TIME + 2) << 16);
@@ -46,5 +46,5 @@ LIFTED_FAR_UNCHECKED(voyage_step) /* int (void) */
         set_data_word(VOYAGE_DONE, 1);
         quit_if_requested();
     }
-    AX = data_word(VOYAGE_DONE);
+    return data_word(VOYAGE_DONE);
 }

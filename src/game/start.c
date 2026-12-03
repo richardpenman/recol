@@ -433,7 +433,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
         CF0(viceroy_audience_show);
     c_mouse_pointer_hide();
     c_sound_command(0x39);
-    CF0(voyage_step);
+    c_voyage_step();
     set_local_word(RESULT, 2);
     if (!america) {
         set_data_word(MAP_GENERATED, 1);
@@ -444,7 +444,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     }
     if (c_map_load_size_and_allocate(0))
         goto end;
-    CF0(voyage_step);
+    c_voyage_step();
     if (america) {
         if (c_map_load()) {
             set_data_word(STARTUP_ERROR, data_word(MAP_ERROR));
@@ -454,15 +454,15 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
         c_fill_rectangle(0, 0, data_word(MAP_WIDTH), 0x18, 1, surface_record(DS, TERRAIN_LAYER_SURFACE));
         c_fill_rectangle(0, U(data_word(MAP_HEIGHT) - 1), data_word(MAP_WIDTH), 0x18, 1, surface_record(DS, TERRAIN_LAYER_SURFACE));
     }
-    CF0(voyage_step);
+    c_voyage_step();
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     CF(map_generate, america);
-    CF0(voyage_step);
+    c_voyage_step();
     CF0(map_clear_occupant_nations);
     CF0(european_nations_init);
     CF0(path_build_coarse_grid);
     CF0(map_compute_site_values);
-    CF0(voyage_step);
+    c_voyage_step();
     c_crt_memset(FATHER_FIRST_NATION, 0xffff, 0x19);
     set_data_byte(KING_WIFE_ORDINAL, 0);
     set_data_byte(KING_WAR_COUNTRY, (uint8_t)c_random_between(1, 8));
@@ -506,7 +506,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     }
     CF0(map_generate_villages);
     /* the voyage to its end */
-    while (!CF0(voyage_step))
+    while (!c_voyage_step())
         ;
     c_sprite_arena_reload();
     c_screen_clear();
