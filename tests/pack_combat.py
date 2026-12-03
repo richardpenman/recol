@@ -49,8 +49,9 @@ The war of independence's landing of the King's force is tests/pack_paths.py's w
 not the pack's) in the standalone build (without VICEROY.EXE) and in the independent build (the
 program's own code loaded, RECOL_BUILTIN_DATA=1), and compares their screenshots: the two must end
 alike and take the same screenshots; those that differ are listed. --verify (with --compare) plays
-the independent build again with RECOL_VERIFY=all, every replacement checked against the original
-code, and lists the calls that differ. The classic files' music draws random numbers the pack's
+the independent build again with RECOL_VERIFY=all,-ai_unit_turn, every replacement checked against
+the original code (but a computer player's unit's turn, which waits for the clock when it attacks
+the human's), and lists the calls that differ. The classic files' music draws random numbers the pack's
 does not, so on them the battles go otherwise than on the pack (the scripts' keys are the pack's:
 on the classic files a path may not reach every battle). --keep DIR keeps the screenshots (PNG)."""
 import argparse
@@ -337,6 +338,12 @@ def play(path, binary, folder, work, tag, pack, extra):
     return good and good2, shots, err + err2
 
 
+# --verify: every replacement checked but these callers (what they call is checked on its own
+# calls): a computer player's unit that attacks the human's waits for the clock while the battle
+# is shown, which a checked call cannot do ("not checkable")
+VERIFY = 'all,-ai_unit_turn'
+
+
 def compare(a, b):
     names = sorted(set(os.listdir(a)) | set(os.listdir(b)))
     missing = [n[:-4] for n in names if not os.path.exists(os.path.join(a, n)) or not os.path.exists(os.path.join(b, n))]
@@ -371,7 +378,7 @@ def main():
                 continue
             runs = [('standalone', a.binary, True, {}), ('reference', a.reference, False, {'RECOL_BUILTIN_DATA': '1'})]
             if a.verify:
-                runs.append(('verify', a.reference, False, {'RECOL_BUILTIN_DATA': '1', 'RECOL_VERIFY': 'all'}))
+                runs.append(('verify', a.reference, False, {'RECOL_BUILTIN_DATA': '1', 'RECOL_VERIFY': VERIFY}))
             results = {}
             for name, binary, without_exe, extra in runs:
                 classic = os.path.join(work, '%s-%s' % (path, name))
