@@ -230,13 +230,28 @@ What is left as it is for now (the entry stays a `LIFTED_` macro written by hand
 - calls that push more words than the signature has (two callers of `random_seed` push a long,
   `reports.h`'s `tiny_width` pushes three words to `tiny_text_width`): they keep calling through
   the machine, which still works (the entry is there);
-- `widescreen.c`'s entries, which wrap the bodies of other files' replacements (`status_panel_*`,
-  `picture_load*`, `form_draw_bar`, `message_run`, `map_cursor_blink`, ...): those bodies read
-  their arguments from the frame, leave their results in the registers with their own check flags,
-  and `picture_load` writes its arguments in place; they go with those files;
-- `memory.c` and `tribes.c`, not reached in the third slice: `memory.c` keeps its sizes in DX:AX
-  and calls `error_report` (not native); `tribes.c`'s bodies keep the original's frames
-  (`frame_enter_saving`) and say what the check compares themselves (`result_word_keeping_void`).
+- the register routines of the fourth slice's files: `madspack_fab.c`'s refill and flush
+  procedures (`madspack_fab_refill_input`, `_refill_input_2`, `madspack_fab_flush_output`: their
+  state in DS, SI, DI, BP), `screen_dissolve_frame_pixels` (its result in CX), `crt_start.c`'s
+  `crt_fatal_error` (reached by jumps), `crt_setargv` (moves the stack) and `crt_start` (the
+  program's entry), and `error_print_message` (a near routine that removes its arguments and
+  ends the program: no `NATIVE_NEAR_UNCHECKED_POPPING`);
+- `messages.c`'s `message_expand_text` (it advances its source argument in place, which its
+  callers read).
+
+Some converted functions still work in the call's frame, which `c_NAME` makes as the original's
+call did (each says so in a comment): `widescreen.c`'s entries run the other files' bodies
+(`status_panel_*_body`, `picture_load_body`, `form_draw_bar_body`, `message_run_body`,
+`screen_dissolve_body`, `woodcut_show_body`), which read their arguments there (and
+`picture_load` changes the surface's words in place); `surface_save_area` and
+`surface_restore_area` clip their rectangle in place; `madspack_transfer` counts its limit down
+in place; `tribe_change_alarm` halves its delta in place; `crt_exit` reads (and changes) its
+status there; `first_event_set`, `first_event_seen`, `form_draw_text`, `form_item_pull_down`,
+`pedia_draw_cargo_row`, `selected_colony_building_family_slot`, `colony_reveal_area`,
+`status_panel_draw_cargo` and `surface_copy_enlarged_dithered` change an argument in place as the
+originals do. A function whose callers push a word more than it reads takes it as a parameter it
+does not read (`tribe_change_alarm`'s `kind`), or the caller pushes it by hand around the call
+(`text_file_read_line`'s callers in the colony and Europe screens).
 
 ### `tools/native_callers.py`
 
@@ -263,15 +278,15 @@ its C makes direct calls only, and its callers' conversion removes the most call
 machine. `python tools/native_progress.py --order` lists the files still to convert: first those
 whose callees (the functions of `re/names.txt` they name that other files define) are all native,
 then by the number of callees still to convert; among equals the most called first. After the
-third slice (1 to 3 below done but for the functions listed above as left for now):
+fourth slice (1 to 4 below done but for the functions listed above as left for now):
 
 | order | files | why |
 |---|---|---|
 | 1 | `draw.c`, `keyboard.c`, `sound_driver.c`, `ai_goals.c`, `sort.c`, `system.c` | no callees left (done) |
 | 2 | `crt.c`, `sound.c`, `crt_io.c`, `timer.c`, `vga.c` | the C library and the machine (done) |
 | 3 | `text.c`, `messages.c`, `strings.c`, `mouse.c`, `surface_tools.c`, `madspack_files.c`, `terrain.c`, `game_files.c`, `files.c`, `europe.c`, `ai_settling.c` | the text, the files and the screen's tools (done) |
-| 4 | `text_files.c`, `madspack_fab.c`, `memory.c`, `nations.c`, `hardware.c`, `status.c`, `input.c`, `screen.c`, `tribes.c` | no callees left or one or two (next) |
-| 5 | `units.c`, `colonies.c`, ..., `widescreen.c` | the game's records |
+| 4 | `text_files.c`, `madspack_fab.c`, `madspack_entries.c`, `memory.c`, `errors.c`, `hardware.c`, `crt_start.c`, `status.c`, `input.c`, `screen.c`, `tribes.c`, `widescreen.c`, `sprites.c`, `forms.c`, the pedia's files, ... | no callees left or one or two (done) |
+| 5 | `message_boxes.c`, `icons.c`, `map_cursor.c`, `units.c`, `colonies.c`, ... | the game's records (next) |
 | 6 | the screens, the AI's turns, `independence.c`, `ai_colony_plan.c` | the callers at the top, last |
 
 The files with the most emulated-register and stack references (`mouse.c`, `crt_io.c`,
@@ -297,13 +312,13 @@ with the counts at the commit before the first conversion (`1016b74`) and the pe
 since. `--files` gives each file's counts. (Macros that hide a reference, such as a file's own
 `L(offset)` for `local_int`, count once, at their definition.)
 
-| | before (`1016b74`) | after the first slice | after the second | after the third |
-|---|---|---|---|---|
-| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) | 369 (27.7%) |
-| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) | 8,395 (12.6% removed) |
-| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) | 8,004 (7.0% removed) |
-| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) | 3,140 (46.3% removed) |
-| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) | 19,539 (18.8% removed) |
+| | before (`1016b74`) | after the first slice | after the second | after the third | after the fourth |
+|---|---|---|---|---|---|
+| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) | 369 (27.7%) | 589 (44.2%) |
+| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) | 8,395 (12.6% removed) | 7,802 (18.8% removed) |
+| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) | 8,004 (7.0% removed) | 7,677 (10.8% removed) |
+| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) | 3,140 (46.3% removed) | 2,413 (58.8% removed) |
+| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) | 19,539 (18.8% removed) | 17,892 (25.7% removed) |
 
 The first slice: `map.c` (40 of its 42 functions: the map's layers, the tiles' nations, regions
 and terrain, the view's layout and clipping), `distances.c` (5), `nations.c` (20 of 22: relations,
@@ -335,3 +350,20 @@ settings), `terrain.c` (all 14), `strings.c` (all 11), `madspack_files.c` (all 7
 `crt_call_far_pointer_table`, `crt_heap_free_total`, `crt_heap_room_to_grow`), `surface_tools.c`
 (2) and `screen.c`'s `far_pointer_normalize`. `file_write_far_block` and `file_read_far_block`
 take their size's two words in AX and DX (`size_low`, `size_high`), as their callers set them.
+
+The fourth slice (220 functions; some 730 calls through the machine became direct C calls):
+`text_files.c` (all 9), `memory.c` (all 17: the blocks, the arenas, the surfaces, the saved
+areas), `madspack_fab.c` (8: the three decoders, the four procedures that feed them, the coders'
+entries), `madspack_entries.c` (all 4), `errors.c` (4: `error_report` with the database lines, the
+warning file and the shutdown), `hardware.c` (all 11), `crt_start.c` (11: the run-time messages,
+the exits, the environment, `_cinit`), `status_panel_text.c` (2), `pedia_terrain.c`,
+`pedia_jobs.c` (2), `pedia_entries.c` (all 7), `pedia.c` (all 11), `pedia_unit.c`,
+`pedia_woodcut.c`'s `woodcut_draw_centred`, `map_layers.c` (all 7), `names.c` (all 5),
+`screen.c`'s `screen_show_rectangle`, `status.c` (all 14), `input.c` (all 10), `tribes.c` (all
+7), `widescreen.c` (all 17), `sprites.c` (all 6), `new_game_choices.c` (all 12),
+`screen_effects.c` (15 of 16), `forms.c` (all 23), `combat_strength.c` (3),
+`colony_buildings.c` (4), `menu_bar.c`, `reveal.c` (all 4), `voyage.c` and `overlay_leftovers.c`.
+Sizes in DX:AX are two register parameters (`size_low`, `size_high`), as for
+`file_read_far_block`; a function whose condition of `LIFTED_FAR_CHECKED_WHEN` was an expression
+names a function of its file that evaluates it (`status_wait_checked`, `tribe_change_alarm_checked`,
+...).
