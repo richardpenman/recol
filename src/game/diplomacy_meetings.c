@@ -88,7 +88,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         } else
             choice = 1;
         if (choice != 2)
-            CALLF(tribe_first_contact, U16(nation), U16(tribe));
+            c_tribe_first_contact(nation, tribe);
         else {
             c_tribe_change_alarm(selected_tribe(), nation, 100, 0);
             c_message_set_table_string(0, c_nation_people_name(tribe));
@@ -120,7 +120,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         } else {
             if (stack >= 0 && unit_type_of(stack) == WAGON_TRAIN)
                 wagon = stack;
-            colony = S16(CALLF(colony_at, U16(nx), U16(ny)));
+            colony = S16(c_colony_at(nx, ny));
             set_arg_far_at(saved, 2, U16(mover));
         }
     }
@@ -159,16 +159,16 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
     }
     if (human && colony >= 0) {
         c_map_view_centre_on(nx, ny, 0);
-        CALLF(unit_animate_move, U16(mover), 0xc0, 0xffff, U16(x), U16(y), U16(nx), U16(ny));
-        CALLF(map_view_draw_area, U16(nx), U16(ny), 2, 2, 1);
+        c_unit_animate_move(mover, 0xc0, 0xffff, x, y, nx, ny);
+        c_map_view_draw_area(nx, ny, 2, 2, 1);
         if (c_random_between(0, 8) == 0)
             c_music_set_next_mood(tribe_mood_music());
     }
-    CALLF0(selected_village_compute_trade_values);
+    c_selected_village_compute_trade_values();
     {
         int16_t hunger = S16(data_word(VILLAGE_CARGO_DEMAND) - data_word(VILLAGE_CARGO_SCORES));
         if (hunger > 0 && !hostile && colony >= 0) {
-            CALLF(colony_select, U16(colony));
+            c_colony_select(colony);
             if (selected_colony_goods(FOOD) >= 75) {
                 int16_t asked = S16(selected_colony_goods(FOOD) >> 1);
                 if (S16(c_random_between(1, 100)) <= hunger) {
@@ -218,8 +218,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         if (colony < 0)
             goto done;
         set_data_word(mood_field, 2);
-        CALLF(colony_select, U16(colony));
-        capacity = S16(CALLF0(selected_colony_storage_capacity));
+        c_colony_select(colony);
+        capacity = S16(c_selected_colony_storage_capacity());
         set_data_word(village_alarm_field, 0);
         c_message_set_table_string(0, c_nation_adjective(tribe));
         uint8_t mission = data_byte(village_field(VILLAGE_MISSION));
@@ -305,7 +305,7 @@ again:
         goto done;
     }
     if (colony >= 0) {
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         int16_t best = 0;
         cargo = -1;
         for (int16_t c = 0; c < CARGO_COUNT; c++) {
@@ -380,8 +380,8 @@ again:
     if (human) {
         c_music_change_mood(tribe_mood_music());
         c_map_view_centre_on(nx, ny, 0);
-        CALLF(unit_animate_move, U16(mover), 0xc0, 0xffff, U16(x), U16(y), U16(nx), U16(ny));
-        CALLF(map_view_draw_area, U16(nx), U16(ny), 2, 2, 1);
+        c_unit_animate_move(mover, 0xc0, 0xffff, x, y, nx, ny);
+        c_map_view_draw_area(nx, ny, 2, 2, 1);
         redraw_unit_tile(S16(arg_far_at(saved, 2)));
         choice = show_leader(INDIAN_WAGONS_SECTION);
     } else

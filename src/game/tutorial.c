@@ -31,7 +31,7 @@ static int16_t terrain_at(int16_t x, int16_t y) { return S16(c_map_terrain_type(
 /* The nearest colony is next to the tile and the nation's (it is selected). */
 static int next_to_own_colony(int16_t x, int16_t y, int16_t nation)
 {
-    return S16(CALLF(colony_find_nearest, U16(x), U16(y), 0xffff, 0xffff)) >= 0 && data_word(NEAREST_DISTANCE) == 1 &&
+    return S16(c_colony_find_nearest(x, y, 0xffff, 0xffff)) >= 0 && data_word(NEAREST_DISTANCE) == 1 &&
            data_byte((uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NATION)) == (uint8_t)nation;
 }
 static void set_unit_type_string(int16_t unit)
@@ -64,9 +64,9 @@ static int colony_site_hint(int16_t x, int16_t y)
     int16_t terrain = terrain_at(x, y);
     int site = !(terrain == TERRAIN_OCEAN || terrain == TERRAIN_SEA_LANE || terrain == TERRAIN_MOUNTAINS ||
                  terrain == TERRAIN_HILLS);
-    if (S16(CALLF(colony_find_nearest, U16(x), U16(y), 0xffff, 0xffff)) >= 0 && data_word(NEAREST_DISTANCE) == 1)
+    if (S16(c_colony_find_nearest(x, y, 0xffff, 0xffff)) >= 0 && data_word(NEAREST_DISTANCE) == 1)
         site = 0;
-    if (!CALLF(tile_next_to_water, U16(x), U16(y)) ||
+    if (!c_tile_next_to_water(x, y) ||
         (uint8_t)c_map_region(data_word(WATER_NEIGHBOUR_X), data_word(WATER_NEIGHBOUR_Y)) != 1)
         site = 0;
     if (!site)

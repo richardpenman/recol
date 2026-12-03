@@ -23,7 +23,10 @@ registers AX, BX, CX, DX (a uint8_t one: only its low byte, AL...), SI, DI; the 
 on the stack.)
 A far pointer result left in ES:DI is marked after the kind, NATIVE_RESULT(ES, DI); a function
 checked only on some calls names the function giving the condition, int when(void), defined in its
-file: NATIVE_FAR_CHECKED_WHEN(when) (the entry LIFTED_FAR_CHECKED_WHEN(NAME, when())).
+file: NATIVE_FAR_CHECKED_WHEN(when) (the entry LIFTED_FAR_CHECKED_WHEN(NAME, when())); its
+registers, if any, after it: NATIVE_FAR_CHECKED_WHEN(when, AX, DX, BX), and
+NATIVE_FAR_CHECKED_WHEN_POPPING(when, AX, DX) for one that removes its stack arguments (the entry
+LIFTED_FAR_CHECKED_WHEN_POPPING(NAME, n, when())).
 From these definitions this writes:
 
   src/game/native.h          each function's prototype, and c_NAME: what C callers call. It
@@ -53,7 +56,7 @@ HEADER = os.path.join(GAME, 'native.h')
 ADAPTERS = os.path.join(GAME, 'native_adapters.c')
 GENERATED = {'native.h', 'native_adapters.c'}
 
-DEFINITION = re.compile(r'^NATIVE_(FAR|NEAR)(_UNCHECKED)?(?:_(REGISTERS|POPPING|CHECKED_WHEN)\(([\w ,]*)\))?'
+DEFINITION = re.compile(r'^NATIVE_(FAR|NEAR)(_UNCHECKED)?(?:_(REGISTERS|POPPING|CHECKED_WHEN_POPPING|CHECKED_WHEN)\(([\w ,]*)\))?'
                         r'(?:\s+NATIVE_RESULT\((\w+), (\w+)\))?\s+([\w ]+?)\s*\b(\w+)_native'
                         r'\s*\(([^)]*)\)\s*(?:/\*.*\*/)?\s*$', re.M)
 WORDS = {'int16_t': 1, 'uint16_t': 1, 'int32_t': 2, 'uint32_t': 2, 'FarPointer': 2, 'Surface': 4}
@@ -66,14 +69,18 @@ class Function:
                  where):
         self.far = kind == 'FAR'
         self.unchecked = bool(unchecked)
-        self.popping = registers_kind == 'POPPING'
-        # NATIVE_FAR_CHECKED_WHEN(when): checked only on the calls where the function `when`
-        # (int when(void), defined in the function's file) says so (LIFTED_FAR_CHECKED_WHEN)
-        self.checked_when = registers.strip() if registers_kind == 'CHECKED_WHEN' else None
-        if self.checked_when is not None and (not re.match(r'^\w+$', self.checked_when) or not self.far or self.unchecked):
-            sys.exit('native_glue: %s: %s_native: NATIVE_FAR_CHECKED_WHEN(function) only' % (where, name))
-        self.registers = [] if self.checked_when is not None else \
-            [r.strip() for r in (registers or '').split(',') if r.strip()]
+        self.popping = registers_kind in ('POPPING', 'CHECKED_WHEN_POPPING')
+        registers = [r.strip() for r in (registers or '').split(',') if r.strip()]
+        # NATIVE_FAR_CHECKED_WHEN(when[, registers]): checked only on the calls where the function
+        # `when` (int when(void), defined in the function's file) says so (LIFTED_FAR_CHECKED_WHEN,
+        # _POPPING with NATIVE_FAR_CHECKED_WHEN_POPPING)
+        self.checked_when = None
+        if registers_kind in ('CHECKED_WHEN', 'CHECKED_WHEN_POPPING'):
+            if not registers or not re.match(r'^\w+$', registers[0]) or registers[0] in REGISTERS or not self.far or \
+                    self.unchecked:
+                sys.exit('native_glue: %s: %s_native: NATIVE_FAR_CHECKED_WHEN(function[, registers]) only' % (where, name))
+            self.checked_when = registers.pop(0)
+        self.registers = registers
         # NATIVE_RESULT(ES, DI): a FarPointer result in those registers, not in DX:AX
         self.result_registers = (result_segment, result_offset) if result_segment else None
         self.result, self.name, self.where = result.strip(), name, where

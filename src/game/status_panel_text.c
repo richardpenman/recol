@@ -19,7 +19,7 @@ static void tile_location(uint16_t text, uint16_t x, uint16_t y, uint16_t nation
         c_text_append_table_string(text, data_word((uint16_t)(HOME_PORT_NAMES + 2 * nation)));
         return;
     }
-    int16_t colony = (int16_t)CALLF(colony_at, x, y);
+    int16_t colony = (int16_t)c_colony_at(x, y);
     set_data_word(SELECTED_COLONY, U16(colony));
     if (colony >= 0) {
         c_crt_strcpy(text, COLONIES + colony * COLONY_SIZE + COLONY_NAME);

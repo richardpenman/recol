@@ -57,7 +57,8 @@ static uint16_t last_result;    /* the last call's AX: the attack's result in so
 
 static void draw_area(int16_t x, int16_t y, int16_t width, int16_t height, uint16_t show)
 {
-    last_result = CALLF(map_view_draw_area, U16(x), U16(y), U16(width), U16(height), show);
+    c_map_view_draw_area(x, y, width, height, show);
+    last_result = AX;   /* (what the drawing left in AX) */
 }
 
 static void show_screen(void)
@@ -128,7 +129,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     if (real)
         c_unit_use_up_moves(attacker);
     int16_t settlement = (int16_t)c_map_settlement_nation(x, y);
-    colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
+    colony = (int16_t)c_colony_at(x, y);
     if (defender < 0) {
         /* the colonists of a colony take up arms, a village's braves defend it */
         gun_defender = 1;
@@ -138,9 +139,9 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             goto bad_defence;
         }
         if (colony >= 0) {
-            CALLF(colony_select, U16(colony));
+            c_colony_select(colony);
             colonist = random_number(0, (int16_t)(colony_people(selected_colony()) - 1));
-            specialty = (int16_t)CALLF(selected_colony_colonist_specialty, U16(colonist));
+            specialty = (int16_t)c_selected_colony_colonist_specialty(colonist);
             int16_t strength = type_byte(COLONIST, UNIT_TYPE_COMBAT);
             or_byte(COMBAT_DEFENCE_FLAGS + 1, 2);
             int16_t icon = (int16_t)c_specialty_icon(U16(specialty));
@@ -150,7 +151,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 strength++;
                 or_byte(COMBAT_DEFENCE_FLAGS + 1, 4);
             }
-            gun = (int16_t)CALLF(colony_gun_unit_create, U16(icon), U16(x), U16(y), U16(settlement), U16(strength));
+            gun = (int16_t)c_colony_gun_unit_create(icon, x, y, settlement, strength);
             set_unit_byte(gun, UNIT_SPECIALTY, (uint8_t)specialty);
         } else {
             village = (int16_t)c_village_at(x, y);
@@ -166,8 +167,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 type = (int16_t)(type + 2);
             mission = (int8_t)data_byte((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + COMBAT_VILLAGE_MISSION));
             int16_t strength = type_byte(type, UNIT_TYPE_COMBAT);
-            gun = (int16_t)CALLF(colony_gun_unit_create, type_byte(type, UNIT_TYPE_ICON), U16(x), U16(y), U16(settlement),
-                                 U16(strength));
+            gun = (int16_t)c_colony_gun_unit_create(type_byte(type, UNIT_TYPE_ICON), x, y, settlement, strength);
             /* (the stand-in's type is given the brave's name) */
             set_data_word((uint16_t)(UNIT_TYPES + unit_type_of(gun) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME),
                           unit_type_name((uint8_t)type));
@@ -223,8 +223,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 or_byte(COMBAT_ATTACK_FLAGS + 1, 0x80);
                 attack = (int16_t)(attack + (attack >> 1));
             }
-            CALLF(colony_select, U16(colony));
-            int16_t liberty = (int16_t)CALLF0(selected_colony_liberty_percent);
+            c_colony_select(colony);
+            int16_t liberty = (int16_t)c_selected_colony_liberty_percent();
             uint16_t flag;
             if (nation == tory) {
                 flag = 2;
@@ -242,7 +242,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     }
     if (!real) {
         if (gun_defender)
-            CALLF0(colony_gun_unit_delete);
+            c_colony_gun_unit_delete();
         result_word(U16((int16_t)(attack << 3) / (int16_t)(defence + 1)));
         SP = saved;
         return;
@@ -289,9 +289,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         if ((data_byte(HEADER_FLAGS_HIGH) & COMBAT_HEADER_ANALYSIS) &&
             (is_human_european(nation) || is_human_european(defender_nation) || data_word(REVEAL_MAP))) {
             c_map_view_redraw_tile(x, y);
-            call_far_function(combat_show_analysis, 13, U16(attacker), U16(defender), U16(from_x), U16(from_y), U16(x),
-                              U16(y), U16(nation), U16(defender_nation), data_word(COMBAT_ANALYSIS_Y),
-                              data_word(COMBAT_ANALYSIS_X), U16(attack), U16(defence), U16(roll));
+            c_combat_show_analysis(attacker, defender, from_x, from_y, x, y, nation, defender_nation, data_word(COMBAT_ANALYSIS_Y), data_word(COMBAT_ANALYSIS_X), attack, defence, roll);
             first = 0;
         }
         if (!first) {
@@ -312,12 +310,12 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             animation |= 0x10;
         if ((uint8_t)unit_nation_of(attacker) != data_byte(VIEWING_NATION))
             animation |= 0x20;
-        CALLF(unit_animate_move, U16(attacker), animation, U16(defender), U16(from_x), U16(from_y), U16(x), U16(y));
+        c_unit_animate_move(attacker, animation, defender, from_x, from_y, x, y);
     }
     if (attacker_ship && defender_ship && type_byte(defender_type, UNIT_TYPE_ATTACK) < type_byte(attacker_type, UNIT_TYPE_ATTACK)) {
         /* the weaker ship may evade */
-        int16_t attacker_evasion = (int16_t)CALLF(unit_ship_evasion, U16(attacker));
-        int16_t defender_evasion = (int16_t)CALLF(unit_ship_evasion, U16(defender));
+        int16_t attacker_evasion = (int16_t)c_unit_ship_evasion(attacker);
+        int16_t defender_evasion = (int16_t)c_unit_ship_evasion(defender);
         if (random_number(1, (int16_t)(defender_evasion + attacker_evasion)) <= defender_evasion) {
             c_unit_stack_move_to(attacker, from_x, from_y);
             if (!show)
@@ -332,7 +330,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         }
     }
     if (gun_defender)
-        CALLF0(colony_gun_unit_delete);
+        c_colony_gun_unit_delete();
     if (won) {
         c_unit_move_to_bottom_of_stack(attacker);
         if (nation >= EUROPEAN_NATION_COUNT && colony >= 0 && (colony_people(selected_colony()) > 1 || !gun_defender)) {
@@ -346,22 +344,22 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 sound_effect(attacker_ship || attacker_type == ARTILLERY ? 0x43 : settlement >= 0 ? 0x49 : 0x40);
             if (type_byte(attacker_type, UNIT_TYPE_ATTACK) && !is_ship_type((uint8_t)attacker_type) &&
                 !is_ship_type((uint8_t)defender_type))
-                CALLF(unit_lose_battle, U16(defender), U16(attacker), show, U16(x), U16(y));
+                c_unit_lose_battle(defender, attacker, show, x, y);
             else
-                CALLF(unit_stack_lose_battle, U16(defender), U16(attacker), show, U16(x), U16(y));
+                c_unit_stack_lose_battle(defender, attacker, show, x, y);
         } else if (colony >= 0) {
             int european = nation < EUROPEAN_NATION_COUNT;
             if (colony_people(selected_colony()) > 1 || european) {
                 /* a colonist killed by the natives; the Europeans take the colony */
                 if (!european)
-                    CALLF(selected_colony_remove_colonist, U16(colonist));
+                    c_selected_colony_remove_colonist(colonist);
                 if (show)
                     sound_effect(captured ? 0x4b : 0x4a);
             } else {
                 /* the natives burn a colony of one */
                 int16_t units = stack_at(x, y);
                 if (units >= 0)
-                    CALLF(unit_stack_lose_battle, U16(units), U16(attacker), show, U16(x), U16(y));
+                    c_unit_stack_lose_battle(units, attacker, show, x, y);
                 if (show)
                     sound_effect(0x4a);
                 if (nation >= EUROPEAN_NATION_COUNT) {
@@ -421,7 +419,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     else {
         if (!won) {
             c_unit_try_promote(defender, defence, attack);
-            CALLF(unit_stack_lose_battle, U16(attacker), U16(defender), show, U16(from_x), U16(from_y));
+            c_unit_stack_lose_battle(attacker, defender, show, from_x, from_y);
         } else
             c_unit_stack_delete(attacker);
         if (stack_at(ASIDE_LIFTED, ASIDE_LIFTED) >= 0)
@@ -439,21 +437,21 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         if (!won)
             draw_area(x, y, 1, 1, 1);
         if (destroyed)
-            CALLF(map_view_redraw, 0);
+            c_map_view_redraw(0);
         draw_area(rx, ry, rw, rh, 0);
         show_screen();
     }
     attacker = (int16_t)RW(SS, attacker_argument);
     set_table_string(0, people_name(nation));
     set_table_string(1, adjective(defender_nation));
-    int16_t nearest = (int16_t)CALLF(colony_find_nearest, U16(x), U16(y), 0xffff, 0xffff);
+    int16_t nearest = (int16_t)c_colony_find_nearest(x, y, 0xffff, 0xffff);
     if (nearest >= 0) {
         if (!destroyed)
             set_message_string(3, (uint16_t)(selected_colony() + COLONY_NAME));
     } else
         set_table_string(3, data_word(COMBAT_LABEL_WILDERNESS));
     if (nation < EUROPEAN_NATION_COUNT && is_human_european(defender_nation) && !destroyed && !captured) {
-        set_table_string(2, gun_defender ? CALLF(job_name, U16(specialty)) : unit_type_name((uint8_t)defender_type));
+        set_table_string(2, gun_defender ? c_job_name(specialty) : unit_type_name((uint8_t)defender_type));
         if (won) {
             set_table_string(4, data_word(COMBAT_LABEL_DEFEAT));
             show_advisor(COMBAT_EUROPEWIN_SECTION, ADVISOR_MILITARY);
@@ -484,14 +482,14 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             c_unit_lift_from_map(attacker);
             c_unit_move_to_bottom_of_stack(attacker);
             int16_t units = stack_at(x, y);
-            CALLF(unit_stack_lose_battle, U16(units), U16(attacker), show, U16(x), U16(y));
+            c_unit_stack_lose_battle(units, attacker, show, x, y);
             attacker = lifted_unit();
             WW(SS, attacker_argument, U16(attacker));
             if (show) {
                 if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
                     c_music_change_mood(3);
                 uint16_t animation = (uint8_t)unit_nation_of(attacker) != data_byte(VIEWING_NATION) ? 0xe0 : 0xc0;
-                CALLF(unit_animate_move, U16(attacker), animation, 0xffff, U16(from_x), U16(from_y), U16(x), U16(y));
+                c_unit_animate_move(attacker, animation, 0xffff, from_x, from_y, x, y);
             }
             c_unit_stack_move_to(attacker, x, y);
             c_map_set_occupant_nation(x, y, nation);
@@ -574,18 +572,18 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             else
                 show_advisor(COMBAT_CAPTURED2_SECTION, ADVISOR_FOREIGN);
             if (is_human_european(nation))
-                CALLF(colony_screen_run, U16(colony));
+                c_colony_screen_run(colony);
         }
     }
     if (nation >= EUROPEAN_NATION_COUNT && defender_nation < EUROPEAN_NATION_COUNT) {
         CALLF(tribe_select, U16(nation - EUROPEAN_NATION_COUNT));
         if (nearest >= 0 && data_word(NEAREST_DISTANCE) == 0 && !won)
-            CALLF(tribe_raid_colony, U16(nation), U16(nearest), U16(home), U16(forced), U16(attacker_type));
+            c_tribe_raid_colony(nation, nearest, home, forced, attacker_type);
         else {
             int16_t change = 0;
             set_data_word(village_alarm_field(home, defender_nation), 0);
             if (gun_defender) {
-                set_table_string(2, CALLF(job_name, U16(specialty)));
+                set_table_string(2, c_job_name(specialty));
                 if (destroyed) {
                     if (is_human_european(defender_nation)) {
                         sound_effect(0x53);
@@ -745,7 +743,7 @@ bad_defence:
         int16_t units = stack_at(x, y);
         if (units >= 0)
             c_unit_stack_delete(units);
-        int16_t found = (int16_t)CALLF(colony_at, U16(x), U16(y));
+        int16_t found = (int16_t)c_colony_at(x, y);
         if (found >= 0)
             CALLF(colony_delete, U16(found));
         found = (int16_t)c_village_at(x, y);
@@ -755,7 +753,7 @@ bad_defence:
         c_map_set_flags(x, y, 2, 0);
         last_result = AX;   /* (AX as the call left it) */
         if (show) {
-            CALLF(map_view_redraw, 0);
+            c_map_view_redraw(0);
             show_screen();
         }
     }

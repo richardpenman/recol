@@ -319,8 +319,11 @@ void lift_no_original(const char *name);
 #define NATIVE_NEAR_UNCHECKED_REGISTERS(...)
 #define NATIVE_NEAR_UNCHECKED_POPPING(...)
 /* A far function checked only on the calls where `when` (int when(void), in its file) says so
- * (LIFTED_FAR_CHECKED_WHEN): NATIVE_FAR_CHECKED_WHEN(clock_ticks_checked). */
-#define NATIVE_FAR_CHECKED_WHEN(when)
+ * (LIFTED_FAR_CHECKED_WHEN): NATIVE_FAR_CHECKED_WHEN(clock_ticks_checked); the registers of its
+ * first arguments after it (NATIVE_FAR_CHECKED_WHEN(path_local_search_checked, AX, DX, BX)), and
+ * _POPPING for one that removes its stack arguments itself. */
+#define NATIVE_FAR_CHECKED_WHEN(...)
+#define NATIVE_FAR_CHECKED_WHEN_POPPING(...)
 /* A FarPointer result left in ES:DI, not in DX:AX (after the kind: NATIVE_FAR_REGISTERS(CX, DX)
  * NATIVE_RESULT(ES, DI) FarPointer ...). */
 #define NATIVE_RESULT(segment, offset)

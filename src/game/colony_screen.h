@@ -60,6 +60,6 @@ static inline uint16_t shown_selected_colonist(void)
     return data_word(COLONY_SCREEN_SELECTED_COLONIST);
 }
 
-static inline int has_building(int16_t building) { return call_far_function(current_colony_has_building, 1, (uint16_t)building) != 0; }
+static inline int has_building(int16_t building) { return c_current_colony_has_building(building) != 0; }
 
 #endif

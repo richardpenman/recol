@@ -23,7 +23,7 @@ static int16_t learn(int16_t unit, int16_t nation, int16_t tribe_nation, int16_t
         if (data_word(SELECTED_TRIBE) == 1)
             c_music_set_next_mood(6);
     }
-    CALLF0(selected_village_compute_trade_values);
+    c_selected_village_compute_trade_values();
     c_random_reseed(data_word(RANDOM_RESEED_VALUE));
     uint32_t seed = ((uint32_t)selected_village_byte(VILLAGE_Y) << 8) + selected_village_byte(VILLAGE_X) +
                     (uint32_t)data_long(WORLD_RANDOM_SEED);
@@ -162,7 +162,7 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
         goto angry;
     if (is_human_european(nation)) {
         int16_t skill = (int16_t)CALLF(unit_learn_from_village, U16(unit), U16(nation), U16(tribe_nation), 1);
-        CALLF(unit_trade_with_village, U16(unit), data_word(SELECTED_VILLAGE), U16(-1), U16(tribe_nation));
+        c_unit_trade_with_village(unit, data_word(SELECTED_VILLAGE), -1, tribe_nation);
         uint16_t keys = local_address(0x12);
         for (int i = 0; i < 16; i++)
             WB(SS, (uint16_t)(keys + i), (uint8_t)i);
@@ -187,7 +187,7 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
             set_unit_byte(unit, UNIT_SPECIALTY, SEASONED_SCOUT);
             if (is_human_european(nation)) {
                 show_with_leader(CHIEF_GUIDES_SECTION);
-                CALLF(map_view_redraw, 1);
+                c_map_view_redraw(1);
                 show_with_advisor(WELL_SEASONED_SECTION, 3);
             }
             return 0;
@@ -200,8 +200,8 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
         }
         c_unit_reveal_map_around(unit, 6);
         if (is_human_european(nation)) {
-            CALLF(map_view_redraw, 0);
-            CALLF0(map_view_dissolve);
+            c_map_view_redraw(0);
+            c_map_view_dissolve();
             uint32_t until = c_clock_ticks() + 60;
             for (;;) {
                 uint32_t now = c_clock_ticks();
@@ -301,8 +301,7 @@ static void unit_establish_mission_body(void)
     char name[10] = "MISSION0";
     name[7] = (char)(name[7] + (uint8_t)quarter);
     uint16_t section = frame_string(0x28, name);
-    int16_t colony = (int16_t)CALLF(colony_find_nearest, selected_village_byte(VILLAGE_X), selected_village_byte(VILLAGE_Y),
-                                    U16(nation), U16(-1));
+    int16_t colony = (int16_t)c_colony_find_nearest(selected_village_byte(VILLAGE_X), selected_village_byte(VILLAGE_Y), nation, -1);
     set_table_string(0, data_word((uint16_t)(MISSION_NATION_NAMES + nation * 2)));
     if (colony >= 0)
         c_message_set_string(1, far_pointer(DS, U16(COLONIES + colony * COLONY_SIZE + COLONY_NAME)));
@@ -439,7 +438,7 @@ static void unit_trade_with_hostile_village_body(void)
         return;
     }
     show_with_leader(GRUDGE_WAGONS_SECTION);
-    CALLF(unit_trade_with_village, U16(unit), frame_arg(1), U16(nation), U16(tribe_nation));
+    c_unit_trade_with_village(unit, frame_arg(1), nation, tribe_nation);
     result_word_keeping_void((uint16_t)(0));
 }
 
@@ -472,7 +471,7 @@ static void unit_demand_tribute_body(void)
     int16_t anger = is_human_european(nation) ? (int16_t)(data_byte(DIFFICULTY) + 1) : 1;
     int16_t roll = random_number(0, strength);
     int yields = random_number(0, defence) < roll;
-    int16_t colony = (int16_t)CALLF(colony_find_nearest, U16(x), U16(y), U16(nation), U16(region));
+    int16_t colony = (int16_t)c_colony_find_nearest(x, y, nation, region);
     if (colony < 0)
         yields = 0;
     if (!((yields || strength > defence) && alarm < 75)) {
@@ -497,14 +496,14 @@ static void unit_demand_tribute_body(void)
     } else {
         anger = (int16_t)(anger << 1);
         set_selected_village_byte(VILLAGE_FLAGS, (uint8_t)(selected_village_byte(VILLAGE_FLAGS) | VILLAGE_FLAGS_ROBBED));
-        CALLF0(selected_village_compute_trade_values);
+        c_selected_village_compute_trade_values();
         uint16_t keys = local_address(0x16);
         for (int i = 0; i < 16; i++)
             WB(SS, (uint16_t)(keys + i), (uint8_t)i);
         c_sort_keys_with_bytes(16, far_pointer(DS, VILLAGE_CARGO_SCORES), far_pointer(SS, keys));
         int16_t cargo = RB(SS, (uint16_t)(keys + 15));
-        CALLF(colony_select, U16(colony));
-        int16_t room = (int16_t)CALLF0(selected_colony_storage_capacity);
+        c_colony_select(colony);
+        int16_t room = (int16_t)c_selected_colony_storage_capacity();
         uint16_t stored = (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_GOODS + cargo * 2);
         int16_t amount = (int16_t)(room - (int16_t)data_word(stored));
         int16_t most = (int16_t)((int16_t)data_word((uint16_t)(VILLAGE_CARGO_SCORES + MUSKETS * 2)) * 3 + 10);
@@ -725,7 +724,7 @@ static void unit_enter_village_body(void)
             choice = 1;
             break;
         default:
-            if ((int16_t)CALLF(unit_job, U16(unit)) < 0)
+            if ((int16_t)c_unit_job(unit) < 0)
                 goto end;
             if (specialty_of(unit) != NO_SPECIALTY && specialty_of(unit) != INDENTURED_SERVANT)
                 goto end;
@@ -778,8 +777,8 @@ static void unit_enter_village_body(void)
                 }
                 add_label_line(menu, 6, 7);
             } else {
-                if ((int16_t)CALLF(unit_job, U16(unit)) >= 0 && attack < 2 && type != SCOUT &&
-                    (int16_t)CALLF(unit_job, U16(unit)) != INDIAN_CONVERT)
+                if ((int16_t)c_unit_job(unit) >= 0 && attack < 2 && type != SCOUT &&
+                    (int16_t)c_unit_job(unit) != INDIAN_CONVERT)
                     add_label_line(menu, 4, 5);
                 if (attack != 0 && !is_ship_type(type))
                     add_label_line(menu, 7, 8);
@@ -793,7 +792,7 @@ static void unit_enter_village_body(void)
     }
     switch (choice) {
     case 1:
-        CALLF(unit_trade_with_village, U16(unit), U16(village), U16(nation), U16(tribe_nation));
+        c_unit_trade_with_village(unit, village, nation, tribe_nation);
         break;
     case 2:
         if (CALLF(unit_trade_with_hostile_village, U16(unit), U16(village), U16(nation), U16(tribe_nation)))
@@ -827,7 +826,7 @@ static void unit_enter_village_body(void)
         break;
     }
 end:
-    CALLF(map_view_redraw, 1);
+    c_map_view_redraw(1);
     if ((int16_t)data_word(UNIT_COUNT) != units) {
         result_word_keeping_void((uint16_t)(2));
         return;

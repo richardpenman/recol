@@ -157,7 +157,7 @@ static void hand_over_to_next_player(int16_t nation)
     c_message_set_table_string(0, c_nation_original_adjective(nation));
     c_message_show_with_advisor(MULTINEXT_SECTION, 2);
     show_nation(nation);
-    set_local_word(COLONY, CALLF(colony_find_nearest, U16(map_width() >> 1), U16(map_height() >> 1), U16(nation), 0xffff));
+    set_local_word(COLONY, c_colony_find_nearest(map_width() >> 1, map_height() >> 1, nation, 0xffff));
     if (local_int(COLONY) >= 0) {
         uint16_t record = data_word(SELECTED_COLONY_RECORD);
         set_data_word(CURSOR_X, data_byte(record));
@@ -224,9 +224,9 @@ static void demonstration_show(void)
     } else if (turn % 3 == 1) {
         int16_t y = (int16_t)c_random_between(2, map_height() - 2);
         int16_t x = (int16_t)c_random_between(2, map_width() - 2);
-        set_local_word(COLONY, CALLF(colony_find_nearest, U16(x), U16(y), data_word(PLAYER_NATION), 0xffff));
+        set_local_word(COLONY, c_colony_find_nearest(x, y, data_word(PLAYER_NATION), 0xffff));
         if (local_int(COLONY) >= 0)
-            CALLF(colony_screen_run, local_word(COLONY));
+            c_colony_screen_run(local_word(COLONY));
     } else {
         CALLF(europe_screen_run, data_word(PLAYER_NATION), 0xffff);
     }
@@ -242,13 +242,13 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     set_local_word(PANEL_DRAWN, 0);
     c_menu_bar_create();
     c_turn_indicator_fill(4);
-    CALLF0(minimap_centre_on_view);
+    c_minimap_centre_on_view();
     c_turn_indicator_fill(5);
     c_screen_redraw_all();
     if (data_byte(GAME_LOADED)) {
         /* (the computer players' idea of the prices, from each nation's market) */
         for (set_local_word(NATION, 0); local_int(NATION) < 4; set_local_word(NATION, local_int(NATION) + 1)) {
-            CALLF(european_nation_select, local_word(NATION));
+            c_european_nation_select(local_word(NATION));
             for (set_local_word(CARGO, 0); local_int(CARGO) < 16; set_local_word(CARGO, local_int(CARGO) + 1)) {
                 int16_t value = (int16_t)(int8_t)data_byte((uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) +
                                                                       EUROPEAN_NATION_PRICES + local_int(CARGO))) - 1;
@@ -262,7 +262,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     if (data_word(INDEPENDENCE_WON_PENDING)) {
         c_keyboard_flush();
         c_music_change_mood(3);
-        CALLF0(game_end_show_score);
+        c_game_end_show_score();
         c_screen_redraw_all();
         set_data_word(DEMONSTRATION_RUNNING, 0);
         set_data_word(REVEAL_MAP, 1);
@@ -282,7 +282,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
             set_local_word(PANEL_DRAWN, 1);
         }
         if (!data_byte(GAME_LOADED)) {
-            CALLF0(european_nations_rank);
+            c_european_nations_rank();
             for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++)
                 set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_MOVES_USED), 0);
             show_nation((int16_t)data_word(PLAYER_NATION));

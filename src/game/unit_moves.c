@@ -6,19 +6,17 @@
 
 /* The colony gun's unit type (COLONY_GUN) set up for a shot: no name, the icon, the strength
  * (combat and attack), no moves nor holds, no guns, cost 1. */
-LIFTED_FAR(colony_gun_type_set) /* void (int icon, int strength) */
+NATIVE_FAR void colony_gun_type_set_native(uint16_t icon, uint16_t strength)
 {
     uint16_t type = (uint16_t)(UNIT_TYPES + COLONY_GUN * UNIT_TYPE_SIZE);
     set_data_word((uint16_t)(type + UNIT_TYPE_NAME), 0);
-    set_data_byte((uint16_t)(type + UNIT_TYPE_ICON), (uint8_t)arg_far(0));
-    set_data_byte((uint16_t)(type + UNIT_TYPE_COMBAT), (uint8_t)arg_far(1));
-    set_data_byte((uint16_t)(type + UNIT_TYPE_ATTACK), (uint8_t)arg_far(1));
+    set_data_byte((uint16_t)(type + UNIT_TYPE_ICON), (uint8_t)icon);
+    set_data_byte((uint16_t)(type + UNIT_TYPE_COMBAT), (uint8_t)strength);
+    set_data_byte((uint16_t)(type + UNIT_TYPE_ATTACK), (uint8_t)strength);
     set_data_byte((uint16_t)(type + UNIT_TYPE_CARGO), 0);
     set_data_byte((uint16_t)(type + UNIT_TYPE_MOVES), 0);
     set_data_byte((uint16_t)(type + UNIT_TYPE_GUNS), 0);
     set_data_byte((uint16_t)(type + UNIT_TYPE_COST), 1);
-    AX = 0;
-    result_none();
 }
 
 /* A new unit at the end of the table for the nation (unit_set_nation), not counted by the
@@ -38,32 +36,28 @@ static void put_on_tile(int16_t unit, uint16_t x, uint16_t y)
 }
 
 /* A colony's guns as a unit of the nation at x, y (its type COLONY_GUN set up with the icon and
- * the strength), for the moment of a shot: its index. */
-static void colony_gun_unit_create_body(void)
+ * the strength), for the moment of a shot: its index. (In the original's frame: append_unit keeps
+ * the unit in its local word.) */
+NATIVE_FAR int16_t colony_gun_unit_create_native(uint16_t icon, uint16_t x, uint16_t y, uint16_t nation, uint16_t strength)
 {
-    uint16_t icon = frame_arg(0), x = frame_arg(1), y = frame_arg(2), nation = frame_arg(3), strength = frame_arg(4);
-    CALLF(colony_gun_type_set, icon, strength);
+    frame_enter_saving(2, 0);
+    c_colony_gun_type_set(icon, strength);
     int16_t unit = append_unit(nation);
     set_unit_byte(unit, UNIT_TYPE, COLONY_GUN);
     set_unit_byte(unit, UNIT_HOME_VILLAGE, 0xff);
     set_unit_byte(unit, UNIT_UNKNOWN_07, 0x2d);
     set_unit_byte(unit, UNIT_CARGO_COUNT, 0);
     put_on_tile(unit, x, y);
-    result_word_keeping_void(U16(unit));
-}
-
-LIFTED_FAR(colony_gun_unit_create) /* int (int icon, int x, int y, int nation, int strength) */
-{
-    frame_enter_saving(2, 0);
-    colony_gun_unit_create_body();
     frame_leave();
+    return unit;
 }
 
 /* A unit off the map (x = y = 255) to be drawn in a menu: a caravel if `ship`, else a colonist,
- * of the nation, put on the tile x, y: its index. */
-static void display_unit_create_body(void)
+ * of the nation, put on the tile x, y: its index. (In the original's frame, as
+ * colony_gun_unit_create.) */
+NATIVE_FAR int16_t display_unit_create_native(uint16_t ship, uint16_t x, uint16_t y, uint16_t nation)
 {
-    uint16_t ship = frame_arg(0), x = frame_arg(1), y = frame_arg(2), nation = frame_arg(3);
+    frame_enter_saving(2, 0);
     int16_t unit = append_unit(nation);
     set_unit_byte(unit, UNIT_X, 0xff);
     set_unit_byte(unit, UNIT_Y, 0xff);
@@ -71,23 +65,16 @@ static void display_unit_create_body(void)
     set_unit_byte(unit, UNIT_HOME_VILLAGE, 0xff);
     set_unit_byte(unit, UNIT_CARGO_COUNT, 0);
     put_on_tile(unit, x, y);
-    result_word_keeping_void(U16(unit));
-}
-
-LIFTED_FAR(display_unit_create) /* int (int ship, int x, int y, int nation) */
-{
-    frame_enter_saving(2, 0);
-    display_unit_create_body();
     frame_leave();
+    return unit;
 }
 
 /* The last unit removed if it is a colony's guns. */
-LIFTED_FAR(colony_gun_unit_delete) /* void (void) */
+NATIVE_FAR void colony_gun_unit_delete_native(void)
 {
     int16_t last = (int16_t)(data_word(UNIT_COUNT) - 1);
     if (unit_type_of(last) == COLONY_GUN)
         c_unit_delete(last);
-    result_none();
 }
 
 /* ---- room on ships ---- */
@@ -96,11 +83,8 @@ LIFTED_FAR(colony_gun_unit_delete) /* void (void) */
  * unit moved to the bottom of the stack first) once its land units have boarded them (each on the
  * first ship with room enough): 0 if one of them finds none or there is no ship; otherwise the
  * room of the first ship (the last one with `last`) that has `size` holds free, or 0. */
-static void unit_stack_find_ship_room_body(void)
+static uint16_t unit_stack_find_ship_room_body(int16_t unit, uint8_t size, uint16_t last)
 {
-    int16_t unit = (int16_t)frame_arg(0);
-    uint8_t size = (uint8_t)frame_arg(1);
-    uint16_t last = frame_arg(2);
     uint8_t room[512];
     int16_t ships = 0;
     uint16_t found = 0;
@@ -121,10 +105,8 @@ static void unit_stack_find_ship_room_body(void)
                 room[i] = (uint8_t)(room[i] - needs);
                 boarded = 1;
             }
-        if (!boarded) {
-            result_word_keeping_void(0);
-            return;
-        }
+        if (!boarded)
+            return 0;
     }
     if (ships) {
         if (last) {
@@ -136,14 +118,16 @@ static void unit_stack_find_ship_room_body(void)
                     found = room[i];
         }
     }
-    result_word_keeping_void(found);
+    return found;
 }
 
-LIFTED_FAR(unit_stack_find_ship_room) /* int (int unit, int size, int last) */
+/* (In the original's frame.) */
+NATIVE_FAR uint16_t unit_stack_find_ship_room_native(int16_t unit, uint16_t size, uint16_t last)
 {
     frame_enter_saving(0x4e, 1);
-    unit_stack_find_ship_room_body();
+    uint16_t found = unit_stack_find_ship_room_body(unit, (uint8_t)size, last);
     frame_leave();
+    return found;
 }
 
 /* ---- whether a unit may move ---- */
@@ -166,21 +150,18 @@ enum {
  * own one, a foreign one or a village's tile: not a free land tile: there its passengers would
  * land), the ocean (another nation's ships let only a privateer, a frigate or a man-of-war by),
  * not the high seas eastwards unless going somewhere. */
-static void unit_check_move_body(void)
+static int16_t unit_check_move_body(void)
 {
     enum { UNIT = 0x22, X = 0x20, Y = 0x1e };
     int16_t unit = (int16_t)local_word(UNIT), x = (int16_t)local_word(X), y = (int16_t)local_word(Y);
     int16_t result = 0;
     set_data_word(MOVE_REFUSAL, 0);
-    if (y < 1 || (int16_t)data_word(MAP_HEIGHT) - 1 <= y) {
-        result_word_keeping_void(0);
-        return;
-    }
+    if (y < 1 || (int16_t)data_word(MAP_HEIGHT) - 1 <= y)
+        return 0;
     if ((int16_t)data_word(MAP_WIDTH) - 1 <= x || x < 1) {
         if (unit_is_ship(unit))
             set_data_word(MOVE_REFUSAL, REFUSAL_OFF_THE_MAP);
-        result_word_keeping_void(0);
-        return;
+        return 0;
     }
     int16_t ux = unit_byte(unit, UNIT_X), uy = unit_byte(unit, UNIT_Y);
     int16_t settlement = (int16_t)c_map_settlement_nation(x, y);
@@ -194,7 +175,7 @@ static void unit_check_move_body(void)
     if (is_water_type(to) && !ship) {
         int16_t stack = stack_at(x, y);
         if (stack < 0 || unit_nation_of(stack) != nation ||
-            !CALLF(unit_stack_find_ship_room, U16(stack), unit_type_byte_of_unit(unit, UNIT_TYPE_TRANSPORT_SIZE), 0))
+            !c_unit_stack_find_ship_room(stack, unit_type_byte_of_unit(unit, UNIT_TYPE_TRANSPORT_SIZE), 0))
             goto done;
     }
     if (!is_water_type(to)) {
@@ -249,36 +230,34 @@ static void unit_check_move_body(void)
     result = 1;
 done:
     c_unit_stack_move_to(unit, ux, uy);
-    result_word_keeping_void(U16(result));
+    return result;
 }
 
-LIFTED_FAR(unit_check_move) /* int (int unit in AX, int x in DX, int y in BX) */
+/* (The arguments pushed in the original's frame, where the body reads them.) */
+NATIVE_FAR_REGISTERS(AX, DX, BX) int16_t unit_check_move_native(int16_t unit, int16_t x, int16_t y)
 {
     frame_enter_saving(0x1c, 0);
-    PUSH(BX);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
+    PUSH((uint16_t)unit);
     PUSH(SI);
-    unit_check_move_body();
+    int16_t result = unit_check_move_body();
     frame_leave();
+    return result;
 }
 
 /* ---- the player's moves ---- */
 
 /* The unit steps in the direction (DIRECTION_DX, DIRECTION_DY): unit_try_move_to the tile. */
-static void unit_try_move_in_direction_body(void)
-{
-    int16_t unit = (int16_t)frame_arg(0), direction = (int16_t)frame_arg(1);
-    int16_t y = (int16_t)(direction_dy(direction) + unit_byte(unit, UNIT_Y));
-    int16_t x = (int16_t)(direction_dx(direction) + unit_byte(unit, UNIT_X));
-    result_word_keeping_void(CALLF(unit_try_move_to, U16(unit), U16(x), U16(y)));
-}
-
-LIFTED_FAR_UNCHECKED(unit_try_move_in_direction) /* int (int unit, int direction) */
+/* (In the original's frame.) */
+NATIVE_FAR_UNCHECKED uint16_t unit_try_move_in_direction_native(int16_t unit, int16_t direction)
 {
     frame_enter_saving(0, 1);
-    unit_try_move_in_direction_body();
+    int16_t y = (int16_t)(direction_dy(direction) + unit_byte(unit, UNIT_Y));
+    int16_t x = (int16_t)(direction_dx(direction) + unit_byte(unit, UNIT_X));
+    uint16_t result = CALLF(unit_try_move_to, U16(unit), U16(x), U16(y));
     frame_leave();
+    return result;
 }
 
 /* GAME.TXT sections of the refusals. */
@@ -298,28 +277,21 @@ enum {
  * asked whether a unit aboard should land (it then goes, the others aboard waiting for orders) or
  * whether the ship should sail to Europe. The first move next to land asks the country's name.
  * Returns 1 when the unit did not move. */
-static void selected_unit_move_by_body(void)
+static uint16_t selected_unit_move_by_body(int16_t dx, int16_t dy)
 {
-    int16_t dx = (int16_t)frame_arg(0), dy = (int16_t)frame_arg(1);
     int16_t unit = (int16_t)data_word(HEADER_UNIT_INDEX);
     int16_t x = (int16_t)(unit_byte(unit, UNIT_X) + dx), y = (int16_t)(unit_byte(unit, UNIT_Y) + dy);
-    AX = U16(unit);
-    DX = U16(x);
-    BX = U16(y);
-    if (!CALLF0(unit_check_move)) {
+    if (!c_unit_check_move(unit, x, y)) {
         int16_t refusal = (int16_t)data_word(MOVE_REFUSAL), answer;
         switch (refusal) {
         case 1:
             c_message_show(MOVE_NO_DOCKS_SECTION, GAME_TEXT_FILE, 0);
-            result_word_keeping_void(1);
-            return;
+            return 1;
         case REFUSAL_DISEMBARK:
         case REFUSAL_DISEMBARK_ROUGH:
             answer = (int16_t)show_with_advisor(refusal == REFUSAL_DISEMBARK ? MOVE_LANDFALL_SECTION : MOVE_LANDFALL_2_SECTION, 3);
-            if (answer != 2) {
-                result_word_keeping_void(1);
-                return;
-            }
+            if (answer != 2)
+                return 1;
             c_unit_select(data_word(MOVE_DISEMBARKER));
             for (int16_t other = first_unit_on_tile((int16_t)data_word(HEADER_UNIT_INDEX)); other >= 0; other = next_unit_on_tile(other))
                 if (unit_type_byte_of_unit(other, UNIT_TYPE_TRANSPORT_SIZE) < 99)
@@ -335,33 +307,25 @@ static void selected_unit_move_by_body(void)
             if (answer == 1) {
                 c_unit_sail_to_europe();
                 c_status_show_unit_sailing(data_word(HEADER_UNIT_INDEX));
-                result_word_keeping_void(1);
-                return;
+                return 1;
             }
-            if (refusal == REFUSAL_OFF_THE_MAP) {
-                result_word_keeping_void(1);
-                return;
-            }
+            if (refusal == REFUSAL_OFF_THE_MAP)
+                return 1;
             break;
         case 6:
-            CALLF(map_view_draw_area, U16(x - 2), U16(y - 2), 5, 5, 1);
-            result_word_keeping_void(1);
-            return;
+            c_map_view_draw_area(x - 2, y - 2, 5, 5, 1);
+            return 1;
         case REFUSAL_FOREIGN_SHIPS:
             show_with_advisor(MOVE_SHIP_COMBAT_SECTION, 0);
-            result_word_keeping_void(1);
-            return;
+            return 1;
         case REFUSAL_INLAND_WATER:
             show_with_advisor(MOVE_SHIP_LAKE_SECTION, 0);
-            result_word_keeping_void(1);
-            return;
+            return 1;
         case REFUSAL_FOREIGN_LAND:
             show_with_advisor(MOVE_LAND_FIRST_SECTION, 0);
-            result_word_keeping_void(1);
-            return;
+            return 1;
         default:
-            result_word_keeping_void(1);
-            return;
+            return 1;
         }
     }
     CALLF(unit_try_move_to, data_word(HEADER_UNIT_INDEX), U16(x), U16(y));
@@ -375,15 +339,17 @@ static void selected_unit_move_by_body(void)
                     flags = (uint16_t)(PLAYERS + data_word(PLAYING_NATION) * PLAYER_SIZE + PLAYER_FLAGS);
                     set_data_byte(flags, (uint8_t)(data_byte(flags) | PLAYER_FLAG_LANDFALL));
                     found = 1;
-                    CALLF0(landfall_ask_country_name);
+                    c_landfall_ask_country_name();
                 }
     }
-    result_word_keeping_void(0);
+    return 0;
 }
 
-LIFTED_FAR_UNCHECKED(selected_unit_move_by) /* int (int dx, int dy) */
+/* (In the original's frame.) */
+NATIVE_FAR_UNCHECKED uint16_t selected_unit_move_by_native(int16_t dx, int16_t dy)
 {
     frame_enter_saving(0x10, 0);
-    selected_unit_move_by_body();
+    uint16_t result = selected_unit_move_by_body(dx, dy);
     frame_leave();
+    return result;
 }

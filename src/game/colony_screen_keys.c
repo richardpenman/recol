@@ -18,7 +18,7 @@ enum {
 
 static uint16_t selected_ship_unit(void)
 {
-    return call_far_function(selected_colony_nth_carrier, 1, data_word(COLONY_SCREEN_SELECTED_SHIP));
+    return c_selected_colony_nth_carrier(data_word(COLONY_SCREEN_SELECTED_SHIP));
 }
 
 static void set_info_mode(uint8_t mode)
@@ -43,8 +43,7 @@ static void show_pedia(void)
         break;
     }
     case FOCUS_POPULATION: {
-        int16_t specialty = (int16_t)call_far_function(selected_colony_colonist_specialty, 1,
-                                                       data_word(COLONY_SCREEN_SELECTED_COLONIST));
+        int16_t specialty = (int16_t)c_selected_colony_colonist_specialty(data_word(COLONY_SCREEN_SELECTED_COLONIST));
         c_pedia_show_job((uint16_t)(specialty == NO_SPECIALTY ? FREE_COLONIST : specialty));
         break;
     }
@@ -64,7 +63,7 @@ static void show_pedia(void)
         c_pedia_show_cargo(data_byte(COLONY_SCREEN_SELECTED_GOODS));
         break;
     }
-    call_far_function(colony_screen_reload, 0);
+    c_colony_screen_reload();
 }
 
 /* F2 to F10: the advisers' reports (F10 the score), then the colony shown again. */
@@ -81,12 +80,12 @@ static void show_report(uint16_t key)
             call_far_function(reports[k - KEY_F2], 1, selected_colony_byte(COLONY_NATION));
     if (key == KEY_F10) {
         if (data_byte(CHEAT_MODE_FLAGS) & CHEAT_MODE)
-            call_far_function(game_end_show_score, 0);
+            c_game_end_show_score();
         else
-            call_far_function(report_score, 1, 1);
+            c_report_score(1);
     }
-    call_far_function(colony_select, 1, colony);
-    call_far_function(colony_screen_draw, 1, 1);
+    c_colony_select(colony);
+    c_colony_screen_draw(1);
 }
 
 /* The cheat mode's keys. */
@@ -97,15 +96,15 @@ static void cheat_key(uint16_t key)
     case 't': case 'T': {
         int16_t colonist = (int8_t)data_byte((uint16_t)(record + COLONY_POPULATION));
         set_data_byte((uint16_t)(record + COLONY_POPULATION), (uint8_t)(colonist + 1));
-        call_far_function(selected_colony_set_colonist_job, 2, (uint16_t)colonist, 0);
-        call_far_function(selected_colony_set_colonist_specialty, 2, (uint16_t)colonist, NO_SPECIALTY);
-        call_far_function(colony_screen_draw, 1, 1);
+        c_selected_colony_set_colonist_job(colonist, 0);
+        c_selected_colony_set_colonist_specialty(colonist, NO_SPECIALTY);
+        c_colony_screen_draw(1);
         break;
     }
     case 's': case 'S': {
-        uint16_t job = call_far_function(selected_colony_colonist_job, 1, data_word(COLONY_SCREEN_SELECTED_COLONIST));
-        call_far_function(selected_colony_set_colonist_specialty, 2, data_word(COLONY_SCREEN_SELECTED_COLONIST), job);
-        call_far_function(colony_screen_draw, 1, 1);
+        uint16_t job = c_selected_colony_colonist_job(data_word(COLONY_SCREEN_SELECTED_COLONIST));
+        c_selected_colony_set_colonist_specialty(data_word(COLONY_SCREEN_SELECTED_COLONIST), job);
+        c_colony_screen_draw(1);
         break;
     }
     case '$': {
@@ -114,7 +113,7 @@ static void cheat_key(uint16_t key)
         uint32_t value = (uint32_t)data_word(gold) + 1000 + ((uint32_t)data_word((uint16_t)(gold + 2)) << 16);
         set_data_word(gold, (uint16_t)value);
         set_data_word((uint16_t)(gold + 2), (uint16_t)(value >> 16));
-        call_far_function(colony_screen_redraw, 0);
+        c_colony_screen_redraw();
         break;
     }
     case '%': case '^': {
@@ -128,26 +127,26 @@ static void cheat_key(uint16_t key)
                 amount = 0;
         }
         set_data_word(goods, (uint16_t)amount);
-        call_far_function(colony_screen_redraw, 0);
+        c_colony_screen_redraw();
         break;
     }
     case '!':
         for (int16_t i = 0; i < 6; i++)
             set_data_byte((uint16_t)(selected_colony() + COLONY_BUILDINGS + i), 0xff);
-        call_far_function(selected_colony_set_building, 2, WAREHOUSE_EXPANSION, 0);
-        call_far_function(selected_colony_set_building, 2, CAPITOL_EXPANSION, 0);
-        call_far_function(selected_colony_set_building, 2, TOWN_HALL_3, 0);
-        call_far_function(selected_colony_set_building, 2, TOWN_HALL_2, 0);
-        call_far_function(selected_colony_set_building, 2, CAPITOL, 0);
+        c_selected_colony_set_building(WAREHOUSE_EXPANSION, 0);
+        c_selected_colony_set_building(CAPITOL_EXPANSION, 0);
+        c_selected_colony_set_building(TOWN_HALL_3, 0);
+        c_selected_colony_set_building(TOWN_HALL_2, 0);
+        c_selected_colony_set_building(CAPITOL, 0);
         record = selected_colony();
         set_data_byte((uint16_t)(record + COLONY_STORAGE_LEVEL), (uint8_t)(data_byte((uint16_t)(record + COLONY_STORAGE_LEVEL)) + 1));
         set_data_byte((uint16_t)(record + COLONY_UNKNOWN_96), (uint8_t)(data_byte((uint16_t)(record + COLONY_UNKNOWN_96)) + 1));
-        call_far_function(colony_screen_place_buildings, 0);
-        call_far_function(colony_screen_draw, 1, 1);
+        c_colony_screen_place_buildings();
+        c_colony_screen_draw(1);
         break;
     case ' ':
         call_far_function(colony_process_turn, 1, data_word(SELECTED_COLONY));
-        call_far_function(colony_screen_draw, 1, 1);
+        c_colony_screen_draw(1);
         break;
     }
 }
@@ -159,11 +158,11 @@ static void panel_key(uint16_t key)
     case FOCUS_POPULATION: {
         int16_t count = (int16_t)((int8_t)selected_colony_byte(COLONY_POPULATION) + data_word(SELECTED_COLONY_TILE_COLONISTS));
         if (key == KEY_ENTER) {
-            call_far_function(colony_screen_colonist_job_menu, 1, 0);
+            c_colony_screen_colonist_job_menu(0);
         } else if (key == KEY_LEFT || key == KEY_RIGHT) {
             int16_t colonist = (int16_t)(data_word(COLONY_SCREEN_SELECTED_COLONIST) + (key == KEY_LEFT ? -1 : 1));
             set_data_word(COLONY_SCREEN_SELECTED_COLONIST, wrap(colonist, count));
-            call_far_function(colony_screen_redraw_and_check_shortage, 0);
+            c_colony_screen_redraw_and_check_shortage();
         }
         break;
     }
@@ -178,7 +177,7 @@ static void panel_key(uint16_t key)
         case KEY_HOME: dx = dy = -1; break;
         case KEY_UP: dy = -1; break;
         case KEY_PAGE_UP: dx = 1; dy = -1; break;
-        case KEY_ENTER: call_far_function(colony_screen_put_colonist_on_tile, 0); break;
+        case KEY_ENTER: c_colony_screen_put_colonist_on_tile(); break;
         }
         if (dx || dy) {
             set_data_word(COLONY_SCREEN_LAND_CURSOR_X,
@@ -186,7 +185,7 @@ static void panel_key(uint16_t key)
             set_data_word(COLONY_SCREEN_LAND_CURSOR_Y,
                           (uint16_t)(wrap((int16_t)(dy + data_word(COLONY_SCREEN_LAND_CURSOR_Y) - 1), 3) + 1));
             set_data_word(COLONY_SCREEN_BLINK, 0);
-            call_far_function(colony_screen_blink, 0);
+            c_colony_screen_blink();
         }
         break;
     }
@@ -195,7 +194,7 @@ static void panel_key(uint16_t key)
             int16_t step = key == KEY_UP || key == KEY_LEFT ? -1 : 1;
             set_data_byte(COLONY_SCREEN_SELECTED_GOODS,
                           (uint8_t)wrap((int16_t)(data_byte(COLONY_SCREEN_SELECTED_GOODS) + step), CARGO_COUNT));
-            call_far_function(colony_screen_redraw, 0);
+            c_colony_screen_redraw();
         }
         break;
     case FOCUS_PORT: {
@@ -204,7 +203,7 @@ static void panel_key(uint16_t key)
         switch (key) {
         case 's': case 'S': case KEY_ENTER: case ' ':
             set_data_word(COLONY_SCREEN_SELECTED_SHIP, (uint16_t)cursor);
-            call_far_function(colony_screen_ship_options, 0);
+            c_colony_screen_ship_options();
             moved = 0;
             break;
         case KEY_UP:    /* the rows: 0-3, 4-7 (and 8 up) */
@@ -222,7 +221,7 @@ static void panel_key(uint16_t key)
             set_data_word(COLONY_SCREEN_SHIP_CURSOR, (uint16_t)cursor);
             set_data_word(COLONY_SCREEN_SELECTED_SHIP, (uint16_t)cursor);
         }
-        call_far_function(colony_screen_redraw, 0);
+        c_colony_screen_redraw();
         break;
     }
     case FOCUS_INFORMATION: {
@@ -231,7 +230,7 @@ static void panel_key(uint16_t key)
         int16_t unit = (int16_t)data_word(COLONY_SCREEN_SELECTED_UNIT);
         int moved = 1;
         switch (key) {
-        case KEY_ENTER: call_far_function(colony_screen_unit_options, 0); moved = 0; break;
+        case KEY_ENTER: c_colony_screen_unit_options(); moved = 0; break;
         case KEY_UP:    /* rows of 5 and of 17 */
             unit = (int16_t)(unit < 5 ? unit + 5 : unit < 0x16 ? unit + 0x11 : 4);
             break;
@@ -244,7 +243,7 @@ static void panel_key(uint16_t key)
         }
         if (moved)
             set_data_word(COLONY_SCREEN_SELECTED_UNIT, wrap(unit, (int16_t)data_word(SELECTED_COLONY_TILE_NON_CARRIERS)));
-        call_far_function(colony_screen_redraw, 0);
+        c_colony_screen_redraw();
         break;
     }
     }
@@ -269,13 +268,13 @@ LIFTED_FAR_UNCHECKED(colony_screen_handle_key) /* void (int key) */
         if (data_word(COLONY_SCREEN_FOCUS) == FOCUS_INFORMATION &&
             (data_byte(COLONY_SCREEN_INFO_MODE) != INFO_UNITS || data_word(SELECTED_COLONY_TILE_NON_CARRIERS) == 0))
             set_data_word(COLONY_SCREEN_FOCUS, (uint16_t)(data_word(COLONY_SCREEN_FOCUS) + 1));
-        call_far_function(colony_screen_redraw_and_check_shortage, 0);
+        c_colony_screen_redraw_and_check_shortage();
         break;
     }
     case 'l': case 'L':
         if (data_word(SELECTED_COLONY_CARRIER_COUNT)) {
             call_far_function(unit_load_colony_goods, 1, selected_ship_unit());
-            call_far_function(colony_screen_redraw, 0);
+            c_colony_screen_redraw();
         }
         break;
     case 'm': case 'M': {
@@ -283,50 +282,48 @@ LIFTED_FAR_UNCHECKED(colony_screen_handle_key) /* void (int key) */
         set_info_mode(mode);
         if (data_word(COLONY_SCREEN_FOCUS) == FOCUS_INFORMATION && mode != INFO_UNITS)
             set_data_word(COLONY_SCREEN_FOCUS, FOCUS_POPULATION);
-        call_far_function(colony_screen_redraw, 0);
+        c_colony_screen_redraw();
         break;
     }
     case '1': case '2': case '3':
         set_info_mode((uint8_t)(key - '1'));
         if (data_word(COLONY_SCREEN_FOCUS) == FOCUS_INFORMATION && entry_dl != 1)
             set_data_word(COLONY_SCREEN_FOCUS, FOCUS_POPULATION);
-        call_far_function(colony_screen_redraw, 0);
+        c_colony_screen_redraw();
         break;
     case 'n': case 'N':
         set_data_byte(COLONY_SCREEN_SHOW_NUMBERS, data_byte(COLONY_SCREEN_SHOW_NUMBERS) == 0);
-        call_far_function(colony_screen_redraw_and_check_shortage, 0);
+        c_colony_screen_redraw_and_check_shortage();
         break;
     case 'u': case 'U':
         if (data_word(SELECTED_COLONY_CARRIER_COUNT)) {
             call_far_function(unit_unload_all_cargo, 2, selected_ship_unit(), 0);
-            call_far_function(colony_screen_redraw, 0);
+            c_colony_screen_redraw();
         }
         break;
     case '-': case '_':
         if (data_word(SELECTED_COLONY_CARRIER_COUNT))
-            call_far_function(colony_unload_cargo, 3, selected_ship_unit(), data_byte(COLONY_SCREEN_SELECTED_GOODS),
-                              key == '_');
+            c_colony_unload_cargo(selected_ship_unit(), data_byte(COLONY_SCREEN_SELECTED_GOODS), key == '_');
         else
-            call_far_function(status_show_message_label, 3, 5, 0x78, 0);
+            c_status_show_message_label(5, U16(0x78));
         break;
     case '+': case '=':
         if (data_word(SELECTED_COLONY_CARRIER_COUNT))
-            call_far_function(colony_load_cargo, 4, selected_ship_unit(), data_byte(COLONY_SCREEN_SELECTED_GOODS), 1,
-                              key == '+');
+            U16(c_colony_load_cargo(selected_ship_unit(), data_byte(COLONY_SCREEN_SELECTED_GOODS), 1, key == '+'));
         else
-            call_far_function(status_show_message_label, 3, 5, 0x78, 0);
+            c_status_show_message_label(5, U16(0x78));
         break;
     case 'b': case 'c': case 'B': case 'C':
         if (data_byte(COLONY_SCREEN_INFO_MODE) != INFO_BUILDING) {
             set_data_byte(COLONY_SCREEN_INFO_MODE, INFO_BUILDING);
             if (data_word(COLONY_SCREEN_FOCUS) == FOCUS_INFORMATION)
                 set_data_word(COLONY_SCREEN_FOCUS, FOCUS_POPULATION);
-            call_far_function(colony_screen_redraw, 0);
+            c_colony_screen_redraw();
         }
         if (key == 'B' || key == 'b')
-            call_far_function(selected_colony_buy_production, 0);
+            c_selected_colony_buy_production();
         else
-            call_far_function(selected_colony_choose_production, 0);
+            c_selected_colony_choose_production();
         break;
     case KEY_F1:
         show_pedia();
@@ -342,7 +339,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_handle_key) /* void (int key) */
     if (data_byte(CHEAT_MODE_FLAGS) & CHEAT_MODE)
         cheat_key(key);
     if (redraw)
-        call_far_function(colony_screen_redraw, 0);
+        c_colony_screen_redraw();
     panel_key(key);
     return_nothing();
 }

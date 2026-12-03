@@ -721,11 +721,11 @@ void colony_draw_body(void) /* void (int colony in AX, int x in DX, int y in BX,
     uint16_t owner = data_byte((uint16_t)(record + COLONY_NATION));
     int16_t population = (int8_t)data_byte((uint16_t)(record + COLONY_POPULATION));
     uint16_t stockade = 0;
-    if (call_far_function(colony_has_building, 2, colony, STOCKADE))
+    if (c_colony_has_building(colony, STOCKADE))
         stockade = 1;
-    if (call_far_function(colony_has_building, 2, colony, FORT))
+    if (c_colony_has_building(colony, FORT))
         stockade++;
-    if (call_far_function(colony_has_building, 2, colony, FORTRESS))
+    if (c_colony_has_building(colony, FORTRESS))
         stockade++;
     uint16_t viewer = data_word(VIEWING_NATION);
     if (owner != viewer && !data_word(REVEAL_MAP)) {

@@ -994,10 +994,7 @@ static void draw_icons(FarPointer message, uint16_t texts, uint16_t clear, uint1
     for (FarPointer icon = first; !far_pointer_is_null(icon); icon = far_pointer_at(icon, ICON_NEXT)) {
         uint16_t y = (uint16_t)(far_word(icon, ICON_TOP) + top);
         if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_SMALL_ICONS) {
-            AX = far_word(icon, ICON_SPRITE);
-            DX = 0;
-            BX = left;
-            call_far_function_popping(unit_draw, 3, 0x64, 0x10, y);
+            c_unit_draw(far_word(icon, ICON_SPRITE), 0, left, 0x64, 0x10, y);
         } else {
             FarPointer sheet = far_pointer_at(icon, ICON_SHEET);
             c_sprite_draw(far_word(icon, ICON_SPRITE), left, SCREEN_SURFACE, y, sheet);

@@ -22,29 +22,27 @@ static void show_moved(int16_t cargo)
     c_status_hide(1);
     c_status_append_number(data_word(HOLD_AMOUNT));
     c_status_append_table_string(cargo_name(cargo));
-    call_far_function(status_append_message_label, 1, 2);
+    c_status_append_message_label(2);
 }
 
 /* Loads the colony's goods on the unit (`load`: otherwise only checks there are some), a hundred
  * at most or what fits (`ask`: as many as the player says). Returns 0 when done, 1 when not (the
  * reason on the status line). */
-LIFTED_FAR_UNCHECKED(colony_load_cargo) /* int (int unit, int cargo, int load, int ask) */
+NATIVE_FAR_UNCHECKED int16_t colony_load_cargo_native(int16_t unit, int16_t cargo, uint16_t load, uint16_t ask)
 {
-    int16_t unit = (int16_t)arg_far(0), cargo = (int16_t)arg_far(1);
-    uint16_t load = arg_far(2), ask = arg_far(3);
     uint16_t saved = SP;
     uint16_t room_pointer = stack_reserve(2);
     int16_t result = 1;
     int problem = 0;
     if ((int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo)) < 1) {
         c_status_hide(1);
-        call_far_function(status_append_message_label, 1, 6);
+        c_status_append_message_label(6);
         c_status_append_table_string(cargo_name(cargo));
-        call_far_function(status_append_message_label, 1, 7);
+        c_status_append_message_label(7);
         problem = 1;
     } else if (data_word(COLONY_SCREEN_OPEN) && data_word(SELECTED_COLONY_CARRIER_COUNT) == 0) {
         c_status_hide(1);
-        call_far_function(status_append_message_label, 1, 5);
+        c_status_append_message_label(5);
         c_status_append_table_string(cargo_name(cargo));
         c_status_remove_last_character();
         c_status_append(far_pointer(DS, EXCLAMATION_MARK));
@@ -57,7 +55,7 @@ LIFTED_FAR_UNCHECKED(colony_load_cargo) /* int (int unit, int cargo, int load, i
     } else if (load) {
         if (!c_unit_cargo_room(unit, cargo, room_pointer)) {
             c_status_hide(1);
-            call_far_function(status_append_message_label, 1, 4);
+            c_status_append_message_label(4);
             c_status_append_table_string(cargo_name(cargo));
             c_status_remove_last_character();
             c_status_append(far_pointer(DS, EXCLAMATION_MARK_2));
@@ -79,12 +77,12 @@ LIFTED_FAR_UNCHECKED(colony_load_cargo) /* int (int unit, int cargo, int load, i
                 if (typed < 0 || amount <= 0)
                     goto done;
             }
-            call_far_function(selected_colony_load_unit, 3, (uint16_t)unit, (uint16_t)cargo, (uint16_t)amount);
+            c_selected_colony_load_unit(unit, cargo, amount);
             show_moved(cargo);
             c_status_append_table_string(unit_type_name_of(unit));
             c_status_show_and_draw(1, U16(0x78));
             if (data_word(COLONY_SCREEN_OPEN))
-                call_far_function(colony_screen_redraw, 0);
+                c_colony_screen_redraw();
             result = 0;
         }
     } else {
@@ -92,47 +90,41 @@ LIFTED_FAR_UNCHECKED(colony_load_cargo) /* int (int unit, int cargo, int load, i
     }
 done:
     SP = saved;
-    AX = (uint16_t)result;
+    return (uint16_t)result;
 }
 
 /* Unloads the unit's goods into the colony (`ask`: as many as the player says, the rest staying
  * aboard), beyond the warehouses only if the player agrees (WAREHOUSEFULL, with the colony screen
  * open). Returns 0 when done, 1 when not. */
-LIFTED_FAR_UNCHECKED(colony_unload_cargo) /* int (int unit, int cargo, int ask) */
+NATIVE_FAR_UNCHECKED uint16_t colony_unload_cargo_native(int16_t unit, int16_t cargo, uint16_t ask)
 {
-    int16_t unit = (int16_t)arg_far(0), cargo = (int16_t)arg_far(1);
     int16_t kept = 0;
     int16_t hold = (int16_t)c_unit_find_cargo(unit, cargo);
     if (hold < 0) {
         if (data_word(COLONY_SCREEN_OPEN)) {
             c_status_hide(1);
-            call_far_function(status_append_message_label, 1, 9);
+            c_status_append_message_label(9);
             c_status_append_table_string(cargo_name(cargo));
-            call_far_function(status_append_message_label, 1, 10);
+            c_status_append_message_label(10);
             c_status_show_and_draw(3, U16(0x78));
         }
-        AX = 1;
-        return;
+        return 1;
     }
-    if (arg_far(2)) {
+    if (ask) {
         c_message_set_table_string(0, cargo_name(cargo));
         c_message_set_table_string(1, unit_type_name_of(unit));
         c_message_set_string(2, far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
         set_message_int16(0, (int16_t)data_word(HOLD_AMOUNT));
         int16_t typed = ask_amount(UNLOAD_AMOUNT_SECTION, (int16_t)data_word(HOLD_AMOUNT));
-        if (typed < 0) {
-            AX = 1;
-            return;
-        }
+        if (typed < 0)
+            return 1;
         kept = (int16_t)(data_word(HOLD_AMOUNT) - typed);
         if (typed <= (int16_t)data_word(HOLD_AMOUNT))
             set_data_word(HOLD_AMOUNT, (uint16_t)typed);
-        if (typed <= 0) {
-            AX = 1;
-            return;
-        }
+        if (typed <= 0)
+            return 1;
     }
-    int16_t capacity = (int16_t)call_far_function(selected_colony_storage_capacity, 0);
+    int16_t capacity = (int16_t)c_selected_colony_storage_capacity();
     uint16_t record = selected_colony();
     int16_t stock = (int16_t)data_word((uint16_t)(record + COLONY_GOODS + 2 * cargo));
     if ((int16_t)(stock + data_word(HOLD_AMOUNT)) > capacity && cargo != FOOD && data_word(COLONY_SCREEN_OPEN)) {
@@ -141,10 +133,8 @@ LIFTED_FAR_UNCHECKED(colony_unload_cargo) /* int (int unit, int cargo, int ask) 
         set_message_int16(0, (int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo)));
         set_message_int16(1, capacity);
         set_message_int16(2, (int16_t)data_word(HOLD_AMOUNT));
-        if (c_message_show_with_advisor(WAREHOUSE_FULL_SECTION, 5) != 2) {
-            AX = 1;
-            return;
-        }
+        if (c_message_show_with_advisor(WAREHOUSE_FULL_SECTION, 5) != 2)
+            return 1;
     }
     uint16_t amount = data_word(HOLD_AMOUNT);
     c_unit_unload_hold(unit, hold);
@@ -156,22 +146,20 @@ LIFTED_FAR_UNCHECKED(colony_unload_cargo) /* int (int unit, int cargo, int ask) 
     c_status_append(far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
     c_status_show_and_draw(1, U16(0x78));
     if (data_word(COLONY_SCREEN_OPEN))
-        call_far_function(colony_screen_redraw, 0);
-    AX = 0;
+        c_colony_screen_redraw();
+    return 0;
 }
 
 /* Goods moved from a hold of one ship to another (`ask`: as many as the player says). Returns 0
  * when done, 1 when not. */
-LIFTED_FAR_UNCHECKED(colony_screen_transfer_goods_amount) /* int (int from, int to, int hold, int ask) */
+NATIVE_FAR_UNCHECKED int16_t colony_screen_transfer_goods_amount_native(int16_t from, int16_t to, int16_t hold, uint16_t ask)
 {
-    int16_t from = (int16_t)arg_far(0), to = (int16_t)arg_far(1), hold = (int16_t)arg_far(2);
-    uint16_t ask = arg_far(3);
     uint16_t saved = SP;
     uint16_t room_pointer = stack_reserve(2);
     int16_t result = 1;
     int16_t cargo = (int16_t)c_unit_cargo_type(from, hold);
     if (!c_unit_cargo_room(to, cargo, room_pointer)) {
-        call_far_function(status_show_message_label, 3, 4, 0x78, 0);
+        c_status_show_message_label(4, U16(0x78));
         goto done;
     }
     int16_t amount = (int16_t)data_word(room_pointer);
@@ -195,7 +183,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_transfer_goods_amount) /* int (int from, int 
     }
     cargo = (int16_t)c_unit_unload_hold(from, hold);
     if (cargo < 0) {
-        call_far_function(status_show_message_label, 3, 0xb, 0x78, 0);
+        c_status_show_message_label(0xb, U16(0x78));
         goto done;
     }
     uint16_t moved = data_word(HOLD_AMOUNT);
@@ -211,9 +199,9 @@ LIFTED_FAR_UNCHECKED(colony_screen_transfer_goods_amount) /* int (int from, int 
     show_moved(cargo);
     c_status_append_table_string(unit_type_name_of(to));
     c_status_show_and_draw(1, U16(0x78));
-    call_far_function(colony_screen_redraw, 0);
+    c_colony_screen_redraw();
     result = 0;
 done:
     SP = saved;
-    AX = (uint16_t)result;
+    return (uint16_t)result;
 }

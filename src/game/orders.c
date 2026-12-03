@@ -7,102 +7,96 @@
 /* ---- small orders ---- */
 
 /* S: sentry (on board a ship, or waiting on land until an enemy comes). */
-LIFTED_FAR(selected_unit_sentry) /* void (void) */
+NATIVE_FAR void selected_unit_sentry_native(void)
 {
     set_unit_orders(selected_unit(), ORDERS_SENTRY);
-    result_none();
 }
 
 /* W: wait (the next unit wanting orders is selected, this one comes back later). Checked without
  * the tutorial (its hints wait for the player). */
-LIFTED_FAR_CHECKED_WHEN(selected_unit_wait, !tutorial_on()) /* void (void) */
+int selected_unit_wait_checked(void) { return !tutorial_on(); }
+
+NATIVE_FAR_CHECKED_WHEN(selected_unit_wait_checked) void selected_unit_wait_native(void)
 {
-    CALLF(unit_select_next, 1);
-    result_none();
+    c_unit_select_next(1);
 }
 
 /* Space: no orders this turn (the unit's moves are used up). */
-LIFTED_FAR(selected_unit_no_orders) /* void (void) */
+NATIVE_FAR void selected_unit_no_orders_native(void)
 {
     c_unit_use_up_moves(selected_unit());
-    result_none();
 }
 
 /* What a unit's orders menu offers: *pioneer (a unit with a job: colonists can build colonies) and
  * *road (a pioneer: roads, plowing). */
-LIFTED_FAR(unit_order_abilities) /* void (int unit, int *colonist, int *pioneer) */
+NATIVE_FAR void unit_order_abilities_native(int16_t unit, uint16_t colonist, uint16_t pioneer)
 {
-    int16_t unit = S16(arg_far(0));
-    if (S16(CALLF(unit_job, U16(unit))) >= 0)
-        set_data_word(arg_far(1), 1);
+    if (S16(c_unit_job(unit)) >= 0)
+        set_data_word(colonist, 1);
     if (unit_type_of(unit) == PIONEER)
-        set_data_word(arg_far(2), 1);
-    result_none();
+        set_data_word(pioneer, 1);
 }
 
 /* E: sail to Europe (not after the declaration of independence). */
-LIFTED_FAR_CHECKED_WHEN(selected_unit_sail_to_europe, !independence_declared()) /* void (void) */
+int selected_unit_sail_to_europe_checked(void) { return !independence_declared(); }
+
+NATIVE_FAR_CHECKED_WHEN(selected_unit_sail_to_europe_checked) void selected_unit_sail_to_europe_native(void)
 {
     if (independence_declared()) {
         show_game_text(EUROPE_NOT_LEAVE_SECTION);
-        result_none();
         return;
     }
     c_unit_sail_to_europe();
     c_status_show_unit_sailing(selected_unit());
-    result_none();
 }
 
 /* L: a wagon train or ship in a colony loads its goods. */
-LIFTED_FAR(selected_unit_load_cargo) /* void (void) */
+NATIVE_FAR void selected_unit_load_cargo_native(void)
 {
     frame_enter_saving(0x44, 0);
     int16_t unit = selected_unit();
     int16_t colony = colony_on(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
     if (colony >= 0) {
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         if (CALLF(unit_load_colony_goods, U16(unit)) == 0)
             c_status_panel_draw(1, 0);
     }
     frame_leave();
-    result_none();
 }
 
 /* U: unload everything in a colony. */
-LIFTED_FAR(selected_unit_unload_cargo) /* void (void) */
+NATIVE_FAR void selected_unit_unload_cargo_native(void)
 {
     frame_enter_saving(0x28, 0);
     int16_t unit = selected_unit();
     int16_t colony = colony_on(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
     if (colony >= 0) {
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         if (CALLF(unit_unload_all_cargo, U16(unit), 0) == 0)
             c_status_panel_draw(1, 0);
     }
     frame_leave();
-    result_none();
 }
 
 /* G: go to a colony (or Europe), chosen from a list (it waits for the player: not checked). */
-LIFTED_FAR_UNCHECKED(selected_unit_go_to) /* void (void) */
+NATIVE_FAR_UNCHECKED void selected_unit_go_to_native(void)
 {
     frame_enter_saving(4, 1);
     int16_t unit = selected_unit();
-    int16_t destination = S16(CALLF(unit_choose_destination, U16(unit), 0xffff, 1, 0));
+    int16_t destination = S16(c_unit_choose_destination(unit, 0xffff, 1, 0));
     if (destination == GOTO_EUROPE) {
         if (independence_declared())
             show_game_text(EUROPE_NOT_LEAVE_SECTION_2);
         else
             c_unit_head_for_sea_lane(unit);
     } else if (destination >= 0) {
-        CALLF(colony_select, U16(destination));
+        c_colony_select(destination);
         set_unit_orders(unit, ORDERS_GO_TO);
         uint16_t colony = data_word(SELECTED_COLONY_RECORD);
         set_unit_byte(unit, UNIT_GOTO_X, data_byte(colony));
         set_unit_byte(unit, UNIT_GOTO_Y, data_byte((uint16_t)(colony + 1)));
     }
     frame_leave();
-    result_none();
 }
 
 /* ---- fortify ---- */
@@ -132,7 +126,9 @@ static int fortify_asks(void)
 /* F: fortify. Next to the colony of a nation at peace with the player the advisor warns that it
  * breaks the treaty (HAVETREATY): only on the answer 2 the unit fortifies, the other nation
  * remembering it and the peace gone. Checked when there is no such colony. */
-LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, !fortify_asks()) /* void (void) */
+int selected_unit_fortify_checked(void) { return !fortify_asks(); }
+
+NATIVE_FAR_CHECKED_WHEN(selected_unit_fortify_checked) void selected_unit_fortify_native(void)
 {
     frame_enter_saving(0x14, 1);
     int16_t unit = selected_unit();
@@ -144,7 +140,6 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, !fortify_asks()) /* void (void) *
         c_message_set_table_string(0, c_nation_people_name(other));
         if (show_with_advisor(HAVE_TREATY_SECTION, 1) != 2) {
             frame_leave();
-            result_none();
             return;
         }
         uint16_t relation = (uint16_t)(nation_record(other) + EUROPEAN_NATION_RELATIONS + nation);
@@ -156,7 +151,6 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, !fortify_asks()) /* void (void) *
     set_unit_byte(unit, UNIT_WORK_TURNS, 0);
     c_unit_use_up_moves(unit);
     frame_leave();
-    result_none();
 }
 
 /* ---- the natives' land: plowing and roads ---- */
@@ -268,7 +262,9 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
 
 /* P: plow (or clear the forest). Already plowed: NOPLOW. Then the natives' claim, then the work
  * (unit_work_plow: the order PLOW). Checked when nothing is asked. */
-LIFTED_FAR_CHECKED_WHEN(selected_unit_plow, !work_asks(TILE_PLOWED, 1)) /* void (void) */
+int selected_unit_plow_checked(void) { return !work_asks(TILE_PLOWED, 1); }
+
+NATIVE_FAR_CHECKED_WHEN(selected_unit_plow_checked) void selected_unit_plow_native(void)
 {
     frame_enter_saving(0x16, 0);
     set_local_word(4, 0);
@@ -282,15 +278,16 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_plow, !work_asks(TILE_PLOWED, 1)) /* void 
     else if (natives_claim_settled(unit, x, y, region, terrain, 1)) {
         start_new_work(unit, ORDERS_PLOW);
         set_unit_orders(unit, ORDERS_PLOW);
-        CALLF(unit_work_plow, U16(unit));
+        c_unit_work_plow(unit);
     }
     frame_leave();
-    result_none();
 }
 
 /* R: build a road. Already one, or a settlement: NOROAD. Then the natives' claim, then the work
  * (unit_work_road: the order ROAD). Checked when nothing is asked. */
-LIFTED_FAR_CHECKED_WHEN(selected_unit_build_road, !work_asks(TILE_ROAD | TILE_HAS_SETTLEMENT, 0)) /* void (void) */
+int selected_unit_build_road_checked(void) { return !work_asks(TILE_ROAD | TILE_HAS_SETTLEMENT, 0); }
+
+NATIVE_FAR_CHECKED_WHEN(selected_unit_build_road_checked) void selected_unit_build_road_native(void)
 {
     frame_enter_saving(0x14, 0);
     set_local_word(4, 0);
@@ -303,10 +300,9 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_road, !work_asks(TILE_ROAD | TILE_HA
     else if (natives_claim_settled(unit, x, y, region, 0, 0)) {
         start_new_work(unit, ORDERS_ROAD);
         set_unit_orders(unit, ORDERS_ROAD);
-        CALLF(unit_work_road, U16(unit));
+        c_unit_work_road(unit);
     }
     frame_leave();
-    result_none();
 }
 
 /* ---- build a colony, join one ---- */
@@ -337,7 +333,9 @@ static int good_colony_land(int16_t x, int16_t y, int16_t terrain)
  * the two easiest levels, of fewer than 4 good tiles (good land, or a special resource) or no forest
  * around (TUTNOSPACES, TUTNOLUMBER): the answer 2 goes on. The unit then founds the colony
  * (unit_found_colony: the order BUILD_COLONY). */
-LIFTED_FAR_CHECKED_WHEN(selected_unit_build_colony, joins_colony()) /* void (void) */
+int selected_unit_build_colony_checked(void) { return joins_colony(); }
+
+NATIVE_FAR_CHECKED_WHEN(selected_unit_build_colony_checked) void selected_unit_build_colony_native(void)
 {
     frame_enter_saving(0x18, 1);
     int16_t unit = selected_unit();
@@ -363,7 +361,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_colony, joins_colony()) /* void (voi
         show_with_advisor(SEA_COLONY_SECTION, 0);
         goto done;
     }
-    if (S16(CALLF(colony_find_nearest, U16(x), U16(y), 0xffff, 0xffff)) >= 0 && data_word(NEAREST_DISTANCE) == 1) {
+    if (S16(c_colony_find_nearest(x, y, 0xffff, 0xffff)) >= 0 && data_word(NEAREST_DISTANCE) == 1) {
         c_message_set_string(0, far_pointer(DS, U16(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME)));
         show_with_advisor(TOO_NEAR_SECTION, 5);
         goto done;
@@ -389,7 +387,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_colony, joins_colony()) /* void (voi
             forest = 1;
     }
     int port = 0;
-    if (CALLF(tile_next_to_water, U16(x), U16(y)))
+    if (c_tile_next_to_water(x, y))
         port = (uint8_t)c_map_region(data_word(WATER_NEIGHBOUR_X), data_word(WATER_NEIGHBOUR_Y)) == 1;
     if (!port && show_with_advisor(NO_PORT_SECTION, 3) != 2)
         goto done;
@@ -400,8 +398,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_colony, joins_colony()) /* void (voi
             goto done;
     }
     set_unit_orders(unit, ORDERS_BUILD_COLONY);
-    CALLF(unit_found_colony, U16(unit));
+    c_unit_found_colony(unit);
 done:
     frame_leave();
-    result_none();
 }

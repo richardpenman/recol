@@ -16,7 +16,7 @@ NATIVE_FAR int16_t selected_colony_fortification_level_native(void)
 {
     int16_t level = 0;
     for (int16_t building = STOCKADE; building <= FORTRESS; building++)
-        if (call_far_function(current_colony_has_building, 1, U16(building)))
+        if (c_current_colony_has_building(building))
             level++;
     return level;
 }
@@ -88,9 +88,9 @@ NATIVE_FAR int16_t unit_defence_strength_native(int16_t unit, int16_t attacker)
         }
         or_byte(COMBAT_DEFENCE_FLAGS, 8);
     } else if ((int16_t)c_map_colony_nation(x, y) >= 0) {
-        int16_t colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
+        int16_t colony = (int16_t)c_colony_at(x, y);
         set_data_word(COMBAT_ANALYSIS_Y, U16(colony));      /* (the colony, for the analysis) */
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         bonus = (int16_t)(bonus + (c_selected_colony_fortification_level() + 1) * 2);
         or_byte(COMBAT_DEFENCE_FLAGS, 0x40);
     } else {

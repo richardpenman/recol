@@ -58,7 +58,7 @@ static void own_colony(int16_t nation)
     SET(0x3e, 0);
     SET(0x42, 0);
     SET(0x1de, 0);
-    SET(0x46, CALLF0(selected_colony_storage_capacity));
+    SET(0x46, c_selected_colony_storage_capacity());
     SET(0x12, c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
     SET(0x14, stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
     int32_t worth = 0;
@@ -226,7 +226,7 @@ static int foreign_colony_goals(int16_t nation)
 static void blockade_goal(int16_t nation)
 {
     SET(0x158, 0);
-    SET(0x44, CALLF(current_colony_has_building, FORT));
+    SET(0x44, c_current_colony_has_building(FORT));
     for (SET(8, -2); L(8) <= 2; INC(8))
         for (SET(4, -2); L(4) <= 2; INC(4)) {
             if (L(4) == 0 && L(8) == 0)
@@ -391,7 +391,7 @@ static void mark_units(int16_t nation)
             continue;
         }
         uint16_t coarse = (uint16_t)(AI_COARSE_MAP + (L(0x34) >> 2) * 18 + (L(0x38) >> 2));
-        set_data_byte(coarse, data_byte(coarse) | (CALLF(unit_can_join_colony, U16(unit)) == 0 ? 1 : 5));
+        set_data_byte(coarse, data_byte(coarse) | (c_unit_can_join_colony(unit) == 0 ? 1 : 5));
         uint8_t orders = unit_byte(unit, UNIT_ORDERS);
         if (orders == ORDERS_GO_TO || orders == ORDERS_TRADE_ROUTE || orders == ORDERS_SENTRY ||
             (orders >= 10 && unit_byte(unit, UNIT_AI_PLAN) != '1'))
@@ -510,7 +510,7 @@ static void rate_regions(int16_t nation)
         if (region_byte(REGION_UNIT_COUNTS, nation, region) == 0 && region_byte(REGION_COLONY_COUNTS, nation, region) == 0)
             set_data_byte(value, 4);
         for (SET(0x14, 0); L(0x14) < (int16_t)data_word(COLONY_COUNT); INC(0x14)) {
-            CALLF(colony_select, U16(L(0x14)));
+            c_colony_select(L(0x14));
             if (selected_colony_byte(COLONY_NATION) == (uint8_t)nation)
                 continue;
             if ((int16_t)c_map_land_region(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)) != L(0x3c))
@@ -619,7 +619,7 @@ LIFTED_FAR(ai_nation_plan) /* void (int nation) */
     BP = SP;
     SP = (uint16_t)(SP - 0x1e4);
     PUSH(SI);
-    CALLF(european_nation_select, U16(nation));
+    c_european_nation_select(nation);
     c_crt_memset(AI_COARSE_MAP, 0, AI_COARSE_MAP_SIZE);
     c_crt_memset(AI_REGION_SETTLERS, 0, 16);
     c_crt_memset(AI_REGION_THREATS, 0, 16);
@@ -632,7 +632,7 @@ LIFTED_FAR(ai_nation_plan) /* void (int nation) */
     set_data_word(AI_REGIONS_TO_TAKE, 0);
     set_data_word(AI_REGIONS_TO_SETTLE, 0);
     for (SET(0x3c, 0); L(0x3c) < (int16_t)data_word(COLONY_COUNT); INC(0x3c)) {
-        CALLF(colony_select, U16(L(0x3c)));
+        c_colony_select(L(0x3c));
         if (selected_colony_byte(COLONY_NATION) == (uint8_t)nation)
             own_colony(nation);
         else

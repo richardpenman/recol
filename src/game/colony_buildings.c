@@ -7,7 +7,7 @@ NATIVE_FAR uint16_t selected_colony_population_limit_native(void)
 {
     frame_enter(2);
     uint16_t limit;
-    switch (call_far_function(selected_colony_town_hall_level, 0)) {
+    switch (c_selected_colony_town_hall_level()) {
     case 1: limit = 4; break;
     case 2: limit = 8; break;
     case 3: limit = 12; break;
@@ -29,9 +29,9 @@ static int16_t building_place_slot(int16_t building)
 NATIVE_FAR int16_t selected_colony_building_family_slot_native(uint16_t building)
 {
     int16_t slot = -1;
-    uint16_t base = call_far_function(building_base_level, 1, building);
+    uint16_t base = c_building_base_level(building);
     set_arg_far(0, base);
-    if (call_far_function(current_colony_has_building, 1, base))
+    if (c_current_colony_has_building(base))
         slot = building_place_slot((int16_t)base);
     return slot;
 }
@@ -40,7 +40,7 @@ NATIVE_FAR int16_t selected_colony_building_family_slot_native(uint16_t building
 NATIVE_FAR int16_t selected_colony_building_slot_native(int16_t building)
 {
     int16_t slot = -1;
-    if (call_far_function(current_colony_has_building, 1, U16(building))) {
+    if (c_current_colony_has_building(building)) {
         int16_t place = building_place_slot(building);
         if (data_byte((uint16_t)(BUILDING_SLOT_BUILDINGS + place)) == (uint8_t)building)
             slot = place;
@@ -54,7 +54,7 @@ NATIVE_FAR int16_t job_building_kind_native(int16_t job)
 {
     int16_t kind = 0;
     if (job >= 0) {
-        int16_t building = (int16_t)call_far_function(job_building, 1, U16(job));
+        int16_t building = (int16_t)c_job_building(job);
         if (building >= 0) {
             kind = 1;
             if ((int8_t)data_byte((uint16_t)(BUILDINGS + building * BUILDING_SIZE + BUILDING_NEXT_LEVEL)) >= 0)

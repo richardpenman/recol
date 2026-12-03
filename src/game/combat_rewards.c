@@ -72,8 +72,8 @@ static void try_promote(int16_t unit, int16_t own, int16_t enemy)
     else if (promoted == VETERAN_SOLDIER)
         show_advisor(COMBAT_VETERAN_SECTION, ADVISOR_MILITARY);
     else {
-        set_table_string(1, CALLF(expert_name, U16(specialty)));
-        set_table_string(2, CALLF(expert_name, U16(promoted)));
+        set_table_string(1, c_expert_name(specialty));
+        set_table_string(2, c_expert_name(promoted));
         show_advisor(COMBAT_VALOR_SECTION, ADVISOR_MILITARY);
     }
 }

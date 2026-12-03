@@ -47,7 +47,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, disband_refused()) /* void (void)
         if (S16(data_word(UNIT_COUNT)) <= selected_unit())
             c_unit_select(0);
         if (S16(data_word(UNIT_COUNT)) < 1) {
-            CALLF0(view_mode_enter);
+            c_view_mode_enter();
             goto done;
         }
         if (data_word(VIEW_MODE) == 0) {
@@ -126,15 +126,15 @@ LIFTED_FAR_UNCHECKED(selected_unit_trade_route) /* void (void) */
     } else {
         int16_t unit = selected_unit();
         uint16_t kind = unit_is_ship(unit) ? 2 : 1;
-        int16_t route = S16(CALLF(trade_route_choose, kind, c_unit_trade_route(unit), ORDERS_TRADE_SELECT_SECTION));
+        int16_t route = S16(c_trade_route_choose(kind, c_unit_trade_route(unit), ORDERS_TRADE_SELECT_SECTION));
         if (route >= 0) {
             if (S16(c_unit_trade_route(unit)) != route) {
                 c_unit_set_trade_route(unit, route);
                 c_unit_set_trade_route_stop(unit, 0);
             }
             uint16_t stop = c_unit_trade_route_stop(unit);
-            CALLF(trade_route_select, U16(route));
-            int16_t next = S16(CALLF(trade_route_choose_stop, stop));
+            c_trade_route_select(route);
+            int16_t next = S16(c_trade_route_choose_stop(stop));
             if (next >= 0) {
                 c_unit_set_trade_route_stop(unit, next);
                 set_unit_orders(unit, ORDERS_TRADE_ROUTE);
@@ -217,9 +217,9 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
             c_crt_far_strcpy(far_pointer(SS, text), c_string_table_entry_far(data_word((uint16_t)(NATIONALITY_NAMES + unit_nation_of(unit) * 2))));
             c_text_append_space(text);
             c_crt_far_strcat(far_pointer(SS, text), c_string_table_entry_far(unit_type_name(unit_type_of(unit))));
-            if (S16(CALLF(unit_job, U16(unit))) >= 0) {
+            if (S16(c_unit_job(unit)) >= 0) {
                 c_crt_strcat(text, OPEN_PARENTHESIS);
-                uint8_t job = (uint8_t)CALLF(unit_job, U16(unit));
+                uint8_t job = (uint8_t)c_unit_job(unit);
                 uint8_t specialty = unit_byte(unit, UNIT_SPECIALTY);
                 uint16_t name;
                 if (specialty == job)
@@ -248,13 +248,13 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
     if (selected_unit() >= 0) {
         int16_t selected = selected_unit();
         set_data_word(SELECTED_UNIT_BLINKS, 0);
-        CALLF(map_view_draw_area, unit_byte(selected, UNIT_X), unit_byte(selected, UNIT_Y), 1, 1, 1);
+        c_map_view_draw_area(unit_byte(selected, UNIT_X), unit_byte(selected, UNIT_Y), 1, 1, 1);
         set_data_word(SELECTED_UNIT_BLINKS, 1);
     }
     c_unit_select(chosen);
     if (selected_unit() >= 0)
         set_unit_orders(selected_unit(), ORDERS_NONE);
-    CALLF(unit_select_next, 0);
+    c_unit_select_next(0);
     result = 0;
 done:
     if (!far_pointer_is_null(message))

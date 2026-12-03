@@ -4,8 +4,9 @@
  * the Hall of Fame (HALLFAME.DAT: the 5 best games).
  *
  * Their locals are kept where the originals keep them (reports.h: an emulated frame). Those that
- * wait for the player are LIFTED_FAR_UNCHECKED; report_score and score_show_exploits are checked
- * against the originals on the calls that show nothing (their first argument 0). */
+ * wait for the player are NATIVE_FAR_UNCHECKED; report_score and score_show_exploits are checked
+ * against the originals on the calls that show nothing (their first argument 0:
+ * NATIVE_FAR_CHECKED_WHEN). */
 #include "reports.h"
 #include "helpers.h"
 
@@ -28,7 +29,7 @@ static void show_whole_screen(void)
 /* ---- the score screen ---- */
 
 /* WOODPANL.PIK into the screen surface (filled with colour 8 if it cannot be read). */
-LIFTED_FAR(score_load_background) /* void (void) */
+NATIVE_FAR void score_load_background_native(void)
 {
     if (c_picture_load_into_surface(SCORE_PICTURE_NAME, surface_record(DS, SCREEN_SURFACE), 0)) {
         c_surface_fill(8, surface_record(DS, SCREEN_SURFACE));
@@ -50,9 +51,9 @@ static void draw_next_icon(uint16_t icon)
                        (int16_t)data_word(SCORE_ICON_Y));
 }
 
-LIFTED_NEAR(score_draw_next_icon) /* void (int icon) */
+NATIVE_NEAR void score_draw_next_icon_native(uint16_t icon)
 {
-    draw_next_icon(arg_near(0));
+    draw_next_icon(icon);
 }
 
 /* What a citizen adds to the score: 2 without a specialty, 1 for a servant, a criminal or a
@@ -68,7 +69,7 @@ static void count_citizen(uint16_t points_local, uint16_t specialty_local)
         local_word_add(points_local, 4);
 }
 
-static void report_score_body(void)
+static uint16_t report_score_body(uint16_t show)
 {
     enum {
         GOLD_POINTS = 0x02, TEXT = 0x52, INDEPENDENCE = 0x54, PRIOR = 0x56, FATHER_POINTS = 0x58,
@@ -77,7 +78,7 @@ static void report_score_body(void)
         SPECIALTY = 0x70, TOTAL = 0x74, X = 0x76, FATHER_Y = 0x78, UNIT = 0x7a, COLONY = 0x7c, NATION = 0x7e,
     };
     frame_enter(0x7e);
-    uint16_t show = frame_arg(0), text = local_address(TEXT);
+    uint16_t text = local_address(TEXT);
     AX = U((int16_t)(int8_t)data_byte(INDEPENDENCE_YEAR_LOW) +
            (int16_t)(int8_t)data_byte(INDEPENDENCE_YEAR_HIGH) * 100);
     set_local_word(DECLARED, AX);
@@ -95,7 +96,7 @@ static void report_score_body(void)
     uint16_t nation = local_word(NATION);
 
     if (show) {
-        CF0(score_load_background);
+        c_score_load_background();
         set_local_word(Y, 5);
         draw_table_string_centred(data_word(LABEL_COLONIZATION_SCORE), 0, 0x140, 5, highlight_colour());
         if (header_flag(HEADER_FLAG_SCORING_COMPLETE)) {
@@ -127,16 +128,16 @@ static void report_score_body(void)
 
     /* the citizens: the colonists in the colonies (the Tories' too after the declaration) */
     for (set_local_word(COLONY, 0); local_int(COLONY) < (int16_t)data_word(COLONY_COUNT); local_word_add(COLONY, 1)) {
-        CF(colony_select, local_word(COLONY));
+        c_colony_select(local_word(COLONY));
         uint8_t owner = selected_colony_byte(COLONY_NATION);
         if (!(owner == (uint8_t)nation ||
               (header_flag(HEADER_FLAG_INDEPENDENCE) && owner == data_byte(TORY_NATION))))
             continue;
         for (set_local_word(K, 0); (int16_t)(int8_t)selected_colony_byte(COLONY_POPULATION) > local_int(K); local_word_add(K, 1)) {
-            set_local_word(SPECIALTY, CF(selected_colony_colonist_specialty, local_word(K)));
+            set_local_word(SPECIALTY, c_selected_colony_colonist_specialty(local_word(K)));
             set_local_word(ICON, c_specialty_icon(local_word(SPECIALTY)));
             if (show)
-                call_near_function(score_draw_next_icon, 1, AX);
+                c_score_draw_next_icon(AX);
             count_citizen(CITIZEN_POINTS, SPECIALTY);
         }
     }
@@ -145,7 +146,7 @@ static void report_score_body(void)
         if (!((data_byte(unit_field(local_int(UNIT), UNIT_NATION)) & 0xf) == (uint8_t)nation ||
               (header_flag(HEADER_FLAG_INDEPENDENCE) && nation == data_word(TORY_NATION))))
             continue;
-        if ((int16_t)CF(unit_job, local_word(UNIT)) < 0)
+        if ((int16_t)c_unit_job(local_word(UNIT)) < 0)
             continue;
         set_local_word(ICON, c_unit_icon(local_word(UNIT)));
         if ((int16_t)AX >= 0x4a && (int16_t)AX <= 0x4e) {
@@ -154,7 +155,7 @@ static void report_score_body(void)
             set_local_word(ICON, c_specialty_icon(local_word(SPECIALTY)));
         }
         if (show)
-            call_near_function(score_draw_next_icon, 1, AX);
+            c_score_draw_next_icon(AX);
         count_citizen(CITIZEN_POINTS, SPECIALTY);
     }
     if (show) {
@@ -206,7 +207,7 @@ static void report_score_body(void)
     set_local_word(X, 0x10);
 
     /* the gold: a point per 1000 */
-    CF(european_nation_select, nation);
+    c_european_nation_select(nation);
     uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     int32_t gold = (int32_t)(data_word(U(record + EUROPEAN_NATION_GOLD)) |
                              (uint32_t)data_word(U(record + EUROPEAN_NATION_GOLD + 2)) << 16);
@@ -358,28 +359,23 @@ show_it:
         c_keyboard_flush();
         c_wait_for_key_or_click();
     }
-    AX = local_word(TOTAL);
+    uint16_t total = local_word(TOTAL);
     frame_leave();
+    return total;
 }
 
-static void report_score_checked(void)
-{
-    report_score_body();
-    RET_FAR(0);
-}
+/* Checked when nothing is shown (nothing waits for the player). */
+int report_score_checked(void) { return arg_far(0) == 0; }
 
 /* The score (returned), shown (and a key or a click awaited) when `show` is set. */
-LIFTED_FAR_UNCHECKED(report_score) /* int (int show) */
+NATIVE_FAR_CHECKED_WHEN(report_score_checked) uint16_t report_score_native(uint16_t show)
 {
-    static int verify = -1;
-    if (check_unless_asking("report_score", &verify, orig_report_score, report_score_checked, arg_far(0) != 0))
-        return;
-    report_score_body();
+    return report_score_body(show);
 }
 
 /* ---- the end of the game ---- */
 
-static void exploits_body(void)
+static uint16_t exploits_body(uint16_t show, uint16_t rank)
 {
     enum {
         RESULT = 0x02, SAVED_COLOURS = 0x0e, TEXT = 0x5e, FACTOR = 0x60, LINE = 0xb0, Y = 0xb4,
@@ -392,11 +388,11 @@ static void exploits_body(void)
     set_local_word(RESULT, 0);
     set_local_word(SHEET_SEGMENT, 0);
     set_local_word(SHEET, 0);
-    if (frame_arg(1))
-        set_data_word(frame_arg(1), 0xffff);
+    if (rank)
+        set_data_word(rank, 0xffff);
     set_local_word(CYCLING, data_word(PALETTE_CYCLING));
     set_data_word(PALETTE_CYCLING, 0);
-    set_local_word(SCORE, CF(report_score, frame_arg(0)));
+    set_local_word(SCORE, c_report_score(show));
     if ((int16_t)AX <= 0)
         goto done;
     /* the score in percent of a game at this difficulty: 4 to 8 */
@@ -419,9 +415,9 @@ static void exploits_body(void)
     if ((int16_t)AX > 0x17)
         AX = 0x17;
     set_local_word(RANK, AX);
-    if (frame_arg(1))
-        set_data_word(frame_arg(1), AX);
-    if (local_int(RANK) < 0 || !frame_arg(0) || header_flag(HEADER_FLAG_SCORING_COMPLETE))
+    if (rank)
+        set_data_word(rank, AX);
+    if (local_int(RANK) < 0 || !show || header_flag(HEADER_FLAG_SCORING_COMPLETE))
         goto done;
 
     /* WOODPAN2 with the rank's picture (SCOREnn.SS) */
@@ -497,28 +493,22 @@ static void exploits_body(void)
     c_screen_clear();
     c_palette_set(far_pointer(0xa000, 0xfc00));
     set_data_word(PALETTE_CYCLING, local_word(CYCLING));
-done:
-    AX = local_word(RESULT);
+done:;
+    uint16_t exploits = local_word(RESULT);
     frame_leave();
-}
-
-static void exploits_checked(void)
-{
-    exploits_body();
-    RET_FAR(0);
+    return exploits;
 }
 
 /* The game's end: the score (shown when `show` is set), the player's rank among 24 (in *rank when
  * rank is not NULL: -1 for none) with its picture and a key or a click awaited. Returns half the
  * score times 4 to 8 (by the difficulty) / 100 (0 without a score). (PALETTE_CYCLING stays 0 when
  * nothing is shown, as in the original.) */
-LIFTED_FAR_UNCHECKED(score_show_exploits) /* int (int show, int *rank) */
+/* Checked when nothing is shown. */
+int score_show_exploits_checked(void) { return arg_far(0) == 0; }
+
+NATIVE_FAR_CHECKED_WHEN(score_show_exploits_checked) uint16_t score_show_exploits_native(uint16_t show, uint16_t rank)
 {
-    static int verify = -1;
-    if (check_unless_asking("score_show_exploits", &verify, orig_score_show_exploits, exploits_checked,
-                         arg_far(0) != 0))
-        return;
-    exploits_body();
+    return exploits_body(show, rank);
 }
 
 /* ---- the Hall of Fame ----
@@ -539,7 +529,8 @@ enum {
 
 /* Shows the Hall of Fame, with the game `entry` (a record, NULL for none) in its place if it makes
  * it, and writes HALLFAME.DAT back after a key or a click. */
-LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
+/* (The entry read, and cleared once placed, in the call's frame.) */
+NATIVE_FAR_UNCHECKED void hall_of_fame_show_native(uint16_t entry)
 {
     enum {
         READ = 0x02, PLACE = 0x04, RECORDS = 0x100, RECORD_BEFORE_FIRST = 0x12a, TEXT = 0x150, LEFT = 0x152,
@@ -697,7 +688,7 @@ close:
 /* The end of the game: the player's record for the Hall of Fame (name, nation, independence
  * declared and won, the date, the difficulty, the score, the exploits' rating and rank), the
  * exploits shown, then the Hall of Fame. */
-LIFTED_FAR_UNCHECKED(game_end_show_score) /* int (void) */
+NATIVE_FAR_UNCHECKED void game_end_show_score_native(void)
 {
     enum {
         RANK = 0x02, RATING = 0x04, SCORE = 0x06, DIFFICULTY_ = 0x08, SEASON_ = 0x0a, YEAR_ = 0x0c,
@@ -711,9 +702,9 @@ LIFTED_FAR_UNCHECKED(game_end_show_score) /* int (void) */
     set_local_word(YEAR_, data_word(YEAR));
     set_local_word(SEASON_, data_word(SEASON));
     set_local_word(DIFFICULTY_, data_byte(DIFFICULTY));
-    set_local_word(SCORE, CF(report_score, 0));
-    set_local_word(RATING, CF(score_show_exploits, 1, local_address(RANK_OUT)));
+    set_local_word(SCORE, c_report_score(0));
+    set_local_word(RATING, c_score_show_exploits(1, local_address(RANK_OUT)));
     set_local_word(RANK, local_word(RANK_OUT));
-    CF(hall_of_fame_show, local_address(NAME));
+    c_hall_of_fame_show(local_address(NAME));
     frame_leave();
 }

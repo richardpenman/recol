@@ -5,15 +5,15 @@
 #include "helpers.h"
 
 /* The title, the columns' names (ship, cargo, location, destination), the grid's lines. */
-LIFTED_FAR(report_naval_title) /* void (int nation) */
+NATIVE_FAR void report_naval_title_native(uint16_t nation)
 {
     enum { TEXT = 0x50, LEFT = 0x52, TOP = 0x54, I = 0x56, HEADER_Y = 0x58 };
     static const uint16_t columns[4][3] = {
         {LABEL_SHIP, 2, 0x50}, {LABEL_CARGO, 0x52, 0x50}, {LABEL_LOCATION, 0xa2, 0x50}, {LABEL_DESTINATION, 0xf2, 0x4c},
     };
     frame_enter(0x58);
-    CF(european_nation_select, frame_arg(0));
-    CF(report_load_background, 7);
+    c_european_nation_select(nation);
+    c_report_load_background(7);
     draw_table_string_centred(data_word(LABEL_NAVAL_ADVISER_REPORT), 0, 0x140, 5, 0x90);
     set_local_word(TOP, 0x19);
     for (int column = 0; column < 4; column++) {
@@ -37,7 +37,7 @@ LIFTED_FAR(report_naval_title) /* void (int nation) */
 /* Each of the nation's ships, and its other units at sea: the unit, its cargo (full holds
  * brighter), its type's name, where it is and where it is going (its trade route's or go-to's
  * destination; for those off the map: Europe, or the sea lanes' name). */
-LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void report_naval_advisor_native(uint16_t nation)
 {
     enum {
         TEXT = 0x50, PAGED = 0x52, AMOUNT = 0x54, X = 0x56, Y = 0x58, TILE_X = 0x5a, HOLD = 0x5c,
@@ -45,8 +45,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
     };
     frame_enter(0x6a);
     PUSH(SI);
-    uint16_t nation = frame_arg(0);
-    CF(report_naval_title, nation);
+    c_report_naval_title(nation);
     set_local_word(X, 2);
     set_local_word(Y, 0x2a);
     set_local_word(PAGED, 0);
@@ -59,10 +58,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
             !c_map_is_water(data_byte(unit_field(unit, UNIT_X)), data_byte(unit_field(unit, UNIT_Y))))
             continue;
         int ship = is_ship_type(data_byte(unit_field(unit, UNIT_TYPE)));
-        AX = (uint16_t)unit;
-        DX = 0;
-        BX = ship ? local_word(X) : (uint16_t)(local_word(X) + 0x56);
-        call_far_function_popping(unit_draw, 3, 0x64, 0, local_word(Y));
+        c_unit_draw(unit, 0, ship ? local_word(X) : (uint16_t)(local_word(X) + 0x56), 0x64, 0, local_word(Y));
         /* the cargo */
         set_local_word(TEXT_Y, local_word(Y) + 3);
         set_local_word(COLUMN, local_word(X) + 0x56);
@@ -115,7 +111,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
         if (local_int(ROWS) < 7)
             continue;
         report_finish();
-        CF(report_naval_title, nation);
+        c_report_naval_title(nation);
         set_local_word(X, 2);
         set_local_word(Y, 0x2a);
         set_local_word(ROWS, 0);

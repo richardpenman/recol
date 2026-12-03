@@ -55,37 +55,40 @@ static uint16_t high_seas_region(void) { return region_at((int16_t)(data_word(MA
 
 /* ---- the selected route and stop ---- */
 
-LIFTED_FAR(trade_route_select) /* void (int route) */
+/* (AX: the route's offset, as the original leaves it.) */
+NATIVE_FAR uint16_t trade_route_select_native(uint16_t route)
 {
-    uint16_t route = arg_far(0);
     set_data_word(SELECTED_TRADE_ROUTE_INDEX, route);
-    AX = (uint16_t)(route * TRADE_ROUTE_SIZE);
-    set_data_word(SELECTED_TRADE_ROUTE, AX);
+    uint16_t offset = (uint16_t)(route * TRADE_ROUTE_SIZE);
+    set_data_word(SELECTED_TRADE_ROUTE, offset);
     set_data_word(SELECTED_TRADE_ROUTE + 2, TRADE_ROUTES_SEGMENT);
+    return offset;
 }
 
-LIFTED_FAR(trade_route_select_stop) /* void (int stop) */
+/* (AX the stop's offset; DX its segment, as the original leaves it.) */
+NATIVE_FAR uint16_t trade_route_select_stop_native(uint16_t stop)
 {
-    uint16_t stop = arg_far(0);
     set_data_word(SELECTED_TRADE_ROUTE_STOP_INDEX, stop);
     FarPointer route = selected_route();
-    AX = (uint16_t)(stop * TRADE_STOP_SIZE + route.offset + TRADE_ROUTE_STOPS);
+    uint16_t offset = (uint16_t)(stop * TRADE_STOP_SIZE + route.offset + TRADE_ROUTE_STOPS);
     DX = route.segment;
-    set_data_word(SELECTED_TRADE_ROUTE_STOP, AX);
-    set_data_word(SELECTED_TRADE_ROUTE_STOP + 2, DX);
+    set_data_word(SELECTED_TRADE_ROUTE_STOP, offset);
+    set_data_word(SELECTED_TRADE_ROUTE_STOP + 2, route.segment);
+    return offset;
 }
 
-/* The stop's colony's name, or the home port's (Europe). */
-LIFTED_FAR(trade_route_stop_name) /* char far *(int stop) */
+/* The stop's colony's name, or the home port's (Europe). (In the original's frame.) */
+NATIVE_FAR FarPointer trade_route_stop_name_native(int16_t stop)
 {
     frame_open_saving(4, 0, 1);
-    int16_t stop = (int16_t)frame_arg(0);
     uint16_t colony = far_word(selected_route(), (uint16_t)(TRADE_ROUTE_STOPS + stop * TRADE_STOP_SIZE));
+    FarPointer name;
     if (colony == TRADE_STOP_EUROPE)
-        return_far(table_string(data_word((uint16_t)(HOME_PORT_NAMES + 2 * playing_nation()))));
+        name = table_string(data_word((uint16_t)(HOME_PORT_NAMES + 2 * playing_nation())));
     else
-        return_far(far_pointer(DS, colony_field((int16_t)colony, COLONY_NAME)));
+        name = far_pointer(DS, colony_field((int16_t)colony, COLONY_NAME));
     frame_leave();
+    return name;
 }
 
 /* Whether the unit (-1: none) can go to the colony (TRADE_STOP_EUROPE: Europe): the colony must
@@ -95,7 +98,7 @@ LIFTED_FAR(trade_route_stop_name) /* char far *(int stop) */
 static int16_t stop_reachable(int16_t colony, int16_t unit)
 {
     if (colony != TRADE_STOP_EUROPE) {
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         if (data_byte(selected_colony_field(COLONY_NATION)) != (uint8_t)playing_nation())
             return 0;
     }
@@ -111,24 +114,25 @@ static int16_t stop_reachable(int16_t colony, int16_t unit)
     uint8_t region;
     if (!c_map_is_inner_tile(x, y))
         region = (uint8_t)high_seas_region();
-    else if (!CALLF(tile_next_to_water, U16(x), U16(y)))
+    else if (!c_tile_next_to_water(x, y))
         region = (uint8_t)region_at(x, y);
     else
         region = (uint8_t)region_at((int16_t)data_word(WATER_NEIGHBOUR_X), (int16_t)data_word(WATER_NEIGHBOUR_Y));
     if (colony == TRADE_STOP_EUROPE)
         return (uint8_t)high_seas_region() == region;
     uint16_t record = data_word(SELECTED_COLONY_RECORD);
-    if (!CALLF(tile_next_to_water, data_byte(record), data_byte((uint16_t)(record + 1))))
+    if (!c_tile_next_to_water(data_byte(record), data_byte((uint16_t)(record + 1))))
         return 0;
     return (uint8_t)region_at((int16_t)data_word(WATER_NEIGHBOUR_X), (int16_t)data_word(WATER_NEIGHBOUR_Y)) == region;
 }
 
-LIFTED_FAR(trade_route_stop_reachable) /* int (int colony, int unit) */
+/* (In the original's frame.) */
+NATIVE_FAR int16_t trade_route_stop_reachable_native(int16_t colony, int16_t unit)
 {
     frame_open_saving(4, 0, 1);
-    int16_t result = stop_reachable((int16_t)frame_arg(0), (int16_t)frame_arg(1));
-    result_word_keeping_void(U16(result));
+    int16_t result = stop_reachable(colony, unit);
     frame_leave();
+    return result;
 }
 
 /* ---- the menu of destinations ---- */
@@ -138,19 +142,17 @@ LIFTED_FAR(trade_route_stop_reachable) /* int (int colony, int unit) */
  * (Holland)"). The colony the unit is in is disabled (a land unit's left out) when `here` is set;
  * the current destination is selected; `deletable` adds the line deleting the stop. The colony
  * chosen, 999 for Europe, 1000 to delete the stop, or -1. */
-static void choose_destination_body(void)
+static int16_t choose_destination_body(int16_t unit, int16_t current, uint16_t here_allowed, uint16_t deletable)
 {
     enum { LAST = 0x02, COUNT = 0x04, PAGE = 0x06, TEXT = 0x56, CHOICE = 0x58, PAGES = 0x5a, MENU = 0x5e,
            PER_PAGE = 0x60, I = 0x64, FIRST = 0x66, LINE = 0x68 };
-    int16_t unit = (int16_t)frame_arg(0), current = (int16_t)frame_arg(1);
-    uint16_t here_allowed = frame_arg(2), deletable = frame_arg(3);
     uint16_t text = local_address(TEXT);
     set_local_word(MENU, 0);
     set_local_word(MENU - 2, 0);
     set_local_word(CHOICE, 0);
     set_local_word(COUNT, 0);
     for (set_local_word(I, 0); local_int(I) < (int16_t)data_word(COLONY_COUNT); local_word_add(I, 1))
-        if (CALLF(trade_route_stop_reachable, local_word(I), U16(unit)))
+        if (c_trade_route_stop_reachable(local_word(I), unit))
             local_word_add(COUNT, 1);
     set_local_word(PAGES, 1);
     set_local_word(PAGE, 0);
@@ -172,7 +174,7 @@ static void choose_destination_body(void)
         menu_set_list(menu);
         if (local_int(PAGE) > 0)
             add_message_line(menu, table_string(data_word(LABEL_MORE)), DESTINATION_PREVIOUS_PAGE);
-        if (unit >= 0 && unit_is_ship(unit) && CALLF(trade_route_stop_reachable, TRADE_STOP_EUROPE, U16(unit))) {
+        if (unit >= 0 && unit_is_ship(unit) && c_trade_route_stop_reachable(TRADE_STOP_EUROPE, unit)) {
             if (local_int(PAGE) == 0) {
                 WB(SS, text, 0);
                 int16_t nation = playing_nation();
@@ -188,7 +190,7 @@ static void choose_destination_body(void)
             local_word_add(LINE, 1);
         }
         for (set_local_word(I, 0); local_int(I) < (int16_t)data_word(COLONY_COUNT); local_word_add(I, 1)) {
-            if (!CALLF(trade_route_stop_reachable, local_word(I), U16(unit)))
+            if (!c_trade_route_stop_reachable(local_word(I), unit))
                 continue;
             if (local_int(FIRST) <= local_int(LINE) && local_int(LINE) <= local_int(LAST)) {
                 /* (the colony selected: the one just checked) */
@@ -228,14 +230,16 @@ static void choose_destination_body(void)
     FarPointer menu = far_pointer(local_word(MENU - 2), local_word(MENU));
     if (!far_pointer_is_null(menu))
         free_memory(menu);
-    result_word_keeping_void(U16(local_int(CHOICE) - 1));
+    return (int16_t)(local_int(CHOICE) - 1);
 }
 
-LIFTED_FAR_UNCHECKED(unit_choose_destination) /* int (int unit, int current, int here, int deletable) */
+/* (In the original's frame.) */
+NATIVE_FAR_UNCHECKED int16_t unit_choose_destination_native(int16_t unit, int16_t current, uint16_t here_allowed, uint16_t deletable)
 {
     frame_open_saving(0x68, 0, 1);
-    choose_destination_body();
+    int16_t choice = choose_destination_body(unit, current, here_allowed, deletable);
     frame_leave();
+    return choice;
 }
 
 /* ---- the stops' cargo ---- */
@@ -249,9 +253,9 @@ static FarPointer cargo_pointer(int16_t slot)
     return far_pointer_add(stop, (uint16_t)((slot >> 1) + TRADE_STOP_UNLOAD_CARGO));
 }
 
-LIFTED_FAR(trade_route_stop_cargo_pointer) /* uint8_t far *(int slot) */
+NATIVE_FAR FarPointer trade_route_stop_cargo_pointer_native(int16_t slot)
 {
-    return_far(cargo_pointer((int16_t)arg_far(0)));
+    return cargo_pointer(slot);
 }
 
 /* The goods unloaded (0) or loaded (1) at the stop: how many. */
@@ -261,58 +265,52 @@ static int16_t cargo_count(int load)
     return load ? (int8_t)counts >> 4 : counts & 0x0f;
 }
 
-LIFTED_FAR(trade_route_stop_cargo_count) /* int (int load) */
+NATIVE_FAR int16_t trade_route_stop_cargo_count_native(uint16_t load)
 {
-    result_word_keeping_void(U16(cargo_count(arg_far(0) != 0)));
+    return cargo_count(load != 0);
 }
 
-LIFTED_FAR(trade_route_stop_set_cargo_count) /* void (int load, int count) */
+NATIVE_FAR void trade_route_stop_set_cargo_count_native(uint16_t load, uint16_t count_argument)
 {
     FarPointer stop = selected_stop();
-    uint8_t counts = far_byte(stop, TRADE_STOP_CARGO_COUNTS), count = (uint8_t)arg_far(1);
-    if (arg_far(0))
+    uint8_t counts = far_byte(stop, TRADE_STOP_CARGO_COUNTS), count = (uint8_t)count_argument;
+    if (load)
         counts = (uint8_t)((counts & 0x0f) | count << 4);
     else
         counts = (uint8_t)((counts & 0xf0) | (count & 0x0f));
     set_far_byte(stop, TRADE_STOP_CARGO_COUNTS, counts);
-    result_none();
 }
 
-/* The cargo in the slot (enum Cargo). */
-LIFTED_FAR(trade_route_stop_cargo) /* int (int slot) */
+/* The cargo in the slot (enum Cargo). (In the original's frame.) */
+NATIVE_FAR uint16_t trade_route_stop_cargo_native(uint16_t slot)
 {
     frame_enter_saving(2, 0);
-    uint16_t slot = frame_arg(0);
-    CALLF(trade_route_stop_cargo_pointer, slot);
-    uint8_t cargo = far_byte(far_pointer_result(), 0);
-    result_word_keeping_void(slot & 1 ? cargo >> 4 : cargo & 0x0f);
+    uint8_t cargo = far_byte(c_trade_route_stop_cargo_pointer((int16_t)slot), 0);
     frame_leave();
+    return slot & 1 ? cargo >> 4 : cargo & 0x0f;
 }
 
-LIFTED_FAR(trade_route_stop_set_cargo) /* void (int slot, int cargo) */
+/* (In the original's frame.) */
+NATIVE_FAR void trade_route_stop_set_cargo_native(uint16_t slot, uint16_t cargo)
 {
     frame_enter_saving(6, 0);
-    uint16_t slot = frame_arg(0), cargo = frame_arg(1);
-    CALLF(trade_route_stop_cargo_pointer, slot);
-    FarPointer pointer = far_pointer_result();
+    FarPointer pointer = c_trade_route_stop_cargo_pointer((int16_t)slot);
     uint8_t byte = far_byte(pointer, 0);
     if (slot & 1)
         byte = (uint8_t)((byte & 0x0f) | (uint8_t)(cargo << 4));
     else
         byte = (uint8_t)((byte & 0xf0) | (cargo & 0x0f));
     set_far_byte(pointer, 0, byte);
-    result_none();
     frame_leave();
 }
 
-/* The stop goes to the colony, with no cargo unloaded or loaded. */
-LIFTED_FAR(trade_route_stop_set_colony) /* void (int colony) */
+/* The stop goes to the colony, with no cargo unloaded or loaded. (In the original's frame.) */
+NATIVE_FAR void trade_route_stop_set_colony_native(uint16_t colony)
 {
     frame_enter_saving(0, 0);
-    set_far_word(selected_stop(), TRADE_STOP_COLONY, frame_arg(0));
-    CALLF(trade_route_stop_set_cargo_count, 1, 0);
-    CALLF(trade_route_stop_set_cargo_count, 0, 0);
-    result_none();
+    set_far_word(selected_stop(), TRADE_STOP_COLONY, colony);
+    c_trade_route_stop_set_cargo_count(1, 0);
+    c_trade_route_stop_set_cargo_count(0, 0);
     frame_leave();
 }
 
@@ -326,10 +324,10 @@ static void copy_far_bytes(FarPointer to, FarPointer from, uint16_t count)
 
 /* The selected route loses the stop: the playing nation's units on the route that were heading
  * to it or a later one head to the stop before (at least the first). */
-LIFTED_FAR(trade_route_delete_stop) /* void (int stop) */
+/* (In the original's frame.) */
+NATIVE_FAR void trade_route_delete_stop_native(int16_t stop)
 {
     frame_open_saving(8, 1, 1);
-    int16_t stop = (int16_t)frame_arg(0);
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) != (uint8_t)playing_nation() || !has_cargo_holds(unit))
             continue;
@@ -348,7 +346,6 @@ LIFTED_FAR(trade_route_delete_stop) /* void (int stop) */
         copy_far_bytes(far_pointer_add(route, (uint16_t)(TRADE_ROUTE_STOPS + i * TRADE_STOP_SIZE)),
                        far_pointer_add(route, (uint16_t)(TRADE_ROUTE_STOPS + (i + 1) * TRADE_STOP_SIZE)), TRADE_STOP_SIZE);
     set_stop_count((uint8_t)(route_stop_count() - 1));
-    result_none();
     frame_leave();
 }
 
@@ -364,10 +361,9 @@ static void remove_route_record(int16_t route)
 /* The playing nation's units on the route lose it (those following it stop); those on later
  * routes get their next stop changed instead of their route (a slip of the original's). Nothing
  * calls it: trade_route_delete_dialog does the same, right. */
-LIFTED_FAR(trade_route_delete) /* void (int route) */
+NATIVE_FAR void trade_route_delete_native(int16_t route)
 {
     frame_open_saving(6, 1, 1);
-    int16_t route = (int16_t)frame_arg(0);
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) != (uint8_t)playing_nation() || !has_cargo_holds(unit))
             continue;
@@ -381,18 +377,17 @@ LIFTED_FAR(trade_route_delete) /* void (int route) */
             c_unit_set_trade_route_stop(unit, on - 1);
     }
     remove_route_record(route);
-    result_none();
     frame_leave();
 }
 
 /* A route chosen from a menu and deleted, when the player is sure: the units following it stop,
  * those on later routes follow them still (one down). */
-LIFTED_FAR_UNCHECKED(trade_route_delete_dialog) /* void (void) */
+NATIVE_FAR_UNCHECKED void trade_route_delete_dialog_native(void)
 {
     frame_open_saving(6, 1, 1);
-    int16_t route = (int16_t)CALLF(trade_route_choose, 0, 0, TRADE_DELETE_SECTION);
+    int16_t route = (int16_t)c_trade_route_choose(0, 0, TRADE_DELETE_SECTION);
     if (route >= 0) {
-        CALLF(trade_route_select, U16(route));
+        c_trade_route_select(route);
         FarPointer record = selected_route();
         c_message_set_string(0, record);
         if (c_message_show_game_text(SURE_DELETE_SECTION) == 1) {
@@ -419,11 +414,10 @@ LIFTED_FAR_UNCHECKED(trade_route_delete_dialog) /* void (void) */
 /* A route chosen from the section's menu ("1. Name"): all of them (filter 0), those of wagon
  * trains (1) or of ships (2); `selected` is selected. -1 when none is chosen; TRADENONE when there
  * are no routes, TRADENONE2 when none of the kind. */
-static void choose_route_body(void)
+static int16_t choose_route_body(int16_t filter, int16_t selected, uint16_t section)
 {
     enum { RESULT = 0x02, TEXT = 0x52, CHOICE = 0x54, MENU = 0x58, SHOWN = 0x5a, I = 0x5c };
-    int16_t filter = (int16_t)frame_arg(0), selected = (int16_t)frame_arg(1);
-    uint16_t section = frame_arg(2), text = local_address(TEXT);
+    uint16_t text = local_address(TEXT);
     set_local_word(RESULT, -1);
     set_local_word(SHOWN, 0);
     set_local_word(MENU, 0);
@@ -439,7 +433,7 @@ static void choose_route_body(void)
             set_far_byte(menu, 0x0a, (uint8_t)(far_byte(menu, 0x0a) | 1));
             set_far_word(menu, 0x22, 10);
             for (set_local_word(I, 0); local_int(I) < (int16_t)data_word(TRADE_ROUTE_COUNT); local_word_add(I, 1)) {
-                CALLF(trade_route_select, local_word(I));
+                c_trade_route_select(local_word(I));
                 if (filter != 0 && (filter == 2) != far_byte(selected_route(), TRADE_ROUTE_BY_SEA))
                     continue;
                 WB(SS, text, 0);
@@ -468,22 +462,24 @@ static void choose_route_body(void)
     menu = far_pointer(local_word(MENU - 2), local_word(MENU));
     if (!far_pointer_is_null(menu))
         free_memory(menu);
-    result_word_keeping_void(local_word(RESULT));
+    return local_int(RESULT);
 }
 
-LIFTED_FAR_UNCHECKED(trade_route_choose) /* int (int filter, int selected, char *section) */
+/* (In the original's frame.) */
+NATIVE_FAR_UNCHECKED int16_t trade_route_choose_native(int16_t filter, int16_t selected, uint16_t section)
 {
     frame_open_saving(0x5c, 0, 1);
-    choose_route_body();
+    int16_t route = choose_route_body(filter, selected, section);
     frame_leave();
+    return route;
 }
 
-/* A stop of the selected route chosen from a menu of their names (`selected` selected), or -1. */
-LIFTED_FAR_UNCHECKED(trade_route_choose_stop) /* int (int selected) */
+/* A stop of the selected route chosen from a menu of their names (`selected` selected), or -1.
+ * (In the original's frame.) */
+NATIVE_FAR_UNCHECKED int16_t trade_route_choose_stop_native(int16_t selected)
 {
     enum { RESULT = 0x02, MENU = 0x08, I = 0x0a };
     frame_open_saving(0x0a, 0, 1);
-    int16_t selected = (int16_t)frame_arg(0);
     set_local_word(RESULT, -1);
     set_local_word(MENU, 0);
     set_local_word(MENU - 2, 0);
@@ -495,8 +491,7 @@ LIFTED_FAR_UNCHECKED(trade_route_choose_stop) /* int (int selected) */
         menu_set_list(menu);
         for (set_local_word(I, 0); local_int(I) < route_stop_count(); local_word_add(I, 1)) {
             uint16_t line = U16(local_int(I) + 1);
-            CALLF(trade_route_stop_name, local_word(I));
-            add_message_line(menu, far_pointer_result(), line);
+            add_message_line(menu, c_trade_route_stop_name(local_int(I)), line);
             if (local_int(I) == selected)
                 menu_select(menu, line);
         }
@@ -506,19 +501,21 @@ LIFTED_FAR_UNCHECKED(trade_route_choose_stop) /* int (int selected) */
     }
     if (!far_pointer_is_null(menu))
         free_memory(menu);
-    result_word_keeping_void(local_word(RESULT));
+    int16_t result = local_int(RESULT);
     frame_leave();
+    return result;
 }
 
-/* A cargo chosen from the section's menu of the 16 goods (in the tiny font), or -1. */
-LIFTED_FAR_UNCHECKED(trade_route_choose_cargo) /* int (char *section) */
+/* A cargo chosen from the section's menu of the 16 goods (in the tiny font), or -1. (In the
+ * original's frame.) */
+NATIVE_FAR_UNCHECKED int16_t trade_route_choose_cargo_native(uint16_t section)
 {
     enum { CHOICE = 0x02, MENU = 0x06, I = 0x08 };
     frame_enter_saving(8, 0);
     FarPointer tiny = data_far_pointer(TINY_FONT);
     c_message_set_font(tiny, 0x800);
     set_local_word(CHOICE, 0);
-    FarPointer menu = load_menu(frame_arg(0));
+    FarPointer menu = load_menu(section);
     set_local_word(MENU, menu.offset);
     set_local_word(MENU - 2, menu.segment);
     if (!far_pointer_is_null(menu)) {
@@ -531,8 +528,9 @@ LIFTED_FAR_UNCHECKED(trade_route_choose_cargo) /* int (char *section) */
         free_memory(menu);
     FarPointer large = data_far_pointer(LARGE_FONT);
     c_message_set_font(large, 0x800);
-    result_word_keeping_void(U16(local_int(CHOICE) - 1));
+    int16_t choice = (int16_t)(local_int(CHOICE) - 1);
     frame_leave();
+    return choice;
 }
 
 /* ---- the route editor ---- */
@@ -559,9 +557,9 @@ static int16_t draw_text(FarPointer text, int16_t x, int16_t y)
 static void draw_cargo_icons(int load, int16_t y)
 {
     enum { J = 0x52, CARGO = 0x5a, X = 0x5c, COUNT = 0x60 };
-    set_local_word(COUNT, CALLF(trade_route_stop_cargo_count, U16(load)));
+    set_local_word(COUNT, c_trade_route_stop_cargo_count(load));
     for (set_local_word(J, 0); local_int(J) < local_int(COUNT); local_word_add(J, 1)) {
-        set_local_word(CARGO, CALLF(trade_route_stop_cargo, U16(local_int(J) + (load ? TRADE_STOP_LOAD_SLOTS : 0))));
+        set_local_word(CARGO, c_trade_route_stop_cargo(local_int(J) + (load ? TRADE_STOP_LOAD_SLOTS : 0)));
         if (local_int(CARGO) < 0)
             continue;
         draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, (int16_t)(local_int(CARGO) + 0x17), local_int(X), y);
@@ -611,12 +609,11 @@ static void editor_draw_body(void)
     c_surface_draw_vertical_line(EDITOR_LOAD_COLUMN, local_word(Y), local_int(Y) + 0x50, 0, surface_record(DS, SCREEN_SURFACE));
     /* the stops */
     for (set_local_word(I, 0); local_int(I) < route_stop_count(); local_word_add(I, 1)) {
-        CALLF(trade_route_select_stop, local_word(I));
+        c_trade_route_select_stop(local_word(I));
         WB(SS, text, 0);
         c_text_append_number(far_pointer(SS, text), local_int(I) + 1);
         c_text_append_full_stop(text);
-        CALLF(trade_route_stop_name, local_word(I));
-        FarPointer name = far_pointer_result();
+        FarPointer name = c_trade_route_stop_name(local_int(I));
         c_crt_far_strcat(far_pointer(SS, text), name);
         set_local_word(ROW_Y, local_int(Y) + 5);
         draw_text(far_pointer(SS, text), 0x0a, (int16_t)(local_int(ROW_Y) + 3));
@@ -635,43 +632,42 @@ static void editor_draw_body(void)
     c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
 }
 
-LIFTED_FAR(trade_route_editor_draw) /* void (void) */
+/* (In the original's frame.) */
+NATIVE_FAR void trade_route_editor_draw_native(void)
 {
     frame_open_saving(0x60, 0, 1);
     editor_draw_body();
-    result_none();
     frame_leave();
 }
 
 /* The selected stop's colony changed from the menu of destinations (or the stop deleted); past
  * the last stop, a stop added. */
-LIFTED_FAR_UNCHECKED(trade_route_editor_change_stop) /* void (void) */
+NATIVE_FAR_UNCHECKED void trade_route_editor_change_stop_native(void)
 {
     frame_enter_saving(2, 0);
     uint8_t count = route_stop_count();
     if ((int16_t)data_word(SELECTED_TRADE_ROUTE_STOP_INDEX) >= count) {
         set_data_word(SELECTED_TRADE_ROUTE_STOP_INDEX, count);
-        CALLF(trade_route_select_stop, count);
+        c_trade_route_select_stop(count);
         uint16_t first = far_word(selected_route(), TRADE_ROUTE_STOPS + TRADE_STOP_COLONY);
-        int16_t colony = (int16_t)CALLF(unit_choose_destination, data_word(TRADE_ROUTE_EDITOR_UNIT), first, 0, 1);
+        int16_t colony = (int16_t)c_unit_choose_destination(data_word(TRADE_ROUTE_EDITOR_UNIT), first, 0, 1);
         set_local_word(2, colony);
         if (colony >= 0 && colony != 1000) {
             set_stop_count((uint8_t)(route_stop_count() + 1));
-            CALLF(trade_route_stop_set_colony, U16(colony));
+            c_trade_route_stop_set_colony(colony);
         }
     } else {
-        CALLF(trade_route_select_stop, data_word(SELECTED_TRADE_ROUTE_STOP_INDEX));
+        c_trade_route_select_stop(data_word(SELECTED_TRADE_ROUTE_STOP_INDEX));
         uint16_t current = far_word(selected_stop(), TRADE_STOP_COLONY);
-        int16_t colony = (int16_t)CALLF(unit_choose_destination, data_word(TRADE_ROUTE_EDITOR_UNIT), current, 0,
-                                        route_stop_count() > 1);
+        int16_t colony = (int16_t)c_unit_choose_destination(data_word(TRADE_ROUTE_EDITOR_UNIT), current, 0, route_stop_count() > 1);
         if (colony >= 0) {
             if (colony == 1000)
-                CALLF(trade_route_delete_stop, data_word(SELECTED_TRADE_ROUTE_STOP_INDEX));
+                c_trade_route_delete_stop(data_word(SELECTED_TRADE_ROUTE_STOP_INDEX));
             else
                 set_far_word(selected_stop(), TRADE_STOP_COLONY, U16(colony));
         }
     }
-    CALLF0(trade_route_editor_draw);
+    c_trade_route_editor_draw();
     frame_leave();
 }
 
@@ -705,18 +701,17 @@ static int cargo_click_opens_menu(int load)
 
 /* A click on the selected stop's cargo unloaded (0) or loaded (1): on an icon, that cargo removed;
  * past them, one added from a menu (up to 6). */
-static void edit_cargo_body(void)
+static void edit_cargo_body(uint16_t load)
 {
     enum { COUNT = 0x02, I = 0x06, FIRST_SLOT = 0x08, J = 0x0a, X = 0x0c, FOUND = 0x0e, CARGO = 0x10 };
-    uint16_t load = frame_arg(0);
     set_local_word(FOUND, -1);
     if (route_stop_count() > (int16_t)data_word(SELECTED_TRADE_ROUTE_STOP_INDEX)) {
         set_local_word(FIRST_SLOT, load >= 1 ? TRADE_STOP_LOAD_SLOTS : 0);
         uint16_t x = load >= 1 ? EDITOR_LOAD_X : EDITOR_UNLOAD_X;
-        set_local_word(COUNT, CALLF(trade_route_stop_cargo_count, load));
+        set_local_word(COUNT, c_trade_route_stop_cargo_count(load));
         set_local_word(X, x);
         for (set_local_word(I, 0); local_int(I) < local_int(COUNT) && local_int(FOUND) < 0; local_word_add(I, 1)) {
-            set_local_word(CARGO, CALLF(trade_route_stop_cargo, U16(local_int(I) + local_int(FIRST_SLOT))));
+            set_local_word(CARGO, c_trade_route_stop_cargo(local_int(I) + local_int(FIRST_SLOT)));
             local_word_add(X, icon_width((int16_t)(local_int(CARGO) + 0x17)) + 2);
             if (local_int(X) > (int16_t)data_word(MOUSE_X))
                 set_local_word(FOUND, local_word(I));
@@ -726,32 +721,34 @@ static void edit_cargo_body(void)
             if (local_int(FOUND) >= 0) {
                 for (set_local_word(J, local_word(FOUND)); local_int(J) < local_int(COUNT) - 1; local_word_add(J, 1)) {
                     int16_t slot = (int16_t)(local_int(J) + local_int(FIRST_SLOT));
-                    uint16_t next = CALLF(trade_route_stop_cargo, U16(slot + 1));
-                    CALLF(trade_route_stop_set_cargo, U16(slot), next);
+                    uint16_t next = c_trade_route_stop_cargo(slot + 1);
+                    c_trade_route_stop_set_cargo(slot, next);
                 }
                 count = (int16_t)(local_int(COUNT) - 1);
             } else {
-                CALLF(trade_route_stop_name, data_word(SELECTED_TRADE_ROUTE_STOP_INDEX));
-                FarPointer name = far_pointer_result();
+                FarPointer name = c_trade_route_stop_name((int16_t)data_word(SELECTED_TRADE_ROUTE_STOP_INDEX));
                 c_message_set_string(0, name);
-                set_local_word(CARGO, CALLF(trade_route_choose_cargo, load ? CARGO_LOAD_SECTION : CARGO_UNLOAD_SECTION));
+                set_local_word(CARGO, c_trade_route_choose_cargo(load ? CARGO_LOAD_SECTION : CARGO_UNLOAD_SECTION));
                 if (local_int(CARGO) < 0)
                     goto draw;
-                CALLF(trade_route_stop_set_cargo, U16(local_int(COUNT) + local_int(FIRST_SLOT)), local_word(CARGO));
+                c_trade_route_stop_set_cargo(local_int(COUNT) + local_int(FIRST_SLOT), local_word(CARGO));
                 count = (int16_t)(local_int(COUNT) + 1);
             }
-            CALLF(trade_route_stop_set_cargo_count, load, U16(count));
+            c_trade_route_stop_set_cargo_count(load, count);
         }
     }
 draw:
-    CALLF0(trade_route_editor_draw);
+    c_trade_route_editor_draw();
 }
 
-LIFTED_FAR_CHECKED_WHEN(trade_route_editor_edit_cargo, !cargo_click_opens_menu(arg_far(0) != 0)) /* void (int load) */
+/* Checked when the click opens no menu (the load argument read at the entry). */
+int trade_route_editor_edit_cargo_checked(void) { return !cargo_click_opens_menu(arg_far(0) != 0); }
+
+/* (In the original's frame.) */
+NATIVE_FAR_CHECKED_WHEN(trade_route_editor_edit_cargo_checked) void trade_route_editor_edit_cargo_native(uint16_t load)
 {
     frame_open_saving(0x10, 0, 1);
-    edit_cargo_body();
-    result_none();
+    edit_cargo_body(load);
     frame_leave();
 }
 
@@ -794,21 +791,24 @@ static int stop_row_click_waits(void)
     return waits;
 }
 
-LIFTED_FAR_CHECKED_WHEN(trade_route_editor_click_stop_row, !stop_row_click_waits()) /* void (void) */
+/* Checked when the click waits for nothing. */
+int trade_route_editor_click_stop_row_checked(void) { return !stop_row_click_waits(); }
+
+/* (In the original's frame.) */
+NATIVE_FAR_CHECKED_WHEN(trade_route_editor_click_stop_row_checked) void trade_route_editor_click_stop_row_native(void)
 {
     frame_enter_saving(4, 0);
-    CALLF(trade_route_select_stop, U16(clicked_row()));
+    c_trade_route_select_stop(clicked_row());
     set_local_word(4, clicked_column());
     switch (local_word(4)) {
     case 0:
-        CALLF0(trade_route_editor_change_stop);
+        c_trade_route_editor_change_stop();
         break;
     case 1:
     case 2:
-        CALLF(trade_route_editor_edit_cargo, local_word(4) == 2);
+        c_trade_route_editor_edit_cargo(local_word(4) == 2);
         break;
     }
-    result_none();
     frame_leave();
 }
 
@@ -827,11 +827,15 @@ static int editor_click_waits(void) { return on_stop_rows() ? stop_row_click_wai
 
 /* A click in the editor: on the stops' rows, those changed; on the name or the kind, a new name
  * typed (TRADENAME); below the rows (the OK button), the editing ends. */
-LIFTED_FAR_CHECKED_WHEN(trade_route_editor_handle_click, !editor_click_waits()) /* void (void) */
+/* Checked when the click waits for nothing. */
+int trade_route_editor_handle_click_checked(void) { return !editor_click_waits(); }
+
+/* (In the original's frame.) */
+NATIVE_FAR_CHECKED_WHEN(trade_route_editor_handle_click_checked) void trade_route_editor_handle_click_native(void)
 {
     frame_enter_saving(0x50, 0);
     if (on_stop_rows())
-        CALLF0(trade_route_editor_click_stop_row);
+        c_trade_route_editor_click_stop_row();
     else if (on_route_name()) {
         uint16_t text = local_address(0x50);
         FarPointer route = selected_route();
@@ -839,30 +843,31 @@ LIFTED_FAR_CHECKED_WHEN(trade_route_editor_handle_click, !editor_click_waits()) 
         if (c_message_show_text_input(TRADE_RENAME_SECTION, GAME_TEXT_FILE, text, 0x1f) == 0) {
             route = selected_route();
             c_crt_far_strcpy(route, far_pointer(DS, MESSAGE_INPUT_TEXT));
-            CALLF0(trade_route_editor_draw);
+            c_trade_route_editor_draw();
         }
     } else if ((int16_t)data_word(MOUSE_Y) >= EDITOR_OK_TOP)
         set_data_byte(TRADE_ROUTE_EDITOR_RUNNING, 0);
-    result_none();
     frame_leave();
 }
 
 /* The editor of the route (-1: one chosen from TRADESELECT's menu): a unit of the route's kind is
  * made at its first stop for the menus of destinations, and the clicks are handled until Return,
  * Escape or the OK button. */
-LIFTED_FAR_UNCHECKED(trade_route_edit) /* void (int route) */
+/* (In the original's frame; a route chosen is put in the route argument there, as the original
+ * does.) */
+NATIVE_FAR_UNCHECKED void trade_route_edit_native(int16_t route)
 {
     frame_enter_saving(6, 0);
     int ok = 1;
-    if ((int16_t)frame_arg(0) < 0) {
-        uint16_t route = CALLF(trade_route_choose, 0, U16((int8_t)data_byte(TRADE_ROUTE_LAST_EDITED)), TRADE_SELECT_SECTION);
-        set_frame_arg(0, route);
-        ok = (int16_t)route >= 0;
+    if (route < 0) {
+        route = (int16_t)c_trade_route_choose(0, (int8_t)data_byte(TRADE_ROUTE_LAST_EDITED), TRADE_SELECT_SECTION);
+        set_frame_arg(0, (uint16_t)route);
+        ok = route >= 0;
     }
     if (ok) {
-        set_data_byte(TRADE_ROUTE_LAST_EDITED, (uint8_t)frame_arg(0));
-        CALLF(trade_route_select, frame_arg(0));
-        CALLF(trade_route_select_stop, 0);
+        set_data_byte(TRADE_ROUTE_LAST_EDITED, (uint8_t)route);
+        c_trade_route_select(route);
+        c_trade_route_select_stop(0);
         uint16_t colony = far_word(selected_stop(), TRADE_STOP_COLONY);
         uint16_t x, y;
         if (colony == TRADE_STOP_EUROPE)
@@ -873,9 +878,8 @@ LIFTED_FAR_UNCHECKED(trade_route_edit) /* void (int route) */
             y = data_byte(colony_field((int16_t)colony, COLONY_Y));
         }
         set_local_word(2, x);
-        set_data_word(TRADE_ROUTE_EDITOR_UNIT, CALLF(display_unit_create, far_byte(selected_route(), TRADE_ROUTE_BY_SEA),
-                                                     x, y, data_word(PLAYING_NATION)));
-        CALLF0(trade_route_editor_draw);
+        set_data_word(TRADE_ROUTE_EDITOR_UNIT, c_display_unit_create(far_byte(selected_route(), TRADE_ROUTE_BY_SEA), x, y, data_word(PLAYING_NATION)));
+        c_trade_route_editor_draw();
         set_data_byte(TRADE_ROUTE_EDITOR_RUNNING, 1);
         c_mouse_reset_events();
         do {
@@ -888,7 +892,7 @@ LIFTED_FAR_UNCHECKED(trade_route_edit) /* void (int route) */
                     set_data_byte(TRADE_ROUTE_EDITOR_RUNNING, 0);
             }
             if (data_word(MOUSE_RELEASED))
-                CALLF0(trade_route_editor_handle_click);
+                c_trade_route_editor_handle_click();
             AX = 0;     /* (as the original's call has it) */
             c_wait_for_next_tick(U16((int8_t)data_byte(TRADE_ROUTE_EDITOR_RUNNING)));
         } while (data_byte(TRADE_ROUTE_EDITOR_RUNNING));
@@ -913,11 +917,10 @@ static void create_body(void)
         return;
     }
     c_message_set_number(0, U16(1));
-    set_local_word(COLONY, CALLF(unit_choose_destination, 0xffff, 0xffff, 0, 0));
+    set_local_word(COLONY, c_unit_choose_destination(0xffff, 0xffff, 0, 0));
     if (local_int(COLONY) < 0)
         return;
-    int16_t sea = (int16_t)CALLF(tile_next_to_water, data_byte(colony_field(local_int(COLONY), COLONY_X)),
-                                 data_byte(colony_field(local_int(COLONY), COLONY_Y)));
+    int16_t sea = (int16_t)c_tile_next_to_water(data_byte(colony_field(local_int(COLONY), COLONY_X)), data_byte(colony_field(local_int(COLONY), COLONY_Y)));
     if (sea) {
         sea = show_game_message(TRADE_TYPE_SECTION);
         set_local_word(ANSWER, sea);
@@ -958,25 +961,26 @@ static void create_body(void)
     if (c_message_show_text_input(TRADE_NAME_SECTION, GAME_TEXT_FILE, text, 0x1f))
         return;
     set_local_word(NEW, data_word(TRADE_ROUTE_COUNT));
-    CALLF(trade_route_select, local_word(NEW));
+    c_trade_route_select(local_word(NEW));
     FarPointer route = selected_route();
     c_crt_far_strcpy(route, far_pointer(DS, MESSAGE_INPUT_TEXT));
     route = selected_route();
     set_far_byte(route, TRADE_ROUTE_BY_SEA, local_byte(SEA));
     set_far_byte(route, TRADE_ROUTE_STOP_COUNT, 2);
-    CALLF(trade_route_select_stop, 0);
-    CALLF(trade_route_stop_set_colony, local_word(COLONY));
+    c_trade_route_select_stop(0);
+    c_trade_route_stop_set_colony(local_word(COLONY));
     c_message_set_number(0, U16(2));
-    set_local_word(COLONY, CALLF(unit_choose_destination, 0xffff, 0xffff, 0, 0));
+    set_local_word(COLONY, c_unit_choose_destination(0xffff, 0xffff, 0, 0));
     if (local_int(COLONY) < 0)
         return;
-    CALLF(trade_route_select_stop, 1);
-    CALLF(trade_route_stop_set_colony, local_word(COLONY));
+    c_trade_route_select_stop(1);
+    c_trade_route_stop_set_colony(local_word(COLONY));
     set_data_word(TRADE_ROUTE_COUNT, U16(data_word(TRADE_ROUTE_COUNT) + 1));
-    CALLF(trade_route_edit, local_word(NEW));
+    c_trade_route_edit(local_word(NEW));
 }
 
-LIFTED_FAR_UNCHECKED(trade_route_create) /* void (void) */
+/* (In the original's frame.) */
+NATIVE_FAR_UNCHECKED void trade_route_create_native(void)
 {
     frame_open_saving(0x64, 0, 1);
     create_body();

@@ -245,7 +245,7 @@ NATIVE_FAR int16_t unit_create_native(uint16_t type_argument, int16_t nation, in
     if (nation >= EUROPEAN_NATION_COUNT)
         set_data_word((uint16_t)(record + UNIT_UNKNOWN_12), data_word(TURN));
     set_data_byte((uint16_t)(record + UNIT_HOME_VILLAGE), 0xff);
-    int16_t colony = (int16_t)call_far_function(colony_at, 2, (uint16_t)x, (uint16_t)y);
+    int16_t colony = (int16_t)c_colony_at(x, y);
     if (colony >= 0)
         set_data_byte((uint16_t)(record + UNIT_HOME_VILLAGE), (uint8_t)colony);
     if (data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_CARGO))) {
@@ -720,7 +720,7 @@ NATIVE_FAR void unit_select_native(int16_t unit)
         move_unit_to(unit, x, y);
         c_unit_reveal_surroundings(unit);
         if (!c_map_view_redraw_area(x, y, x, y, 0))
-            call_far_function(map_view_draw_area, 5, (uint16_t)(x - 3), (uint16_t)(y - 3), 7, 7, 1);
+            c_map_view_draw_area((uint16_t)(x - 3), (uint16_t)(y - 3), 7, 7, 1);
     }
     set_data_word(HEADER_UNIT_INDEX, (uint16_t)unit);
 }

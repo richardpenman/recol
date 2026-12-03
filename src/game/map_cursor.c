@@ -54,7 +54,7 @@ NATIVE_FAR void map_view_centre_on_native(uint16_t x, uint16_t y, uint16_t resta
         }
         set_data_word(VIEW_CENTRE_X, x);
         set_data_word(VIEW_CENTRE_Y, y);
-        call_far_function(map_view_redraw, 1, 1);
+        c_map_view_redraw(1);
     }
 }
 
@@ -182,7 +182,7 @@ void screen_redraw_all_body(void)
 {
     c_status_set_area(0, 0, 0x140, 7);
     c_top_line_redraw(0);
-    call_far_function(map_view_redraw, 1, 0);
+    c_map_view_redraw(0);
     c_status_panel_draw(0, 0);
     c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
 }
@@ -204,7 +204,7 @@ void map_cursor_blink_body(void)
     int16_t x = (int16_t)data_word(CURSOR_X), y = (int16_t)data_word(CURSOR_Y);
     if (c_map_is_inner_tile(x, y)) {
         uint16_t nation = data_word(REVEAL_MAP) ? 0xffff : data_word(VIEWING_NATION);
-        call_far_function(minimap_redraw_area, 7, U16(x), U16(y), 1, 1, 1, nation, data_word(CURSOR_SHOWN));
+        c_minimap_redraw_area(x, y, 1, 1, 1, nation, data_word(CURSOR_SHOWN));
     }
     int16_t left = (int16_t)data_word(VIEW_LEFT), top = (int16_t)data_word(VIEW_TOP);
     if (left > x || (int16_t)(data_word(VIEW_WIDTH) + left) <= x || top > y ||
@@ -214,9 +214,9 @@ void map_cursor_blink_body(void)
     int16_t pixel_y = (int16_t)((y - top + data_word(VIEW_MARGIN_Y)) * data_word(VIEW_TILE_PIXELS));
     c_surface_blit(pixel_x, pixel_y, pixel_x, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY), pixel_y + VIEW_SCREEN_TOP, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
     if (!data_word(VIEW_MODE))
-        call_far_function(map_view_draw_selected_unit, 1, data_word(CURSOR_SHOWN) == 0);
+        c_map_view_draw_selected_unit(data_word(CURSOR_SHOWN) == 0);
     else
-        call_far_function(map_view_draw_units, 4, U16(x), U16(y), 1, 1);
+        c_map_view_draw_units(x, y, 1, 1);
     if (data_word(VIEW_MODE) && data_word(CURSOR_SHOWN)) {
         c_sprite_draw((uint16_t)(data_word(VIEW_ZOOM) + CURSOR_SPRITE), pixel_x, SCREEN_SURFACE, pixel_y + VIEW_SCREEN_TOP, data_far_pointer(ICON_SPRITES));
     }

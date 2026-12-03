@@ -28,11 +28,11 @@ LIFTED_FAR_UNCHECKED(selected_unit_follow_orders) /* void (void) */
     int16_t unit = selected_unit();
     switch (unit_byte(unit, UNIT_ORDERS)) {
     case ORDERS_TRADE_ROUTE: CALLF(unit_follow_trade_route, U16(unit), 0); break;
-    case ORDERS_GO_TO: CALLF(unit_follow_goto, U16(unit)); break;
-    case ORDERS_FORTIFY: CALLF(unit_fortify, U16(unit)); break;
-    case ORDERS_BUILD_COLONY: CALLF(unit_found_colony, U16(unit)); break;
-    case ORDERS_PLOW: CALLF(unit_work_plow, U16(unit)); break;
-    case ORDERS_ROAD: CALLF(unit_work_road, U16(unit)); break;
+    case ORDERS_GO_TO: c_unit_follow_goto(unit); break;
+    case ORDERS_FORTIFY: c_unit_fortify(unit); break;
+    case ORDERS_BUILD_COLONY: c_unit_found_colony(unit); break;
+    case ORDERS_PLOW: c_unit_work_plow(unit); break;
+    case ORDERS_ROAD: c_unit_work_road(unit); break;
     default: CALLF0(map_process_input); break;
     }
     result_none();
@@ -47,10 +47,10 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
 {
     frame_enter_saving(6, 0);
     set_data_word(HUMAN_TURN_ACTIVE, 1);
-    CALLF(map_view_redraw, 1);
+    c_map_view_redraw(1);
     set_data_word(HEADER_UNIT_INDEX, 0xffff);
     set_data_word(PLAYER_GAVE_ORDERS, 0);
-    CALLF(unit_select_next, 0);
+    c_unit_select_next(0);
     c_keys_discard();
     do {
         IRQ_POLL();
@@ -60,7 +60,7 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
             int32_t start = clock_now();
             set_local_word(6, (uint16_t)start);
             set_local_word(4, (uint16_t)((uint32_t)start >> 16));
-            woken = CALLF(unit_select_next, 0);
+            woken = c_unit_select_next(0);
             set_local_word(2, woken);
             if (!woken) {
                 while (clock_now() < start + 30)
@@ -146,7 +146,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
         }
         if (form_command() != 0) {
             done = 1;
-            CALLF(menu_command_execute, form_command());
+            c_menu_command_execute(form_command());
         }
         AX = 0;
         c_wait_for_next_tick(data_word(DEMONSTRATION_RUNNING));
@@ -197,7 +197,7 @@ LIFTED_FAR_UNCHECKED(map_handle_mouse) /* int (void) */
         set_data_word(MOUSE_PRESSED_AREA, data_word(MOUSE_AREA));
     if (data_word(MOUSE_ACTIVE)) {
         switch (data_word(MOUSE_PRESSED_AREA)) {
-        case 1: done = CALLF0(map_view_handle_click); break;
+        case 1: c_map_view_handle_click(); done = AX; break;
         case 2: c_minimap_handle_click(); break;
         case 3: done = CALLF0(status_panel_handle_click); break;
         }
@@ -219,9 +219,9 @@ LIFTED_FAR_UNCHECKED(status_panel_handle_click) /* int (void) */
         if (data_word(END_OF_TURN))
             set_data_word(HUMAN_TURN_ACTIVE, 0);
         else if (data_word(VIEW_MODE) == 1)
-            CALLF(unit_select_next, 0);
+            c_unit_select_next(0);
         else
-            CALLF0(view_mode_enter);
+            c_view_mode_enter();
     }
     if (done)
         c_map_cursor_blink();
@@ -254,7 +254,7 @@ LIFTED_FAR_UNCHECKED(move_mode_key_enter) /* int (void) */
         int16_t colony = openable_colony();
         set_local_word(2, U16(colony));
         if (colony >= 0)
-            CALLF(colony_screen_run, U16(colony));
+            c_colony_screen_run(colony);
     }
     frame_leave();
     result_word_keeping_void(taken);
@@ -272,14 +272,14 @@ LIFTED_FAR_UNCHECKED(view_mode_key_enter_or_space) /* int (void) */
         int16_t colony = colony_on(S16(data_word(CURSOR_X)), S16(data_word(CURSOR_Y)));
         set_local_word(2, U16(colony));
         if (openable_colony() >= 0)
-            CALLF(colony_screen_run, U16(colony));
+            c_colony_screen_run(colony);
         else
             end_turn = data_word(END_OF_TURN) != 0;
     } else if (pressed_key() == KEY_SPACE) {
         if (data_word(END_OF_TURN)) {
             end_turn = 1;
         } else {
-            CALLF(unit_select_next, 0);
+            c_unit_select_next(0);
             end_turn = data_word(VIEW_MODE) == 1;
         }
     } else {
@@ -370,12 +370,12 @@ LIFTED_FAR_UNCHECKED(map_handle_key) /* int (void) */
         set_data_word(CHEAT_CODE_PROGRESS, 0);
     if (direction >= 0) {
         if (data_word(VIEW_MODE) == 0)
-            CALLF(selected_unit_move_by, U16(direction_dx(direction)), U16(direction_dy(direction)));
+            c_selected_unit_move_by(direction_dx(direction), direction_dy(direction));
         else
             c_map_cursor_move(direction);
         taken = 1;
     }
-    CALLF0(orders_menu_update);
+    c_orders_menu_update();
     frame_leave();
     result_word_keeping_void(taken);
 }
@@ -398,7 +398,7 @@ void map_view_zoom_to_body(void)
     c_map_view_layout();
     uint16_t x = data_word(CURSOR_X), y = data_word(CURSOR_Y);
     if (!c_map_view_redraw_area(x, y, x, y, 0))
-        CALLF(map_view_redraw, 1);
+        c_map_view_redraw(1);
     frame_leave();
 }
 
@@ -429,7 +429,7 @@ void map_view_handle_click_body(void)
     if (!data_word(MOUSE_ACTIVE))
         goto menu;
     if (!data_word(VIEW_MODE) && data_word(MOUSE_RIGHT_PRESS) && !data_byte(MOUSE_POINTER_CHANGED))
-        CALLF0(view_mode_enter);
+        c_view_mode_enter();
     if (!data_word(VIEW_MODE) && (int32_t)((uint32_t)now - (uint32_t)data_long(MOUSE_PRESS_CLOCK)) > MOUSE_HOLD_TICKS) {
         set_data_byte(MOUSE_POINTER_CHANGED, 1);
         CALLF(mouse_pointer_set_sprite, MOUSE_POINTER_GO_TO);
@@ -452,7 +452,7 @@ void map_view_handle_click_body(void)
         int16_t dx = (int16_t)(x - unit_byte(unit, UNIT_X)), dy = (int16_t)(y - unit_byte(unit, UNIT_Y));
         CALLF0(mouse_pointer_set_default);
         if ((dx < 0 ? -dx : dx) <= 1 && (dy < 0 ? -dy : dy) <= 1 && (dx || dy)) {
-            CALLF(selected_unit_move_by, U16(dx > 0 ? 1 : dx < 0 ? -1 : 0), U16(dy > 0 ? 1 : dy < 0 ? -1 : 0));
+            c_selected_unit_move_by(dx > 0 ? 1 : dx < 0 ? -1 : 0, dy > 0 ? 1 : dy < 0 ? -1 : 0);
         } else {
             set_unit_orders(unit, ORDERS_GO_TO);
             set_unit_byte(unit, UNIT_GOTO_X, (uint8_t)x);
@@ -469,7 +469,7 @@ void map_view_handle_click_body(void)
         if (colony >= 0 && (data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_NATION)) ==
                                 data_byte(VIEWING_NATION) ||
                             data_word(REVEAL_MAP))) {
-            CALLF(colony_screen_run, U16(colony));
+            c_colony_screen_run(colony);
             done = 1;
         } else {
             int16_t stack = (int16_t)c_unit_stack_at(x, y);
@@ -482,7 +482,7 @@ void map_view_handle_click_body(void)
     if (!done)
         c_map_view_centre_on(x, y, 1);
 menu:
-    CALLF0(orders_menu_update);
+    c_orders_menu_update();
 end:
     frame_leave();
     AX = done;

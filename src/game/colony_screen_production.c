@@ -7,22 +7,19 @@
 
 /* A line of the production menu: "NAME |   (hammers left Hammers) (tools Tools)", or "already
  * built" for a building the colony has; item -1 is "Nothing". The line's number is item + 2. */
-LIFTED_FAR(production_menu_add_line) /* void (Message far *menu, int item) */
+NATIVE_FAR void production_menu_add_line_native(FarPointer menu, int16_t item)
 {
-    int16_t item = (int16_t)arg_far(2);
-    uint16_t menu_offset = arg_far(0), menu_segment = arg_far(1);
     uint16_t line = (uint16_t)(item + 2);
     uint16_t saved = SP;
     uint16_t tools_pointer = stack_reserve(2);
     uint16_t text = stack_reserve(0x54);
     if (item == -1) {
         FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_PRODUCE_NOTHING));
-        c_message_add_element(far_pointer(menu_segment, menu_offset), string_entry, line);
+        c_message_add_element(menu, string_entry, line);
     } else {
-        int16_t kind = (int16_t)call_far_function(production_decode, 2, (uint16_t)item, 0);
-        int16_t cost = (int16_t)call_far_function(production_cost, 2, (uint16_t)item, tools_pointer);
-        call_far_function(production_name, 1, (uint16_t)item);
-        c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DX, AX));
+        int16_t kind = (int16_t)c_production_decode(item, 0);
+        int16_t cost = (int16_t)c_production_cost(item, tools_pointer);
+        c_crt_far_strcpy(far_pointer(SS, text), c_production_name(item));
         c_crt_strupr(text);
         c_text_append_space(text);
         c_crt_strcat(text, PRODUCTION_MENU_SEPARATOR);
@@ -30,7 +27,7 @@ LIFTED_FAR(production_menu_add_line) /* void (Message far *menu, int item) */
         int16_t left = (int16_t)(cost - data_word((uint16_t)(selected_colony() + COLONY_HAMMERS)));
         if (left < 0)
             left = 0;
-        if (kind == PRODUCING_BUILDING && call_far_function(current_colony_has_building, 1, (uint16_t)item)) {
+        if (kind == PRODUCING_BUILDING && c_current_colony_has_building(item)) {
             c_text_append_table_string(text, data_word(LABEL_ALREADY_BUILT));
             set_data_word(tools_pointer, 0);
         } else {
@@ -47,10 +44,9 @@ LIFTED_FAR(production_menu_add_line) /* void (Message far *menu, int item) */
             c_text_append_table_string(text, cargo_name(TOOLS));
             c_text_append_close_parenthesis(text);
         }
-        c_message_add_element(far_pointer(menu_segment, menu_offset), far_pointer(SS, text), line);
+        c_message_add_element(menu, far_pointer(SS, text), line);
     }
     SP = saved;
-    return_nothing();
 }
 
 static void select_line(FarPointer menu, uint16_t line)
@@ -62,13 +58,13 @@ static void select_line(FarPointer menu, uint16_t line)
 /* The production menu: what the colony can build (the one being built selected), in pages of 16
  * with "previous" (0x62) and "more" (0x63) lines when there are more than 22; F1 shows the line's
  * item in the Colonizopedia. */
-LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
+NATIVE_FAR_UNCHECKED void selected_colony_choose_production_native(void)
 {
     uint16_t saved = SP;
     uint16_t index_pointer = stack_reserve(2);
     int16_t pages = 1, again = 1, page = 0;
     FarPointer menu = far_pointer(0, 0);
-    int16_t count = (int16_t)call_far_function(selected_colony_count_buildable, 0);
+    int16_t count = (int16_t)c_selected_colony_count_buildable();
     int16_t per_page = count;
     FarPointer font = data_far_pointer(TINY_FONT);
     if (count > 0xe && count > 0x16) {
@@ -77,8 +73,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
     }
     for (;;) {
         int selected = 0;
-        c_message_create(0x800, font);
-        menu = far_pointer(DX, AX);
+        menu = c_message_create(0x800, font);
         if (!(menu.segment | menu.offset))
             break;
         set_far_byte(menu, 0xa, (uint8_t)(far_byte(menu, 0xa) | 1));
@@ -90,11 +85,11 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
         }
         int16_t first = (int16_t)(per_page * page);
         for (int16_t i = 0; i < per_page; i++) {
-            int16_t item = (int16_t)call_far_function(selected_colony_nth_buildable, 1, (uint16_t)(i + first));
+            int16_t item = (int16_t)c_selected_colony_nth_buildable((uint16_t)(i + first));
             set_data_word(index_pointer, (uint16_t)item);
             if (item < -1)
                 continue;
-            call_far_function(production_menu_add_line, 3, menu.offset, menu.segment, (uint16_t)item);
+            c_production_menu_add_line(menu, item);
             if ((int8_t)selected_colony_byte(COLONY_PRODUCING) == item) {
                 select_line(menu, (uint16_t)(item + 2));
                 selected = 1;
@@ -123,12 +118,12 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
             again = 0;
             if (choice > 0) {
                 if (data_word(MESSAGE_HELP_REQUESTED)) {
-                    int16_t kind = (int16_t)call_far_function(production_decode, 2, (uint16_t)(choice - 2), index_pointer);
+                    int16_t kind = (int16_t)c_production_decode((uint16_t)(choice - 2), index_pointer);
                     if (kind == PRODUCING_BUILDING)
                         c_pedia_show_building(data_word(index_pointer));
                     else if (kind == PRODUCING_UNIT)
                         c_pedia_show_unit(data_word(index_pointer));
-                    call_far_function(colony_screen_reload, 0);
+                    c_colony_screen_reload();
                     continue;   /* (the menu again, whatever `again` says) */
                 }
                 uint16_t record = selected_colony();
@@ -142,21 +137,20 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
     }
     if (menu.segment | menu.offset)
         c_memory_free(menu);
-    call_far_function(colony_screen_redraw, 0);
+    c_colony_screen_redraw();
     SP = saved;
-    return_nothing();
 }
 
 /* Buying what is being built: 13 gold a hammer missing, the tools missing at their price in
  * Europe plus 4, twice that before any hammer is made (BUYME1, or BUYME0 without the gold). */
-LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
+NATIVE_FAR_UNCHECKED void selected_colony_buy_production_native(void)
 {
     uint16_t saved = SP;
     uint16_t index_pointer = stack_reserve(2), tools_pointer = stack_reserve(2);
     int16_t producing = (int8_t)selected_colony_byte(COLONY_PRODUCING);
-    int16_t kind = (int16_t)call_far_function(production_decode, 2, (uint16_t)producing, index_pointer);
+    int16_t kind = (int16_t)c_production_decode(producing, index_pointer);
     producing = (int8_t)selected_colony_byte(COLONY_PRODUCING);
-    int16_t cost = (int16_t)call_far_function(production_cost, 2, (uint16_t)producing, tools_pointer);
+    int16_t cost = (int16_t)c_production_cost(producing, tools_pointer);
     uint16_t record = selected_colony();
     int16_t tools_missing = (int16_t)(data_word(tools_pointer) - data_word((uint16_t)(record + COLONY_GOODS + 2 * TOOLS)));
     if (tools_missing < 0)
@@ -176,8 +170,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
             record = selected_colony();
             if (data_word((uint16_t)(record + COLONY_HAMMERS)) == 0)
                 price = (int16_t)(price << 1);
-            call_far_function(production_name, 1, (uint16_t)(int8_t)data_byte((uint16_t)(record + COLONY_PRODUCING)));
-            c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), far_pointer(DX, AX));
+            c_crt_far_strcpy(far_pointer(DS, MESSAGE_STRINGS), c_production_name((int8_t)data_byte((uint16_t)(record + COLONY_PRODUCING))));
             int32_t long_price = price;
             set_data_word(MESSAGE_NUMBERS, (uint16_t)long_price);
             set_data_word(MESSAGE_NUMBERS + 2, (uint16_t)((uint32_t)long_price >> 16));
@@ -206,10 +199,9 @@ LIFTED_FAR_UNCHECKED(selected_colony_buy_production) /* void (void) */
                     uint16_t tools = (uint16_t)(selected_colony() + COLONY_GOODS + 2 * TOOLS);
                     set_data_word(tools, (uint16_t)(data_word(tools) + tools_missing));
                 }
-                call_far_function(colony_screen_redraw, 0);
+                c_colony_screen_redraw();
             }
         }
     }
     SP = saved;
-    return_nothing();
 }

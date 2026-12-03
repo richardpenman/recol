@@ -366,17 +366,19 @@ static void draw_unit_full_size(const uint16_t record[4], void *context)
     write_record(SCREEN_SURFACE, screen);
 }
 
-LIFTED_FAR_POPPING(unit_draw, 6) /* void (int unit in AX, int flags in DX, int x in BX, int scale, int width, int y) */
+/* (unit_draw_body reads its arguments in the registers and the call's frame, as the original.) */
+NATIVE_FAR_POPPING(AX, DX, BX) void unit_draw_native(uint16_t unit, uint16_t flags, int16_t x, uint16_t scale, uint16_t width, int16_t y)
 {
-    if (!reduced_scale(arg_far(0))) {
+    if (!reduced_scale(scale)) {
+        AX = unit;
+        DX = flags;
+        BX = (uint16_t)x;
         unit_draw_body();
-        return_nothing();
         return;
     }
-    UnitDrawing drawing = {AX, DX};
+    UnitDrawing drawing = {unit, flags};
     Surface screen = surface_record(DS, SCREEN_SURFACE);
-    draw_reduced(&screen, (int16_t)BX, (int16_t)arg_far(2), draw_unit_full_size, &drawing);
-    return_nothing();
+    draw_reduced(&screen, x, y, draw_unit_full_size, &drawing);
 }
 
 /* village_draw and colony_draw take the surface by value. */
@@ -403,17 +405,20 @@ static void draw_colony_full_size(const uint16_t record[4], void *context)
                               record[1], record[2], record[3]);
 }
 
-LIFTED_FAR_POPPING(village_draw, 10) /* void (int village in AX, int x in DX, int y in BX, int scale, Surface) */
+/* (village_draw_body reads its arguments in the registers and the call's frame, as the
+ * original.) */
+NATIVE_FAR_POPPING(AX, DX, BX) void village_draw_native(uint16_t village, int16_t x, int16_t y, uint16_t scale, Surface surface)
 {
-    if (!reduced_scale(arg_far(0))) {
+    if (!reduced_scale(scale)) {
+        AX = village;
+        DX = (uint16_t)x;
+        BX = (uint16_t)y;
         village_draw_body();
-        return_nothing();
         return;
     }
-    SettlementDrawing drawing = {AX, 0};
-    Surface to = surface_record(SS, (uint16_t)(SP + 4 + 2 * 1));
-    draw_reduced(&to, (int16_t)DX, (int16_t)BX, draw_village_full_size, &drawing);
-    return_nothing();
+    SettlementDrawing drawing = {village, 0};
+    Surface to = surface;
+    draw_reduced(&to, x, y, draw_village_full_size, &drawing);
 }
 
 /* A colony's name at full size (readable), centred under the reduced colony, at the same height in
@@ -455,23 +460,23 @@ static void draw_colony_name(const Surface *to, int16_t x, int16_t y, uint16_t c
         }
 }
 
-LIFTED_FAR_POPPING(colony_draw, 14) /* void (int colony in AX, int x in DX, int y in BX, int labelled,
-                                       int labelled, int scale, Surface) */
+/* (colony_draw_body reads its arguments in the registers and the call's frame, as the original;
+ * the second labelled is the colony's number shown.) */
+NATIVE_FAR_POPPING(AX, DX, BX) void colony_draw_native(uint16_t colony, int16_t x, int16_t y, uint16_t labelled, uint16_t numbered, uint16_t scale, Surface surface)
 {
-    if (!reduced_scale(arg_far(2))) {
+    if (!reduced_scale(scale)) {
+        AX = colony;
+        DX = (uint16_t)x;
+        BX = (uint16_t)y;
         colony_draw_body();
-        return_nothing();
         return;
     }
-    uint16_t colony = AX, labelled = arg_far(0);
-    int16_t x = (int16_t)DX, y = (int16_t)BX;
-    Surface to = surface_record(SS, (uint16_t)(SP + 4 + 2 * 3));
+    Surface to = surface;
     /* (the name at full size: draw_colonies labels the colonies from NAMED_TILE pixels) */
     SettlementDrawing drawing = {colony, 0};
     draw_reduced(&to, x, y, draw_colony_full_size, &drawing);
     if (labelled)
         draw_colony_name(&to, x, y, colony, labelled);
-    return_nothing();
 }
 
 /* ---- the cursor ---- */
@@ -501,7 +506,7 @@ void zoom_cursor_blink(void)
     int16_t x = data_int(CURSOR_X), y = data_int(CURSOR_Y);
     if (c_map_is_inner_tile(x, y)) {
         uint16_t nation = data_word(REVEAL_MAP) ? 0xffff : data_word(VIEWING_NATION);
-        call_far_function(minimap_redraw_area, 7, (uint16_t)x, (uint16_t)y, 1, 1, 1, nation, data_word(CURSOR_SHOWN));
+        c_minimap_redraw_area(x, y, 1, 1, 1, nation, data_word(CURSOR_SHOWN));
     }
     if (x < data_int(VIEW_LEFT) || x >= data_int(VIEW_LEFT) + data_int(VIEW_WIDTH) || y < data_int(VIEW_TOP) ||
         y >= data_int(VIEW_TOP) + data_int(VIEW_HEIGHT))
@@ -514,9 +519,9 @@ void zoom_cursor_blink(void)
         width = (int16_t)(data_int(VIEW_PIXEL_WIDTH) - pixel_x);
     c_surface_blit(pixel_x, pixel_y, pixel_x, data_word(VIEW_TILE_PIXELS), width, (uint16_t)(pixel_y + VIEW_SCREEN_TOP), surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
     if (!data_word(VIEW_MODE))
-        call_far_function(map_view_draw_selected_unit, 1, data_word(CURSOR_SHOWN) == 0);
+        c_map_view_draw_selected_unit(data_word(CURSOR_SHOWN) == 0);
     else
-        call_far_function(map_view_draw_units, 4, (uint16_t)x, (uint16_t)y, 1, 1);
+        c_map_view_draw_units(x, y, 1, 1);
     if (data_word(VIEW_MODE) && data_word(CURSOR_SHOWN)) {
         Surface screen = surface_record(DS, SCREEN_SURFACE);
         draw_reduced(&screen, pixel_x, (int16_t)(pixel_y + VIEW_SCREEN_TOP), draw_cursor_full_size, NULL);
@@ -533,10 +538,7 @@ static uint32_t timer_now(void)
 
 static void draw_unit_at(uint16_t unit, uint16_t flags, int16_t x, int16_t y)
 {
-    AX = unit;
-    DX = flags;
-    BX = (uint16_t)x;
-    call_far_function_popping(unit_draw, 3, data_word(VIEW_SPRITE_SCALE), data_word(VIEW_TILE_PIXELS_COPY), (uint16_t)y);
+    c_unit_draw(unit, flags, x, data_word(VIEW_SPRITE_SCALE), data_word(VIEW_TILE_PIXELS_COPY), y);
 }
 
 static int16_t sign(int16_t value) { return (int16_t)(value > 0 ? 1 : value < 0 ? -1 : 0); }
@@ -558,15 +560,14 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
     int16_t columns = to_x != from_x ? 2 : 1, rows = to_y != from_y ? 2 : 1;
     int16_t tile_width = data_int(VIEW_TILE_PIXELS_COPY), tile_height = data_int(VIEW_TILE_PIXELS);
     int16_t width = (int16_t)(tile_width * columns), height = (int16_t)(tile_height * rows);
-    call_far_function(map_view_copy_background_area, 4, (uint16_t)left, (uint16_t)top, (uint16_t)columns,
-                      (uint16_t)rows);
-    call_far_function(map_view_draw_units, 4, (uint16_t)left, (uint16_t)top, (uint16_t)columns, (uint16_t)rows);
+    c_map_view_copy_background_area(left, top, columns, rows);
+    c_map_view_draw_units(left, top, columns, rows);
     int16_t other_x = 0, other_y = 0;
     if (other >= 0) {
         uint16_t record = (uint16_t)(UNITS + other * UNIT_SIZE);
         other_x = data_byte((uint16_t)(record + UNIT_X));
         other_y = data_byte((uint16_t)(record + UNIT_Y));
-        call_far_function(map_view_copy_background_area, 4, (uint16_t)other_x, (uint16_t)other_y, 1, 1);
+        c_map_view_copy_background_area(other_x, other_y, 1, 1);
         draw_unit_at((uint16_t)other, 0,
                      (int16_t)((other_x - data_int(VIEW_LEFT) + data_int(VIEW_MARGIN_X)) * tile_width),
                      (int16_t)((other_y - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
@@ -598,20 +599,19 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
     }
     if (other < 0)
         return;
-    call_far_function(map_view_copy_background_area, 4, (uint16_t)other_x, (uint16_t)other_y, 1, 1);
+    c_map_view_copy_background_area(other_x, other_y, 1, 1);
     if (flags & 0x10)
         draw_unit_at((uint16_t)other, 0,
                      (int16_t)((other_x - data_int(VIEW_LEFT) + data_int(VIEW_MARGIN_X)) * tile_width),
                      (int16_t)((other_y - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
-    call_far_function(map_view_copy_background_area, 4, (uint16_t)from_x, (uint16_t)from_y, 1, 1);
+    c_map_view_copy_background_area(from_x, from_y, 1, 1);
     draw_unit_at(unit, flags, (int16_t)((data_int(VIEW_MARGIN_X) - data_int(VIEW_LEFT) + from_x) * tile_width),
                  (int16_t)((from_y - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
     c_screen_show_rectangle(pixel_x, pixel_y, pixel_x, height, width, pixel_y);
 }
 
-/* (not checked: it waits for the clock) */
-LIFTED_FAR_UNCHECKED(unit_animate_move) /* void (int unit, int flags, int other_unit, int from_x, int from_y,
-                                           int to_x, int to_y) */
+/* (not checked: it waits for the clock; in the original's frame) */
+NATIVE_FAR_UNCHECKED void unit_animate_move_native(uint16_t unit, uint16_t flags, int16_t other_unit, int16_t from_x, int16_t from_y, int16_t to_x, int16_t to_y)
 {
     /* the original's: 16 >> VIEW_ZOOM steps, 10 ticks apart at zoom 0 (8 with the fast slide),
      * twice as many at each level after; at a fine size, a tile's size of steps in the time of
@@ -629,14 +629,11 @@ LIFTED_FAR_UNCHECKED(unit_animate_move) /* void (int unit, int flags, int other_
     SP = (uint16_t)(SP - 0x24);
     PUSH(DI);
     PUSH(SI);
-    slide_unit(RW(SS, (uint16_t)(BP + 6)), RW(SS, (uint16_t)(BP + 8)), (int16_t)RW(SS, (uint16_t)(BP + 0xa)),
-               (int16_t)RW(SS, (uint16_t)(BP + 0xc)), (int16_t)RW(SS, (uint16_t)(BP + 0xe)),
-               (int16_t)RW(SS, (uint16_t)(BP + 0x10)), (int16_t)RW(SS, (uint16_t)(BP + 0x12)), steps, ticks_per_step);
+    slide_unit(unit, flags, other_unit, from_x, from_y, to_x, to_y, steps, ticks_per_step);
     SI = POP();
     DI = POP();
     SP = BP;
     BP = POP();
-    return_nothing();
 }
 
 /* ---- a click on the map ---- */
@@ -644,7 +641,9 @@ LIFTED_FAR_UNCHECKED(unit_animate_move) /* void (int unit, int flags, int other_
 /* map_view_handle_click finds the tile under the mouse with 16 >> VIEW_ZOOM pixel tiles: at a
  * fine size it is given the mouse's place on that tile at the original size, its real place
  * coming back when it returns or the mouse is next polled (unless it moved meanwhile). */
-LIFTED_FAR_UNCHECKED(map_view_handle_click) /* void (void) (not checked: it can open the colony screen) */
+/* (Not checked: it can open the colony screen. AX and DX as map_view_handle_click_body leaves
+ * them.) */
+NATIVE_FAR_UNCHECKED void map_view_handle_click_native(void)
 {
     if (zoom_is_fine()) {
         int16_t tile = (int16_t)zoom_tile_pixels(), original = (int16_t)(FULL_TILE >> view_zoom());
@@ -695,21 +694,21 @@ static void zoom_to_tile(int16_t tile)
     call_far_function(map_view_zoom_to_plain, 1, (uint16_t)Zoom.zoom);
 }
 
-/* The menu's zoom levels (and anything else zooming to a level): its original size. */
-LIFTED_FAR_UNCHECKED(map_view_zoom_to) /* void (int zoom) (not checked: it redraws the view) */
+/* The menu's zoom levels (and anything else zooming to a level): its original size. (Not
+ * checked: it redraws the view. map_view_zoom_to_body reads the zoom in the call's frame.) */
+NATIVE_FAR_UNCHECKED void map_view_zoom_to_native(int16_t zoom)
 {
     if (wide_map_mode()) {
-        int16_t zoom = (int16_t)arg_far(0);
         zoom = zoom < 0 ? 0 : zoom > MAX_ZOOM ? MAX_ZOOM : zoom;
         set_tile((int16_t)(FULL_TILE >> zoom));
     }
     map_view_zoom_to_body();
 }
 
-/* Zoom In and Zoom Out: in the map mode, a tile size at a time. */
-LIFTED_FAR_UNCHECKED(menu_command_execute) /* void (int command) (not checked: dialogs) */
+/* Zoom In and Zoom Out: in the map mode, a tile size at a time. (Not checked: dialogs.
+ * menu_command_execute_body reads the command in the call's frame.) */
+NATIVE_FAR_UNCHECKED void menu_command_execute_native(uint16_t command)
 {
-    uint16_t command = arg_far(0);
     if (!wide_map_mode() || (command != COMMAND_ZOOM_IN && command != COMMAND_ZOOM_OUT)) {
         menu_command_execute_body();
         return;
@@ -721,6 +720,5 @@ LIFTED_FAR_UNCHECKED(menu_command_execute) /* void (int command) (not checked: d
     i += command == COMMAND_ZOOM_IN ? -1 : 1;
     if (i >= 0 && i < ZOOM_TILE_SIZE_COUNT)
         zoom_to_tile(ZOOM_TILE_SIZES[i]);
-    call_far_function(orders_menu_update, 0);
-    return_nothing();
+    c_orders_menu_update();
 }

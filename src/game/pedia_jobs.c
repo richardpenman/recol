@@ -40,7 +40,7 @@ NATIVE_FAR_UNCHECKED void pedia_show_job_native(int16_t job)
     int16_t y = pedia_draw_title();
     pedia_heading_open(text, job_name_index(job));
     y = (int16_t)(y + pedia_heading_close(text, 3, y) + 2 + 1);
-    int16_t building = (int16_t)call_far_function(job_building, 1, (uint16_t)job);
+    int16_t building = (int16_t)c_job_building(job);
     if (building < 0)
         y = (int16_t)(y + 0xb);
     int16_t x = 10, offset = 0, in_building = 0;
@@ -126,7 +126,7 @@ NATIVE_FAR_UNCHECKED void pedia_show_building_native(int16_t building)
     text_clear(text);
     text_table_string(text, building_name(building));
     int16_t right = (int16_t)(tiny_text_colored(text, (int16_t)(x + name_x), (int16_t)(text_y + 6), highlight_colour()) + 0x18);
-    int16_t job = (int16_t)call_far_function(building_job, 1, (uint16_t)building);
+    int16_t job = (int16_t)c_building_job(building);
     if (job == EXPERT_TEACHER || job == VETERAN_SOLDIER)
         job = -1;
     if (job >= 0) {

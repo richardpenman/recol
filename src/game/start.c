@@ -458,8 +458,8 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     CF(map_generate, america);
     c_voyage_step();
-    CF0(map_clear_occupant_nations);
-    CF0(european_nations_init);
+    c_map_clear_occupant_nations();
+    c_european_nations_init();
     CF0(path_build_coarse_grid);
     CF0(map_compute_site_values);
     c_voyage_step();
@@ -621,12 +621,12 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
         set_local_word(NO_PICTURE, 0);
     }
     c_sound_driver_command(0x33);
-    CF0(message_set_version_strings);
+    c_message_set_version_strings();
     unhide_mouse_pointer();
     do {
         if (!local_word(NO_PICTURE))
             CF0(message_style_set_opening);
-        CF0(message_set_version_strings);
+        c_message_set_version_strings();
         set_local_word(AGAIN, 0);
         set_local_word(CHOICE, c_message_show_game_text(BEGIN_MENU_SECTION));
         int16_t choice = local_int(CHOICE);
@@ -687,7 +687,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
         } else if (choice == BEGIN_HALL_OF_FAME) {
             set_local_word(AGAIN, 1);
             CF0(screen_prepare_for_game);
-            CF(hall_of_fame_show, 0);
+            c_hall_of_fame_show(0);
         } else {
             goto leave;
         }
@@ -856,7 +856,7 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     set_data_word(STATUS_BACKGROUND, GAME_MESSAGE_BACKGROUND);
     set_data_word(BACKGROUND_PATTERN, GAME_MESSAGE_BACKGROUND);
     set_data_word(BACKGROUND_PATTERN_2, PARCHMENT_BACKGROUND);
-    CF0(minimap_init_colors);
+    c_minimap_init_colors();
     /* (AH as it was: the original sets AL only) */
     c_sound_initialize((uint16_t)((AX & 0xff00) | data_byte(SOUND_DRIVER_LETTER)), data_word(SOUND_CONFIG),
                        SOUND_DRIVER_FILE_NAME, data_word(0x2616), data_word(0x2614), data_word(0x2612),

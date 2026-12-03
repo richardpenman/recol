@@ -29,7 +29,7 @@ static void set_message_table_string(uint16_t slot, uint16_t index) { c_message_
 
 static int16_t sell_price(int16_t cargo) { return (int16_t)c_european_market_sell_price(cargo); }
 
-static void label(uint16_t number) { call_far_function(status_append_message_label, 1, number); }
+static void label(uint16_t number) { c_status_append_message_label(number); }
 static void status_text(uint16_t string) { c_status_append(far_pointer(DS, string)); }
 static void status_number(int16_t number) { c_status_append_number(number); }
 static void status_name(int16_t cargo) { c_status_append_table_string(cargo_name(cargo)); }
@@ -79,37 +79,36 @@ static void receipt_first_line(uint16_t text, uint16_t verb, int16_t amount, int
     text_number(text, price);
     text_table_string(text, data_word(LABEL_PER_TON));
     receipt_draw_centered(text);
-    call_far_function(europe_screen_receipt_next_line, 0);
+    c_europe_screen_receipt_next_line();
 }
 
 /* ---- the prices ---- */
 
-LIFTED_FAR(european_market_lower_price) /* void (int cargo): the price one less, at least 0 */
+/* (AX: the price, as the original leaves it.) */
+NATIVE_FAR int16_t european_market_lower_price_native(int16_t cargo)
 {
-    uint16_t address = price_address((int16_t)arg_far(0));
+    uint16_t address = price_address(cargo);
     int16_t price = (int16_t)((int8_t)data_byte(address) - 1);
     if (price < 0)
         price = 0;
     set_data_byte(address, (uint8_t)price);
-    AX = (uint16_t)price;
+    return (uint16_t)price;
 }
 
 /* What a purchase or sale of `amount` (in AX) adds to the price pressure besides amount << the
  * goods' shift: 16 * (difficulty - 2) per 100 for a human player, -32 per 100 for the others. */
-LIFTED_NEAR(european_market_volume_bias) /* int (int amount in AX) */
+NATIVE_NEAR_REGISTERS(AX) int16_t european_market_volume_bias_native(int16_t amount)
 {
-    int16_t amount = (int16_t)AX;
     int16_t bias = europe_nation_is_human() ? (int16_t)(data_byte(DIFFICULTY) - 2) : -2;
     int16_t product = (int16_t)((uint16_t)(bias << 4) * (uint16_t)amount);
-    AX = (uint16_t)(product / 100);
-    DX = (uint16_t)(product % 100);
+    DX = (uint16_t)(product % 100);     /* (the remainder and the divisor, as the original leaves them) */
     CX = 100;
+    return (int16_t)(product / 100);
 }
 
 static int16_t volume_bias(int16_t amount)
 {
-    AX = (uint16_t)amount;
-    return (int16_t)call_near_function(european_market_volume_bias, 0);
+    return c_european_market_volume_bias(amount);
 }
 
 static int16_t trade_weight(int16_t cargo, int16_t amount)
@@ -120,9 +119,9 @@ static int16_t trade_weight(int16_t cargo, int16_t amount)
 
 /* A purchase in the selected nation's market: the price pressure down in every nation's market,
  * the volumes and the trade's gold. */
-LIFTED_FAR(european_market_record_purchase) /* void (int cargo, int amount) */
+/* (AX: the cost, as the original leaves it.) */
+NATIVE_FAR int16_t european_market_record_purchase_native(int16_t cargo, int16_t amount)
 {
-    int16_t cargo = (int16_t)arg_far(0), amount = (int16_t)arg_far(1);
     for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++) {
         uint16_t address = nation_field(nation, (uint16_t)(EUROPEAN_NATION_PRICE_PRESSURE + 2 * cargo));
         set_data_word(address, (uint16_t)(data_word(address) - trade_weight(cargo, amount)));
@@ -132,14 +131,14 @@ LIFTED_FAR(european_market_record_purchase) /* void (int cargo, int amount) */
     add_data_long((uint16_t)(record + EUROPEAN_NATION_MARKET_VOLUME + 4 * cargo), -(int32_t)amount);
     int16_t cost = (int16_t)((uint16_t)buy_price(cargo) * (uint16_t)amount);
     add_data_long((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TRADE_GOLD + 4 * cargo), -(int32_t)cost);
-    AX = (uint16_t)cost;
+    return (uint16_t)cost;
 }
 
 /* A sale: the pressure up in every market (two thirds in the Dutch one), the volumes, the gold
  * after the tax. */
-LIFTED_FAR(european_market_record_sale) /* void (int cargo, int amount) */
+/* (The gold, in DX:AX.) */
+NATIVE_FAR int32_t european_market_record_sale_native(int16_t cargo, int16_t amount)
 {
-    int16_t cargo = (int16_t)arg_far(0), amount = (int16_t)arg_far(1);
     int16_t weight = trade_weight(cargo, amount);
     for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++) {
         int16_t added = nation == 3 ? (int16_t)((int16_t)(weight << 1) / 3) : weight;
@@ -153,7 +152,7 @@ LIFTED_FAR(european_market_record_sale) /* void (int cargo, int amount) */
     int32_t kept = 100 - (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE));
     int32_t gold = (int32_t)((uint32_t)(int32_t)earned * (uint32_t)kept) / 100;
     add_data_long((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TRADE_GOLD + 4 * cargo), gold);
-    return_long((uint32_t)gold);
+    return gold;
 }
 
 /* The prices move. With `set` (a new game), the manufactured goods' prices are set from the
@@ -333,61 +332,58 @@ LIFTED_FAR_UNCHECKED(european_market_adjust_prices) /* void (int set, int cargo)
                                       adjust_prices_asks()))
         return;
     adjust_prices(0);
-    return_nothing();
 }
 
 /* ---- buying and selling ---- */
 
 /* Buys `amount` (100 at most) of the goods onto the ship: the gold paid, which it returns. */
-LIFTED_FAR(european_market_buy) /* int (int ship, int cargo, int amount) */
+NATIVE_FAR int16_t european_market_buy_native(int16_t ship, int16_t cargo, int16_t amount)
 {
-    int16_t ship = (int16_t)arg_far(0), cargo = (int16_t)arg_far(1), amount = (int16_t)arg_far(2);
     int16_t price = buy_price(cargo);
     if (amount > 100)
         amount = 100;
     int16_t cost = (int16_t)((uint16_t)price * (uint16_t)amount);
     c_nation_spend_gold(europe_nation(), cost);
-    call_far_function(european_market_record_purchase, 2, (uint16_t)cargo, (uint16_t)amount);
+    c_european_market_record_purchase(cargo, amount);
     call_far_function(unit_load_cargo, 3, (uint16_t)ship, (uint16_t)cargo, (uint16_t)amount);
-    AX = (uint16_t)cost;
+    return (uint16_t)cost;
 }
 
 /* Sells `amount` from the unit's hold (the rest stays): the gold it brings before the tax (a
  * hold that is empty: whatever the original's uninitialized variable held). */
-LIFTED_FAR(european_market_sell) /* int (int unit, int hold, int amount) */
+NATIVE_FAR uint16_t european_market_sell_native(int16_t unit, uint16_t hold, int16_t amount)
 {
     uint16_t unset = RW(SS, (uint16_t)(SP - 4));    /* the original's [bp - 2] */
-    int16_t unit = (int16_t)arg_far(0), amount = (int16_t)arg_far(2);
-    int16_t cargo = (int16_t)c_unit_unload_hold(unit, arg_far(1));
-    if (cargo < 0) {
-        AX = unset;
-        return;
-    }
+    int16_t cargo = (int16_t)c_unit_unload_hold(unit, hold);
+    if (cargo < 0)
+        return unset;
     if ((int16_t)data_word(HOLD_AMOUNT) > amount) {
         call_far_function(unit_load_cargo, 3, (uint16_t)unit, (uint16_t)cargo, (uint16_t)(data_word(HOLD_AMOUNT) - amount));
         set_data_word(HOLD_AMOUNT, (uint16_t)amount);
     }
     int16_t earned = (int16_t)((uint16_t)sell_price(cargo) * data_word(HOLD_AMOUNT));
-    call_far_function(european_market_record_sale, 2, (uint16_t)cargo, data_word(HOLD_AMOUNT));
-    AX = (uint16_t)earned;
+    c_european_market_record_sale(cargo, data_word(HOLD_AMOUNT));
+    return (uint16_t)earned;
 }
 
 /* ---- the receipt over the sky ---- */
 
-LIFTED_FAR(europe_screen_receipt_clear) /* void (void) */
+NATIVE_FAR void europe_screen_receipt_clear_native(void)
 {
     restore_background(0, 8, 320, 0x50);
     set_data_word(EUROPE_SCREEN_RECEIPT_Y, 12);
 }
 
-LIFTED_FAR(europe_screen_receipt_next_line) /* void (void): a line of the large font further down */
+/* A line of the large font further down. (AX: the line's height, as the original leaves it.) */
+NATIVE_FAR uint16_t europe_screen_receipt_next_line_native(void)
 {
     FarPointer font = data_far_pointer(LARGE_FONT);
-    AX = (uint16_t)(far_byte(font, 0) + 2);
-    set_data_word(EUROPE_SCREEN_RECEIPT_Y, (uint16_t)(data_word(EUROPE_SCREEN_RECEIPT_Y) + AX));
+    uint16_t height = (uint16_t)(far_byte(font, 0) + 2);
+    set_data_word(EUROPE_SCREEN_RECEIPT_Y, (uint16_t)(data_word(EUROPE_SCREEN_RECEIPT_Y) + height));
+    return height;
 }
 
-LIFTED_FAR(europe_screen_receipt_show) /* void (void) */
+NATIVE_FAR void europe_screen_receipt_show_native(void)
 {
     show_rectangle(0, 8, 320, 0x50);
 }
@@ -395,10 +391,8 @@ LIFTED_FAR(europe_screen_receipt_show) /* void (void) */
 /* Buys goods onto a ship in port (`buy`; otherwise does nothing and returns 0), up to 100 or what
  * fits (`ask`: as much as the player says): 0 when bought, 1 when not (why on the status line;
  * without `ask`, too little gold gets the hint TUTORIAL18). */
-LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int ask) */
+NATIVE_FAR_UNCHECKED int16_t europe_buy_goods_native(int16_t ship, int16_t cargo, uint16_t buy, uint16_t ask)
 {
-    int16_t ship = (int16_t)arg_far(0), cargo = (int16_t)arg_far(1);
-    uint16_t buy = arg_far(2), ask = arg_far(3);
     uint16_t saved = SP;
     int16_t result = 1;
     if (data_word(EUROPE_SCREEN_OPEN) && data_word(EUROPE_SHIP_COUNT) == 0) {
@@ -409,13 +403,10 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
         status_text(EUROPE_NO_SHIP_MARK);
         status_show_for(3, short_duration());
         set_data_word(EUROPE_SCREEN_MOUSE_AREA, 0xf);
-        AX = 1;
-        return;
+        return 1;
     }
-    if (!buy) {
-        AX = 0;
-        return;
-    }
+    if (!buy)
+        return 0;
     uint16_t room_pointer = stack_reserve(2);
     uint16_t text = stack_reserve(0x50);
     do {
@@ -461,7 +452,7 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
             c_message_show_game_text(NOT_ENOUGH_GOLD_SECTION);
             break;
         }
-        int16_t paid = (int16_t)call_far_function(european_market_buy, 3, (uint16_t)ship, (uint16_t)cargo, (uint16_t)amount);
+        int16_t paid = (int16_t)c_european_market_buy(ship, cargo, amount);
         int16_t shown = amount > 100 ? 100 : amount;
         c_status_hide(1);
         status_number(shown);
@@ -469,30 +460,28 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
         label(0);
         status_number(paid);
         status_show_for(1, 0x78);
-        call_far_function(europe_screen_receipt_clear, 0);
+        c_europe_screen_receipt_clear();
         receipt_first_line(text, LABEL_BOUGHT, shown, cargo, buy_price(cargo));
         set_data_byte(text, 0);
         text_table_string(text, data_word(LABEL_PRICE));
         text_colon(text);
         text_gold(text, paid);
         receipt_draw_centered(text);
-        call_far_function(europe_screen_receipt_next_line, 0);
-        call_far_function(europe_screen_receipt_show, 0);
+        c_europe_screen_receipt_next_line();
+        c_europe_screen_receipt_show();
         if (data_word(EUROPE_SCREEN_OPEN))
-            call_far_function(europe_screen_redraw, 0);
+            c_europe_screen_redraw();
         call_far_function(european_market_adjust_prices, 2, 0, (uint16_t)cargo);
         result = 0;
     } while (0);
     SP = saved;
-    AX = (uint16_t)result;
+    return (uint16_t)result;
 }
 
 /* Sells the goods of a ship in port, 100 or its whole hold (`ask`: as much as the player says),
  * with the receipt: price, tax, net. 0 when sold, 1 when not. */
-LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
+NATIVE_FAR_UNCHECKED int16_t europe_sell_goods_native(int16_t ship, int16_t cargo, uint16_t ask)
 {
-    int16_t ship = (int16_t)arg_far(0), cargo = (int16_t)arg_far(1);
-    uint16_t ask = arg_far(2);
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x50);
     int16_t result = 1, amount = 100;
@@ -518,7 +507,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
             if (amount <= 0)
                 break;
         }
-        int16_t earned = (int16_t)call_far_function(european_market_sell, 3, (uint16_t)ship, (uint16_t)hold, (uint16_t)amount);
+        int16_t earned = (int16_t)c_european_market_sell(ship, hold, amount);
         int8_t rate = (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE));
         int16_t tax = (int16_t)((int32_t)((uint32_t)(int32_t)earned * (uint32_t)(int32_t)rate) / 100);
         int16_t net = (int16_t)(earned - tax);
@@ -541,7 +530,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         label(0x12);
         status_number(net);
         status_show_for(1, 0x78);
-        call_far_function(europe_screen_receipt_clear, 0);
+        c_europe_screen_receipt_clear();
         receipt_first_line(text, LABEL_SOLD, (int16_t)data_word(HOLD_AMOUNT), cargo, sell_price(cargo));
         /* Price: ... */
         set_data_byte(text, 0);
@@ -551,7 +540,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         set_data_byte(text, 0);
         text_gold(text, earned);
         receipt_draw_right(text, 0xc8);
-        call_far_function(europe_screen_receipt_next_line, 0);
+        c_europe_screen_receipt_next_line();
         /* <rate>% Tax: ... */
         set_data_byte(text, 0);
         text_number(text, (int8_t)data_byte((uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE)));
@@ -561,7 +550,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         set_data_byte(text, 0);
         text_gold(text, (int16_t)-tax);
         receipt_draw_right(text, 0xc8);
-        call_far_function(europe_screen_receipt_next_line, 0);
+        c_europe_screen_receipt_next_line();
         /* a line, then Net: ... */
         c_surface_draw_horizontal_line(100, 200, data_word(EUROPE_SCREEN_RECEIPT_Y), 0, surface_record(DS, SCREEN_SURFACE));
         set_data_word(EUROPE_SCREEN_RECEIPT_Y, (uint16_t)(data_word(EUROPE_SCREEN_RECEIPT_Y) + 3));
@@ -572,15 +561,15 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         set_data_byte(text, 0);
         text_gold(text, net);
         receipt_draw_right(text, 0xc8);
-        call_far_function(europe_screen_receipt_next_line, 0);
-        call_far_function(europe_screen_receipt_show, 0);
+        c_europe_screen_receipt_next_line();
+        c_europe_screen_receipt_show();
         if (data_word(EUROPE_SCREEN_OPEN))
-            call_far_function(europe_screen_redraw, 0);
+            c_europe_screen_redraw();
         call_far_function(european_market_adjust_prices, 2, 0, (uint16_t)cargo);
         result = 0;
     } while (0);
     SP = saved;
-    AX = (uint16_t)result;
+    return (uint16_t)result;
 }
 
 /* Moves the goods of a hold of one ship in port to another, 100 or what fits (`ask`: as much as
@@ -622,7 +611,7 @@ static void transfer_goods_amount(void)
         }
         cargo = (int16_t)c_unit_unload_hold(from, hold);
         if (cargo < 0) {
-            call_far_function(status_show_message_label, 3, 0xb, 0x78, 0);
+            c_status_show_message_label(0xb, U16(0x78));
             break;
         }
         int16_t moved = (int16_t)data_word(HOLD_AMOUNT);
@@ -638,7 +627,7 @@ static void transfer_goods_amount(void)
         label(2);
         c_status_append_table_string(unit_type_name_of(to));
         status_show_for(1, 0x78);
-        call_far_function(europe_screen_redraw, 0);
+        c_europe_screen_redraw();
         result = 0;
     } while (0);
     SP = saved;

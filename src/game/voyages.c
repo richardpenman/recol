@@ -52,7 +52,7 @@ NATIVE_FAR void unit_sail_to_europe_native(void)
     int16_t position = (int16_t)(playing_nation() + EUROPE_INBOUND_POSITION_2);
     c_unit_stack_move_to(data_word(HEADER_UNIT_INDEX), position, position);
     c_unit_stack_mark_seen_by_neighbours(data_word(HEADER_UNIT_INDEX));
-    CALLF(map_view_draw_area, U16(x), U16(y), 1, 1, 1);
+    c_map_view_draw_area(x, y, 1, 1, 1);
     frame_leave();
 }
 
@@ -202,7 +202,7 @@ static void arrive_from_europe_body(void)
     c_unit_reveal_surroundings(unit);
     if ((uint8_t)unit_nation_of(unit) == data_byte(VIEWING_NATION)) {
         if (!c_map_view_redraw_area(x, y, x, y, 0))
-            CALLF(map_view_draw_area, U16(x - 3), U16(y - 3), 7, 7, 1);
+            c_map_view_draw_area(x - 3, y - 3, 7, 7, 1);
         c_status_show_unit_inbound(unit);
     }
 }

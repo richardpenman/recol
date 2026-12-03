@@ -21,7 +21,7 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
         return choice;
     choice = 0;
     set_data_word(COMBAT_CARGO_REPORTED, 1);
-    if ((int16_t)CALLF(unit_stack_find_ship_room, U16(winner), 1, 1) >= count)
+    if ((int16_t)c_unit_stack_find_ship_room(winner, 1, 1) >= count)
         return choice;
     if (is_human_european(nation)) {
         uint16_t text = frame_local(entry, 0x50);
@@ -64,14 +64,15 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
     return choice;
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_choose_cargo_to_capture, !is_human_european((int16_t)unit_nation_of((int16_t)arg_far(1))))
-/* int (int loser, int winner) */
+/* Checked when the winner's nation is not a human player's (no menu). */
+int unit_choose_cargo_to_capture_checked(void) { return !is_human_european((int16_t)unit_nation_of((int16_t)arg_far(1))); }
+
+NATIVE_FAR_CHECKED_WHEN(unit_choose_cargo_to_capture_checked) int16_t unit_choose_cargo_to_capture_native(int16_t loser, int16_t winner)
 {
-    int16_t loser = (int16_t)arg_far(0), winner = (int16_t)arg_far(1);
     uint16_t entry = frame_open(0x78);
     int16_t choice = choose_cargo(loser, winner, entry);
     SP = entry;
-    result_word(U16(choice));
+    return choice;
 }
 
 /* ---- losing a battle ---- */
@@ -209,9 +210,9 @@ static int16_t lose_battle(int16_t loser, int16_t winner, int16_t show, int16_t 
         if (show)
             sound_effect(0x4d);
         for (;;) {
-            if (!CALLF(unit_stack_find_ship_room, U16(winner), 1, 1))
+            if (!c_unit_stack_find_ship_room(winner, 1, 1))
                 break;
-            int16_t hold = (int16_t)CALLF(unit_choose_cargo_to_capture, U16(loser), U16(winner));
+            int16_t hold = (int16_t)c_unit_choose_cargo_to_capture(loser, winner);
             if (hold < 0)
                 break;
             int16_t cargo = (int16_t)c_unit_unload_hold(loser, hold);
@@ -292,7 +293,7 @@ ships:
             uint16_t record = colony_record(colony);
             if (data_byte((uint16_t)(record + COLONY_NATION)) != (uint8_t)loser_nation)
                 continue;
-            if (!CALLF(colony_has_building, U16(colony), DRYDOCK))
+            if (!c_colony_has_building(colony, DRYDOCK))
                 continue;
             int16_t distance = (int16_t)c_map_distance_between(x, y, data_byte((uint16_t)(record + COLONY_X)), data_byte((uint16_t)(record + COLONY_Y)));
             if (distance > best_distance || distance == 0)
@@ -388,22 +389,24 @@ static int loss_waits_for_nothing(void)
     return arg_far(2) == 0 && (winner < 0 || !is_human_european((int16_t)unit_nation_of(winner)));
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_lose_battle, loss_waits_for_nothing())
-/* int (int loser, int winner, int show, int x, int y) */
+int unit_lose_battle_checked(void) { return loss_waits_for_nothing(); }
+
+NATIVE_FAR_CHECKED_WHEN(unit_lose_battle_checked) int16_t unit_lose_battle_native(int16_t loser, int16_t winner, int16_t show, int16_t x, int16_t y)
 {
-    /* the original's variable for the winner's nation, read before it is set when no unit won */
+    /* the original's variable for the winner's nation, read before it is set when no unit won
+     * (below the call's frame) */
     uint16_t stale_nation = RW(SS, (uint16_t)(SP - 2 - 0x30));
-    int16_t loser = (int16_t)arg_far(0), winner = (int16_t)arg_far(1), show = (int16_t)arg_far(2);
-    int16_t x = (int16_t)arg_far(3), y = (int16_t)arg_far(4);
     uint16_t entry = frame_open(0x40);
     int16_t deleted = lose_battle(loser, winner, show, x, y, stale_nation);
     SP = entry;
-    result_word(U16(deleted));
+    return deleted;
 }
 
-/* Every unit of the loser's stack loses (the winner's index, in place, follows the deletions). */
-LIFTED_FAR_CHECKED_WHEN(unit_stack_lose_battle, loss_waits_for_nothing())
-/* void (int unit, int winner, int show, int x, int y) */
+int unit_stack_lose_battle_checked(void) { return loss_waits_for_nothing(); }
+
+/* Every unit of the loser's stack loses (the winner's index, in place, follows the deletions).
+ * (The arguments read and changed in the call's frame. The result: -1.) */
+NATIVE_FAR_CHECKED_WHEN(unit_stack_lose_battle_checked) int16_t unit_stack_lose_battle_native(int16_t unit_argument, int16_t winner, int16_t show, int16_t x, int16_t y)
 {
     uint16_t args = (uint16_t)(SP + 4);
 #define ARG(n) RW(SS, (uint16_t)(args + 2 * (n)))
@@ -414,7 +417,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_lose_battle, loss_waits_for_nothing())
         if (unit < 0)
             break;
         int16_t next = next_unit_on_tile(unit);
-        if (CALLF(unit_lose_battle, U16(unit), ARG(1), ARG(2), ARG(3), ARG(4))) {
+        if (c_unit_lose_battle(unit, ARG(1), ARG(2), ARG(3), ARG(4))) {
             if (next > unit)
                 next--;
             if ((int16_t)ARG(1) > unit)
@@ -424,7 +427,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_lose_battle, loss_waits_for_nothing())
     }
 #undef ARG
     SP = entry;
-    result_word(U16(unit));
+    return unit;
 }
 
 /* ---- the natives' raids ---- */
@@ -444,21 +447,19 @@ static void change_alarm(int16_t tribe, int16_t owner, int16_t change)
  * and muskets go to the tribe), a building (the highest level of it), a ship in port, or gold
  * (its nation's); stockades and forts and the difficulty make it less likely ('forced': always
  * raided). The village's alarm toward the nation is spent. */
-LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int village, int forced, int attacker_type) */
+/* (attacker_type is not read.) */
+NATIVE_FAR_UNCHECKED void tribe_raid_colony_native(int16_t nation, int16_t colony, int16_t village, uint16_t forced, uint16_t attacker_type)
 {
-    int16_t nation = (int16_t)arg_far(0), colony = (int16_t)arg_far(1), village = (int16_t)arg_far(2);
-    uint16_t forced = arg_far(3);
     uint16_t entry = frame_open(0x28);
     int16_t tribe = (int16_t)(nation - EUROPEAN_NATION_COUNT);
     int16_t goods = 0, building = 0, ship = 0, outcome;
     int32_t gold = 0;
-    return_nothing();
     CALLF(tribe_select, U16(tribe));
-    CALLF(colony_select, U16(colony));
+    c_colony_select(colony);
     int16_t owner = data_byte((uint16_t)(selected_colony() + COLONY_NATION));
     set_table_string(0, people_name(nation));
     set_message_string(1, (uint16_t)(selected_colony() + COLONY_NAME));
-    int16_t defence = (int16_t)(CALLF(selected_colony_building_level, STOCKADE) * 3 + 1);
+    int16_t defence = (int16_t)(c_selected_colony_building_level(STOCKADE) * 3 + 1);
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     int16_t roll = (int16_t)(random_number(0, 12) - 1);
     if (is_human_european(owner))
@@ -473,14 +474,14 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
         int16_t limit = is_human_european(owner) ? data_byte(DIFFICULTY) : 1;
         if (random_number(0, 8) > limit + 2)
             outcome = 1;
-        if (CALLF(current_colony_has_building, FORT))
+        if (c_current_colony_has_building(FORT))
             outcome = 1;
     }
-    if (outcome == 4 && CALLF(current_colony_has_building, STOCKADE))
+    if (outcome == 4 && c_current_colony_has_building(STOCKADE))
         outcome = 1;
-    if (outcome == 3 && CALLF(current_colony_has_building, FORTRESS))
+    if (outcome == 3 && c_current_colony_has_building(FORTRESS))
         outcome = 0;
-    if (outcome == 1 && CALLF(current_colony_has_building, STOCKADE) && random_number(0, 8) > data_byte(DIFFICULTY))
+    if (outcome == 1 && c_current_colony_has_building(STOCKADE) && random_number(0, 8) > data_byte(DIFFICULTY))
         outcome = 0;
     switch (outcome) {
     case 1: {
@@ -504,19 +505,18 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
         /* a building the colony has, not its town hall, carpenter's, the stockades, the basic
          * houses or what it is building */
         int16_t tries = 0, ok;
-        int16_t producing_kind = (int16_t)CALLF(production_decode,
-                                                U16((int8_t)data_byte((uint16_t)(selected_colony() + COLONY_PRODUCING))), 0);
+        int16_t producing_kind = (int16_t)c_production_decode((int8_t)data_byte((uint16_t)(selected_colony() + COLONY_PRODUCING)), 0);
         do {
             ok = 1;
             tries++;
             building = random_number(0, 0x29);
             if (building == CARPENTERS_SHOP)
                 ok = 0;
-            if (CALLF(building_base_level, U16(building)) == TOWN_HALL)
+            if (c_building_base_level(building) == TOWN_HALL)
                 ok = 0;
             if (producing_kind == PRODUCING_BUILDING) {
-                uint16_t level = CALLF(building_base_level, U16((int8_t)data_byte((uint16_t)(selected_colony() + COLONY_PRODUCING))));
-                if (CALLF(building_base_level, U16(building)) == level)
+                uint16_t level = c_building_base_level((int8_t)data_byte((uint16_t)(selected_colony() + COLONY_PRODUCING)));
+                if (U16(c_building_base_level(building)) == level)
                     ok = 0;
             }
             if (building == BLACKSMITHS_HOUSE || building == WEAVERS_HOUSE || building == TOBACCONISTS_HOUSE ||
@@ -525,13 +525,13 @@ LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void (int nation, int colony, int vil
                 ok = 0;
             if (tries >= 100)
                 break;
-        } while (!CALLF(current_colony_has_building, U16(building)) || !ok);
+        } while (!c_current_colony_has_building(building) || !ok);
         if (tries >= 100 || !ok)
             goto nothing;
         do {
             ok = 1;
             int16_t next = (int8_t)data_byte((uint16_t)(BUILDINGS + building * BUILDING_SIZE + BUILDING_NEXT_LEVEL));
-            if (next >= 0 && CALLF(current_colony_has_building, U16(next))) {
+            if (next >= 0 && c_current_colony_has_building(next)) {
                 building = next;
                 ok = 0;
             }
@@ -612,25 +612,25 @@ told:
             uint16_t level = (uint16_t)(selected_colony() + COLONY_STORAGE_LEVEL);
             set_data_byte(level, (uint8_t)(data_byte(level) - 1));
             if (data_byte(level) == 0)
-                CALLF(selected_colony_set_building, WAREHOUSE, 0);
+                c_selected_colony_set_building(WAREHOUSE, 0);
             else
                 set_table_string(2, data_word((uint16_t)(BUILDINGS + WAREHOUSE_EXPANSION * BUILDING_SIZE + BUILDING_NAME)));
         } else if (building == CAPITOL) {
             uint16_t level = (uint16_t)(selected_colony() + COMBAT_COLONY_CAPITOL_LEVEL);
             set_data_byte(level, (uint8_t)(data_byte(level) - 1));
             if (data_byte(level) == 0)
-                CALLF(selected_colony_set_building, CAPITOL, 0);
+                c_selected_colony_set_building(CAPITOL, 0);
             set_table_string(2, data_word((uint16_t)(BUILDINGS + CAPITOL_EXPANSION * BUILDING_SIZE + BUILDING_NAME)));
         } else {
             if ((int8_t)data_byte((uint16_t)(record + BUILDING_PREVIOUS_LEVEL)) < 0) {
                 /* the workers of a building gone are put to the fields (job 13) */
-                int16_t job = (int16_t)CALLF(building_job, U16(building));
+                int16_t job = (int16_t)c_building_job(building);
                 if (job >= 0)
                     for (int16_t i = 0; i < (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_POPULATION)); i++)
-                        if ((int16_t)CALLF(selected_colony_colonist_job, U16(i)) == job)
-                            CALLF(selected_colony_set_colonist_job, U16(i), 0xd);
+                        if ((int16_t)c_selected_colony_colonist_job(i) == job)
+                            c_selected_colony_set_colonist_job(i, 0xd);
             }
-            CALLF(selected_colony_set_building, U16(building), 0);
+            c_selected_colony_set_building(building, 0);
         }
         if (is_human_european(owner)) {
             sound_effect(0x53);
@@ -646,7 +646,7 @@ told:
             sound_effect(0x4d);
             show_advisor(COMBAT_RAIDSHIP_SECTION, ADVISOR_COLONY);
         }
-        CALLF(unit_lose_battle, U16(ship), 0xffff, 1, unit_byte(ship, UNIT_X), unit_byte(ship, UNIT_Y));
+        c_unit_lose_battle(ship, 0xffff, 1, unit_byte(ship, UNIT_X), unit_byte(ship, UNIT_Y));
         change_alarm(tribe, owner, -16);
         break;
     case 4: {

@@ -35,10 +35,10 @@ static void next_colony_name_body(void)
         }
     }
     c_text_file_close();
-    result_none();
 }
 
-LIFTED_FAR(nation_next_colony_name) /* void (int nation, char *name) */
+/* (In the original's frame, where the body reads the arguments.) */
+NATIVE_FAR void nation_next_colony_name_native(int16_t nation, uint16_t name)
 {
     frame_enter_saving(0x66, 0);
     next_colony_name_body();
@@ -49,7 +49,7 @@ LIFTED_FAR(nation_next_colony_name) /* void (int nation, char *name) */
 
 /* The natives' land the pioneer works on bought without asking, when the nation is a computer
  * player's and has the gold (the price and half of it again): 1 when bought. */
-static void auto_buy_native_land_body(void)
+static int16_t auto_buy_native_land_body(void)
 {
     int16_t village = (int16_t)frame_arg(0), nation = (int16_t)frame_arg(1);
     int16_t x = (int16_t)frame_arg(2), y = (int16_t)frame_arg(3);
@@ -64,14 +64,16 @@ static void auto_buy_native_land_body(void)
             bought = 1;
         }
     }
-    result_word(U16(bought));
+    return bought;
 }
 
-LIFTED_FAR(nation_auto_buy_native_land) /* int (int village, int nation, int x, int y) */
+/* (In the original's frame, where the body reads the arguments.) */
+NATIVE_FAR int16_t nation_auto_buy_native_land_native(int16_t village, int16_t nation, int16_t x, int16_t y)
 {
     frame_enter_saving(4, 2);
-    auto_buy_native_land_body();
+    int16_t bought = auto_buy_native_land_body();
     frame_leave();
+    return bought;
 }
 
 static int tools_used_up_shown(int16_t unit)
@@ -81,9 +83,10 @@ static int tools_used_up_shown(int16_t unit)
 
 /* A pioneer's work done uses 20 tools: the last ones make it a colonist again (a Jesuit a
  * missionary), which a human player is told (USEDUPTOOLS). Checked unless that is shown. */
-LIFTED_FAR_CHECKED_WHEN(unit_use_pioneer_tools, !tools_used_up_shown(S16(arg_far(0)))) /* void (int unit) */
+int unit_use_pioneer_tools_checked(void) { return !tools_used_up_shown(S16(arg_far(0))); }
+
+NATIVE_FAR_CHECKED_WHEN(unit_use_pioneer_tools_checked) void unit_use_pioneer_tools_native(int16_t unit)
 {
-    int16_t unit = (int16_t)arg_far(0);
     frame_enter_saving(0, 0);
     uint8_t tools = (uint8_t)(unit_byte(unit, UNIT_TOOLS) - 20);
     set_unit_byte(unit, UNIT_TOOLS, tools);
@@ -96,7 +99,6 @@ LIFTED_FAR_CHECKED_WHEN(unit_use_pioneer_tools, !tools_used_up_shown(S16(arg_far
             c_message_show_with_advisor(USED_UP_TOOLS_SECTION, 3);
     }
     frame_leave();
-    result_none();
 }
 
 /* After a pioneer's work on a tile near a village (not a colony's, no colonist working it, the
@@ -112,10 +114,10 @@ static void natives_object(int16_t village, int16_t nation, int16_t x, int16_t y
         return;
     if (clearing) {
         if (c_nation_has_founding_father(nation, FATHER_PETER_MINUIT) ||
-            CALLF(nation_auto_buy_native_land, U16(village), U16(nation), U16(x), U16(y)))
+            c_nation_auto_buy_native_land(village, nation, x, y))
             return;
     } else {
-        if (CALLF(nation_auto_buy_native_land, U16(village), U16(nation), U16(x), U16(y)) ||
+        if (c_nation_auto_buy_native_land(village, nation, x, y) ||
             c_nation_has_founding_father(nation, FATHER_PETER_MINUIT))
             return;
     }
@@ -137,7 +139,7 @@ static void redraw_tile(int16_t x, int16_t y)
 static void draw_around(int16_t x, int16_t y)
 {
     if (playing_turn_drawn())
-        CALLF(map_view_draw_area, U16(x - 1), U16(y - 1), 3, 3, 1);
+        c_map_view_draw_area(x - 1, y - 1, 3, 3, 1);
 }
 
 /* Whether a pioneer's turn of work is checked: a computer player's, or a human player's that
@@ -190,14 +192,14 @@ static void work_plow_body(void)
     set_unit_byte(unit, UNIT_WORK_TURNS, 0);
     set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
     if (data_word(COLONY_COUNT) && !plowing &&
-        (int16_t)CALLF(colony_find_nearest, U16(x), U16(y), U16(nation), 0xffff) >= 0 && (int16_t)data_word(NEAREST_DISTANCE) <= 3) {
+        (int16_t)c_colony_find_nearest(x, y, nation, 0xffff) >= 0 && (int16_t)data_word(NEAREST_DISTANCE) <= 3) {
         int16_t lumber = data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + TERRAIN_TYPE_YIELDS + LUMBER));
         uint16_t colony = selected_colony();
         if (c_map_flags(data_byte(colony), data_byte((uint16_t)(colony + 1))) & (TILE_HAS_SETTLEMENT | TILE_ROAD))
             lumber++;
-        if (!CALLF(current_colony_has_building, LUMBER_MILL))
+        if (!c_current_colony_has_building(LUMBER_MILL))
             lumber = 1;
-        int16_t room = (int16_t)(CALLF0(selected_colony_storage_capacity) - data_word(selected_colony_goods_field(LUMBER)));
+        int16_t room = (int16_t)(c_selected_colony_storage_capacity() - data_word(selected_colony_goods_field(LUMBER)));
         int16_t most = (int16_t)((int16_t)(lumber * 20) << expert);
         int16_t amount = room > most ? most : room;
         if (amount < 0)
@@ -222,18 +224,20 @@ static void work_plow_body(void)
         set_far_byte(terrain, 0, (uint8_t)(far_byte(terrain, 0) - 8));
     else
         set_far_byte(flags, 0, (uint8_t)(far_byte(flags, 0) | TILE_PLOWED));
-    CALLF(unit_use_pioneer_tools, U16(unit));
+    c_unit_use_pioneer_tools(unit);
     draw_around(x, y);
     if (!plowing)
         natives_object((int16_t)c_village_find_nearest(x, y, 0xffff, region), nation, x, y, 5, 2, 1);
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_work_plow, work_turn_checked(S16(arg_far(0)), 2)) /* void (int unit) */
+int unit_work_plow_checked(void) { return work_turn_checked(S16(arg_far(0)), 2); }
+
+/* (In the original's frame, where the body reads the unit.) */
+NATIVE_FAR_CHECKED_WHEN(unit_work_plow_checked) void unit_work_plow_native(int16_t unit)
 {
     frame_enter_saving(0x2a, 1);
     work_plow_body();
     frame_leave();
-    result_none();
 }
 
 /* A pioneer building a road: a turn of work; when the terrain's turns are done (half for a hardy
@@ -261,7 +265,7 @@ static void work_road_body(void)
     set_unit_byte(unit, UNIT_WORK_TURNS, 0);
     set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
     if (data_word(COLONY_COUNT)) {
-        CALLF(colony_find_nearest, U16(x), U16(y), 0xffff, 0xffff);
+        c_colony_find_nearest(x, y, 0xffff, 0xffff);
         /* (the colony selected last when none was found) */
         uint16_t colony = selected_colony();
         if ((uint8_t)nation == data_byte((uint16_t)(colony + COLONY_NATION)))
@@ -269,17 +273,19 @@ static void work_road_body(void)
     }
     redraw_tile(x, y);
     set_far_byte(flags, 0, (uint8_t)(far_byte(flags, 0) | TILE_ROAD));
-    CALLF(unit_use_pioneer_tools, U16(unit));
+    c_unit_use_pioneer_tools(unit);
     draw_around(x, y);
     natives_object((int16_t)c_village_find_nearest(x, y, 0xffff, region), nation, x, y, 3, 1, 0);
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_work_road, work_turn_checked(S16(arg_far(0)), 0)) /* void (int unit) */
+int unit_work_road_checked(void) { return work_turn_checked(S16(arg_far(0)), 0); }
+
+/* (In the original's frame, where the body reads the unit.) */
+NATIVE_FAR_CHECKED_WHEN(unit_work_road_checked) void unit_work_road_native(int16_t unit)
 {
     frame_enter_saving(0x1c, 1);
     work_road_body();
     frame_leave();
-    result_none();
 }
 
 /* ---- colonies founded ---- */
@@ -297,7 +303,7 @@ static void found_colony_body(void)
     set_unit_byte(unit, UNIT_WORK_TURNS, 0);
     set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
     redraw_tile(x, y);
-    CALLF(nation_next_colony_name, data_word(PLAYING_NATION), name);
+    c_nation_next_colony_name(data_word(PLAYING_NATION), name);
     if (actions_human(playing_nation())) {
         set_data_word(MESSAGE_ADVISOR, 5);
         if (c_message_show_text_input(NAME_COLONY_SECTION, GAME_TEXT_FILE, name, COLONY_NAME_LENGTH))
@@ -314,28 +320,30 @@ static void found_colony_body(void)
     static const uint16_t houses[] = {FUR_TRADERS_HOUSE, TOBACCONISTS_HOUSE, WEAVERS_HOUSE, RUM_DISTILLERS_HOUSE,
                                       BLACKSMITHS_HOUSE};
     for (int i = 0; i < 5; i++)
-        CALLF(selected_colony_set_building, houses[i], 1);
+        c_selected_colony_set_building(houses[i], 1);
     if (actions_human(playing_nation()))
         c_crt_strcpy(selected_colony() + COLONY_NAME, MESSAGE_INPUT_TEXT);
     if (playing_turn_drawn())
-        CALLF(map_view_redraw, 1);
+        c_map_view_redraw(1);
     if (actions_human(playing_nation())) {
         c_sound_command(FOUND_COLONY_SOUND);
         c_first_event_show(FIRST_EVENT_COLONY);
         set_data_byte(COLONY_SCREEN_INFO_MODE, 0);
         set_data_word(COLONY_SCREEN_JOINED_COLONIST, 0);
-        CALLF(colony_screen_run, U16(colony));
+        c_colony_screen_run(colony);
     }
 }
 
 /* Checked when the playing nation is a computer player's (a human player names the colony and
  * sees its screen). */
-LIFTED_FAR_CHECKED_WHEN(unit_found_colony, !actions_human(playing_nation())) /* void (int unit) */
+int unit_found_colony_checked(void) { return !actions_human(playing_nation()); }
+
+/* (In the original's frame, where the body reads the unit.) */
+NATIVE_FAR_CHECKED_WHEN(unit_found_colony_checked) void unit_found_colony_native(int16_t unit)
 {
     frame_enter_saving(0x66, 1);
     found_colony_body();
     frame_leave();
-    result_none();
 }
 
 /* ---- going somewhere ---- */
@@ -352,8 +360,7 @@ static void follow_goto_body(void)
     int16_t unit = (int16_t)frame_arg(0);
     uint8_t orders = unit_byte(unit, UNIT_ORDERS);
     set_data_word(PATH_NATION, orders == ORDERS_AI_GO_TO + 1 ? 0xffff : U16(unit_nation_of(unit)));
-    AX = U16(unit);
-    int16_t direction = (int16_t)CALLF0(unit_goto_direction);
+    int16_t direction = (int16_t)c_unit_goto_direction(unit);
     if (direction < 0 || direction >= 8) {
         if (!(direction == 8 && unit_byte(unit, UNIT_ORDERS) == ORDERS_TRADE_ROUTE))
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
@@ -363,7 +370,7 @@ static void follow_goto_body(void)
     uint16_t units = data_word(UNIT_COUNT);
     int16_t nation = S16(unit_nation_of(unit));
     if (actions_human(nation)) {
-        if (CALLF(selected_unit_move_by, U16(direction_dx(direction)), U16(direction_dy(direction))))
+        if (c_selected_unit_move_by(direction_dx(direction), direction_dy(direction)))
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
     } else {
         CALLF(unit_try_move_to, U16(unit), U16(unit_x(unit) + direction_dx(direction)), U16(unit_y(unit) + direction_dy(direction)));
@@ -395,19 +402,20 @@ static void follow_goto_body(void)
 }
 
 /* (checked: follow_orders_checked) */
-LIFTED_FAR_CHECKED_WHEN(unit_follow_goto, follow_orders_checked(S16(arg_far(0)))) /* void (int unit) */
+int unit_follow_goto_checked(void) { return follow_orders_checked(S16(arg_far(0))); }
+
+/* (In the original's frame, where the body reads the unit.) */
+NATIVE_FAR_CHECKED_WHEN(unit_follow_goto_checked) void unit_follow_goto_native(int16_t unit)
 {
     frame_enter_saving(4, 1);
     follow_goto_body();
     frame_leave();
-    result_none();
 }
 
 /* What fish the tile gives a colony (the computer players' choice of a site): ocean 2, with a
  * fish resource 5; a sea lane 1; land 0. */
-LIFTED_FAR(map_tile_fishing_value) /* int (int x, int y) */
+NATIVE_FAR int16_t map_tile_fishing_value_native(int16_t x, int16_t y)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
     frame_enter_saving(4, 0);
     int16_t value = 0;
     int16_t type = (int16_t)c_map_terrain_type(x, y);
@@ -420,16 +428,14 @@ LIFTED_FAR(map_tile_fishing_value) /* int (int x, int y) */
         }
     }
     frame_leave();
-    result_word(U16(value));
+    return value;
 }
 
 /* The unit fortifies (at once: fortified) and its moves are used up. */
-LIFTED_FAR(unit_fortify) /* void (int unit) */
+NATIVE_FAR void unit_fortify_native(int16_t unit)
 {
-    int16_t unit = (int16_t)arg_far(0);
     frame_enter_saving(0x12, 0);
     set_unit_byte(unit, UNIT_ORDERS, ORDERS_FORTIFIED);
     c_unit_use_up_moves(unit);
     frame_leave();
-    result_none();
 }

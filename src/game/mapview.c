@@ -59,14 +59,6 @@ enum {
     UNIT_DRAW_FOREIGN = 0x20,       /* another nation's than the viewing nation's */
 };
 
-/* The functions called may have set these: a function without a result. */
-static void finish_void(void)
-{
-    lift_result_byte = 0;
-    lift_result_long = 0;
-    return_nothing();
-}
-
 /* The nation the map is drawn for: the viewing nation, or -1 (all seen) in REVEAL_MAP. */
 static int16_t nation_drawn_for(void) { return data_int(REVEAL_MAP) ? -1 : data_int(VIEWING_NATION); }
 
@@ -167,12 +159,7 @@ static void draw_villages(TileRect *rect)
             continue;
         if (!(visibility_at(x, y) & seen) && !data_int(REVEAL_MAP))
             continue;
-        AX = (uint16_t)i;
-        DX = (uint16_t)tile_pixel_x(x);
-        BX = (uint16_t)tile_pixel_y(y);
-        call_far_function_popping(village_draw, 5, data_word(VIEW_SPRITE_SCALE), surface_word(BACKGROUND_SURFACE, 0),
-                                  surface_word(BACKGROUND_SURFACE, 1), surface_word(BACKGROUND_SURFACE, 2),
-                                  surface_word(BACKGROUND_SURFACE, 3));
+        c_village_draw(i, tile_pixel_x(x), tile_pixel_y(y), data_word(VIEW_SPRITE_SCALE), surface_record(DS, BACKGROUND_SURFACE));
     }
 }
 
@@ -195,12 +182,7 @@ static void draw_colonies(TileRect *rect)
         /* (the resizable screen's finer zoom: from 10-pixel tiles, zoom.c) */
         uint16_t labelled = (zoom_is_fine() ? zoom_colonies_named() : data_int(VIEW_ZOOM) == 0) &&
                             !data_int(COLONY_SCREEN_OPEN);
-        AX = (uint16_t)i;
-        DX = (uint16_t)tile_pixel_x(x);
-        BX = (uint16_t)tile_pixel_y(y);
-        call_far_function_popping(colony_draw, 7, labelled, labelled, data_word(VIEW_SPRITE_SCALE),
-                                  surface_word(BACKGROUND_SURFACE, 0), surface_word(BACKGROUND_SURFACE, 1),
-                                  surface_word(BACKGROUND_SURFACE, 2), surface_word(BACKGROUND_SURFACE, 3));
+        c_colony_draw(i, tile_pixel_x(x), tile_pixel_y(y), labelled, labelled, data_word(VIEW_SPRITE_SCALE), surface_record(DS, BACKGROUND_SURFACE));
     }
 }
 
@@ -211,16 +193,12 @@ static void draw_unit(int16_t unit, int selected, int shown)
     if (selected && !shown)
         return;
     int16_t x = unit_byte(unit, UNIT_X), y = unit_byte(unit, UNIT_Y);
-    if (!selected && (int16_t)call_far_function(colony_at, 2, (uint16_t)x, (uint16_t)y) >= 0)
+    if (!selected && (int16_t)c_colony_at(x, y) >= 0)
         return;
     uint16_t flags = selected ? UNIT_DRAW_ON_MAP : UNIT_DRAW_ON_MAP | UNIT_DRAW_NOT_SELECTED;
     if ((unit_byte(unit, UNIT_NATION) & 0xf) != data_byte(VIEWING_NATION))
         flags |= UNIT_DRAW_FOREIGN;
-    AX = (uint16_t)unit;
-    DX = flags;
-    BX = (uint16_t)tile_pixel_x(x);
-    call_far_function_popping(unit_draw, 3, data_word(VIEW_SPRITE_SCALE), data_word(VIEW_TILE_PIXELS_COPY),
-                              (uint16_t)(tile_pixel_y(y) + VIEW_SCREEN_TOP));
+    c_unit_draw(unit, flags, tile_pixel_x(x), data_word(VIEW_SPRITE_SCALE), data_word(VIEW_TILE_PIXELS_COPY), (uint16_t)(tile_pixel_y(y) + VIEW_SCREEN_TOP));
 }
 
 /* map_view_draw_selected_unit: as it blinks (shown or not), or (while SELECTED_UNIT_BLINKS is
@@ -561,175 +539,160 @@ static void redraw(int show)
 
 /* ---- the entries ---- */
 
-LIFTED_FAR(map_view_draw_villages) /* void (int left, int top, int width, int height): left, top clipped */
+/* (left and top clipped in the call's frame, as the original does.) */
+NATIVE_FAR void map_view_draw_villages_native(int16_t left, int16_t top, int16_t width, int16_t height)
 {
-    TileRect rect = tile_rect((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3));
+    TileRect rect = tile_rect(left, top, width, height);
     draw_villages(&rect);
     set_arg_far(0, (uint16_t)rect.left);
     set_arg_far(1, (uint16_t)rect.top);
-    finish_void();
 }
 
-LIFTED_FAR(map_view_draw_all_villages) /* void (void) */
+NATIVE_FAR void map_view_draw_all_villages_native(void)
 {
     TileArea view = whole_view();
     TileRect rect = tile_rect(view.x, view.y, view.width, view.height);
     draw_villages(&rect);
-    finish_void();
 }
 
-LIFTED_FAR(map_view_draw_colonies) /* void (int left, int top, int width, int height): left, top clipped */
+/* (left and top clipped in the call's frame, as the original does.) */
+NATIVE_FAR void map_view_draw_colonies_native(int16_t left, int16_t top, int16_t width, int16_t height)
 {
-    TileRect rect = tile_rect((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3));
+    TileRect rect = tile_rect(left, top, width, height);
     draw_colonies(&rect);
     set_arg_far(0, (uint16_t)rect.left);
     set_arg_far(1, (uint16_t)rect.top);
-    finish_void();
 }
 
-LIFTED_FAR(map_view_draw_all_colonies) /* void (void) */
+NATIVE_FAR void map_view_draw_all_colonies_native(void)
 {
     TileArea view = whole_view();
     TileRect rect = tile_rect(view.x, view.y, view.width, view.height);
     draw_colonies(&rect);
-    finish_void();
 }
 
-LIFTED_FAR(map_view_draw_unit) /* void (int unit, int selected, int shown) */
+NATIVE_FAR void map_view_draw_unit_native(int16_t unit, uint16_t selected, uint16_t shown)
 {
-    draw_unit((int16_t)arg_far(0), arg_far(1) != 0, arg_far(2) != 0);
-    finish_void();
+    draw_unit(unit, selected != 0, shown != 0);
 }
 
-LIFTED_FAR(map_view_draw_selected_unit) /* void (int shown) */
+NATIVE_FAR void map_view_draw_selected_unit_native(uint16_t shown)
 {
-    draw_selected_unit(arg_far(0) != 0);
-    finish_void();
+    draw_selected_unit(shown != 0);
 }
 
-LIFTED_FAR(map_view_draw_unit_or_selected) /* void (int unit) */
+NATIVE_FAR void map_view_draw_unit_or_selected_native(int16_t unit)
 {
-    draw_unit_or_selected((int16_t)arg_far(0));
-    finish_void();
+    draw_unit_or_selected(unit);
 }
 
-LIFTED_FAR(map_view_draw_units) /* void (int left, int top, int width, int height) */
+NATIVE_FAR void map_view_draw_units_native(int16_t left, int16_t top, int16_t width, int16_t height)
 {
-    draw_units(tile_rect((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)));
-    finish_void();
+    draw_units(tile_rect(left, top, width, height));
 }
 
-LIFTED_FAR(map_view_draw_all_units) /* void (void) */
+NATIVE_FAR void map_view_draw_all_units_native(void)
 {
     TileArea view = whole_view();
     draw_units(tile_rect(view.x, view.y, view.width, view.height));
-    finish_void();
 }
 
-LIFTED_FAR(map_view_copy_background_area) /* void (int x, int y, int width, int height) */
+NATIVE_FAR void map_view_copy_background_area_native(int16_t x, int16_t y, int16_t width, int16_t height)
 {
-    TileArea area = {(int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)};
+    TileArea area = {x, y, width, height};
     copy_background_area(area);
-    finish_void();
 }
 
-LIFTED_FAR(map_view_copy_background) /* void (void) */
+NATIVE_FAR void map_view_copy_background_native(void)
 {
     copy_background();
-    finish_void();
 }
 
-LIFTED_FAR(map_view_draw) /* void (int nation in AX) */
+NATIVE_FAR_REGISTERS(AX) void map_view_draw_native(int16_t nation)
 {
-    draw_view((int16_t)AX);
-    finish_void();
+    draw_view(nation);
 }
 
 /* The 5 x 5 view around VIEW_CENTRE_X/Y (the tiles within the radius only), as when founding a
  * colony. */
-LIFTED_FAR(map_view_draw_small) /* void (int nation in AX, int radius in DX) */
+NATIVE_FAR_REGISTERS(AX, DX) void map_view_draw_small_native(int16_t nation, uint16_t radius)
 {
-    set_data_word(VIEW_SMALL, DX);
-    draw_view((int16_t)AX);
+    set_data_word(VIEW_SMALL, radius);
+    draw_view(nation);
     set_data_word(VIEW_SMALL, 0);
-    finish_void();
 }
 
-LIFTED_FAR(map_view_draw_area) /* void (int x, int y, int width, int height, int show): clipped */
+/* (The area clipped in the call's frame, as the original does.) */
+NATIVE_FAR void map_view_draw_area_native(int16_t x, int16_t y, int16_t width, int16_t height, uint16_t show)
 {
-    TileArea area = {(int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)};
+    TileArea area = {x, y, width, height};
     uint64_t profile = plat_profile_start();
-    draw_area(&area, arg_far(4) != 0);
+    draw_area(&area, show != 0);
     plat_profile_stop("map_view_draw_area", profile);
     set_arg_far(0, (uint16_t)area.x);
     set_arg_far(1, (uint16_t)area.y);
     set_arg_far(2, (uint16_t)area.width);
     set_arg_far(3, (uint16_t)area.height);
-    finish_void();
 }
 
-LIFTED_FAR(map_view_redraw) /* void (int show) */
+NATIVE_FAR void map_view_redraw_native(uint16_t show)
 {
     uint64_t profile = plat_profile_start();
     int whole = wide_whole_screen_begin();     /* (the resizable screen: under a message box) */
-    redraw(arg_far(0) != 0);
+    redraw(show != 0);
     wide_whole_screen_end(whole);
     plat_profile_stop("map_view_redraw", profile);
-    finish_void();
 }
 
 /* The selected unit's tile: the background under it, the unit as it blinks (shown or not). */
-LIFTED_FAR(map_view_redraw_selected_unit) /* void (int shown) */
+NATIVE_FAR void map_view_redraw_selected_unit_native(uint16_t shown)
 {
-    if (wide_redraw_if_resized()) {     /* (the resizable screen: the window's size changed) */
-        finish_void();
+    if (wide_redraw_if_resized())       /* (the resizable screen: the window's size changed) */
         return;
-    }
     int16_t unit = data_int(SELECTED_UNIT);
     TileArea area = {unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 1, 1};
     clip_area(&area);
     copy_background_area(area);
-    draw_selected_unit(arg_far(0) != 0);
+    draw_selected_unit(shown != 0);
     show_area(area);
-    finish_void();
 }
 
-/* Each European nation keeps its view (where it was centred, the zoom) between its turns. */
-LIFTED_FAR(map_view_save_for_nation) /* void (void) */
+/* Each European nation keeps its view (where it was centred, the zoom) between its turns. (AX:
+ * the zoom, as the original leaves it.) */
+NATIVE_FAR uint16_t map_view_save_for_nation_native(void)
 {
     uint16_t view = (uint16_t)(NATION_VIEWS + data_word(PLAYING_NATION) * 6);
     set_data_word(view, data_word(VIEW_CENTRE_X));
     set_data_word((uint16_t)(view + 2), data_word(VIEW_CENTRE_Y));
-    AX = data_word(VIEW_ZOOM);
-    set_data_word((uint16_t)(view + 4), AX);
+    uint16_t zoom = data_word(VIEW_ZOOM);
+    set_data_word((uint16_t)(view + 4), zoom);
+    return zoom;
 }
 
-LIFTED_FAR(map_view_restore_for_nation) /* void (void) */
+/* (AX: the zoom, as the original leaves it.) */
+NATIVE_FAR uint16_t map_view_restore_for_nation_native(void)
 {
     uint16_t view = (uint16_t)(NATION_VIEWS + data_word(PLAYING_NATION) * 6);
     set_data_word(VIEW_CENTRE_X, data_word(view));
     set_data_word(VIEW_CENTRE_Y, data_word((uint16_t)(view + 2)));
-    AX = data_word((uint16_t)(view + 4));
-    set_data_word(VIEW_ZOOM, AX);
+    uint16_t zoom = data_word((uint16_t)(view + 4));
+    set_data_word(VIEW_ZOOM, zoom);
+    return zoom;
 }
 
-LIFTED_FAR(minimap_sprite_color) /* char (int phys0_sprite) */
+NATIVE_FAR uint8_t minimap_sprite_color_native(uint16_t sprite)
 {
-    uint8_t color = sample_center(0, arg_far(0));
-    lift_result_long = 0;
-    return_byte(color);
+    return sample_center(0, sprite);
 }
 
-LIFTED_FAR(minimap_terrain_color) /* char (int terrain_type) */
+NATIVE_FAR uint8_t minimap_terrain_color_native(uint16_t type)
 {
-    uint8_t color = sample_center(1, arg_far(0));
-    lift_result_long = 0;
-    return_byte(color);
+    return sample_center(1, type);
 }
 
 /* MINIMAP_COLORS from the centres of the terrain tiles (forests in their unforested colour) and
  * of the lone hills and mountains sprites. */
-LIFTED_FAR(minimap_init_colors) /* void (void) */
+NATIVE_FAR void minimap_init_colors_native(void)
 {
     for (uint16_t type = 0; type < 8; type++) {
         set_data_byte((uint16_t)(MINIMAP_COLORS + type), sample_center(1, type));
@@ -741,63 +704,56 @@ LIFTED_FAR(minimap_init_colors) /* void (void) */
     set_data_byte(MINIMAP_COLORS + TERRAIN_SEA_LANE, sample_center(1, TERRAIN_SEA_LANE));
     set_data_byte(MINIMAP_COLORS + TERRAIN_MOUNTAINS, sample_center(0, SPRITE_MOUNTAINS_ALONE));
     set_data_byte(MINIMAP_COLORS + TERRAIN_HILLS, sample_center(0, SPRITE_HILLS_ALONE));
-    finish_void();
 }
 
-/* The minimap's tiles: centred on the view's, within the map's edges. */
-LIFTED_FAR(minimap_centre_on_view) /* void (void) */
+/* The minimap's tiles: centred on the view's, within the map's edges. (AX: MINIMAP_TOP, as the
+ * original leaves it.) */
+NATIVE_FAR uint16_t minimap_centre_on_view_native(void)
 {
     minimap_centre();
-    lift_result_byte = 0;
-    lift_result_long = 0;
-    AX = data_word(MINIMAP_TOP);
+    return data_word(MINIMAP_TOP);
 }
 
-LIFTED_FAR(minimap_draw_area) /* void (int x, int y, int width, int height, int nation, int hidden) */
+NATIVE_FAR void minimap_draw_area_native(int16_t x, int16_t y, int16_t width, int16_t height, int16_t nation, uint16_t hidden)
 {
-    minimap_draw_tiles((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3),
-                       (int16_t)arg_far(4), arg_far(5) != 0);
-    finish_void();
+    minimap_draw_tiles(x, y, width, height, nation, hidden != 0);
 }
 
-LIFTED_FAR(minimap_draw) /* void (int nation) */
+NATIVE_FAR void minimap_draw_native(int16_t nation)
 {
-    minimap_draw_all((int16_t)arg_far(0));
-    finish_void();
+    minimap_draw_all(nation);
 }
 
-LIFTED_FAR(minimap_redraw_area) /* void (int x, int y, int width, int height, int show, int nation, int hidden) */
+/* (The width and height clipped in the call's frame, as the original does.) */
+NATIVE_FAR void minimap_redraw_area_native(int16_t x, int16_t y, int16_t width, int16_t height, uint16_t show, int16_t nation, uint16_t hidden)
 {
-    TileArea area = {(int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)};
-    minimap_redraw_tiles(&area, arg_far(4) != 0, (int16_t)arg_far(5), arg_far(6) != 0);
+    TileArea area = {x, y, width, height};
+    minimap_redraw_tiles(&area, show != 0, nation, hidden != 0);
     set_arg_far(2, (uint16_t)area.width);
     set_arg_far(3, (uint16_t)area.height);
-    finish_void();
 }
 
-LIFTED_FAR(minimap_redraw) /* void (int show, int nation) */
+NATIVE_FAR void minimap_redraw_native(uint16_t show, int16_t nation)
 {
-    minimap_redraw_all(arg_far(0) != 0, (int16_t)arg_far(1));
-    finish_void();
+    minimap_redraw_all(show != 0, nation);
 }
 
 /* ---- the zoom, the dissolve, the occupants ---- */
 
-LIFTED_FAR(map_view_set_zoom) /* void (int zoom in AX) */
+NATIVE_FAR_REGISTERS(AX) void map_view_set_zoom_native(uint16_t zoom)
 {
-    set_data_word(VIEW_ZOOM, AX);
-    return_nothing();
+    set_data_word(VIEW_ZOOM, zoom);
 }
 
 /* The view shown tile by tile in a pseudo-random order (a 16-bit LFSR, 65535 steps), from the
  * background to the screen; a small view (180 tiles at most) a tile per clock tick. Checked when
  * it does not wait for the clock. */
-static int dissolve_quick(void)
+int map_view_dissolve_checked(void)
 {
     return (uint16_t)(data_word(VIEW_HEIGHT) * data_word(VIEW_WIDTH)) > 0xb4;
 }
 
-LIFTED_FAR_CHECKED_WHEN(map_view_dissolve, dissolve_quick()) /* void (void) */
+NATIVE_FAR_CHECKED_WHEN(map_view_dissolve_checked) void map_view_dissolve_native(void)
 {
     PUSH(BP);
     BP = SP;
@@ -831,11 +787,10 @@ LIFTED_FAR_CHECKED_WHEN(map_view_dissolve, dissolve_quick()) /* void (void) */
     } while (++step != 0);
     SP = BP;
     BP = POP();
-    return_nothing();
 }
 
 /* No nation's units or settlement on any tile (the occupation layer's high 4 bits). */
-LIFTED_FAR(map_clear_occupant_nations) /* void (void) */
+NATIVE_FAR void map_clear_occupant_nations_native(void)
 {
     PUSH(BP);
     BP = SP;
@@ -845,5 +800,4 @@ LIFTED_FAR(map_clear_occupant_nations) /* void (void) */
             c_map_set_occupant_nation(x, y, 0xffff);
     SP = BP;
     BP = POP();
-    return_nothing();
 }

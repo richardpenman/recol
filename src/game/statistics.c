@@ -3,16 +3,16 @@
  * specialties of a nation's colonists. */
 #include "unit_actions.h"
 
-/* Adds AX to the byte at BX, up to 255; the sum in AX (near, registers). */
-LIFTED_NEAR(byte_add_capped) /* int (int amount in AX, char *byte in BX) */
+/* Adds the amount to the byte, up to 255; the sum (near, registers). */
+NATIVE_NEAR_REGISTERS(AX, BX) int16_t byte_add_capped_native(uint16_t amount, uint16_t byte)
 {
-    uint8_t old = data_byte(BX);
-    CX = old;
-    int16_t sum = (int16_t)(AX + old);
+    uint8_t old = data_byte(byte);
+    CX = old;       /* (as the original leaves it) */
+    int16_t sum = (int16_t)(amount + old);
     if (sum > 0xff)
         sum = 0xff;
-    set_data_byte(BX, (uint8_t)sum);
-    AX = U16(sum);
+    set_data_byte(byte, (uint8_t)sum);
+    return sum;
 }
 
 static uint16_t region_field(uint16_t array, int16_t nation, int16_t region)
@@ -57,13 +57,13 @@ static void gather_units(int16_t nation)
                 set_data_byte((uint16_t)(REGION_FLAGS + region), data_byte((uint16_t)(REGION_FLAGS + region)) | 8);
         }
         if ((int8_t)unit_byte(unit, UNIT_HOME_COLONY) < 0)
-            set_unit_byte(unit, UNIT_HOME_COLONY, (uint8_t)CALLF(colony_at, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)));
+            set_unit_byte(unit, UNIT_HOME_COLONY, (uint8_t)c_colony_at(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)));
         increment_byte((uint16_t)(EUROPEAN_UNIT_COUNTERS + nation));
         if (region >= 0)
             increment_byte(region_field(REGION_UNIT_COUNTS, nation, region));
         if (type == COLONIST)
             increment_byte((uint16_t)(NATION_COLONIST_UNITS + nation));
-        if ((int16_t)CALLF(unit_job, U16(unit)) >= 0) {
+        if ((int16_t)c_unit_job(unit) >= 0) {
             add_capped((uint16_t)(NATION_PEOPLE + nation), 1);
             if (region >= 0)
                 add_capped(region_field(REGION_PEOPLE, nation, region), 1);
@@ -107,7 +107,7 @@ static void look_for_warships(int16_t nation)
                 if (!is_ship_type(type) || !unit_type_byte(type, UNIT_TYPE_ATTACK))
                     continue;
                 colony = selected_colony();
-                int16_t distance = (int16_t) c_path_local_distance(x, y, data_byte(colony), 8, 1, data_byte((uint16_t)(colony + COLONY_Y)));
+                int16_t distance = (int16_t)c_path_local_distance(x, y, data_byte(colony), 8, 1, data_byte((uint16_t)(colony + COLONY_Y)));
                 if (distance < 0 || distance > 5)
                     continue;
                 colony = selected_colony();
@@ -127,7 +127,7 @@ static void gather_colonies(int16_t nation)
     set_data_word(AI_POPULATION_NEAR_PRIVATEERS, 0);
     set_data_word(AI_POPULATION_NEAR_SHIPS, 0);
     for (int16_t c = 0; c < (int16_t)data_word(COLONY_COUNT); c++) {
-        CALLF(colony_select, U16(c));
+        c_colony_select(c);
         uint16_t colony = selected_colony();
         int16_t owner = data_byte((uint16_t)(colony + COLONY_NATION));
         int16_t region = (int16_t)c_map_land_region(data_byte(colony), data_byte((uint16_t)(colony + COLONY_Y)));
@@ -178,9 +178,8 @@ static void gather_colonies(int16_t nation)
     }
 }
 
-static void gather_statistics_body(void)
+static void gather_statistics_body(int16_t nation)
 {
-    int16_t nation = (int16_t)frame_arg(0);
     set_data_word((uint16_t)(NATION_ATTACK + 2 * nation), 0);
     static const uint16_t counts[] = {EUROPEAN_UNIT_COUNTERS, NATION_COLONY_COUNTS, NATION_COLONIST_UNITS, NATION_POPULATION,
                                       NATION_PEOPLE, NATION_STRENGTH, NATION_SHIP_HOLDS, NATION_SHIP_COUNT, NATION_WARSHIPS,
@@ -204,41 +203,38 @@ static void gather_statistics_body(void)
 }
 
 /* (gathered for a European nation at the start of its turn, and by the reports) */
-LIFTED_FAR(nation_gather_statistics) /* void (int nation) */
+NATIVE_FAR void nation_gather_statistics_native(int16_t nation)
 {
     frame_enter_saving(0x18, 1);
-    gather_statistics_body();
+    gather_statistics_body(nation);
     frame_leave();
-    result_none();
 }
 
 /* SPECIALTY_COUNTS: the nation's people by specialty, its units with a job and its colonies'
  * colonists. */
-LIFTED_FAR(nation_count_specialties) /* void (int nation) */
+NATIVE_FAR void nation_count_specialties_native(uint16_t nation_argument)
 {
-    uint8_t nation = (uint8_t)arg_far(0);
+    uint8_t nation = (uint8_t)nation_argument;
     frame_enter_saving(0xa, 0);
     for (int16_t i = 0; i < 0x1d; i++)
         set_data_byte((uint16_t)(SPECIALTY_COUNTS + i), 0);
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++)
-        if ((uint8_t)unit_nation_of(unit) == nation && (int16_t)CALLF(unit_job, U16(unit)) >= 0)
+        if ((uint8_t)unit_nation_of(unit) == nation && (int16_t)c_unit_job(unit) >= 0)
             increment_byte((uint16_t)(SPECIALTY_COUNTS + (int8_t)unit_byte(unit, UNIT_SPECIALTY)));
     for (int16_t c = 0; c < (int16_t)data_word(COLONY_COUNT); c++) {
-        CALLF(colony_select, U16(c));
+        c_colony_select(c);
         if (data_byte((uint16_t)(selected_colony() + COLONY_NATION)) != nation)
             continue;
         for (int16_t i = 0; i < (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_POPULATION)); i++)
-            increment_byte((uint16_t)(SPECIALTY_COUNTS + (int16_t)CALLF(selected_colony_colonist_specialty, U16(i))));
+            increment_byte((uint16_t)(SPECIALTY_COUNTS + (int16_t)c_selected_colony_colonist_specialty(i)));
     }
     frame_leave();
-    result_none();
 }
 
 /* The tribe's villages and people, its villages per land region (REGION_VILLAGE_COUNTS), its
  * strength (NATION_STRENGTH and NATION_REGION_STRENGTH, as its nation's). */
-LIFTED_FAR(tribe_gather_statistics) /* void (int tribe) */
+NATIVE_FAR void tribe_gather_statistics_native(int16_t tribe)
 {
-    int16_t tribe = (int16_t)arg_far(0);
     frame_enter_saving(8, 1);
     int16_t nation = (int16_t)(tribe + 4);
     set_data_byte((uint16_t)(NATION_STRENGTH + nation), 0);
@@ -269,5 +265,4 @@ LIFTED_FAR(tribe_gather_statistics) /* void (int tribe) */
             add_capped(region_field(NATION_REGION_STRENGTH, nation, region), strength);
     }
     frame_leave();
-    result_none();
 }

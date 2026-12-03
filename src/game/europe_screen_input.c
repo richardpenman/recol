@@ -12,7 +12,7 @@
 
 static int16_t nth_ship(int16_t n) { return (int16_t)c_europe_nth_ship(n); }
 static int16_t selected_ship(void) { return nth_ship((int16_t)data_word(EUROPE_SCREEN_SELECTED_SHIP)); }
-static int16_t nth_dock_unit(int16_t n) { return (int16_t)call_far_function(europe_nth_dock_unit, 1, (uint16_t)n); }
+static int16_t nth_dock_unit(int16_t n) { return (int16_t)c_europe_nth_dock_unit(n); }
 static int boycotted(int16_t cargo) { return c_european_market_boycotted(cargo) != 0; }
 /* Boycotted goods: the offer to pay the arrears; whether the goods may be traded now. */
 static int tradable(int16_t cargo)
@@ -28,9 +28,9 @@ static int under_repair(int16_t unit)
 static void show_unit_in_pedia(int16_t unit)
 {
     c_pedia_show_unit(unit_byte(unit, UNIT_TYPE));
-    call_far_function(europe_screen_reload, 0);
+    c_europe_screen_reload();
 }
-static void redraw(void) { call_far_function(europe_screen_redraw, 0); }
+static void redraw(void) { c_europe_screen_redraw(); }
 static uint8_t market_cargo(void) { return data_byte(EUROPE_SCREEN_SELECTED_GOODS); }
 
 static void free_message(FarPointer message)
@@ -48,8 +48,7 @@ static void add_icon(FarPointer message, uint16_t icon)
  * those at sea in their boxes): rect gets x, y, width, height. */
 static void ship_slot(int16_t n, int16_t x, int16_t y, int16_t kind, uint16_t rect)
 {
-    call_far_function(europe_ship_slot_position, 9, (uint16_t)n, (uint16_t)x, (uint16_t)y, (uint16_t)kind,
-                      (uint16_t)(rect + 8), rect, (uint16_t)(rect + 2), (uint16_t)(rect + 4), (uint16_t)(rect + 6));
+    c_europe_ship_slot_position(n, x, y, kind, (uint16_t)(rect + 8), rect, (uint16_t)(rect + 2), (uint16_t)(rect + 4), (uint16_t)(rect + 6));
 }
 static int mouse_in_slot(uint16_t rect)
 {
@@ -86,7 +85,7 @@ LIFTED_FAR_UNCHECKED(europe_ship_set_sail) /* void (int n) */
                 if ((int16_t)data_word(EUROPE_SHIP_COUNT) <= 1)
                     set_data_word(EUROPE_SCREEN_FOCUS, EUROPE_FOCUS_MARKET);
             } else if (data_word(EUROPE_SCREEN_FOCUS) == EUROPE_FOCUS_DOCK_UNITS) {
-                call_far_function(europe_count_dock_units, 0);
+                c_europe_count_dock_units();
                 if (data_word(EUROPE_DOCK_UNIT_COUNT) == 0)
                     set_data_word(EUROPE_SCREEN_FOCUS, EUROPE_FOCUS_MARKET);
             }
@@ -98,7 +97,7 @@ LIFTED_FAR_UNCHECKED(europe_ship_set_sail) /* void (int n) */
     set_data_word(MESSAGE_ADVISOR, 0xffff);
     set_unit_byte(ship, UNIT_ORDERS, orders);
     free_message(message);
-    call_far_function(europe_screen_draw, 0);
+    c_europe_screen_draw();
     return_nothing();
 }
 
@@ -153,7 +152,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
                         some_boycotted = 1;
                         continue;
                     }
-                    if (call_far_function(europe_sell_goods, 3, (uint16_t)ship, (uint16_t)cargo, 0))
+                    if (c_europe_sell_goods(ship, cargo, 0))
                         break;
                 }
                 if (some_boycotted)
@@ -195,7 +194,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship) /* void (void) */
                 int16_t to = nth_ship(found);
                 if (tradable((int16_t)data_word(EUROPE_DRAGGED_CARGO))) {
                     uint16_t shift = shift_state();
-                    call_far_function(europe_buy_goods, 4, (uint16_t)to, data_word(EUROPE_DRAGGED_CARGO), 1, shift);
+                    c_europe_buy_goods(to, data_word(EUROPE_DRAGGED_CARGO), 1, shift);
                 }
             }
         }
@@ -213,7 +212,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship) /* void (void) */
             redraw();
         }
         if (!under_repair(nth_ship(found)))
-            call_far_function(europe_screen_drag_ship, 2, (uint16_t)selected_ship(), 0x1a);
+            c_europe_screen_drag_ship(selected_ship(), 0x1a);
     }
     SP = saved;
     return_nothing();
@@ -234,12 +233,12 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship_cargo) /* void (void) */
         if (data_word(MOUSE_RELEASED) && data_word(EUROPE_DRAG_FROM_MARKET) == 1 &&
             tradable((int16_t)data_word(EUROPE_DRAGGED_CARGO))) {
             uint16_t shift = shift_state();
-            call_far_function(europe_buy_goods, 4, (uint16_t)ship, data_word(EUROPE_DRAGGED_CARGO), 1, shift);
+            c_europe_buy_goods(ship, data_word(EUROPE_DRAGGED_CARGO), 1, shift);
         }
     } else if (data_word(MOUSE_RIGHT_PRESS)) {
         if (data_word(MOUSE_RELEASED) && cargo >= 0) {
             c_pedia_show_cargo(cargo);
-            call_far_function(europe_screen_reload, 0);
+            c_europe_screen_reload();
         }
     } else if (data_word(MOUSE_PRESSED) && cargo >= 0) {
         set_data_word(EUROPE_DRAG_FROM_MARKET, 0);
@@ -248,8 +247,8 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship_cargo) /* void (void) */
         uint8_t amount = (uint8_t)c_unit_cargo_amount(ship, hold);
         set_data_word(EUROPE_DRAGGED_AMOUNT, amount);
         uint16_t price = c_european_market_sell_price(cargo);
-        call_far_function(europe_screen_status_trade, 4, (uint16_t)cargo, price, 0, amount);
-        call_far_function(europe_screen_drag_goods, 2, (uint16_t)cargo, data_word(EUROPE_DRAGGED_AMOUNT));
+        c_europe_screen_status_trade(cargo, price, 0, amount);
+        c_europe_screen_drag_goods(cargo, data_word(EUROPE_DRAGGED_AMOUNT));
     }
     return_nothing();
 }
@@ -307,7 +306,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void (int area) */
             uint16_t place = (uint16_t)(area == EUROPE_AREA_OUTBOUND ? nation - 0x18 : nation - 0xc);
             c_unit_stack_move_to(data_word(EUROPE_SCREEN_DRAGGED_UNIT), place, place);
         }
-        call_far_function(europe_screen_draw, 0);
+        c_europe_screen_draw();
         return_nothing();
         return;
     }
@@ -354,7 +353,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void (int area) */
     } else if (data_word(MOUSE_ACTIVE)) {
         set_data_word(EUROPE_SCREEN_DRAG_SOURCE, data_word(EUROPE_SCREEN_MOUSE_AREA));
         set_data_word(EUROPE_SCREEN_DRAGGED_UNIT, (uint16_t)found);
-        call_far_function(europe_screen_drag_ship_at_sea, 2, (uint16_t)found, (uint16_t)drag);
+        c_europe_screen_drag_ship_at_sea(found, drag);
     }
     return_nothing();
 }
@@ -369,7 +368,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
             tradable((int16_t)data_word(EUROPE_DRAGGED_CARGO))) {
             int16_t ship = selected_ship();
             uint16_t shift = shift_state();
-            call_far_function(europe_sell_goods, 3, (uint16_t)ship, data_word(EUROPE_DRAGGED_CARGO), shift);
+            c_europe_sell_goods(ship, data_word(EUROPE_DRAGGED_CARGO), shift);
         }
         return_nothing();
         return;
@@ -380,8 +379,8 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
         set_data_byte(EUROPE_MARKET_HOVERED, 1);
         if (data_byte(EUROPE_MARKET_DESCRIBED) != (uint8_t)cargo) {
             set_data_byte(EUROPE_MARKET_DESCRIBED, (uint8_t)cargo);
-            call_near_function(europe_screen_draw_market, 1, 0);
-            call_far_function(europe_screen_describe_goods, 1, (uint16_t)cargo);
+            c_europe_screen_draw_market(0);
+            c_europe_screen_describe_goods(cargo);
             show_rectangle(0, 0xb3, 0x131, 0x15);
         }
     } else {
@@ -393,18 +392,18 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
         if (data_word(MOUSE_RIGHT_PRESS)) {
             if (data_word(MOUSE_RELEASED)) {
                 c_pedia_show_cargo(cargo);
-                call_far_function(europe_screen_reload, 0);
+                c_europe_screen_reload();
             }
         } else if (data_word(MOUSE_RELEASED) && boycotted(cargo)) {
             call_far_function(europe_offer_lift_boycott, 1, (uint16_t)cargo);
         } else if (!boycotted(cargo) &&
-                   call_far_function(europe_buy_goods, 4, (uint16_t)selected_ship(), (uint16_t)cargo, 0, 0) == 0) {
+                   c_europe_buy_goods(selected_ship(), cargo, 0, 0) == 0) {
             set_data_word(EUROPE_DRAG_FROM_MARKET, 1);
             set_data_word(EUROPE_DRAGGED_CARGO, (uint8_t)cargo);
             set_data_word(EUROPE_DRAGGED_AMOUNT, 100);
             uint16_t price = c_european_market_buy_price(cargo);
-            call_far_function(europe_screen_status_trade, 4, (uint16_t)cargo, price, 1, 100);
-            call_far_function(europe_screen_drag_goods, 2, (uint16_t)cargo, data_word(EUROPE_DRAGGED_AMOUNT));
+            c_europe_screen_status_trade(cargo, price, 1, 100);
+            c_europe_screen_drag_goods(cargo, data_word(EUROPE_DRAGGED_AMOUNT));
         }
     }
     return_nothing();
@@ -417,7 +416,7 @@ LIFTED_FAR(europe_screen_describe_dock_unit) /* void (void) */
     c_status_hide(1);
     c_status_append_table_string(data_word((uint16_t)(NATIONALITY_NAMES + 2 * europe_nation())));
     c_status_append_table_string(data_word((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
-    if ((int16_t)call_far_function(unit_job, 1, (uint16_t)unit) >= 0 && unit_byte(unit, UNIT_SPECIALTY) != NO_SPECIALTY) {
+    if ((int16_t)c_unit_job(unit) >= 0 && unit_byte(unit, UNIT_SPECIALTY) != NO_SPECIALTY) {
         c_status_append(far_pointer(DS, EUROPE_ARM_OPEN_PARENTHESIS));
         int8_t specialty = (int8_t)unit_byte(unit, UNIT_SPECIALTY);
         c_status_append_table_string(data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_NAME)));
@@ -535,34 +534,34 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
                 c_sound_command(0x58);
                 set_unit_byte(unit, UNIT_TYPE, unit_byte(unit, UNIT_TYPE) == SCOUT ? DRAGOON : SOLDIER);
                 set_nation_gold_value(nation_gold_value() - buy_muskets);
-                call_far_function(european_market_record_purchase, 2, MUSKETS, 50);
+                c_european_market_record_purchase(MUSKETS, 50);
                 break;
             case ARM_SELL_MUSKETS:
                 set_unit_byte(unit, UNIT_TYPE, unit_byte(unit, UNIT_TYPE) == DRAGOON ? SCOUT : COLONIST);
                 set_nation_gold_value(nation_gold_value() + sell_muskets);
-                call_far_function(european_market_record_sale, 2, MUSKETS, 50);
+                c_european_market_record_sale(MUSKETS, 50);
                 break;
             case ARM_BUY_TOOLS:
                 set_unit_byte(unit, UNIT_TYPE, PIONEER);
                 set_unit_byte(unit, UNIT_TOOLS, 100);
                 set_nation_gold_value(nation_gold_value() - buy_tools);
-                call_far_function(european_market_record_purchase, 2, TOOLS, 100);
+                c_european_market_record_purchase(TOOLS, 100);
                 break;
             case ARM_SELL_TOOLS:
                 set_unit_byte(unit, UNIT_TYPE, COLONIST);
                 set_nation_gold_value(nation_gold_value() + sell_tools);
-                call_far_function(european_market_record_sale, 2, TOOLS, 100);
+                c_european_market_record_sale(TOOLS, 100);
                 break;
             case ARM_BUY_HORSES:
                 set_unit_byte(unit, UNIT_TYPE, unit_byte(unit, UNIT_TYPE) == SOLDIER ? DRAGOON : SCOUT);
                 c_sound_command(0x5c);
-                call_far_function(european_market_record_purchase, 2, HORSES, 50);
+                c_european_market_record_purchase(HORSES, 50);
                 set_nation_gold_value(nation_gold_value() - buy_horses);
                 break;
             case ARM_SELL_HORSES:
                 set_unit_byte(unit, UNIT_TYPE, unit_byte(unit, UNIT_TYPE) == DRAGOON ? SOLDIER : COLONIST);
                 set_nation_gold_value(nation_gold_value() + sell_horses);
-                call_far_function(european_market_record_sale, 2, HORSES, 50);
+                c_european_market_record_sale(HORSES, 50);
                 break;
             case ARM_BLESS:
                 set_unit_byte(unit, UNIT_TYPE, MISSIONARY);
@@ -587,7 +586,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_dock_units) /* void (void) */
             tradable((int16_t)data_word(EUROPE_DRAGGED_CARGO))) {
             int16_t ship = selected_ship();
             uint16_t shift = shift_state();
-            call_far_function(europe_sell_goods, 3, (uint16_t)ship, data_word(EUROPE_DRAGGED_CARGO), shift);
+            c_europe_sell_goods(ship, data_word(EUROPE_DRAGGED_CARGO), shift);
         }
         return_nothing();
         return;
@@ -596,8 +595,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_dock_units) /* void (void) */
     uint16_t rect = stack_reserve(10);
     int16_t found = -1;
     for (int16_t n = 0; found < 0 && n < (int16_t)data_word(EUROPE_DOCK_UNIT_COUNT); n++) {
-        call_far_function(europe_dock_unit_slot_position, 7, (uint16_t)n, 0xe9, (uint16_t)(rect + 8), rect,
-                          (uint16_t)(rect + 2), (uint16_t)(rect + 4), (uint16_t)(rect + 6));
+        c_europe_dock_unit_slot_position(n, 0xe9, (uint16_t)(rect + 8), rect, (uint16_t)(rect + 2), (uint16_t)(rect + 4), (uint16_t)(rect + 6));
         if (mouse_in_slot(rect))
             found = n;
     }
@@ -625,13 +623,13 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_buttons) /* void (void) */
     if (data_word(MOUSE_ACTIVE)) {
         if (data_word(MOUSE_PRESSED) || data_word(MOUSE_RELEASED) || button != data_word(EUROPE_BUTTON_HIGHLIGHT)) {
             set_data_word(EUROPE_BUTTON_HIGHLIGHT, button);
-            call_near_function(europe_screen_draw_buttons, 1, 1);
+            c_europe_screen_draw_buttons(1);
         }
         if (data_word(MOUSE_RELEASED) && mouse_in(0x119, 0x59, 0x25, 0x20)) {
             switch (data_word(EUROPE_BUTTON_HIGHLIGHT)) {
-            case 0: call_far_function(europe_recruit, 2, 0, 0); break;
-            case 1: call_far_function(europe_purchase, 0); break;
-            case 2: call_far_function(europe_train, 0); break;
+            case 0: c_europe_recruit(0, 0); break;
+            case 1: c_europe_purchase(); break;
+            case 2: c_europe_train(); break;
             }
         }
     }
@@ -653,7 +651,7 @@ LIFTED_FAR(europe_screen_click_exit) /* void (void) */
 LIFTED_FAR_UNCHECKED(europe_screen_handle_mouse) /* void (void) */
 {
     if (data_word(MOUSE_PRESSED) || !data_word(MOUSE_ACTIVE)) {
-        uint16_t found = call_far_function(europe_screen_area_at_mouse, 0);
+        uint16_t found = c_europe_screen_area_at_mouse();
         set_data_word(EUROPE_SCREEN_MOUSE_AREA, found);
         set_data_word(EUROPE_SCREEN_MOUSE_AREA_COPY, found);
     }
@@ -661,7 +659,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_mouse) /* void (void) */
     int16_t area = (int16_t)pressed;
     if (pressed == EUROPE_AREA_DRAGGED_GOODS || pressed == EUROPE_AREA_DRAGGED_SHIP ||
         pressed == EUROPE_AREA_DRAGGED_SHIP_AT_SEA) {
-        area = (int16_t)call_far_function(europe_screen_area_at_mouse, 0);
+        area = (int16_t)c_europe_screen_area_at_mouse();
         int keep;
         switch (area) {
         case EUROPE_AREA_MARKET: keep = pressed == EUROPE_AREA_DRAGGED_GOODS; break;
@@ -695,16 +693,15 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_mouse) /* void (void) */
 static int trade_key(int buying, uint16_t key)
 {
     if (data_word(EUROPE_SHIP_COUNT) == 0) {
-        call_far_function(status_show_message_label, 3, 5, 0x78, 0);   /* no ship in port */
+        c_status_show_message_label(5, U16(0x78));   /* no ship in port */
         return 1;
     }
     if (!tradable(market_cargo()))
         return 0;
     if (buying)
-        call_far_function(europe_buy_goods, 4, (uint16_t)selected_ship(), market_cargo(), 1,
-                          key == '+' || key == 'L');
+        c_europe_buy_goods(selected_ship(), market_cargo(), 1, key == '+' || key == 'L');
     else
-        call_far_function(europe_sell_goods, 3, (uint16_t)selected_ship(), market_cargo(), key == '_');
+        c_europe_sell_goods(selected_ship(), market_cargo(), key == '_');
     return 1;
 }
 
@@ -722,9 +719,9 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
     int nation = europe_nation();
     int redraw_after = 1;
     switch (key) {
-    case 'R': case 'r': case '1': call_far_function(europe_recruit, 2, 0, 0); break;
-    case 'P': case 'p': case '2': call_far_function(europe_purchase, 0); break;
-    case 'T': case 't': case '3': call_far_function(europe_train, 0); break;
+    case 'R': case 'r': case '1': c_europe_recruit(0, 0); break;
+    case 'P': case 'p': case '2': c_europe_purchase(); break;
+    case 'T': case 't': case '3': c_europe_train(); break;
     case 0x1b: case 'E': case 'e':
         set_data_word(EUROPE_SCREEN_RUNNING, 0);
         redraw_after = 0;
@@ -774,7 +771,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
                 c_pedia_show_unit(unit_byte(nth_dock_unit((int16_t)data_word(EUROPE_DOCK_SCROLL)), UNIT_TYPE));
             break;
         }
-        call_far_function(europe_screen_reload, 0);
+        c_europe_screen_reload();
         break;
     default:
         if (key >= KEY_F2 && key <= KEY_F10) {
@@ -786,10 +783,10 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
             if (key < KEY_F10)
                 call_far_function(reports[key - KEY_F2], 1, (uint16_t)nation);
             else if (data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE)
-                call_far_function(game_end_show_score, 0);
+                c_game_end_show_score();
             else
-                call_far_function(report_score, 1, 1);
-            call_far_function(europe_screen_draw, 0);
+                c_report_score(1);
+            c_europe_screen_draw();
         } else {
             redraw_after = 0;
         }
@@ -914,7 +911,7 @@ LIFTED_NEAR_UNCHECKED(europe_screen_update) /* void (void) */
     set_data_byte(EUROPE_MARKET_HOVERED, 0);
     call_far_function(europe_screen_handle_mouse, 0);
     if (!data_byte(EUROPE_MARKET_HOVERED) && hovered)
-        call_near_function(europe_screen_draw_market, 1, 1);
+        c_europe_screen_draw_market(1);
     if (!data_byte(EUROPE_MARKET_HOVERED))
         set_data_byte(EUROPE_MARKET_DESCRIBED, 0xfe);
     return_nothing();
@@ -927,13 +924,13 @@ LIFTED_NEAR_UNCHECKED(europe_screen_update) /* void (void) */
  * The panel with the focus blinks every 20 ticks. */
 LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
 {
-    call_far_function(map_view_save_for_nation, 0);
-    call_far_function(european_nation_select, 1, arg_far(0));
+    c_map_view_save_for_nation();
+    c_european_nation_select(arg_far(0));
     c_status_hide(0);
     c_status_set_area(0, 0, 0x140, 7);
     set_data_word(EUROPE_SCREEN_OPEN, 1);
-    call_far_function(europe_load_picture, 0);
-    call_far_function(europe_screen_draw, 0);
+    c_europe_load_picture();
+    c_europe_screen_draw();
     set_data_long(EUROPE_SCREEN_BLINK_TIME, clock_now() + 20);
     c_mouse_reset_events();
     set_data_word(EUROPE_SCREEN_RUNNING, 1);
@@ -980,30 +977,30 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
             if (data_word(MOUSE_PRESSED))
                 set_data_long(EUROPE_SCREEN_DRAG_TIME, now + 8);
             if (now >= data_long(EUROPE_SCREEN_BLINK_TIME)) {
-                call_far_function(europe_screen_blink, 0);
+                c_europe_screen_blink();
                 set_data_long(EUROPE_SCREEN_BLINK_TIME, now + 20);
             }
             if (c_key_available()) {
                 uint16_t key = c_key_read();
                 if (data_word(EUROPE_SCREEN_BLINK))
-                    call_far_function(europe_screen_blink, 0);
+                    c_europe_screen_blink();
                 call_far_function(europe_screen_handle_key, 1, key);
             }
             if (data_word(EUROPE_SCREEN_DRAGGING) && !data_word(MOUSE_PREVIOUS_BUTTONS))
-                call_far_function(europe_screen_end_drag, 0);
+                c_europe_screen_end_drag();
             if (data_word(MOUSE_PRESSED)) {
                 c_status_hide(0);
-                call_near_function(europe_screen_show_title, 1, 1);
+                c_europe_screen_show_title(1);
             }
             if (c_status_expire())
-                call_near_function(europe_screen_show_title, 1, 1);
+                c_europe_screen_show_title(1);
             call_near_function(europe_screen_update, 0);
             AX = 0;
             c_wait_for_next_tick(data_word(EUROPE_SCREEN_RUNNING));
         } while (data_word(EUROPE_SCREEN_RUNNING));
     }
     c_status_hide(0);
-    call_far_function(map_view_restore_for_nation, 0);
+    c_map_view_restore_for_nation();
     set_data_word(EUROPE_SCREEN_OPEN, 0);
     c_screen_redraw_all();
     return_nothing();

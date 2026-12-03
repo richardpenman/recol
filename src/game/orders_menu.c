@@ -22,12 +22,12 @@ static void all_options_shown(void)
 
 /* The view mode: the cursor moves freely over the map (the selected unit drawn still). The ORDERS
  * menu then has only Activate and Disband. */
-LIFTED_FAR(view_mode_enter) /* void (void) */
+NATIVE_FAR void view_mode_enter_native(void)
 {
     set_data_word(VIEW_MODE, 1);
     int16_t unit = selected_unit();
     if (unit >= 0)
-        CALLF(map_view_draw_area, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 1, 1, 1);
+        c_map_view_draw_area(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 1, 1, 1);
     all_options_shown();
     static const uint16_t disabled[] = {ORDER_WAIT, ORDER_NO_ORDERS, ORDER_FORTIFY, ORDER_SENTRY, ORDER_BUILD_COLONY};
     for (unsigned i = 0; i < sizeof disabled / sizeof *disabled; i++)
@@ -39,14 +39,13 @@ LIFTED_FAR(view_mode_enter) /* void (void) */
     };
     for (unsigned i = 0; i < sizeof hidden / sizeof *hidden; i++)
         option_hidden(hidden[i]);
-    result_none();
 }
 
 /* The ORDERS menu for the selected unit (out of the view mode): Build Colony for a colonist (Join
  * Colony in a colony; not for an Indian convert), the pioneer's work (Clear Forest or Plow Fields
  * as the land is; neither on hills or mountains), a ship's or a land unit's orders, the cargo's for
  * a carrier (Load and Unload in a colony, Dump Cargo with goods aboard). */
-LIFTED_FAR(orders_menu_update) /* void (void) */
+NATIVE_FAR void orders_menu_update_native(void)
 {
     frame_enter_saving(0xc, 0);
     int16_t unit = selected_unit();
@@ -59,8 +58,8 @@ LIFTED_FAR(orders_menu_update) /* void (void) */
     uint16_t colonist = local_address(0xa), pioneer = local_address(2);
     WW(SS, colonist, 0);
     WW(SS, pioneer, 0);
-    if (S16(CALLF(unit_job, U16(unit))) >= 0)
-        CALLF(unit_order_abilities, U16(unit), colonist, pioneer);
+    if (S16(c_unit_job(unit)) >= 0)
+        c_unit_order_abilities(unit, colonist, pioneer);
     option_hidden(ORDER_PILLAGE);
     if (RW(SS, colonist) == 0) {
         option_hidden(ORDER_BUILD_COLONY);
@@ -111,7 +110,6 @@ LIFTED_FAR(orders_menu_update) /* void (void) */
     }
 done:
     frame_leave();
-    result_none();
 }
 
 /* The selection of the next unit wanting orders (`skip`: even when the selected one still wants
@@ -120,7 +118,10 @@ done:
  * fortified, fortifying, plowing or building a road: then the result is 1 and nothing is redrawn).
  * None: "End of Turn", the view mode (the turn over at once when the player gave orders this turn,
  * unless the End of Turn option is on). Then the ORDERS menu, and the tutorial's hint (checked without the tutorial: its hints wait). */
-LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
+/* Checked without the tutorial. */
+int unit_select_next_checked(void) { return !tutorial_on(); }
+
+NATIVE_FAR_CHECKED_WHEN(unit_select_next_checked) uint16_t unit_select_next_native(uint16_t skip)
 {
     frame_enter_saving(4, 0);
     uint16_t woken = 0;
@@ -130,10 +131,10 @@ LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
         set_data_word(SELECTED_UNIT_BLINKS, 0);
         c_unit_reveal_surroundings(unit);
         unit = selected_unit();
-        CALLF(map_view_draw_area, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 1, 1, 1);
+        c_map_view_draw_area(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 1, 1, 1);
         set_data_word(SELECTED_UNIT_BLINKS, 1);
     }
-    if (!c_unit_wants_orders(data_word(HEADER_UNIT_INDEX)) || frame_arg(0) != 0) {
+    if (!c_unit_wants_orders(data_word(HEADER_UNIT_INDEX)) || skip != 0) {
         c_unit_select(c_unit_find_next_wanting_orders((int16_t)data_word(HEADER_UNIT_INDEX)));
         uint8_t orders = unit_byte(selected_unit(), UNIT_ORDERS);
         if (orders == ORDERS_FORTIFY || orders == ORDERS_FORTIFIED || orders == ORDERS_PLOW || orders == ORDERS_ROAD) {
@@ -153,15 +154,15 @@ LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
             if (redraw)
                 c_map_view_redraw_area(data_word(CURSOR_X), data_word(CURSOR_Y), data_word(CURSOR_X), data_word(CURSOR_Y), 0);
         }
-        CALLF0(orders_menu_update);
+        c_orders_menu_update();
     } else {
         set_data_word(END_OF_TURN, 1);
-        CALLF0(view_mode_enter);
+        c_view_mode_enter();
         if (data_word(PLAYER_GAVE_ORDERS) != 0 && !(data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_END_OF_TURN))
             set_data_word(HUMAN_TURN_ACTIVE, 0);
     }
     if (selected_unit() >= 0 && (data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL))
         c_tutorial_advise_selected_unit();
     frame_leave();
-    result_word_keeping_void(woken);
+    return woken;
 }

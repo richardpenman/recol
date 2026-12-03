@@ -23,7 +23,7 @@ static void set_selected_colonist(uint16_t colonist) { set_data_word(COLONY_SCRE
 
 static uint16_t set_job(uint16_t job)
 {
-    uint16_t colonist = call_far_function(selected_colony_set_colonist_job, 2, selected_colonist(), job);
+    uint16_t colonist = c_selected_colony_set_colonist_job(selected_colonist(), job);
     set_selected_colonist(colonist);
     return colonist;
 }
@@ -32,7 +32,7 @@ static uint16_t set_job(uint16_t job)
 static uint16_t tile_unit(void)
 {
     int16_t population = (int8_t)selected_colony_byte(COLONY_POPULATION);
-    return call_far_function(selected_colony_tile_colonist, 1, (uint16_t)-(int16_t)(population - selected_colonist()));
+    return c_selected_colony_tile_colonist((uint16_t)-(int16_t)(population - selected_colonist()));
 }
 
 static void add_to_goods(const int16_t *amounts, int sign)
@@ -43,7 +43,8 @@ static void add_to_goods(const int16_t *amounts, int sign)
     }
 }
 
-LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the jobs outside the colony */
+/* The jobs outside the colony (`outside`, changed in place in the call's frame, where it is read). */
+NATIVE_FAR_UNCHECKED void colony_screen_colonist_job_menu_native(uint16_t outside)
 {
     uint16_t saved = SP;
     uint16_t outside_argument = (uint16_t)(SP + 4);     /* (changed in place) */
@@ -67,16 +68,16 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
             WW(SS, outside_argument, 1);  /* a unit on the tile of a full colony: only the jobs outside */
             forced_outside = 1;
         }
-        demotable = c_specialty_is_expert(call_far_function(selected_colony_colonist_specialty, 1, selected_colonist())) != 0;
+        demotable = c_specialty_is_expert(c_selected_colony_colonist_specialty(selected_colonist())) != 0;
         set_data_word(COLONY_SCREEN_BLINK, 0);
-        call_far_function(colony_screen_blink, 0);
+        c_colony_screen_blink();
         int16_t first = RW(SS, outside_argument) ? FREE_COLONIST : 0, count = RW(SS, outside_argument) ? 6 : JOB_MENU_JOBS;
-        current = (int16_t)call_far_function(selected_colony_colonist_job, 1, selected_colonist());
+        current = (int16_t)c_selected_colony_colonist_job(selected_colonist());
         /* the equipment the colonist has (a pioneer's tools: what he carries), back in the stock
          * while the menu is open */
         for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++)
             equipment_stock[cargo] = 0;
-        int16_t items = (int16_t)call_far_function(job_equipment_cargoes, 2, equipment, (uint16_t)current);
+        int16_t items = (int16_t)c_job_equipment_cargoes(equipment, current);
         for (int16_t i = 0; i < items; i++) {
             int16_t cargo = (int16_t)RW(SS, (uint16_t)(equipment + 2 * i));
             if (cargo == TOOLS) {
@@ -98,7 +99,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
         offered[MUSKETS] = 50;
         int16_t available = 0;
         for (int16_t job = first; job < first + count; job++)
-            if (call_far_function(selected_colony_job_availability, 1, (uint16_t)job) || job == current)
+            if (c_selected_colony_job_availability(job) || job == current)
                 available++;
         /* a continental soldier or dragoon on the tile stays continental */
         continental = 0;
@@ -115,26 +116,25 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
         }
         if (!forced_outside) {
             /* what the colonist makes in each job: on its tile, on the best free tile, indoors */
-            if (call_far_function(selected_colony_colonist_tile, 3, selected_colonist(), tile_x, tile_y)) {
+            if (c_selected_colony_colonist_tile(selected_colonist(), tile_x, tile_y)) {
                 on_tile = 1;
                 for (int16_t job = 0; job <= 8; job++) {
                     set_job((uint16_t)job);
-                    made_on_tile[job] = (int16_t)call_far_function(selected_colony_tile_production, 4, RW(SS, tile_x),
-                                                                   RW(SS, tile_y), tile_job, 0);
+                    made_on_tile[job] = (int16_t)c_selected_colony_tile_production(RW(SS, tile_x), RW(SS, tile_y), tile_job, 0);
                 }
             }
             for (int16_t job = 0; job < 0x13; job++) {
-                call_far_function(selected_colony_free_colonist_tile, 1, selected_colonist());
+                c_selected_colony_free_colonist_tile(selected_colonist());
                 set_job((uint16_t)job);
                 uint16_t cargo_slot = (uint16_t)(cargo_of + 2 * job);
                 if (job < 9) {
                     WW(SS, cargo_slot, (uint16_t)(job < 8 ? job : FOOD));
-                    if (call_far_function(selected_colony_place_colonist_on_best_tile, 2, selected_colonist(), (uint16_t)job))
+                    if (c_selected_colony_place_colonist_on_best_tile(selected_colonist(), job))
                         made[job] = 0;
                     else
                         made[job] = (int16_t)data_word(BEST_TILE_PRODUCTION);
                 } else {
-                    made[job] = (int16_t)call_far_function(selected_colony_colonist_production, 2, selected_colonist(), cargo_slot);
+                    made[job] = (int16_t)c_selected_colony_colonist_production(selected_colonist(), cargo_slot);
                     if (job == ELDER_STATESMAN) {
                         uint8_t nation = selected_colony_byte(COLONY_NATION);
                         if (c_nation_has_founding_father(nation, THOMAS_JEFFERSON))
@@ -145,16 +145,16 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                                                                       EUROPEAN_NATION_TAX_RATE));
                             made[job] = (int16_t)(made[job] + (int16_t)(tax * made[job]) / 100);
                         }
-                        if (call_far_function(current_colony_has_building, 1, NEWSPAPER))
+                        if (c_current_colony_has_building(NEWSPAPER))
                             made[job] = (int16_t)(made[job] << 1);
-                        else if (call_far_function(current_colony_has_building, 1, PRINTING_PRESS))
+                        else if (c_current_colony_has_building(PRINTING_PRESS))
                             made[job] = (int16_t)(made[job] + (made[job] >> 1));
                     }
                 }
             }
         }
         if (on_tile)
-            call_far_function(selected_colony_set_tile_worker, 3, RW(SS, tile_x), RW(SS, tile_y), selected_colonist() & 0xff);
+            c_selected_colony_set_tile_worker(RW(SS, tile_x), RW(SS, tile_y), selected_colonist() & 0xff);
         if (current == HARDY_PIONEER) {
             uint16_t goods = (uint16_t)(selected_colony() + COLONY_GOODS + 2 * TOOLS);
             set_data_word(goods, (uint16_t)(data_word(goods) - equipment_stock[TOOLS]));
@@ -168,8 +168,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
             per_page = 0x10;
         }
         do {
-            c_message_create(0x800, font);
-            menu = far_pointer(DX, AX);
+            menu = c_message_create(0x800, font);
             if (!(menu.segment | menu.offset))
                 goto end;
             set_far_byte(menu, 0xa, (uint8_t)(far_byte(menu, 0xa) | 1));
@@ -178,12 +177,12 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
             /* the title: "<label> <expert name> (<job>):" */
             WB(SS, text, 0);
             c_text_append_table_string(text, data_word(LABEL_JOB_MENU_TITLE));
-            int16_t specialty = (int16_t)call_far_function(selected_colony_colonist_specialty, 1, selected_colonist());
+            int16_t specialty = (int16_t)c_selected_colony_colonist_specialty(selected_colonist());
             c_text_append_space(text);
             if (specialty == NO_SPECIALTY)
                 specialty = FREE_COLONIST;
             c_text_append_table_string(text, data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_EXPERT_NAME)));
-            int16_t job_now = (int16_t)call_far_function(selected_colony_colonist_job, 1, selected_colonist());
+            int16_t job_now = (int16_t)c_selected_colony_colonist_job(selected_colonist());
             if (job_now != specialty && job_now != FREE_COLONIST) {
                 c_text_append_open_parenthesis(text);
                 c_text_append_table_string(text, data_word((uint16_t)(JOBS + job_now * JOB_SIZE + JOB_NAME)));
@@ -194,11 +193,11 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
             /* the page's first job */
             int16_t job = first;
             for (int16_t skip = (int16_t)(page * per_page); skip > 0; skip--) {
-                while (!call_far_function(selected_colony_job_availability, 1, (uint16_t)job) && job != current)
+                while (!c_selected_colony_job_availability(job) && job != current)
                     job++;
                 job++;
             }
-            while (!call_far_function(selected_colony_job_availability, 1, (uint16_t)job) && job != current)
+            while (!c_selected_colony_job_availability(job) && job != current)
                 job++;
             int16_t left = per_page;
             if (pages > 1 && page > 0) {
@@ -219,7 +218,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                 c_message_select_element(menu, (uint16_t)(current + 1));
             }
             do {
-                int16_t availability = (int16_t)call_far_function(selected_colony_job_availability, 1, (uint16_t)job);
+                int16_t availability = (int16_t)c_selected_colony_job_availability(job);
                 if (job == current)
                     availability = -2;
                 if (availability != 0) {
@@ -236,7 +235,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                         c_text_append_space(text);
                         c_text_append_table_string(text, data_word((uint16_t)(CARGO_NAMES + 2 * (int16_t)RW(SS, (uint16_t)(cargo_of + 2 * job)))));
                     }
-                    items = (int16_t)call_far_function(job_equipment_cargoes, 2, equipment, (uint16_t)job);
+                    items = (int16_t)c_job_equipment_cargoes(equipment, job);
                     if (items >= 0 && job != current) {
                         for (int16_t i = 0; i < items; i++) {
                             int16_t cargo = (int16_t)RW(SS, (uint16_t)(equipment + 2 * i));
@@ -250,7 +249,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                     }
                     uint16_t line = (uint16_t)(job + 1);
                     c_message_add_element(menu, far_pointer(SS, text), line);
-                    int16_t own = (int16_t)call_far_function(selected_colony_colonist_specialty, 1, selected_colonist());
+                    int16_t own = (int16_t)c_selected_colony_colonist_specialty(selected_colonist());
                     WW(SS, shown_specialty, (uint16_t)own);
                     if (availability == -1)
                         c_message_element_set_disabled(menu, line, 1);
@@ -280,7 +279,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
             if (choice > 0) {
                 add_to_goods(equipment_stock, -1);
                 c_pedia_show_job((uint16_t)(choice - 1));
-                call_far_function(colony_screen_reload, 0);
+                c_colony_screen_reload();
                 continue;
             }
         }
@@ -291,13 +290,13 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
     if (choice == JOB_MENU_DEMOTE) {
         c_message_set_table_string(0, data_word((uint16_t)(JOBS + (int16_t)RW(SS, shown_specialty) * JOB_SIZE + JOB_EXPERT_NAME)));
         if (c_message_show_with_advisor(DEMOTE_SECTION, 5) == 1)
-            call_far_function(selected_colony_set_colonist_specialty, 2, selected_colonist(), NO_SPECIALTY);
+            c_selected_colony_set_colonist_specialty(selected_colonist(), NO_SPECIALTY);
         chosen = current;
     } else if (choice > 0) {
         chosen = (int16_t)(choice - 1);
-        if (call_far_function(selected_colony_approve_job_change, 2, selected_colonist(), (uint16_t)chosen) == 0 &&
+        if (c_selected_colony_approve_job_change(selected_colonist(), chosen) == 0 &&
             current >= 9 && chosen < 9)
-            call_far_function(selected_colony_place_colonist_on_best_tile, 2, selected_colonist(), (uint16_t)chosen);
+            c_selected_colony_place_colonist_on_best_tile(selected_colonist(), chosen);
     } else {
         chosen = current;
         set_job((uint16_t)current);
@@ -307,11 +306,10 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
         set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE),
                       chosen == JOB_SOLDIER ? CONTINENTAL_ARMY : CONTINENTAL_CAVALRY);
     }
-    call_far_function(colony_screen_redraw_and_check_shortage, 0);
+    c_colony_screen_redraw_and_check_shortage();
     if (chosen >= FREE_COLONIST)
         set_data_word(COLONY_SCREEN_JOINED_COLONIST, 0xffff);
 end:
     set_data_word(COLONY_SCREEN_JOB_MENU_OPEN, 0);
     SP = saved;
-    return_nothing();
 }

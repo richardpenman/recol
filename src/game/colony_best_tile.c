@@ -25,8 +25,9 @@ static int8_t colony_signed_byte(uint16_t field) { return (int8_t)data_byte((uin
 /* Places the colonist (on the selected colony's tile, or a colonist of it) on the best tile for
  * the job (any outdoor job when -1; -2: the scores only, nothing changes). Returns 0 when it found
  * a tile (or made the colonist a carpenter), 1 when not (the colonist keeps its job). The best
- * production and score go to BEST_TILE_PRODUCTION and BEST_TILE_SCORE. */
-LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, int job) */
+ * production and score go to BEST_TILE_PRODUCTION and BEST_TILE_SCORE. (In the original's frame:
+ * the arguments read there, the colonist's word walking the colony's units for a while.) */
+NATIVE_FAR uint16_t selected_colony_place_colonist_on_best_tile_native(int16_t colonist, int16_t job)
 {
     enum {
         NOT_PLACED = 0xa, REGION = 0xc, TERRAIN_YIELD = 0xe, BEST_SCORE = 0x10, ARMED_UNITS = 0x12, TILE = 0x14,
@@ -44,7 +45,7 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
     SET(REGION, 0);
     SET(NATION, data_byte((uint16_t)(selected_colony() + COLONY_NATION)));
     SET(HUMAN, L(NATION) < 4 && data_byte((uint16_t)(PLAYERS + L(NATION) * PLAYER_SIZE + PLAYER_CONTROL)) == 0);
-    SET(CAPACITY, call_far_function(selected_colony_storage_capacity, 0));
+    SET(CAPACITY, c_selected_colony_storage_capacity());
     if (!L(HUMAN)) {
         /* (the armed units in the colony, and its land mass: the natives' threat) */
         SET(SAVED, frame_arg(0));
@@ -61,28 +62,28 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
     SET(BEST_SCORE, 0);
     SET(BEST_PRODUCTION, 0);
     SET(BEST_CARGO, -1);
-    SET(OLD_JOB, call_far_function(selected_colony_colonist_job, 1, frame_arg(0)));
-    call_far_function(selected_colony_set_colonist_job, 2, frame_arg(0), JOB_TRIED);
-    call_far_function(selected_colony_compute_production, 0);
+    SET(OLD_JOB, c_selected_colony_colonist_job(frame_arg(0)));
+    c_selected_colony_set_colonist_job(frame_arg(0), JOB_TRIED);
+    c_selected_colony_compute_production();
     SET(FOOD_SHORT, (int16_t)data_word(DEMAND) > (int16_t)data_word(PRODUCTION));
     if (data_word(AI_COLONY_PLANNING))
         SET(FOOD_SHORT, 0);
     if (!L(HUMAN)) {
-        if ((int16_t)call_far_function(selected_colony_storage_capacity, 0) < colony_word(COLONY_GOODS))
+        if ((int16_t)c_selected_colony_storage_capacity() < colony_word(COLONY_GOODS))
             SET(FOOD_SHORT, 0);
         if ((int16_t)(data_word(DEMAND_BEYOND_PRODUCTION) << 4) < colony_word(COLONY_GOODS))
             SET(FOOD_SHORT, 0);
     }
     if (!L(FOOD_SHORT) && ASKED < 0 && L(HUMAN) &&
-        !call_far_function(selected_colony_count_job, 1, JOB_CARPENTER) &&
+        !c_selected_colony_count_job(JOB_CARPENTER) &&
         colony_signed_byte(COLONY_POPULATION) >= 3 && colony_signed_byte(COLONY_PRODUCING) >= 0) {
         /* (a colony of the player's of three or more building something without one: a carpenter) */
-        call_far_function(selected_colony_set_colonist_job, 2, frame_arg(0), JOB_CARPENTER);
+        c_selected_colony_set_colonist_job(frame_arg(0), JOB_CARPENTER);
         SET(NOT_PLACED, 0);
         goto done;
     }
     set_data_byte(COLONY_TRIAL_PLACEMENT, 1);
-    SET(TILES, data_byte((uint16_t)(TOWN_HALL_TILE_COUNTS + call_far_function(selected_colony_town_hall_level, 0))));
+    SET(TILES, data_byte((uint16_t)(TOWN_HALL_TILE_COUNTS + c_selected_colony_town_hall_level())));
     for (SET(TILE, 0); L(TILE) < L(TILES); SET(TILE, L(TILE) + 1)) {
         SET(DY2, (int8_t)data_byte((uint16_t)(COLONY_TILE_DY + L(TILE))) + 2);
         SET(DX2, (int8_t)data_byte((uint16_t)(COLONY_TILE_DX + L(TILE))) + 2);
@@ -93,12 +94,12 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
             continue;
         if (colony_signed_byte((uint16_t)(COLONY_TILE_WORKERS + L(TILE))) >= 0)
             continue;
-        call_far_function(selected_colony_set_tile_worker, 3, local_word(DX2), local_word(DY2), (uint8_t)frame_arg(0));
+        c_selected_colony_set_tile_worker(local_word(DX2), local_word(DY2), (uint8_t)frame_arg(0));
         for (SET(JOB, 0); L(JOB) < 9; SET(JOB, L(JOB) + 1)) {
             if (ASKED >= 0 && L(JOB) != ASKED)
                 continue;
-            call_far_function(selected_colony_set_colonist_job, 2, frame_arg(0), local_word(JOB));
-            SET(PRODUCTION_HERE, call_far_function(selected_colony_tile_production, 4, local_word(DX2), local_word(DY2), local_address(CARGO), 0));
+            c_selected_colony_set_colonist_job(frame_arg(0), local_word(JOB));
+            SET(PRODUCTION_HERE, c_selected_colony_tile_production(local_word(DX2), local_word(DY2), local_address(CARGO), 0));
             SET(SCORE, L(PRODUCTION_HERE));
             if (ASKED < 0) {
                 int16_t room = (int16_t)(L(CAPACITY) - colony_word((uint16_t)(COLONY_GOODS + 2 * L(CARGO))));
@@ -154,8 +155,8 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
                     if (data_byte((uint16_t)(NATION_RANKS + L(NATION))) >=
                         data_byte((uint16_t)(NATION_RANKS + data_word(PLAYER_NATION)))) {
                         /* (a nation not ahead of the player arms: ore for the tools and the muskets) */
-                        SET(WEIGHT, L(WEIGHT) + (int16_t)call_far_function(selected_colony_building_level, 1, 0x28));
-                        SET(WEIGHT, L(WEIGHT) + 2 * (int16_t)call_far_function(selected_colony_building_level, 1, 3));
+                        SET(WEIGHT, L(WEIGHT) + (int16_t)c_selected_colony_building_level(0x28));
+                        SET(WEIGHT, L(WEIGHT) + 2 * (int16_t)c_selected_colony_building_level(3));
                     }
                 }
             }
@@ -203,16 +204,16 @@ LIFTED_FAR(selected_colony_place_colonist_on_best_tile) /* int (int colonist, in
                 SET(BEST_DY, L(DY2));
             }
         }
-        call_far_function(selected_colony_set_tile_worker, 3, local_word(DX2), local_word(DY2), 0xffff);
+        c_selected_colony_set_tile_worker(local_word(DX2), local_word(DY2), 0xffff);
     }
     set_data_byte(COLONY_TRIAL_PLACEMENT, 0);
     if (L(BEST_CARGO) >= 0)
         SET(NOT_PLACED, 0);
     if (L(BEST_CARGO) >= 0 && ASKED > -2) {
-        call_far_function(selected_colony_set_tile_worker, 3, local_word(BEST_DX), local_word(BEST_DY), (uint8_t)frame_arg(0));
-        call_far_function(selected_colony_set_colonist_job, 2, frame_arg(0), local_word(BEST_CARGO));
+        c_selected_colony_set_tile_worker(local_word(BEST_DX), local_word(BEST_DY), (uint8_t)frame_arg(0));
+        c_selected_colony_set_colonist_job(frame_arg(0), local_word(BEST_CARGO));
     } else {
-        call_far_function(selected_colony_set_colonist_job, 2, frame_arg(0), local_word(OLD_JOB));
+        c_selected_colony_set_colonist_job(frame_arg(0), local_word(OLD_JOB));
         SET(BEST_PRODUCTION, 0);
     }
 done:
@@ -222,7 +223,7 @@ done:
     uint16_t result = local_word(NOT_PLACED);
     SI = POP();
     frame_leave();
-    result_word(result);
+    return result;
 #undef COLONIST
 #undef ASKED
 }

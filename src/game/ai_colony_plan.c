@@ -124,16 +124,15 @@ static void selected_colony_set_bits(uint16_t o, uint8_t bits) { set_selected_co
 static void selected_colony_mask_bits(uint16_t o, uint8_t bits) { set_selected_colony_byte(o, (uint8_t)(selected_colony_byte(o) & bits)); }
 static int16_t tile_colonists(void) { return (int16_t)data_word(SELECTED_COLONY_TILE_COLONISTS); }
 static int expert(int16_t specialty) { return c_specialty_is_expert(specialty) != 0; }
-static int selected_colony_has(int building) { return CALLF(current_colony_has_building, U16(building)) != 0; }
+static int selected_colony_has(int building) { return c_current_colony_has_building(building) != 0; }
 static uint16_t try_build(int16_t building)
 {
-    AX = (uint16_t)building;
-    return CALLF0(selected_colony_try_to_build);
+    return c_selected_colony_try_to_build(building);
 }
-static void set_job(int16_t colonist, int16_t job) { CALLF(selected_colony_set_colonist_job, U16(colonist), U16(job)); }
+static void set_job(int16_t colonist, int16_t job) { c_selected_colony_set_colonist_job(colonist, job); }
 static int16_t place(int16_t colonist, int16_t specialty)
 {
-    return (int16_t)CALLF(selected_colony_place_colonist_on_best_tile, U16(colonist), U16(specialty));
+    return (int16_t)c_selected_colony_place_colonist_on_best_tile(colonist, specialty);
 }
 static int16_t best_production(void) { return (int16_t)data_word(BEST_TILE_PRODUCTION); }
 static int16_t terrain_byte(int16_t type, int field) { return data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + field)); }
@@ -155,13 +154,13 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     set_local_word(F_LUMBERJACK, 0);
     set_local_word(F_GARRISON, 0);
     set_local_word(F_ARTILLERY, 0);
-    CALLF(colony_select, colony);
+    c_colony_select(colony);
     set_local_word(F_DEBUG_COLONY, selected_colony_byte(COLONY_X) == 0x2e && selected_colony_byte(COLONY_Y) == 0x14);
     c_crt_memset(selected_colony() + COLONY_CUSTOM_HOUSE_EXPORTS, 0, 2);
-    CALLF0(selected_colony_compute_native_claims);
-    CALLF0(selected_colony_update);
-    set_local_word(F_CAPACITY, CALLF0(selected_colony_storage_capacity));
-    set_local_word(F_HALL_LEVEL, CALLF0(selected_colony_town_hall_level));
+    c_selected_colony_compute_native_claims();
+    c_selected_colony_update();
+    set_local_word(F_CAPACITY, c_selected_colony_storage_capacity());
+    set_local_word(F_HALL_LEVEL, c_selected_colony_town_hall_level());
     set_local_word(F_TILES, data_byte((uint16_t)(TOWN_HALL_TILE_COUNTS + local_word(F_HALL_LEVEL))));
     if ((int8_t)selected_colony_byte(COLONY_UNKNOWN_8C) < 0x7f)
         set_selected_colony_byte(COLONY_UNKNOWN_8C, (uint8_t)(selected_colony_byte(COLONY_UNKNOWN_8C) + 1));
@@ -176,7 +175,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     set_local_word(F_SOLDIERS, 0);
     set_local_word(F_THREAT, 0);
     set_local_word(F_ADJACENT_EUROPEANS, 0);
-    set_local_word(F_LIBERTY, CALLF0(selected_colony_liberty_percent));
+    set_local_word(F_LIBERTY, c_selected_colony_liberty_percent());
     set_local_word(F_TORIES, (int16_t)((int16_t)((int16_t)(100 - local_int(F_LIBERTY)) * selected_colony_population()) + 50) / 100);
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
         set_local_word(F_TORIES, 0);
@@ -226,7 +225,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
             }
         }
     set_local_word(F_THREAT_CAP, local_int(F_THREAT) > 16 ? 16 : local_int(F_THREAT));
-    v = (int16_t)(CALLF(selected_colony_building_level, STOCKADE) + 1);
+    v = (int16_t)(c_selected_colony_building_level(STOCKADE) + 1);
     set_local_word(F_THREAT, local_int(F_THREAT) / v);
     if (local_int(F_THREAT) < local_int(F_THREAT_CAP))
         set_local_word(F_THREAT, local_int(F_THREAT_CAP));
@@ -387,20 +386,20 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     c_crt_memset(BP - F_SPECIALTY_COUNTS, 0, 0x32);
     c_crt_memset(BP - F_JOB_COUNTS, 0, 0x32);
     for (set_local_word(F_I, 0); selected_colony_population() > local_int(F_I); increment_local(F_I)) {
-        set_local_word(F_SPECIALTY, CALLF(selected_colony_colonist_specialty, local_word(F_I)));
+        set_local_word(F_SPECIALTY, c_selected_colony_colonist_specialty(local_word(F_I)));
         if (!expert(local_int(F_SPECIALTY)))
             set_local_word(F_SPECIALTY, FREE_COLONIST);
         set_local_array_int(F_SPECIALTY_COUNTS, local_int(F_SPECIALTY), local_array_int(F_SPECIALTY_COUNTS, local_int(F_SPECIALTY)) + 1);
     }
 
     /* the units on its tile join as soldiers, scouts, pioneers when there is room */
-    CALLF0(selected_colony_count_tile_units);
+    c_selected_colony_count_tile_units();
     if (data_word(SELECTED_COLONY_TILE_COLONISTS) != 0 && (selected_colony_byte(COLONY_AI_FLAGS) & 0x10)) {
         do {
             set_local_word(F_CHANGED, 0);
             for (set_local_word(F_I, selected_colony_population()); !local_word(F_CHANGED) && selected_colony_population() + tile_colonists() > local_int(F_I) && selected_colony_population() < 0x20; increment_local(F_I)) {
-                set_local_word(F_JOB, CALLF(selected_colony_colonist_job, local_word(F_I)));
-                saved_ax = CALLF(selected_colony_colonist_specialty, local_word(F_I));
+                set_local_word(F_JOB, c_selected_colony_colonist_job(local_word(F_I)));
+                saved_ax = c_selected_colony_colonist_specialty(local_word(F_I));
                 set_local_word(F_SPECIALTY, saved_ax);
                 if (local_int(F_JOB) == JOB_SOLDIER || local_int(F_JOB) == JOB_DRAGOON) {
                     if (local_int(F_SOLDIERS) >= 0 || (selected_colony_byte(COLONY_AI_FLAGS) & 8)) {
@@ -474,7 +473,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
             set_local_word(F_BEST, -1);
             for (set_local_word(F_I, 0); selected_colony_population() > local_int(F_I); increment_local(F_I)) {
                 set_local_word(F_POOR, 0);
-                saved_ax = CALLF(selected_colony_colonist_specialty, local_word(F_I));
+                saved_ax = c_selected_colony_colonist_specialty(local_word(F_I));
                 set_local_word(F_SPECIALTY, saved_ax);
                 if (local_int(F_SPECIALTY) == local_int(F_EXPERT_JOB))
                     set_local_word(F_POOR, 4);
@@ -496,23 +495,23 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
             if (local_int(F_BEST) >= 0) {
                 /* (the specialty tested is the last colonist's) */
                 if (expert(local_int(F_SPECIALTY)) && local_int(F_EXPERT_JOB) != local_int(F_SPECIALTY))
-                    CALLF(selected_colony_set_colonist_specialty, local_word(F_BEST), NO_SPECIALTY);
+                    c_selected_colony_set_colonist_specialty(local_word(F_BEST), NO_SPECIALTY);
                 set_job(local_int(F_BEST), local_int(F_NEW_JOB));
             }
         }
     }
 
     /* the goods it wants brought */
-    CALLF0(selected_colony_count_tile_units);
+    c_selected_colony_count_tile_units();
     v = (int16_t)(((int8_t)data_byte((uint16_t)(LEADER_TRAITS + local_int(F_NATION) * LEADER_TRAITS_SIZE + LEADER_AGGRESSION)) + 2) * 50);
-    CALLF(selected_colony_set_wanted_cargo, MUSKETS, U16(v > selected_colony_goods(MUSKETS)));
+    c_selected_colony_set_wanted_cargo(MUSKETS, v > selected_colony_goods(MUSKETS));
     set_local_word(F_WANTS_MUSKETS, selected_colony_byte(COLONY_AI_WANTED_CARGO) == MUSKETS);
     set_local_word(F_WANT_1BE, selected_colony_goods(TRADE_GOODS) < 100 && data_byte((uint16_t)(AI_CARGO_VALUES + local_int(F_NATION) * 16 + TRADE_GOODS)) <= 3 &&
                        (selected_colony_byte(COLONY_FLAGS) & COLONY_FLAG_WAGON_TRAIN));
-    CALLF(selected_colony_set_wanted_cargo, TRADE_GOODS, local_word(F_WANT_1BE));
-    CALLF(selected_colony_set_wanted_cargo, HORSES, U16(selected_colony_goods(HORSES) < 50));
+    c_selected_colony_set_wanted_cargo(TRADE_GOODS, local_word(F_WANT_1BE));
+    c_selected_colony_set_wanted_cargo(HORSES, selected_colony_goods(HORSES) < 50);
     set_local_word(F_WANT_1BC, local_word(F_HAS_TOOLS) == 0 && (selected_colony_byte(COLONY_AI_FLAGS) & 0x80));
-    CALLF(selected_colony_set_wanted_cargo, TOOLS, local_word(F_WANT_1BC));
+    c_selected_colony_set_wanted_cargo(TOOLS, local_word(F_WANT_1BC));
     if (local_int(F_SOLDIERS) > 0 && selected_colony_goods(MUSKETS) < 50)
         v = 1;
     else if (selected_colony_byte(0x8e) == 1 && selected_colony_goods(MUSKETS) < 50 && selected_colony_byte(COLONY_AI_WANTED_CARGO) != TOOLS)
@@ -522,26 +521,26 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     else
         v = local_word(F_WANTS_MUSKETS) != 0 && selected_colony_byte(COLONY_AI_WANTED_CARGO) == MUSKETS;
     set_local_word(F_WANT_1C0, v);
-    CALLF(selected_colony_set_wanted_cargo, MUSKETS, local_word(F_WANT_1C0));
+    c_selected_colony_set_wanted_cargo(MUSKETS, local_word(F_WANT_1C0));
     if (local_word(F_SOLDIERS) == 0 && selected_colony_goods(MUSKETS) >= 200 && data_byte((uint16_t)(selected_nation_record() + 0x49)) < 20) {
         set_data_byte((uint16_t)(selected_nation_record() + 0x49), (uint8_t)(data_byte((uint16_t)(selected_nation_record() + 0x49)) + 1));
         set_selected_colony_goods(MUSKETS, selected_colony_goods(MUSKETS) - 50);
     }
     set_data_byte(SELECTED_COLONY_REACH_CACHED, 0);
-    CALLF0(selected_colony_cache_tiles_in_reach);
+    c_selected_colony_cache_tiles_in_reach();
 
     /* tools bought; a road toward a neighbour */
     if (((selected_colony_byte(COLONY_AI_FLAGS) & 0x80) || (int16_t)data_word(TURN) % 10 == 0) && local_word(F_HAS_TOOLS) == 0) {
         set_local_word(F_PRICE, 20 * data_byte((uint16_t)(AI_CARGO_VALUES + selected_colony_byte(COLONY_NATION) * 16 + TOOLS)));
         if ((int32_t)(int16_t)local_word(F_PRICE) <= selected_nation_gold()) {
             selected_nation_add_gold(-(int32_t)(int16_t)local_word(F_PRICE));
-            CALLF(european_market_record_purchase, TOOLS, 20);
+            c_european_market_record_purchase(TOOLS, 20);
             set_selected_colony_goods(TOOLS, selected_colony_goods(TOOLS) + 20);
             set_local_word(F_HAS_TOOLS, 1);
         }
     }
     set_local_word(F_TOOLS_USED, 0);
-    if (local_word(F_HAS_TOOLS) && (int16_t)data_word(TURN) % 7 == 0 && CALLF0(ai_colony_build_road_to_neighbour)) {
+    if (local_word(F_HAS_TOOLS) && (int16_t)data_word(TURN) % 7 == 0 && c_ai_colony_build_road_to_neighbour()) {
         v = selected_colony_goods(TOOLS) > 20 ? 20 : selected_colony_goods(TOOLS);
         set_selected_colony_goods(TOOLS, selected_colony_goods(TOOLS) - v);
         set_selected_colony_byte(COLONY_UNKNOWN_8C, 0);
@@ -575,7 +574,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
         else {
             int8_t worker = (int8_t)selected_colony_byte((uint16_t)(COLONY_TILE_WORKERS + local_int(F_INDEX)));
             if (worker >= 0) {
-                set_local_word(F_JOB, CALLF(selected_colony_colonist_job, U16(worker)));
+                set_local_word(F_JOB, c_selected_colony_colonist_job(worker));
                 uint16_t flags = flags_at(F_TX, F_TY);
                 if (!(flags & (local_int(F_JOB) < 4 ? TILE_PLOWED : TILE_HAS_SETTLEMENT | TILE_ROAD)))
                     set_local_word(F_SCORE, local_int(F_SCORE) << 1);
@@ -629,13 +628,13 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
         set_local_word(F_POOR, local_int(F_POOR) + 2);
     if ((int8_t)selected_colony_byte(COLONY_UNKNOWN_8C) < (int8_t)(uint8_t)local_word(F_POOR))
         goto colonists;
-    set_local_word(F_UNIT, CALLF(colony_gun_unit_create, unit_type_byte(PIONEER, UNIT_TYPE_ICON), local_word(F_TX), local_word(F_TY), selected_colony_byte(COLONY_NATION), 0));
+    set_local_word(F_UNIT, c_colony_gun_unit_create(unit_type_byte(PIONEER, UNIT_TYPE_ICON), local_word(F_TX), local_word(F_TY), selected_colony_byte(COLONY_NATION), 0));
     set_unit_byte(local_int(F_UNIT), UNIT_WORK_TURNS, 0x63);
     if (local_word(F_PLOW))
         goto plow;
     set_local_word(F_JOB, -1);
     if ((int8_t)selected_colony_byte((uint16_t)(COLONY_TILE_WORKERS + local_int(F_BEST))) >= 0)
-        set_local_word(F_JOB, CALLF(selected_colony_colonist_job, U16((int8_t)selected_colony_byte((uint16_t)(COLONY_TILE_WORKERS + local_int(F_BEST))))));
+        set_local_word(F_JOB, c_selected_colony_colonist_job((int8_t)selected_colony_byte((uint16_t)(COLONY_TILE_WORKERS + local_int(F_BEST)))));
     if (local_int(F_JOB) >= 0 && local_int(F_JOB) < 4 && !(flags_at(F_TX, F_TY) & TILE_PLOWED))
         goto plow;
     if (local_int(F_JOB) >= 4 && !(flags_at(F_TX, F_TY) & (TILE_HAS_SETTLEMENT | TILE_ROAD)))
@@ -648,14 +647,14 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     if (flags_at(F_TX, F_TY) & (TILE_HAS_SETTLEMENT | TILE_ROAD))
         goto pioneer_done;
 road:
-    CALLF(unit_work_road, local_word(F_UNIT));
+    c_unit_work_road(local_word(F_UNIT));
     goto worked;
 plow:
-    CALLF(unit_work_plow, local_word(F_UNIT));
+    c_unit_work_plow(local_word(F_UNIT));
 worked:
     set_local_word(F_TOOLS_USED, 1);
 pioneer_done:
-    CALLF0(colony_gun_unit_delete);
+    c_colony_gun_unit_delete();
     if (local_word(F_TOOLS_USED)) {
         v = selected_colony_goods(TOOLS) > 20 ? 20 : selected_colony_goods(TOOLS);
         set_selected_colony_goods(TOOLS, selected_colony_goods(TOOLS) - v);
@@ -665,17 +664,17 @@ pioneer_done:
 colonists:
     /* every colonist is taken off its job, then placed again */
     for (set_local_word(F_I, 0); selected_colony_population() > local_int(F_I); increment_local(F_I)) {
-        set_local_array_int(F_SPECIALTIES, local_int(F_I), CALLF(selected_colony_colonist_specialty, local_word(F_I)));
+        set_local_array_int(F_SPECIALTIES, local_int(F_I), c_selected_colony_colonist_specialty(local_word(F_I)));
         set_local_array_int(F_PLACED, local_int(F_I), 0);
-        CALLF(selected_colony_set_colonist_experience, local_word(F_I), 0);
+        c_selected_colony_set_colonist_experience(local_word(F_I), 0);
         set_job(local_int(F_I), 0x12);
     }
     for (set_local_word(F_I, 0); local_int(F_I) < COLONY_TILES; increment_local(F_I))
         set_selected_colony_byte((uint16_t)(COLONY_TILE_WORKERS + local_int(F_I)), 0xff);
     for (set_local_word(F_I, 0); local_int(F_I) < 0x13; increment_local(F_I))
-        set_local_array_int(F_AVAILABLE, local_int(F_I), CALLF(selected_colony_job_availability, local_word(F_I)));
+        set_local_array_int(F_AVAILABLE, local_int(F_I), c_selected_colony_job_availability(local_word(F_I)));
     c_crt_memset(selected_colony() + COLONY_TILE_WORKERS, 0xffff, COLONY_TILES);
-    CALLF0(selected_colony_compute_production);
+    c_selected_colony_compute_production();
     set_local_word(F_SMALL, selected_colony_population() < local_int(F_TILES) * 2);
     set_local_word(F_HORSES_ROOM, selected_colony_goods(HORSES) > 1 && selected_colony_goods(HORSES) < local_int(F_CAPACITY));
     set_local_word(F_NEED_FOOD, local_word(F_SMALL) || local_word(F_HORSES_ROOM));
@@ -695,7 +694,7 @@ colonists:
         if (best_production() < 3)
             goto give_up;
         set_local_array_int(F_PLACED, local_int(F_I), 1);
-        CALLF0(selected_colony_compute_production);
+        c_selected_colony_compute_production();
     }
 food_passes:
     for (set_local_word(F_PASS, 0); local_int(F_PASS) < 2; increment_local(F_PASS))
@@ -719,11 +718,11 @@ food_passes:
             if (local_word(F_T82) != 0 && best_production() < 5)
                 goto give_up;
             set_local_array_int(F_PLACED, local_int(F_I), 1);
-            CALLF0(selected_colony_compute_production);
+            c_selected_colony_compute_production();
         }
     goto planning;
 give_up:
-    CALLF(selected_colony_free_colonist_tile, local_word(F_I));
+    c_selected_colony_free_colonist_tile(local_word(F_I));
     set_job(local_int(F_I), 0x12);
 planning:
     set_data_word(AI_COLONY_PLANNING, 1);
@@ -749,8 +748,8 @@ planning:
     }
     if (local_int(F_BEST) >= 0 && place(local_int(F_BEST), -1) == 0) {
         set_local_array_int(F_PLACED, local_int(F_BEST), 1);
-        CALLF0(selected_colony_compute_production);
-        if (CALLF(selected_colony_colonist_job, local_word(F_BEST)) == 5)
+        c_selected_colony_compute_production();
+        if (c_selected_colony_colonist_job(local_word(F_BEST)) == 5)
             set_local_word(F_LUMBERJACK, 1);
     }
 lumber:
@@ -775,7 +774,7 @@ lumber:
                     continue;
                 set_local_array_int(F_PLACED, local_int(F_I), 1);
                 set_local_word(F_LUMBERJACK, 1);
-                CALLF0(selected_colony_compute_production);
+                c_selected_colony_compute_production();
             }
     if (local_word(F_LUMBERJACK) == 0 && selected_colony_goods(LUMBER) < 2 && (data_byte(TURN) & 7) == 0) {
         set_selected_colony_goods(LUMBER, selected_colony_goods(LUMBER) + 100);
@@ -793,14 +792,14 @@ lumber:
                                     : local_int(F_PASS) == 1 ? v != NO_SPECIALTY : local_int(F_PASS) == 2 ? v != INDENTURED_SERVANT : 0)
                     continue;
                 if (v == PETTY_CRIMINAL || v == INDENTURED_SERVANT)
-                    CALLF(selected_colony_set_colonist_specialty, local_word(F_I), NO_SPECIALTY);
+                    c_selected_colony_set_colonist_specialty(local_word(F_I), NO_SPECIALTY);
                 if (!expert(local_array_int(F_SPECIALTIES, local_int(F_I))) && local_array_int(F_SPECIALTY_COUNTS, MASTER_CARPENTER) == 0 && selected_colony_population() >= 6 &&
                     random_up_to((int16_t)(16 - data_byte(DIFFICULTY))) == 0)
-                    CALLF(selected_colony_set_colonist_specialty, local_word(F_I), MASTER_CARPENTER);
+                    c_selected_colony_set_colonist_specialty(local_word(F_I), MASTER_CARPENTER);
                 set_job(local_int(F_I), 0xd);
                 set_local_array_int(F_JOB_COUNTS, 13, local_array_int(F_JOB_COUNTS, 13) + 1);
                 set_local_array_int(F_PLACED, local_int(F_I), 1);
-                CALLF0(selected_colony_compute_production);
+                c_selected_colony_compute_production();
             }
 experts:
     /* the experts of raw goods on their tiles */
@@ -821,7 +820,7 @@ experts:
         if (place(local_int(F_I), v) != 0)
             continue;
         set_local_array_int(F_PLACED, local_int(F_I), 1);
-        CALLF0(selected_colony_compute_production);
+        c_selected_colony_compute_production();
     }
     /* the experts of the buildings in them */
     for (set_local_word(F_I, 0); selected_colony_population() > local_int(F_I); increment_local(F_I)) {
@@ -846,7 +845,7 @@ experts:
             set_local_word(F_WORKS, !(data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE));
             if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) {
                 set_local_array_int(F_SPECIALTIES, local_int(F_I), NO_SPECIALTY);
-                CALLF(selected_colony_set_colonist_specialty, local_word(F_I), NO_SPECIALTY);
+                c_selected_colony_set_colonist_specialty(local_word(F_I), NO_SPECIALTY);
                 decrement_local(F_SPECIALTY_COUNTS - 2 * FIREBRAND_PREACHER);
                 continue;
             }
@@ -857,7 +856,7 @@ experts:
         case MASTER_CARPENTER:
             if ((selected_colony_byte(0x1d) & 0x80) && local_array_int(F_SPECIALTY_COUNTS, MASTER_CARPENTER) > 1) {
                 set_local_array_int(F_SPECIALTIES, local_int(F_I), NO_SPECIALTY);
-                CALLF(selected_colony_set_colonist_specialty, local_word(F_I), NO_SPECIALTY);
+                c_selected_colony_set_colonist_specialty(local_word(F_I), NO_SPECIALTY);
                 decrement_local(F_SPECIALTY_COUNTS - 2 * MASTER_CARPENTER);
                 continue;
             }
@@ -875,7 +874,7 @@ experts:
         v = local_array_int(F_SPECIALTIES, local_int(F_I));
         set_local_array_int(F_JOB_COUNTS, v, local_array_int(F_JOB_COUNTS, v) + 1);
         set_local_array_int(F_PLACED, local_int(F_I), 1);
-        CALLF0(selected_colony_compute_production);
+        c_selected_colony_compute_production();
     }
     /* the others: the job (or tile) whose output is worth most */
     for (set_local_word(F_I, 0); selected_colony_population() > local_int(F_I); increment_local(F_I)) {
@@ -902,7 +901,7 @@ experts:
                 if (local_int(F_LEFT) == 0)
                     increment_local(F_LEFT);
             }
-            set_local_word(F_POOR, CALLF(selected_colony_colonist_production, local_word(F_I), U16(BP - F_BEST)));
+            set_local_word(F_POOR, c_selected_colony_colonist_production(local_word(F_I), BP - F_BEST));
             if (local_int(F_POOR) > local_int(F_LEFT))
                 set_local_word(F_POOR, local_word(F_LEFT));
             if (local_int(F_BEST) < 0x10) {
@@ -922,7 +921,7 @@ experts:
                 set_local_word(F_DIVISOR, 3);
                 if (local_int(F_INDEX) == 0x11) {
                     /* liberty bells */
-                    set_local_word(F_DIVISOR, (int16_t)(CALLF(selected_colony_building_level, PRINTING_PRESS) << 2) + local_int(F_TORIES) + 7);
+                    set_local_word(F_DIVISOR, (int16_t)(c_selected_colony_building_level(PRINTING_PRESS) << 2) + local_int(F_TORIES) + 7);
                     set_local_word(F_DIVISOR, local_int(F_DIVISOR) + (selected_colony_byte(0x96) << 2));
                     if (local_int(F_TORIES) >= 10)
                         set_local_word(F_DIVISOR, local_int(F_DIVISOR) << 1);
@@ -979,7 +978,7 @@ experts:
             place(local_int(F_I), -1);
             if (data_word(BEST_TILE_PRODUCTION) != 0)
                 goto next_colonist;
-            if (selected_colony_has(CHURCH) && CALLF(selected_colony_meets_demand, 5) && local_array_int(F_JOB_COUNTS, 16) < 3)
+            if (selected_colony_has(CHURCH) && c_selected_colony_meets_demand(5) && local_array_int(F_JOB_COUNTS, 16) < 3)
                 set_local_word(F_JOB, 0x10);
             else
                 set_local_word(F_JOB, 0xd);
@@ -987,12 +986,12 @@ experts:
         set_job(local_int(F_I), local_int(F_JOB));
         set_local_array_int(F_JOB_COUNTS, local_int(F_JOB), local_array_int(F_JOB_COUNTS, local_int(F_JOB)) + 1);
     next_colonist:
-        CALLF0(selected_colony_compute_production);
+        c_selected_colony_compute_production();
     }
 
     /* what it builds */
-    set_local_word(F_FARMING, (int16_t)(CALLF(selected_colony_count_job, 0) + CALLF(selected_colony_count_job, 8)));
-    set_local_word(F_FARMERS_FISHERS, (int16_t)(CALLF(selected_colony_count_specialty, 0) + CALLF(selected_colony_count_specialty, 8)));
+    set_local_word(F_FARMING, (int16_t)(c_selected_colony_count_job(0) + c_selected_colony_count_job(8)));
+    set_local_word(F_FARMERS_FISHERS, (int16_t)(c_selected_colony_count_specialty(0) + c_selected_colony_count_specialty(8)));
     selected_colony_mask_bits(0x1d, 0x7f);
     set_selected_colony_byte(COLONY_PRODUCING, 0xff);
     set_local_word(F_BUILD_DOCKS, 0);
@@ -1000,7 +999,7 @@ experts:
     set_local_word(F_TEACHING, 0);
     for (set_local_word(F_I, 0); selected_colony_population() + tile_colonists() > local_int(F_I); increment_local(F_I)) {
         if (selected_colony_population() <= local_int(F_I))
-            saved_ax = CALLF(selected_colony_colonist_specialty, local_word(F_I));
+            saved_ax = c_selected_colony_colonist_specialty(local_word(F_I));
         else
             saved_ax = (uint16_t)local_array_int(F_SPECIALTIES, local_int(F_I));
         set_local_word(F_SPECIALTY, saved_ax);
@@ -1079,7 +1078,7 @@ experts:
         goto school;
     set_local_word(F_TOP_FACTORY, 0);
     for (set_local_word(F_I, 5); local_int(F_I) >= 0; decrement_local(F_I))
-        if (CALLF(selected_colony_building_level, U16(chain_byte(local_int(F_I), 0))) == 3)
+        if (c_selected_colony_building_level(chain_byte(local_int(F_I), 0)) == 3)
             set_local_word(F_TOP_FACTORY, 1);
     if (local_word(F_TOP_FACTORY) && (selected_colony_byte(COLONY_FLAGS) & COLONY_FLAG_COASTAL)) {
         if (!try_build(SHIPYARD))
@@ -1108,8 +1107,8 @@ experts:
         goto armory_then_artillery;
     }
     for (set_local_word(F_I, 5); local_int(F_I) >= 0; decrement_local(F_I))
-        if (CALLF(ai_colony_needs_better_factory, local_word(F_I)) &&
-            !try_build((int16_t)CALLF(building_top_level, U16(chain_byte(local_int(F_I), 0)))))
+        if (c_ai_colony_needs_better_factory(local_word(F_I)) &&
+            !try_build((int16_t)c_building_top_level(chain_byte(local_int(F_I), 0))))
             goto school;
     if (!try_build(CATHEDRAL))
         goto school;
@@ -1144,23 +1143,23 @@ armory_then_artillery:
 artillery:
     v = ARTILLERY;
 produce_unit:
-    set_selected_colony_byte(COLONY_PRODUCING, (uint8_t)CALLF(selected_colony_unit_production_code, U16(v)));
+    set_selected_colony_byte(COLONY_PRODUCING, (uint8_t)c_selected_colony_unit_production_code(v));
     goto school;
 done_building:
     selected_colony_set_bits(0x1d, 0x80);
 
 school:
     /* the schoolhouse teaches a colonist a specialty */
-    set_local_word(F_SCHOOL, CALLF(selected_colony_building_level, SCHOOLHOUSE));
+    set_local_word(F_SCHOOL, c_selected_colony_building_level(SCHOOLHOUSE));
     set_local_word(F_SCHOOL_COST, (int16_t)((local_int(F_SCHOOL) + (local_int(F_SCHOOL) == 3)) << 2));
     if (local_word(F_SCHOOL) != 0 && (int8_t)(uint8_t)local_word(F_SCHOOL_COST) <= (int8_t)selected_colony_byte(COLONY_UNKNOWN_8C)) {
         set_local_word(F_TEACH, -1);
         if (selected_colony_population() < 10 && local_int(F_FARMERS_FISHERS) <= local_int(F_FARMING))
-            set_local_word(F_TEACH, (int16_t)CALLF(selected_colony_count_specialty, 8) < local_int(F_WATER2) ? 8 : 0);
+            set_local_word(F_TEACH, (int16_t)c_selected_colony_count_specialty(8) < local_int(F_WATER2) ? 8 : 0);
         for (set_local_word(F_I, 0); local_int(F_I) < 6; increment_local(F_I)) {
             int16_t building = chain_byte(local_int(F_I), 0);
             set_local_word(F_WANT_1C0, building);
-            set_local_word(F_WANT_1BE, CALLF(selected_colony_building_level, U16(building)));
+            set_local_word(F_WANT_1BE, c_selected_colony_building_level(building));
             v = (uint8_t)local_word(F_WANT_1C0) == 3 ? 1 : 2;
             if (v > local_int(F_WANT_1BE))
                 continue;
@@ -1172,8 +1171,8 @@ school:
         }
         set_local_word(F_PICKS, 0);
         for (set_local_word(F_I, 0); selected_colony_population() + tile_colonists() > local_int(F_I); increment_local(F_I)) {
-            set_local_word(F_JOB, CALLF(selected_colony_colonist_job, local_word(F_I)));
-            saved_ax = CALLF(selected_colony_colonist_specialty, local_word(F_I));
+            set_local_word(F_JOB, c_selected_colony_colonist_job(local_word(F_I)));
+            saved_ax = c_selected_colony_colonist_specialty(local_word(F_I));
             set_local_word(F_SPECIALTY, saved_ax);
             if (c_specialty_is_expert(saved_ax) && (local_int(F_SPECIALTY) == local_int(F_JOB) || local_int(F_JOB) == 0x13))
                 continue;
@@ -1188,8 +1187,8 @@ school:
             if (local_int(F_TEACH) >= 0)
                 set_local_word(F_JOB, local_word(F_TEACH));
             else
-                set_local_word(F_JOB, CALLF(selected_colony_colonist_job, local_word(F_PICKED)));
-            CALLF(selected_colony_set_colonist_specialty, local_word(F_PICKED), local_word(F_JOB));
+                set_local_word(F_JOB, c_selected_colony_colonist_job(local_word(F_PICKED)));
+            c_selected_colony_set_colonist_specialty(local_word(F_PICKED), local_word(F_JOB));
             set_selected_colony_byte(COLONY_UNKNOWN_8C, 0);
         }
     }
@@ -1200,7 +1199,7 @@ school:
         set_local_word(F_PICKED, -1);
         set_local_word(F_EXPERTS, 0);
         for (set_local_word(F_I, 0); selected_colony_population() > local_int(F_I); increment_local(F_I)) {
-            saved_ax = CALLF(selected_colony_colonist_specialty, local_word(F_I));
+            saved_ax = c_selected_colony_colonist_specialty(local_word(F_I));
             set_local_word(F_JOB, saved_ax);
             if (saved_ax == EXPERT_FARMER)
                 WB(SS, (uint16_t)(BP - F_EXPERTS), (uint8_t)(RB(SS, (uint16_t)(BP - F_EXPERTS)) | 1));
@@ -1217,7 +1216,7 @@ school:
                 set_local_word(F_JOB, EXPERT_FARMER);
         }
         if (local_int(F_JOB) != NO_SPECIALTY) {
-            CALLF(selected_colony_set_colonist_specialty, local_word(F_PICKED), local_word(F_JOB));
+            c_selected_colony_set_colonist_specialty(local_word(F_PICKED), local_word(F_JOB));
             /* (the price is read with the colonist's index for the specialty) */
             selected_nation_add_gold(-(int32_t)(int16_t)data_word((uint16_t)(JOBS + JOB_EXPERT_PRICE + (local_int(F_PICKED) << JOB_SIZE_SHIFT))));
             CALLF(nation_change_tax_rate, 0x17e0, 1);    /* "KINGTAX" */

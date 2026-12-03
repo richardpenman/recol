@@ -202,7 +202,7 @@ static int debug_key(int16_t *zoom_again)
     return 0;
 }
 
-static void local_search_body(void)
+static int16_t local_search_body(void)
 {
     enum { TEXT = 0x84, LIMIT = 0x86, START_Y = 0x88, START_X = 0x8a };
     int16_t start_x = local_int(START_X), start_y = local_int(START_Y);
@@ -261,7 +261,7 @@ static void local_search_body(void)
         do {
             set_data_word(VIEW_CENTRE_X, U16(start_x));
             set_data_word(VIEW_CENTRE_Y, U16(start_y));
-            CALLF(map_view_redraw, 1);
+            c_map_view_redraw(1);
             for (int16_t i = 0; i < 16; i++)
                 for (int16_t j = 0; j < 16; j++) {
                     uint8_t cost = data_byte((uint16_t)(PATH_COSTS + i * 16 + j));
@@ -276,28 +276,31 @@ static void local_search_body(void)
                 set_data_word(PATH_DEBUG_COARSE, 0);
             }
         } while (again);
-        CALLF(map_view_redraw, 1);
+        c_map_view_redraw(1);
     }
-    result_word(U16(best));
+    return best;
 }
 
-static int local_search_quiet(void)
+/* Checked when the search shows nothing. */
+int path_local_search_checked(void)
 {
     return !(data_word(PATH_DEBUG_LOCAL) != 0 || debug_shown_for(0x10, path_nation()));
 }
 
 /* The direction of the first step from (x, y) towards PATH_TARGET_X/Y, or -1 (the target set back to
- * the one the costs are for): PATH_DISTANCE the cost from there (the search stops at `limit`). */
-LIFTED_FAR_CHECKED_WHEN(path_local_search, local_search_quiet()) /* int (int x in AX, int y in DX, int limit in BX) */
+ * the one the costs are for): PATH_DISTANCE the cost from there (the search stops at `limit`). (The
+ * arguments pushed in the original's frame, where the body reads them.) */
+NATIVE_FAR_CHECKED_WHEN(path_local_search_checked, AX, DX, BX) int16_t path_local_search_native(int16_t x, int16_t y, int16_t limit)
 {
     frame_enter(0x84);
-    PUSH(BX);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH((uint16_t)limit);
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
     PUSH(SI);
-    local_search_body();
+    int16_t best = local_search_body();
     SI = POP();
     frame_leave();
+    return best;
 }
 
 /* The cost of the way between two tiles less than 8 apart (0 for the same tile), for a land unit
@@ -316,10 +319,7 @@ NATIVE_FAR_POPPING(AX, DX, BX) int16_t path_local_distance_native(int16_t x, int
         set_data_word(PATH_TARGET_Y, U16(to_y));
         uint16_t nation = data_word(PATH_NATION);
         set_data_word(PATH_NATION, 0xffff);
-        AX = U16(x);
-        DX = U16(y);
-        BX = U16(limit);
-        result = (int16_t)CALLF0(path_local_search);
+        result = (int16_t)c_path_local_search(x, y, limit);
         set_data_word(PATH_NATION, nation);
         if (result >= 0)
             result = (int16_t)data_word(PATH_DISTANCE);
@@ -385,7 +385,7 @@ NATIVE_NEAR_REGISTERS(AX, DX, BX) uint16_t path_coarse_cell_near_tile_native(int
     return direction >= 0 ? 1 : 0;
 }
 
-static void coarse_search_body(void)
+static uint16_t coarse_search_body(void)
 {
     enum { TEXT = 0x54, TILE_Y = 0x5e, TILE_X = 0x5a, BEST_DIRECTION = 0x62, SHOWN_X = 0x6e, SHOWN_Y = 0x72,
            TO_X = 0x7c, START_Y = 0x7e, START_X = 0x80 };
@@ -480,7 +480,7 @@ static void coarse_search_body(void)
             do {
                 set_data_word(VIEW_CENTRE_X, local_word(START_X));
                 set_data_word(VIEW_CENTRE_Y, local_word(START_Y));
-                CALLF(map_view_redraw, 1);
+                c_map_view_redraw(1);
                 for (int16_t j = 0; j < 0x12; j++)
                     for (int16_t i = 0; i < 0xf; i++) {
                         uint8_t value = data_byte((uint16_t)(PATH_CELL_STEPS + i * 0x12 + j));
@@ -497,32 +497,34 @@ static void coarse_search_body(void)
                     set_data_word(PATH_DEBUG_COARSE, 0);
                 }
             } while (again);
-            CALLF(map_view_redraw, 1);
+            c_map_view_redraw(1);
         }
     }
     if (debug)
         set_data_word(PATH_DEBUG_LOCAL, 1);
-    result_word(U16(found));
+    return U16(found);
 }
 
-static int coarse_search_quiet(void)
+/* Checked when the search shows nothing. */
+int path_coarse_search_checked(void)
 {
     return !(data_word(PATH_DEBUG_COARSE) != 0 || debug_shown_for(0x20, path_nation()));
 }
 
 /* Over the coarse grid from the cell of (x, y) to that of the target (to_x, to_y): PATH_TARGET_X/Y
- * set to a tile of the next cell on the way (or to the target). Whether the start is reached. */
-LIFTED_FAR_CHECKED_WHEN_POPPING(path_coarse_search, 2, coarse_search_quiet()) /* int (int x in AX, int y in DX,
-                                                                                 int to_x in BX; int to_y) */
+ * set to a tile of the next cell on the way (or to the target). Whether the start is reached. (The
+ * register arguments pushed in the original's frame, where the body reads them, and to_y.) */
+NATIVE_FAR_CHECKED_WHEN_POPPING(path_coarse_search_checked, AX, DX, BX) uint16_t path_coarse_search_native(int16_t x, int16_t y, int16_t to_x, int16_t to_y)
 {
     frame_enter(0x7a);
-    PUSH(BX);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH((uint16_t)to_x);
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
     PUSH(SI);
-    coarse_search_body();
+    uint16_t found = coarse_search_body();
     SI = POP();
     frame_leave();
+    return found;
 }
 
 /* ---- a unit's step ---- */
@@ -601,17 +603,14 @@ static int16_t goto_direction(int16_t unit, int debug)
     int human = !computer_player(nation);
     int16_t dx = (int16_t)(goto_x - x), dy = (int16_t)(goto_y - y);
     if (abs16(dx) <= 1 && abs16(dy) <= 1) {
-        return (int16_t) c_direction_from_delta(dx, dy);
+        return (int16_t)c_direction_from_delta(dx, dy);
     }
     int16_t direction;
     int local_failed = 0;
     if (abs16(dx) < 7 && abs16(dy) < 7) {
         set_data_word(PATH_TARGET_X, U16(goto_x));
         set_data_word(PATH_TARGET_Y, U16(goto_y));
-        AX = U16(x);
-        DX = U16(y);
-        BX = 0x3e7;
-        direction = (int16_t)CALLF0(path_local_search);
+        direction = (int16_t)c_path_local_search(x, y, 0x3e7);
         if (direction >= 0) {
             if (debug)
                 goto_debug(PATH_DEBUG_TWO, direction, goto_x, goto_y);
@@ -619,25 +618,16 @@ static int16_t goto_direction(int16_t unit, int debug)
         }
         local_failed = 1;
     }
-    AX = U16(x);
-    DX = U16(y);
-    BX = U16(goto_x);
-    int found = call_far_function_popping(path_coarse_search, 1, U16(goto_y)) != 0;
+    int found = c_path_coarse_search(x, y, goto_x, goto_y) != 0;
     direction = -1;
     int nearest = 1;
     if (found || !local_failed) {
-        AX = U16(x);
-        DX = U16(y);
-        BX = 0x3e6;
-        direction = (int16_t)CALLF0(path_local_search);
+        direction = (int16_t)c_path_local_search(x, y, 0x3e6);
         if (direction < 0) {
             set_data_word(PATH_TARGET_Y, U16(data_word(PATH_START_CELL_Y) * 4 + 1));
             set_data_word(PATH_TARGET_X, U16(data_word(PATH_START_CELL_X) * 4 + 1));
             c_path_coarse_cell_find_tile(data_word(PATH_TARGET_X), data_word(PATH_TARGET_Y), PATH_TARGET_X, ship, PATH_TARGET_Y);
-            AX = U16(x);
-            DX = U16(y);
-            BX = 0x3e6;
-            direction = (int16_t)CALLF0(path_local_search);
+            direction = (int16_t)c_path_local_search(x, y, 0x3e6);
         }
         if (direction >= 0) {
             if (data_byte(unit_field(unit, UNIT_MOVES_USED)) != 0 &&
@@ -710,13 +700,15 @@ static int goto_reported(int16_t unit)
             (data_byte(unit_field(unit, UNIT_NATION)) & 0xf) == data_byte(VIEWING_NATION));
 }
 
+/* Checked when the steps are not reported (the unit in AX at the entry). */
+int unit_goto_direction_checked(void) { return !goto_reported((int16_t)AX); }
+
 /* The direction a unit going somewhere (UNIT_GOTO_X/Y) steps in next, or -1 (kept in
- * UNIT_AI_DIRECTION; the debug displays turned off). */
-LIFTED_FAR_CHECKED_WHEN(unit_goto_direction, !goto_reported((int16_t)AX)) /* int (int unit in AX) */
+ * UNIT_AI_DIRECTION; the debug displays turned off). (The unit pushed in the original's frame.) */
+NATIVE_FAR_CHECKED_WHEN(unit_goto_direction_checked, AX) int16_t unit_goto_direction_native(int16_t unit)
 {
-    int16_t unit = (int16_t)AX;
     frame_enter(0x46);
-    PUSH(AX);
+    PUSH((uint16_t)unit);
     PUSH(SI);
     int16_t direction = goto_direction(unit, goto_reported(unit));
     set_data_word(PATH_DEBUG_LOCAL, 0);
@@ -724,5 +716,5 @@ LIFTED_FAR_CHECKED_WHEN(unit_goto_direction, !goto_reported((int16_t)AX)) /* int
     set_data_byte(unit_field(unit, UNIT_AI_DIRECTION), (uint8_t)direction);
     SI = POP();
     frame_leave();
-    result_word(U16(direction));
+    return direction;
 }

@@ -71,7 +71,7 @@ static int16_t expert_price(int specialty) { return (int16_t)data_word((uint16_t
 
 /* The specialists the King trains, by price (those with a price), 20 a page (one page): the one
  * chosen appears on the docks, paid for. F1 shows the specialty in the Colonizopedia. */
-LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_train_native(void)
 {
     enum { PAGES = 1, PER_PAGE = 20 };
     uint16_t saved = SP;
@@ -123,37 +123,35 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
             page++;
         if (data_word(MESSAGE_HELP_REQUESTED) && choice != MENU_PREVIOUS_PAGE && choice != MENU_NEXT_PAGE) {
             c_pedia_show_job((uint16_t)(choice - 2));
-            call_far_function(europe_screen_reload, 0);
+            c_europe_screen_reload();
             continue;
         }
         if (choice >= MENU_PREVIOUS_PAGE)
             continue;
         int specialty = choice - 2;
         int16_t price = expert_price(specialty);
-        if ((int16_t)call_far_function(europe_create_unit, 1, (uint16_t)specialty) >= 0) {
+        if ((int16_t)c_europe_create_unit(specialty) >= 0) {
             set_record_gold(record_gold() - price);
-            call_far_function(europe_count_dock_units, 0);
-            call_far_function(europe_screen_redraw, 0);
+            c_europe_count_dock_units();
+            c_europe_screen_redraw();
         }
         break;
     }
     if (!far_pointer_is_null(message))
         free_memory(message);
     SP = saved;
-    return_nothing();
 }
 
 /* ---- the King's taxes ---- */
 
 /* The King asks for money (MESSAGE_NUMBERS[0]): paid (the human player: if accepted, KINGFUND)
  * by a tax rise; at 60% or more, no (KINGNO). */
-LIFTED_FAR_UNCHECKED(king_demand_tax_increase) /* void (void) */
+NATIVE_FAR_UNCHECKED void king_demand_tax_increase_native(void)
 {
     int human = is_human_european(europe_nation());
     if ((int8_t)record_byte(EUROPEAN_NATION_TAX_RATE) >= 60) {
         if (human)
             show_message(KING_NO_SECTION);
-        return_nothing();
         return;
     }
     int16_t level = human ? difficulty() : 0;
@@ -164,7 +162,6 @@ LIFTED_FAR_UNCHECKED(king_demand_tax_increase) /* void (void) */
     set_data_word(MESSAGE_NUMBERS, (uint16_t)amount);
     set_data_word(MESSAGE_NUMBERS + 2, (uint16_t)((int32_t)amount >> 16));
     if (human && show_message(KING_FUND_SECTION) != 1) {
-        return_nothing();
         return;
     }
     set_record_gold(record_gold() + amount);
@@ -172,13 +169,12 @@ LIFTED_FAR_UNCHECKED(king_demand_tax_increase) /* void (void) */
                       (uint16_t)(record_byte(EUROPEAN_NATION_TAX_DEMANDS) + (difficulty() >> 1) + 5));
     set_record_byte(EUROPEAN_NATION_TAX_DEMANDS, (uint8_t)(record_byte(EUROPEAN_NATION_TAX_DEMANDS) + 1));
     if (human)
-        call_far_function(europe_screen_redraw, 0);
-    return_nothing();
+        c_europe_screen_redraw();
 }
 
 /* The colonists petition against the tax: with the tax high enough, the King may lower it
  * (KINGLOWER), more often refuses (KINGNOTHING); otherwise he raises it (KINGRAISE). */
-LIFTED_FAR_UNCHECKED(king_answer_tax_petition) /* void (void) */
+NATIVE_FAR_UNCHECKED void king_answer_tax_petition_native(void)
 {
     int8_t tax = (int8_t)record_byte(EUROPEAN_NATION_TAX_RATE);
     if (tax > 1) {
@@ -187,18 +183,15 @@ LIFTED_FAR_UNCHECKED(king_answer_tax_petition) /* void (void) */
         if ((int8_t)(limit + 5) < tax) {
             if (tax <= (int8_t)limit || random_number(1, (int16_t)(difficulty() + 1)) != 1) {
                 show_message(KING_NOTHING_SECTION);
-                return_nothing();
                 return;
             }
             int16_t lower = (int16_t)-random_number(1, (int16_t)(5 - difficulty()));
             call_far_function(nation_change_tax_rate, 2, KING_LOWER_SECTION, (uint16_t)lower);
-            return_nothing();
             return;
         }
     }
     int16_t raise = (int16_t)(random_number(1, difficulty()) * 2);
     call_far_function(nation_change_tax_rate, 2, KING_RAISE_SECTION, (uint16_t)raise);
-    return_nothing();
 }
 
 /* ---- immigrants ---- */
@@ -207,30 +200,26 @@ LIFTED_FAR_UNCHECKED(king_answer_tax_petition) /* void (void) */
  * petty criminals and indentured servants come first, less often on the easier levels and not
  * with William Brewster; otherwise a specialty from the nation's sequence, not one already
  * waiting (all three experts: a free colonist). */
-LIFTED_FAR(europe_random_immigrant) /* char (int any) */
+NATIVE_FAR uint8_t europe_random_immigrant_native(uint16_t any)
 {
     int16_t tries = 0, result;
     int16_t nation = europe_nation();
-    if (!arg_far(0)) {
+    if (!any) {
         int16_t level = is_human_european(nation) ? difficulty() : 1;
         int16_t r = random_number(1, 15);
         level++;
         if ((level + 2) >> 1 >= r) {
             result = has_father(nation, WILLIAM_BREWSTER) ? NO_SPECIALTY : PETTY_CRIMINAL;
-            return_byte((uint8_t)result);
-            return;
+            return (uint8_t)result;
         }
         r = random_number(1, 10);
         if ((level + 2) >> 1 >= r) {
             result = has_father(nation, WILLIAM_BREWSTER) ? NO_SPECIALTY : INDENTURED_SERVANT;
-            return_byte((uint8_t)result);
-            return;
+            return (uint8_t)result;
         }
         r = random_number(1, 8);
-        if ((level + 2) >> 1 >= r) {
-            return_byte(NO_SPECIALTY);
-            return;
-        }
+        if ((level + 2) >> 1 >= r)
+            return NO_SPECIALTY;
     }
     uint16_t saved = SP;
     uint16_t state = stack_reserve(2);
@@ -245,7 +234,7 @@ LIFTED_FAR(europe_random_immigrant) /* char (int any) */
         }
         do {
             WW(SS, state, record_byte(EUROPEAN_NATION_IMMIGRANT_SEQUENCE));
-            set_record_byte(EUROPEAN_NATION_IMMIGRANT_SEQUENCE, (uint8_t)call_far_function(lfsr_step, 2, state, 0x14));
+            set_record_byte(EUROPEAN_NATION_IMMIGRANT_SEQUENCE, (uint8_t)c_lfsr_step(state, 0x14));
             result = (record_byte(EUROPEAN_NATION_IMMIGRANT_SEQUENCE) + record_byte(EUROPEAN_NATION_IMMIGRANT_OFFSET)) & 0x1f;
         } while (result >= 25);
         switch (result) {
@@ -267,16 +256,15 @@ LIFTED_FAR(europe_random_immigrant) /* char (int any) */
             break;
     }
     SP = saved;
-    return_byte((uint8_t)result);
+    return (uint8_t)result;
 }
 
 /* Recruiting one of the three immigrants on the docks (RECRUIT: the price rises with the recruits
  * bought, falls with the crosses made). `free`: a Lost City Rumour's (LOSTCITY0), `chosen`:
  * William Brewster's choice when the crosses bring one (RECRUITCHOOSE); both free. A computer
  * player takes the second. The immigrant chosen is replaced. */
-LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
+NATIVE_FAR_UNCHECKED void europe_recruit_native(uint16_t is_free, uint16_t chosen)
 {
-    uint16_t is_free = arg_far(0), chosen = arg_far(1);
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x54);
     FarPointer message = far_pointer(0, 0);
@@ -343,23 +331,23 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
             if (specialty == NO_SPECIALTY)
                 specialty = FREE_COLONIST;
             c_pedia_show_job(specialty);
-            call_far_function(europe_screen_reload, 0);
+            c_europe_screen_reload();
             continue;
         }
         if (!is_free)
             set_record_word(EUROPEAN_NATION_CROSSES, 0);
-        if ((int16_t)call_far_function(europe_create_unit, 1, (uint16_t)specialty) < 0)
+        if ((int16_t)c_europe_create_unit(specialty) < 0)
             break;
         set_record_gold(record_gold() - price);
-        uint8_t next = (uint8_t)call_far_function(europe_random_immigrant, 1, 0);
+        uint8_t next = (uint8_t)c_europe_random_immigrant(0);
         set_record_byte((uint16_t)(EUROPEAN_NATION_DOCK_RECRUITS + choice), next);
         if (!is_free && !chosen) {
             int16_t bought = (int16_t)(record_byte(EUROPEAN_NATION_RECRUITS_BOUGHT) + 1);
             if (bought > 180)
                 bought = 180;
             set_record_byte(EUROPEAN_NATION_RECRUITS_BOUGHT, (uint8_t)bought);
-            call_far_function(europe_count_dock_units, 0);
-            call_far_function(europe_screen_redraw, 0);
+            c_europe_count_dock_units();
+            c_europe_screen_redraw();
         }
         break;
     }
@@ -367,14 +355,13 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
     if (!far_pointer_is_null(message))
         free_memory(message);
     SP = saved;
-    return_nothing();
 }
 
 /* ---- purchases ---- */
 
 /* Artillery (100 more for each bought) and ships: the one chosen, confirmed (REALLYBUY), appears
  * in Europe, paid for (a land unit on sentry). F1 shows it in the Colonizopedia. */
-LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_purchase_native(void)
 {
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x52), num = stack_reserve(0x16);
@@ -410,7 +397,7 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
         int type = data_byte((uint16_t)(offer + PURCHASE_UNIT_TYPE));
         if (data_word(MESSAGE_HELP_REQUESTED)) {
             c_pedia_show_unit(type);
-            call_far_function(europe_screen_reload, 0);
+            c_europe_screen_reload();
             continue;
         }
         if (type == ARTILLERY) {
@@ -430,14 +417,13 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
         set_unit_byte(unit, UNIT_ORDERS, unit_type >= CARAVEL && unit_type <= MAN_O_WAR ? ORDERS_NONE : ORDERS_SENTRY);
         set_unit_byte(unit, 0x09, record_byte(EUROPEAN_NATION_NEW_UNIT_09));
         set_unit_byte(unit, 0x0a, record_byte(EUROPEAN_NATION_NEW_UNIT_09 + 1));
-        call_far_function(europe_screen_draw, 0);
+        c_europe_screen_draw();
         break;
     }
     set_data_word(MESSAGE_ADVISOR, 0xffff);
     if (!far_pointer_is_null(message))
         free_memory(message);
     SP = saved;
-    return_nothing();
 }
 
 /* ---- the Europe turn ---- */
@@ -445,10 +431,9 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
 /* The crosses the nation needs for its next immigrant: from its colonists (twice, plus 8, at most
  * 4000; less for the computer players on the easier levels, and England two thirds); *change gets
  * 2 (the crosses' rise), or -2 for each unit in Europe with a job once an immigrant came. */
-LIFTED_FAR(nation_crosses_needed) /* int (int nation, int *change) */
+NATIVE_FAR int16_t nation_crosses_needed_native(int16_t nation_argument, uint16_t change)
 {
-    uint8_t nation = (uint8_t)arg_far(0);
-    uint16_t change = arg_far(1);
+    uint8_t nation = (uint8_t)nation_argument;
     set_data_word(change, 2);
     int16_t total = 0;
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
@@ -462,9 +447,9 @@ LIFTED_FAR(nation_crosses_needed) /* int (int nation, int *change) */
         total++;
         if ((uint8_t)(unit_byte(unit, UNIT_X) - nation) != (uint8_t)EUROPE_POSITION)
             continue;
-        if ((int16_t)call_far_function(unit_job, 1, (uint16_t)unit) < 0)
+        if ((int16_t)c_unit_job(unit) < 0)
             continue;
-        if (!(data_byte((uint16_t)(EUROPEAN_NATIONS + (int16_t)arg_far(0) * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_FLAGS)) &
+        if (!(data_byte((uint16_t)(EUROPEAN_NATIONS + nation_argument * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_FLAGS)) &
               EUROPEAN_NATION_FLAG_IMMIGRATED))
             continue;
         if ((int16_t)data_word(change) > 0)
@@ -482,19 +467,18 @@ LIFTED_FAR(nation_crosses_needed) /* int (int nation, int *change) */
         needed = (int16_t)((int16_t)((8 - difficulty()) * total) >> 3);
     if (europe_nation() == 0)
         needed = (int16_t)((int16_t)(needed << 1) / 3);
-    AX = (uint16_t)needed;
+    return needed;
 }
 
 /* The King may declare war on a nation at peace with this one (the human player's, after some
  * turns, without Benjamin Franklin, and not at war with another), sending a fund and veteran
  * soldiers (KINGNEWWAR). */
-LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
+NATIVE_FAR_UNCHECKED void king_declare_war_native(void)
 {
     int16_t at_peace = 0, at_war = 0, their_factor = 0, our_factor = 0;
     int16_t nation = europe_nation();
     if (!is_human_european(nation) || has_father(nation, BENJAMIN_FRANKLIN) ||
         (int16_t)((difficulty() + 2) * (int16_t)data_word(TURN)) < 800) {
-        return_nothing();
         return;
     }
     for (int16_t other = 0; other < EUROPEAN_NATION_COUNT; other++) {
@@ -517,12 +501,10 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
         }
     }
     if (!at_peace || at_war || our_factor < their_factor) {
-        return_nothing();
         return;
     }
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     if (difficulty() < random_number(0, (int16_t)(((at_war + 2) * 2 - at_peace) * 20))) {
-        return_nothing();
         return;
     }
     int16_t enemy;
@@ -566,20 +548,17 @@ LIFTED_FAR_UNCHECKED(king_declare_war) /* void (void) */
     c_nations_remove_relation_flags(nation, enemy, RELATION_PEACE);
     c_nations_add_relation_flags(nation, enemy, RELATION_WAR);
     set_data_word((uint16_t)(WAR_DECLARED_TURNS + 2 * enemy), data_word(TURN));
-    return_nothing();
 }
 
 /* Every so many turns (fewer as the years pass, more on the easier levels) the King may change
  * the tax, below 86%: a roll (with the rebels, the treasury, the nation's statistics and the turn)
  * picks a victory that lowers it (KINGVICTORY), a new wife (KINGWIFE), a war (KINGWAR), the
  * Navigation Act or the Stamp Act. Returns 1 when he did. */
-LIFTED_FAR_UNCHECKED(king_raise_tax) /* int (void) */
+NATIVE_FAR_UNCHECKED uint16_t king_raise_tax_native(void)
 {
     int16_t nation = europe_nation();
-    if (!data_byte((uint16_t)(NATION_COLONY_COUNTS + nation)) || (int16_t)data_word(TURN) < 30) {
-        AX = 0;
-        return;
-    }
+    if (!data_byte((uint16_t)(NATION_COLONY_COUNTS + nation)) || (int16_t)data_word(TURN) < 30)
+        return 0;
     int16_t period = 18;
     if ((int16_t)data_word(YEAR) > 1600)
         period = 15;
@@ -589,10 +568,8 @@ LIFTED_FAR_UNCHECKED(king_raise_tax) /* int (void) */
         period -= 3;
     int16_t level = is_human_european(nation) ? (int16_t)(difficulty() - 2) : 0;
     period = (int16_t)(period - 2 * level);
-    if ((int16_t)data_word(TURN) % period || (int8_t)record_byte(EUROPEAN_NATION_TAX_RATE) > 85) {
-        AX = 0;
-        return;
-    }
+    if ((int16_t)data_word(TURN) % period || (int8_t)record_byte(EUROPEAN_NATION_TAX_RATE) > 85)
+        return 0;
     uint16_t saved = SP;
     uint16_t section = stack_reserve(0x50);
     int16_t roll = random_number(1, 1000);
@@ -613,8 +590,7 @@ LIFTED_FAR_UNCHECKED(king_raise_tax) /* int (void) */
             change = (int8_t)record_byte(EUROPEAN_NATION_TAX_RATE);
         if (change <= 0) {
             SP = saved;
-            AX = 0;
-            return;
+            return 0;
         }
         change = (int16_t)-change;
         far_string_copy(far_pointer(SS, section), data_pointer(KING_VICTORY_SECTION));
@@ -654,26 +630,24 @@ LIFTED_FAR_UNCHECKED(king_raise_tax) /* int (void) */
     set_record_word(EUROPEAN_NATION_TAX_CHANGE, (uint16_t)change);
     call_far_function(nation_change_tax_rate, 2, section, (uint16_t)change);
     SP = saved;
-    AX = 1;
+    return 1;
 }
 
 /* A European nation's turn in Europe (until independence): the market's prices move, the crosses
  * grow; once they are enough an immigrant appears on the docks (UNREST; with William Brewster
  * chosen among the three); the King's tax, or else his war. */
-LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void nation_europe_turn_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) {
-        return_nothing();
         return;
     }
-    call_far_function(european_nation_select, 1, (uint16_t)nation);
+    c_european_nation_select(nation);
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     set_record_byte(EUROPEAN_NATION_FLAGS, (uint8_t)(record_byte(EUROPEAN_NATION_FLAGS) & ~EUROPEAN_NATION_FLAG_20));
     call_far_function(european_market_adjust_prices, 2, 0, 0xffff);
     uint16_t saved = SP;
     uint16_t change = stack_reserve(2);
-    int16_t needed = (int16_t)call_far_function(nation_crosses_needed, 2, (uint16_t)europe_nation(), change);
+    int16_t needed = (int16_t)c_nation_crosses_needed(europe_nation(), change);
     set_record_word(EUROPEAN_NATION_CROSSES_NEEDED, (uint16_t)needed);
     int16_t crosses = (int16_t)(record_word(EUROPEAN_NATION_CROSSES) + RW(SS, change));
     if (crosses < 0)
@@ -687,14 +661,14 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
                 c_music_change_mood(2);
         }
         if (has_father(nation, WILLIAM_BREWSTER)) {
-            call_far_function(europe_recruit, 2, 0, 1);
+            c_europe_recruit(0, 1);
         } else {
             set_record_word(EUROPEAN_NATION_CROSSES, 0);
             int16_t which = random_number(0, 2);
             int specialty = record_byte((uint16_t)(EUROPEAN_NATION_DOCK_RECRUITS + which));
-            uint8_t next = (uint8_t)call_far_function(europe_random_immigrant, 1, (data_word(TURN) & 3) == 0);
+            uint8_t next = (uint8_t)c_europe_random_immigrant((data_word(TURN) & 3) == 0);
             set_record_byte((uint16_t)(EUROPEAN_NATION_DOCK_RECRUITS + which), next);
-            int16_t unit = (int16_t)call_far_function(europe_create_unit, 1, (uint16_t)specialty);
+            int16_t unit = (int16_t)c_europe_create_unit(specialty);
             if (unit >= 0) {
                 c_unit_move_to_bottom_of_stack(unit);
                 if (is_human_european(nation)) {
@@ -718,19 +692,18 @@ LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void (int nation) */
                 set_data_word(EUROPE_HUMAN_HAS_SHIP, 1);
         }
     }
-    if (!call_far_function(king_raise_tax, 0))
-        call_far_function(king_declare_war, 0);
-    return_nothing();
+    if (!c_king_raise_tax())
+        c_king_declare_war();
 }
 
 /* A new game's European nations: their records cleared (the human player's gold by difficulty,
  * the first immigrants on the docks), then the prices in a range per cargo, the same in every
  * market, and each market's prices adjusted. */
-LIFTED_FAR(european_nations_init) /* void (void) */
+NATIVE_FAR void european_nations_init_native(void)
 {
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++) {
-        call_far_function(european_nation_select, 1, (uint16_t)nation);
+        c_european_nation_select(nation);
         set_record_byte(EUROPEAN_NATION_FLAGS, 0);
         set_record_gold(0);
         if (is_human_european(europe_nation())) {
@@ -763,8 +736,8 @@ LIFTED_FAR(european_nations_init) /* void (void) */
         set_record_byte(EUROPEAN_NATION_TAX_RATE, 0);
         set_record_byte(EUROPEAN_NATION_DOCK_RECRUITS, difficulty() >= 4 ? PETTY_CRIMINAL : INDENTURED_SERVANT);
         set_record_byte(EUROPEAN_NATION_DOCK_RECRUITS + 1,
-                        (uint8_t)call_far_function(europe_random_immigrant, 1, difficulty() < 3));
-        set_record_byte(EUROPEAN_NATION_DOCK_RECRUITS + 2, (uint8_t)call_far_function(europe_random_immigrant, 1, 1));
+                        (uint8_t)c_europe_random_immigrant(difficulty() < 3));
+        set_record_byte(EUROPEAN_NATION_DOCK_RECRUITS + 2, (uint8_t)c_europe_random_immigrant(1));
         if (is_human_european(europe_nation())) {
             if (difficulty() == 0) {
                 set_record_byte(EUROPEAN_NATION_DOCK_RECRUITS, MASTER_CARPENTER);
@@ -801,8 +774,7 @@ LIFTED_FAR(european_nations_init) /* void (void) */
             set_data_byte((uint16_t)(EUROPEAN_NATIONS + nation * EUROPEAN_NATION_SIZE + EUROPEAN_NATION_PRICES + cargo), price);
     }
     for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++) {
-        call_far_function(european_nation_select, 1, (uint16_t)nation);
+        c_european_nation_select(nation);
         call_far_function(european_market_adjust_prices, 2, 1, 0xffff);
     }
-    return_nothing();
 }

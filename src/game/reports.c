@@ -9,12 +9,12 @@
 #include "helpers.h"
 
 /* REPORTn.PIK on the screen surface, its palette set (or the screen filled when it is missing). */
-LIFTED_FAR(report_load_background) /* void (int n) */
+NATIVE_FAR void report_load_background_native(uint16_t n)
 {
     enum { NAME = 0x50, SAVED_CYCLING = 0x52, PALETTE = 0x352 };
     frame_enter(0x352);
     c_crt_strcpy(local_address(NAME), REPORT_PICTURE_NAME);
-    append_number(local_address(NAME), frame_arg(0));
+    append_number(local_address(NAME), n);
     if (c_picture_load(local_address(NAME), surface_record(DS, SCREEN_SURFACE), 0, far_pointer(SS, local_address(PALETTE)))) {
         c_surface_fill(0x22, surface_record(DS, SCREEN_SURFACE));
     } else {
@@ -27,8 +27,9 @@ LIFTED_FAR(report_load_background) /* void (int n) */
     frame_leave();
 }
 
-/* The OK button: x (-1: 0x91, -2: 0x11e), y (negative: 0xb8); both changed in place. */
-LIFTED_FAR(report_draw_ok_button) /* void (int x, int y) */
+/* The OK button: x (-1: 0x91, -2: 0x11e), y (negative: 0xb8); both changed in place (in the
+ * call's frame, where they are read). */
+NATIVE_FAR void report_draw_ok_button_native(int16_t x_argument, int16_t y_argument)
 {
     frame_enter(0);
     if ((int16_t)frame_arg(1) < 0)
@@ -48,18 +49,18 @@ LIFTED_FAR(report_draw_ok_button) /* void (int x, int y) */
 static void colony_report_title(uint16_t label)
 {
     frame_enter(2);
-    CF(report_load_background, 6);
+    c_report_load_background(6);
     draw_table_string_centred(data_word(LABEL_COLONY_ADVISER_REPORT), 0, 0x140, 5, 0x90);
     draw_table_string_centred(data_word(label), 0, 0x140, (uint16_t)(tiny_font_height() + 6), 0x91);
     frame_leave();
 }
 
-LIFTED_FAR(report_colony_liberty_title) /* void (void) */
+NATIVE_FAR void report_colony_liberty_title_native(void)
 {
     colony_report_title(LABEL_SONS_OF_LIBERTY);
 }
 
-LIFTED_FAR(report_colony_garrisons_title) /* void (void) */
+NATIVE_FAR void report_colony_garrisons_title_native(void)
 {
     colony_report_title(LABEL_MILITARY_GARRISONS);
 }
@@ -85,7 +86,7 @@ static uint16_t tribe_byte(uint16_t field) { return data_byte((uint16_t)(data_wo
 
 /* A line per tribe met (or extinct): its mood (a face), its name, its level; the settlements and
  * those with the nation's missions, its muskets and horses. */
-LIFTED_FAR_UNCHECKED(report_indian_advisor) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void report_indian_advisor_native(uint16_t nation)
 {
     enum {
         NATION = 0x02, TEXT = 0x52, MOOD = 0x54, MISSIONS = 0x56, I = 0x58, LEFT = 0x5a, TOP = 0x5c,
@@ -95,8 +96,7 @@ LIFTED_FAR_UNCHECKED(report_indian_advisor) /* void (int nation) */
     frame_enter(0x6e);
     PUSH(DI);
     PUSH(SI);
-    uint16_t nation = frame_arg(0);
-    CF(report_load_background, 1);
+    c_report_load_background(1);
     draw_table_string_centred(data_word(LABEL_INDIAN_ADVISER_REPORT), 0, 0x140, 5, 0x90);
     set_local_word(LEFT, 10);
     set_local_word(TOP, 0x19);
@@ -206,12 +206,12 @@ LIFTED_FAR_UNCHECKED(report_indian_advisor) /* void (int nation) */
 /* ---- the religious adviser ---- */
 
 /* The crosses toward the next immigrant, as a row of crosses (and the numbers in cheat mode). */
-LIFTED_FAR_UNCHECKED(report_religious_advisor) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void report_religious_advisor_native(uint16_t nation)
 {
     enum { TEXT = 0x28, X = 0x2a, Y = 0x2c };
     frame_enter(0x2c);
-    CF(european_nation_select, frame_arg(0));
-    CF(report_load_background, 2);
+    c_european_nation_select(nation);
+    c_report_load_background(2);
     draw_table_string_centred(data_word(LABEL_RELIGIOUS_ADVISER_REPORT), 0, 0x140, 5, 0x90);
     set_local_word(X, 10);
     set_local_word(Y, 0x19);
@@ -247,7 +247,7 @@ static uint16_t unit_type_icon(int type) { return data_byte((uint16_t)(UNIT_TYPE
 /* The next session (or the intervention awaited) and the bells toward it, the rebels and tories,
  * the Royal Expeditionary Force and the intervention force, the founding fathers in the
  * Congress; then (outside the colony and Europe screens) the Congress itself. */
-LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void report_continental_congress_native(uint16_t nation)
 {
     enum {
         TEXT = 0x50, COLUMN = 0x52, NEEDED = 0x54, X = 0x56, REF_TOTAL = 0x58, Y = 0x5a,
@@ -256,9 +256,8 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     };
     frame_enter(0x6e);
     PUSH(SI);
-    uint16_t nation = frame_arg(0);
-    CF(european_nation_select, nation);
-    CF(report_load_background, 3);
+    c_european_nation_select(nation);
+    c_report_load_background(3);
     draw_table_string_centred(data_word(LABEL_CONTINENTAL_CONGRESS_ACTIVITIES), 0, 0x140, 5, 0x90);
     set_local_word(X, 4);
     set_local_word(Y, 0x19);

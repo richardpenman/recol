@@ -223,7 +223,7 @@ static void build_coarse_grid_body(void)
                     BX = local_address(NEIGHBOUR_X);
                     if ((int16_t)call_near_function_popping(path_grid_cell_tile, 2, U16(water), local_address(NEIGHBOUR_Y)) != region)
                         continue;
-                    int16_t distance = (int16_t) c_path_local_distance(local_word(CELL_X), local_word(CELL_Y), local_word(NEIGHBOUR_X), 9, water, local_word(NEIGHBOUR_Y));
+                    int16_t distance = (int16_t)c_path_local_distance(local_word(CELL_X), local_word(CELL_Y), local_word(NEIGHBOUR_X), 9, water, local_word(NEIGHBOUR_Y));
                     if (distance <= 0 || distance >= 8)
                         continue;
                     uint16_t cell = (uint16_t)(grid + row + column_offset);
@@ -327,7 +327,7 @@ static void site_values_body(void)
                     if (inner_tile(nx, ny))
                         sum = (int16_t)(sum + site_tile_value(nx, ny, i));
                 }
-            int coast = CALLF(tile_next_to_water, U16(x), U16(y)) != 0;
+            int coast = c_tile_next_to_water(x, y) != 0;
             if (coast && region_at((int16_t)data_word(WATER_NEIGHBOUR_X), (int16_t)data_word(WATER_NEIGHBOUR_Y)) != 1)
                 coast = 0;
             if (!coast)
@@ -914,7 +914,7 @@ static void make_forests(void)
                     pixel += 0x10;
                 else
                     pixel += 8;
-            } else if (CALLF(tile_next_to_water, U16(x), U16(y))) {
+            } else if (c_tile_next_to_water(x, y)) {
                 if (random_number(0, 1) == 0)
                     pixel += 8;
                 else if (random_number(0, 4) != 0)

@@ -34,8 +34,8 @@ NATIVE_FAR_UNCHECKED void report_foreign_affairs_native(uint16_t nation_argument
         return;
     }
     uint16_t nation = frame_arg(0);
-    CF(european_nation_select, nation);
-    CF(report_load_background, 8);
+    c_european_nation_select(nation);
+    c_report_load_background(8);
     draw_table_string_centred(data_word(LABEL_FOREIGN_AFFAIRS_REPORT), 0, 0x140, 2, 0x90);
     set_local_word(X, 2);
     set_local_word(Y, 0xd);

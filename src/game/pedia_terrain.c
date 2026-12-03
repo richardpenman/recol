@@ -37,7 +37,7 @@ static int16_t draw_yield(uint16_t text, int16_t job, uint8_t yield, int16_t x, 
 /* The special resource's bonus for the job (resource_production_bonus: negative a doubling). */
 static int16_t draw_resource_bonus(uint16_t text, int16_t resource, int16_t job, int16_t x, int16_t y)
 {
-    int16_t bonus = (int16_t)call_far_function(resource_production_bonus, 2, (uint16_t)resource, (uint16_t)job);
+    int16_t bonus = (int16_t)c_resource_production_bonus(resource, job);
     if (bonus == 0)
         return x;
     text_clear(text);

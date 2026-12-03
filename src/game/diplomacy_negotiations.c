@@ -32,7 +32,7 @@ static int32_t long_multiply(int32_t a, int32_t b)
 static int16_t clamp3(int16_t low, int16_t value, int16_t high) { return S16(c_clamp(low, value, high)); }
 
 static int16_t show(uint16_t text, int16_t nation) { return S16(c_message_show_with_european(text, nation)); }
-static void great_text(uint16_t slot, uint16_t suffix, int16_t nation) { CALLF(message_set_great_text, slot, suffix, U16(nation)); }
+static void great_text(uint16_t slot, uint16_t suffix, int16_t nation) { c_message_set_great_text(slot, suffix, nation); }
 
 /* The nation's units near the other's colonies leave for Europe, bound back for its landing
  * place (armed: only units with an attack above 1). */
@@ -99,9 +99,9 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     int16_t last_talk = 0, ally = -1, enemies, nearest = -1, target = -1, capacity = 0, best = 0, amount = 0;
     int16_t old_peace = 0, war_wanted = 0, price = 0;
     uint16_t king_war, mutual;
-    CALLF0(european_nations_rank);
+    c_european_nations_rank();
     if (!is_human_european(nation)) {
-        CALLF(nations_update_relations, U16(nation), U16(other));
+        c_nations_update_relations(nation, other);
         result = 1;
         goto end;
     }
@@ -124,7 +124,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     }
     if (data_byte(nation_record(other) + EUROPEAN_NATION_FLAGS) & EUROPEAN_NATION_FLAG_NO_WAR)
         usa = 1;
-    CALLF(european_nation_select, U16(nation));
+    c_european_nation_select(nation);
     last_talk = S16(data_word((uint16_t)(WAR_DECLARED_TURNS + other * 2)));
     set_data_word((uint16_t)(WAR_DECLARED_TURNS + other * 2), data_word(TURN));
     result = 1;
@@ -159,11 +159,11 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     besieged_value = 0;
     has_colonies_near = 0;
     for (int16_t colony = 0; colony < S16(data_word(COLONY_COUNT)); colony++) {
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         uint8_t owner = data_byte((uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NATION));
         if (owner != (uint8_t)nation && owner != (uint8_t)other)
             continue;
-        int16_t forces = S16(CALLF(selected_colony_adjacent_forces, strongest_p, own_p, total_p, U16(other)));
+        int16_t forces = S16(c_selected_colony_adjacent_forces(strongest_p, own_p, total_p, other));
         if (S16(RW(SS, strongest_p)) == other) {
             demand = S16(demand + forces * 2);
             if (RW(SS, own_p) == 0 || S16(RW(SS, total_p)) > 1) {
@@ -241,15 +241,15 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     /* goods the other wants from the player's colony next to his unit */
     if ((unit_byte(S16(arg_far_at(saved, 2)), UNIT_NATION) & 0x0f) == (uint8_t)other) {
         int16_t unit = S16(arg_far_at(saved, 2));
-        nearest = S16(CALLF(colony_find_nearest, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), U16(other), 0xffff));
+        nearest = S16(c_colony_find_nearest(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), other, 0xffff));
         int16_t cx = S16(unit_byte(unit, UNIT_X) + direction_dx(S16(arg_far_at(saved, 3))));
         int16_t cy = S16(unit_byte(unit, UNIT_Y) + direction_dy(S16(arg_far_at(saved, 3))));
-        int16_t colony = S16(CALLF(colony_at, U16(cx), U16(cy)));
+        int16_t colony = S16(c_colony_at(cx, cy));
         if (colony >= 0 && nearest >= 0) {
-            CALLF(colony_select, U16(nearest));
-            capacity = S16(CALLF0(selected_colony_storage_capacity));
+            c_colony_select(nearest);
+            capacity = S16(c_selected_colony_storage_capacity());
             target = colony;
-            CALLF(colony_select, U16(colony));
+            c_colony_select(colony);
             int16_t tenth = S16(demand / 10);
             int16_t wanted = S16(S16(tenth * (data_byte(DIFFICULTY) - 2)) + (demand >> 1));
             best = 0;
@@ -332,7 +332,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         c_message_set_table_string(0, c_nation_adjective(ally));
         if (ally < EUROPEAN_NATION_COUNT) {
             c_crt_strcpy(text, APOSTATES_SECTION);
-            CALLF(message_set_meekness_text, 1, manly == 0);
+            c_message_set_meekness_text(1, manly == 0);
             if (usa)
                 c_crt_strcat(text, USA_SUFFIX);
         } else {
@@ -362,7 +362,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         great_text(0, LEADER_SUFFIX, other);
         c_message_set_table_string(1, c_nation_adjective(nation));
         c_message_set_string(2, far_pointer(DS, country_name(other)));
-        CALLF(message_set_meekness_text, 3, U16(manly));
+        c_message_set_meekness_text(3, manly);
         c_crt_strcpy(text, PIRACY_SECTION);
         if (usa) {
             c_crt_strcat(text, USA_SUFFIX);
@@ -397,7 +397,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         great_text(0, LEADER_SUFFIX_2, other);
         c_message_set_table_string(1, c_nation_adjective(nation));
         c_message_set_table_string(2, c_nation_adjective(other));
-        CALLF(message_set_meekness_text, 3, U16(manly));
+        c_message_set_meekness_text(3, manly);
         c_crt_strcpy(text, SIEGES_SECTION);
         if (usa) {
             c_crt_strcat(text, USA_SUFFIX);
@@ -514,8 +514,8 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         old_peace = 1;
     }
     if (relation(nation, other) & RELATION_PEACE) {
-        CALLF(nation_units_near_colonies_clear_orders, U16(nation), U16(other));
-        CALLF(nation_units_near_colonies_clear_orders, U16(other), U16(nation));
+        c_nation_units_near_colonies_clear_orders(nation, other);
+        c_nation_units_near_colonies_clear_orders(other, nation);
     }
     if (war || !(relation(nation, other) & RELATION_PEACE))
         goto done_talking;

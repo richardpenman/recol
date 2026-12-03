@@ -105,6 +105,20 @@ the arguments works too. `c_NAME` routes the call to the entry whenever `RECOL_V
 function (the entry then checks the calls the condition picks and runs the others unchecked), so
 the calls checked are the same as before.
 
+The registers of the first arguments follow the condition's function, and `_POPPING` marks one
+that removes its stack arguments itself (the entry `LIFTED_FAR_CHECKED_WHEN_POPPING(name, n,
+when())`); the condition can read the registers, as the entry has them:
+
+```c
+int unit_goto_direction_checked(void) { return !goto_reported((int16_t)AX); }
+NATIVE_FAR_CHECKED_WHEN(unit_goto_direction_checked, AX) int16_t unit_goto_direction_native(int16_t unit)
+NATIVE_FAR_CHECKED_WHEN_POPPING(path_coarse_search_checked, AX, DX, BX) uint16_t path_coarse_search_native(int16_t x, int16_t y, int16_t to_x, int16_t to_y)
+```
+
+A function that was `LIFTED_FAR_UNCHECKED` and checked itself with `check_unless_asking` on the
+calls that ask nothing (`report_score`, `score_show_exploits`) is `NATIVE_FAR_CHECKED_WHEN` with
+that condition.
+
 A native function may still use the call's frame on the emulated stack, which `c_NAME` makes as
 the original's call did (`SP` is the same in both paths): the uninitialised words below it, and
 the arguments some functions write back in place where no caller reads them again (the clipped
@@ -242,9 +256,13 @@ What is left as it is for now (the entry stays a `LIFTED_` macro written by hand
   callers read);
 - `units.c`'s `unit_load_cargo`: on one path it returns the original's uninitialised variable
   (`return_nothing` there only), so a typed result would compare an AX the original does not set;
-- `path_finding.c`'s `path_local_search`, `path_coarse_search` and `unit_goto_direction`:
-  `LIFTED_FAR_CHECKED_WHEN(_POPPING)` with register arguments, which `NATIVE_FAR_CHECKED_WHEN`
-  does not take.
+- `europe_screen_market.c`'s `european_market_adjust_prices`, `europe_screen_transfer_goods_amount`,
+  `europe_offer_lift_boycott` and `nation_change_tax_rate`: `check_unless_asking` with a
+  simulation of the asking path (`adjust_prices(simulate)`, the tax rate's in-place argument),
+  which `NATIVE_FAR_CHECKED_WHEN`'s condition does not express as it is;
+- the files not reached yet in the order (the screens and the turns at the top: `independence.c`,
+  `colony_turn.c`, `europe_screen_input.c`, `natives.c`, `fathers.c`, `map_generate.c`,
+  `start.c`, `game_loop.c`, `ai_turn.c`, ...: `python tools/native_progress.py --order`).
 
 Some converted functions still work in the call's frame, which `c_NAME` makes as the original's
 call did (each says so in a comment): `widescreen.c`'s entries run the other files' bodies

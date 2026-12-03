@@ -199,7 +199,7 @@ static void native_unit_choose_direction_body(void)
     }
     if (shown)
         c_map_view_redraw_tile(x0, y0);
-    int16_t colony = (int16_t)CALLF(colony_find_nearest, U16(x0), U16(y0), U16(-1), region);
+    int16_t colony = (int16_t)c_colony_find_nearest(x0, y0, -1, region);
     int16_t home = (int8_t)unit_byte(unit, UNIT_HOME_VILLAGE);
     if (home < 0 || home >= (int16_t)data_word(VILLAGE_COUNT)) {
         c_unit_delete(unit);
@@ -243,7 +243,7 @@ static void native_unit_choose_direction_body(void)
                 armed++;
         }
         if (armed > 0) {
-            int16_t settlement = (int16_t)CALLF(colony_at, U16(x), U16(y));
+            int16_t settlement = (int16_t)c_colony_at(x, y);
             if (settlement >= 0)
                 armed = (int16_t)(armed - ((int8_t)colony_byte(settlement, COLONY_POPULATION) >> 2));
         }
@@ -551,9 +551,9 @@ static void native_unit_choose_direction_body(void)
             score = (int16_t)(score + 5);
             if (resource)
                 score = (int16_t)(score + 10);
-            int16_t target = (int16_t)CALLF(colony_at, U16(x), U16(y));
+            int16_t target = (int16_t)c_colony_at(x, y);
             if (target >= 0) {
-                CALLF(colony_select, U16(target));
+                c_colony_select(target);
                 score = (int16_t)(score + 500);
             } else if (units_nation >= 0) {
                 int16_t defender = (int16_t)c_unit_stack_choose_defender(stack_at(x, y), nation);
@@ -561,7 +561,7 @@ static void native_unit_choose_direction_body(void)
                 int16_t defence = (int16_t)c_unit_defence_strength(defender, unit);
                 if (unit_type_of(defender) == ARTILLERY)
                     defence = (int16_t)(defence >> 3);
-                for (int16_t other = (int16_t) c_unit_first_on_tile(defender); other >= 0; other = next_unit_on_tile(other)) {
+                for (int16_t other = (int16_t)c_unit_first_on_tile(defender); other >= 0; other = next_unit_on_tile(other)) {
                     switch (unit_type_of(other)) {
                     case COLONIST: score = (int16_t)(score + 4); break;
                     case SOLDIER: score = (int16_t)(score - 2); break;
@@ -649,7 +649,7 @@ static void native_unit_choose_direction_body(void)
         (int16_t)((uint8_t)c_unit_movement_points(unit) - unit_byte(unit, UNIT_MOVES_USED)) < 3)
         goto give_up;
     if ((best_flags & AIM_ATTACK) && occupant < 4 && is_human_player(occupant)) {
-        colony = (int16_t)CALLF(colony_find_nearest, U16(x), U16(y), U16(occupant), U16(-1));
+        colony = (int16_t)c_colony_find_nearest(x, y, occupant, -1);
         if (colony >= 0) {
             c_map_view_redraw_area(x, y, x, y, 0);
             c_message_set_table_string(0, c_nation_people_name(nation));
@@ -664,7 +664,7 @@ static void native_unit_choose_direction_body(void)
     }
     if (unit_byte(unit, UNIT_STATUS) & UNIT_STATUS_NATIVE_VISITING) {
         set_unit_byte(unit, UNIT_STATUS, (uint8_t)(unit_byte(unit, UNIT_STATUS) & ~UNIT_STATUS_NATIVE_VISITING));
-        CALLF(unit_check_contacts, U16(unit), unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
+        c_unit_check_contacts(unit, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
         goto give_up;
     }
     if (best_flags & AIM_VISIT) {
@@ -676,8 +676,7 @@ static void native_unit_choose_direction_body(void)
         if (people + colony_distance * 4 + 10 <= (int16_t)(clock - (int16_t)unit_word(unit, UNIT_NATIVE_VISIT_TURN))) {
             set_unit_byte(unit, UNIT_GOTO_X, colony_byte(colony, COLONY_X));
             set_unit_byte(unit, UNIT_GOTO_Y, colony_byte(colony, COLONY_Y));
-            AX = (uint16_t)unit;
-            int16_t direction = (int16_t)CALLF0(unit_goto_direction);
+            int16_t direction = (int16_t)c_unit_goto_direction(unit);
             if (direction >= 0) {
                 int16_t x2 = (int16_t)(direction_dx(direction) + x0);
                 int16_t y2 = (int16_t)(direction_dy(direction) + y0);
@@ -718,7 +717,7 @@ static void native_unit_move_body(void)
     int16_t unit = (int16_t)frame_arg(0);
     int16_t direction = (int16_t)CALLF(native_unit_choose_direction, U16(unit));
     if (direction != 8)
-        CALLF(unit_try_move_in_direction, U16(unit), U16(direction));
+        c_unit_try_move_in_direction(unit, direction);
     else
         c_unit_use_up_moves(unit);
     result_none();
@@ -919,7 +918,7 @@ static void tribe_process_turn_body(void)
             set_data_word(field, (uint16_t)(claim > 0 ? 0 : claim));
         }
     }
-    CALLF(tribe_gather_statistics, U16(tribe));
+    c_tribe_gather_statistics(tribe);
     c_music_update();
     if (selected_tribe_byte(TRIBE_HORSE_HERDS) != 0) {
         uint16_t field = (uint16_t)(selected_tribe_record() + TRIBE_HORSES);
@@ -971,11 +970,11 @@ static void natives_process_turn_body(void)
         if (!(data_byte((uint16_t)(tribe_record(tribe) + TRIBE_FLAGS)) & TRIBE_FLAGS_EXTINCT))
             CALLF(tribe_process_turn, U16(tribe));
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         uint16_t record = data_word(SELECTED_COLONY_RECORD);
         int16_t nation = data_byte((uint16_t)(record + COLONY_NATION));
         int16_t cx = data_byte((uint16_t)(record + COLONY_X)), cy = data_byte((uint16_t)(record + COLONY_Y));
-        uint16_t level = CALLF0(selected_colony_town_hall_level);
+        uint16_t level = c_selected_colony_town_hall_level();
         int16_t tiles = data_byte((uint16_t)(TOWN_HALL_TILE_COUNTS + level));
         for (int16_t tile = 0; tile < tiles; tile++) {
             int16_t x = (int16_t)((int8_t)data_byte((uint16_t)(COLONY_TILE_DX + tile)) + cx);

@@ -38,7 +38,7 @@ static void set_goto(int16_t unit, uint8_t plan, uint8_t x, uint8_t y)
  * calls a small unnamed function of segment 05eb for it). */
 static int16_t colony_size_wanted(void)
 {
-    switch (CALLF0(selected_colony_town_hall_level)) {
+    switch (c_selected_colony_town_hall_level()) {
     case 1: return 4;
     case 2: return 8;
     case 3: return 0xc;
@@ -74,10 +74,10 @@ static int16_t plan(void)
     }
     V(0x4) = unit_byte(UNIT, UNIT_AI_PLAN) == 't' || unit_byte(UNIT, UNIT_AI_PLAN) == 'i';
     V(0x18) = (int16_t)c_map_open_tile_near_foreigners(X, Y, NATION);
-    V(0xe2) = (int16_t)CALLF(colony_find_nearest, U16(X), U16(Y), 0xffff, 0xffff);
+    V(0xe2) = (int16_t)c_colony_find_nearest(X, Y, 0xffff, 0xffff);
     V(0x72) = (int16_t)data_word(NEAREST_DISTANCE);
     V(0x70) = (int16_t)c_map_land_region(data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1)));
-    V(0x60) = (int16_t)CALLF(colony_find_nearest, U16(X), U16(Y), U16(NATION), 0xffff);
+    V(0x60) = (int16_t)c_colony_find_nearest(X, Y, NATION, 0xffff);
     V(0x2c) = (int16_t)data_word(NEAREST_DISTANCE);
     if (V(0x60) >= 0)
         V(0x2a) = (int16_t)c_map_land_region(data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1)));
@@ -88,7 +88,7 @@ static int16_t plan(void)
     V(0x9c) = (int16_t)c_map_land_region(data_byte(selected_village()), data_byte((uint16_t)(selected_village() + 1)));
     V(0x52) = (int16_t)c_percent_quarter(c_tribe_alarm(data_word(SELECTED_TRIBE), NATION));
     V(0x3c) = (int16_t)data_word((uint16_t)(selected_village() + NATION * 2 + 0xa));
-    V(0x50) = (int16_t)CALLF(colony_find_nearest, U16(X), U16(Y), U16(NATION), 0xfffe);
+    V(0x50) = (int16_t)c_colony_find_nearest(X, Y, NATION, 0xfffe);
     V(0x3a) = (int16_t)data_word(NEAREST_DISTANCE);
     V(0x32) = is_ship_type(unit_type_of(UNIT));
     V(0xa8) = (int16_t)c_map_terrain_type(X, Y);
@@ -141,7 +141,7 @@ static int16_t plan(void)
         set_unit_byte(UNIT, UNIT_HOME_VILLAGE, (uint8_t)V(0x60));
     V(0x68) = V(0x68) && V(0x12) ? 1 : 0;
     if (unit_type_of(UNIT) == COLONIST && V(0x2c) == 0) {
-        CALLF(colony_select, U16(V(0x60)));
+        c_colony_select(V(0x60));
         if (data_byte((uint16_t)(selected_colony() + COLONY_AI_FLAGS)) & 0x10)
             V(0x68) = 0;
     }
@@ -178,7 +178,7 @@ static int16_t plan(void)
     /* a soldier of a colony that wants defenders goes home */
     if (!V(0x32) && unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_ATTACK) > 1 && unit_type_of(UNIT) != DRAGOON && unit_type_of(UNIT) != CAVALRY &&
         V(0x2c) == 0) {
-        CALLF(colony_select, U16(V(0x60)));
+        c_colony_select(V(0x60));
         if ((int8_t)data_byte((uint16_t)(selected_colony() + COLONY_AI_DEFENDERS_WANTED)) > 0 || unit_byte(UNIT, UNIT_AI_PLAN) == 'A') {
             V(0x56) = 0;
             V(0xa4) = UNIT;
@@ -202,7 +202,7 @@ static int16_t plan(void)
     if (V(0x28) == 0 && V(0x4) == 0 && V(0x32) == 0 &&
         (unit_type_of(UNIT) == PIONEER || unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_ATTACK) > 1) && V(0x2a) == V(0x36)) {
         if (V(0x2c) != 0) {
-            CALLF(colony_select, U16(V(0x60)));
+            c_colony_select(V(0x60));
             set_goto(UNIT, 'V', data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1)));
             goto L_5a78;
         }
@@ -214,19 +214,19 @@ static int16_t plan(void)
     /* a scout next to a village visits it */
     if (unit_type_of(UNIT) == SCOUT && V(0x9e) == 1 && !(data_byte((uint16_t)(selected_village() + 3)) & 8) && V(0x52) < 25 &&
         V(0x3c) == 0) {
-        DIRECTION = (int16_t) c_direction_from_delta((uint16_t)(data_byte(selected_village()) - X), (uint16_t)(data_byte((uint16_t)(selected_village() + 1)) - Y));
+        DIRECTION = (int16_t)c_direction_from_delta((uint16_t)(data_byte(selected_village()) - X), (uint16_t)(data_byte((uint16_t)(selected_village() + 1)) - Y));
         set_unit_byte(UNIT, UNIT_AI_PLAN, 'L');
         goto L_589e;
     }
     if (V(0xac))
         goto_debug(0x174e, 0, 0, 0);     /* "AI4" */
     /* a colonist without a specialty next to a village goes to learn */
-    if (CALLF(unit_can_join_colony, U16(UNIT))) {
+    if (c_unit_can_join_colony(UNIT)) {
         type = unit_type_of(UNIT);
         if (unit_type_byte(type, UNIT_TYPE_ATTACK) <= 1 && type != SCOUT && type != MISSIONARY &&
             (unit_byte(UNIT, UNIT_SPECIALTY) == NO_SPECIALTY || unit_byte(UNIT, UNIT_SPECIALTY) == INDENTURED_SERVANT) &&
             V(0x9e) == 1 && !(data_byte((uint16_t)(selected_village() + 3)) & 2) && V(0x52) < 25 && V(0x3c) < 0x40) {
-            DIRECTION = (int16_t) c_direction_from_delta((uint16_t)(data_byte(selected_village()) - X), (uint16_t)(data_byte((uint16_t)(selected_village() + 1)) - Y));
+            DIRECTION = (int16_t)c_direction_from_delta((uint16_t)(data_byte(selected_village()) - X), (uint16_t)(data_byte((uint16_t)(selected_village() + 1)) - Y));
             set_unit_byte(UNIT, UNIT_AI_PLAN, 'L');
             goto L_589e;
         }
@@ -294,7 +294,7 @@ L_2a5c:
         V(0x26) = (int16_t)(V(0x26) + 0x10);
     if (c_map_terrain_type(V(0x16), V(0x1a)) == TERRAIN_MOUNTAINS)
         goto L_2a59;
-    V(0x1e) = (int16_t)CALLF(tile_next_to_water, U16(V(0x16)), U16(V(0x1a)));
+    V(0x1e) = (int16_t)c_tile_next_to_water(V(0x16), V(0x1a));
     if (V(0x1e) && (uint8_t)c_map_region(data_word(WATER_NEIGHBOUR_X), data_word(WATER_NEIGHBOUR_Y)) != 1)
         V(0x1e) = 0;
     if (!V(0x1e)) {
@@ -304,7 +304,7 @@ L_2a5c:
         goto L_2a59;
     }
     /* a coastal tile: the colonies near it */
-    CALLF(colony_find_nearest, U16(V(0x16)), U16(V(0x1a)), 0xffff, U16(V(0x36)));
+    c_colony_find_nearest(V(0x16), V(0x1a), 0xffff, V(0x36));
     if ((int16_t)data_word(SELECTED_COLONY) >= 0) {
         int16_t distance = (int16_t)data_word(NEAREST_DISTANCE);
         if (distance <= 1)
@@ -327,7 +327,7 @@ L_2a5c:
                 V(0x26) = (int16_t)(V(0x26) + (int16_t)((9 - distance) * (distance - 9)));
         }
     }
-    CALLF(colony_select, U16(V(0xe2)));
+    c_colony_select(V(0xe2));
     /* no colony being founded by another unit around */
     V(0x8) = 1;
     V(0xa4) = UNIT;
@@ -415,7 +415,7 @@ L_2e70:
         V(0x22) = -1;
         V(0xe0) = 9999;
         for (V(0x8a) = 0; V(0x8a) < (int16_t)data_word(COLONY_COUNT); V(0x8a)++) {
-            CALLF(colony_select, U16(V(0x8a)));
+            c_colony_select(V(0x8a));
             uint16_t record = selected_colony();
             if (data_byte((uint16_t)(record + COLONY_NATION)) != (uint8_t)NATION)
                 continue;
@@ -445,7 +445,7 @@ L_2e70:
             }
         }
         if (V(0x22) >= 0) {
-            CALLF(colony_select, U16(V(0x22)));
+            c_colony_select(V(0x22));
             uint16_t record = selected_colony();
             if (unit_byte(UNIT, UNIT_X) == data_byte(record) && unit_byte(UNIT, UNIT_Y) == data_byte((uint16_t)(record + 1))) {
                 c_unit_use_up_moves(UNIT);
@@ -481,8 +481,8 @@ L_2e70:
         if (unit_byte(UNIT, UNIT_ORDERS) == ORDERS_SENTRY)
             set_unit_byte(UNIT, UNIT_ORDERS, ORDERS_NONE);
     set_unit(V(0xa4));
-    CALLF(colony_select, U16(V(0x60)));
-    CALLF(european_nation_select, U16(NATION));
+    c_colony_select(V(0x60));
+    c_european_nation_select(NATION);
     while (unit_byte(UNIT, UNIT_CARGO_COUNT) != 0) {
         V(0xb4) = (int16_t)c_unit_unload_hold(UNIT, 0);
         uint16_t goods = (uint16_t)(selected_colony() + COLONY_GOODS + V(0xb4) * 2);
@@ -537,7 +537,7 @@ L_330c:
         goto L_3558;
     V(0x22) = -1;
     V(0xe0) = -1;
-    V(0xa2) = (int16_t)CALLF0(selected_colony_storage_capacity);
+    V(0xa2) = (int16_t)c_selected_colony_storage_capacity();
     for (V(0xb4) = 0; V(0xb4) < 0x10; V(0xb4)++) {
         uint16_t record = selected_colony();
         V(0x34) = (int16_t)data_word((uint16_t)(record + COLONY_GOODS + V(0xb4) * 2));
@@ -799,7 +799,7 @@ L_3ad4:
             if ((unit_type_byte(data_byte(U16(V(0xec))), UNIT_TYPE_AI_ROLES) & (uint8_t)V(0x9a)) && DIRECTION != 8) {
                 V(0x76) = 1;
                 set_data_byte((uint16_t)(UNITS + V(0xee) + UNIT_MOVES_USED), 0);
-                CALLF(unit_try_move_in_direction, U16(UNIT), U16(DIRECTION));
+                c_unit_try_move_in_direction(UNIT, DIRECTION);
                 c_unit_use_up_moves(UNIT);
                 if (data_byte((uint16_t)(UNITS + V(0xee) + UNIT_X)) != (uint8_t)X ||
                     data_byte((uint16_t)(UNITS + V(0xee) + UNIT_Y)) != (uint8_t)Y)
@@ -830,7 +830,7 @@ L_3c47:
     V(0x5c) = unit_byte(UNIT, UNIT_Y);
     V(0xe0) = -9999;
     for (V(0x8a) = 0; V(0x8a) < (int16_t)data_word(COLONY_COUNT); V(0x8a)++) {
-        CALLF(colony_select, U16(V(0x8a)));
+        c_colony_select(V(0x8a));
         uint16_t record = selected_colony();
         if (data_byte((uint16_t)(record + COLONY_NATION)) != (uint8_t)NATION)
             continue;
@@ -887,7 +887,7 @@ L_3c47:
         if (!(data_byte((uint16_t)(COLONIES + (int16_t)data_word(SELECTED_COLONY) * COLONY_SIZE + COLONY_FLAGS)) &
               COLONY_FLAG_COASTAL)) {
             record = selected_colony();
-            CALLF(colony_find_nearest, data_byte(record), data_byte((uint16_t)(record + 1)), U16(NATION), 0xfffe);
+            c_colony_find_nearest(data_byte(record), data_byte((uint16_t)(record + 1)), NATION, 0xfffe);
         }
         if ((int16_t)data_word(SELECTED_COLONY) >= 0) {
             record = selected_colony();
@@ -937,7 +937,7 @@ L_3ff2:
     V(0x22) = -1;
     V(0xe0) = -1;
     for (V(0x4e) = 0; V(0x4e) < (int16_t)data_word(COLONY_COUNT); V(0x4e)++) {
-        CALLF(colony_select, U16(V(0x4e)));
+        c_colony_select(V(0x4e));
         uint16_t record = selected_colony();
         if (data_byte((uint16_t)(record + COLONY_NATION)) != (uint8_t)NATION)
             continue;
@@ -948,14 +948,14 @@ L_3ff2:
         if ((int8_t)unit_byte(UNIT, UNIT_HOME_VILLAGE) == V(0x4e))
             continue;
         if (V(0x42) == HORSES) {
-            int16_t capacity = (int16_t)CALLF0(selected_colony_storage_capacity);
+            int16_t capacity = (int16_t)c_selected_colony_storage_capacity();
             if ((int16_t)((int8_t)loads[HORSES] + data_word((uint16_t)(selected_colony() + COLONY_GOODS + HORSES * 2))) >
                 capacity)
                 continue;
         }
         record = selected_colony();
         V(0x5e) = (int16_t)c_map_land_region(data_byte(record), data_byte((uint16_t)(record + 1)));
-        V(0x20) = (int16_t)CALLF0(selected_colony_storage_capacity);
+        V(0x20) = (int16_t)c_selected_colony_storage_capacity();
         V(0x8) = 1;
         V(0x26) = 0;
         for (V(0xb4) = 0; V(0xb4) < 0x10; V(0xb4)++) {
@@ -1013,14 +1013,14 @@ L_3ff2:
         }
     }
     if (V(0x22) >= 0) {
-        CALLF(colony_select, U16(V(0x22)));
+        c_colony_select(V(0x22));
         set_goto(UNIT, 'P', data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1)));
         goto L_5a78;
     }
     /* none: the goods are sold where the ship is */
     while (unit_byte(UNIT, UNIT_CARGO_COUNT) != 0) {
         V(0xb4) = (int16_t)c_unit_unload_hold(UNIT, 0);
-        CALLF(european_market_record_sale, U16(V(0xb4)), data_word(HOLD_AMOUNT));
+        c_european_market_record_sale(V(0xb4), data_word(HOLD_AMOUNT));
         int32_t value = (int16_t)(data_byte((uint16_t)(AI_CARGO_VALUES + NATION * 16 + V(0xb4))) *
                                   (int16_t)data_word(HOLD_AMOUNT));
         uint16_t nation = data_word(SELECTED_EUROPEAN_NATION_RECORD);
@@ -1047,7 +1047,7 @@ L_4393:
             uint16_t candidate = (uint16_t)(AI_CANDIDATES + V(0x4e) * AI_CANDIDATE_SIZE);
             if ((int16_t)data_word(candidate) < 0 || (int8_t)data_byte((uint16_t)(candidate + 4)) <= 0)
                 continue;
-            CALLF(colony_select, data_word(candidate));
+            c_colony_select(data_word(candidate));
             V(0x26) = (int16_t)data_word((uint16_t)(candidate + AI_CANDIDATE_PRIORITY));
             if ((int8_t)unit_byte(UNIT, UNIT_HOME_VILLAGE) == (int16_t)data_word(SELECTED_COLONY))
                 continue;
@@ -1071,7 +1071,7 @@ L_4393:
             set_data_word((uint16_t)(candidate + AI_CANDIDATE_PRIORITY),
                           (uint16_t)((int16_t)(left * (int16_t)data_word((uint16_t)(candidate + AI_CANDIDATE_PRIORITY))) / wanted));
             set_data_byte((uint16_t)(candidate + 4), (uint8_t)V(0x98));
-            CALLF(colony_select, data_word(candidate));
+            c_colony_select(data_word(candidate));
             if (V(0x98) == 0)
                 set_data_word(candidate, 0xffff);
             uint16_t record = selected_colony();
@@ -1128,7 +1128,7 @@ L_4393:
             }
         }
         if ((int8_t)unit_byte(UNIT, UNIT_HOME_VILLAGE) >= 0) {
-            CALLF(colony_select, U16((int8_t)unit_byte(UNIT, UNIT_HOME_VILLAGE)));
+            c_colony_select((int8_t)unit_byte(UNIT, UNIT_HOME_VILLAGE));
             goto L_4567;
         }
         if (V(0x2a) != V(0x36))
@@ -1219,7 +1219,7 @@ L_4393:
         goto_debug(0x1797, 0, 0, 0);     /* "AI13" */
     /* scouts and pioneers of a worthless region go home */
     if ((unit_type_of(UNIT) == SCOUT || unit_type_of(UNIT) == PIONEER) && V(0x28) == 0 && V(0x2a) == V(0x36)) {
-        CALLF(colony_select, U16(V(0x60)));
+        c_colony_select(V(0x60));
         set_goto(UNIT, 'N', data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1)));
         goto L_5a78;
     }
@@ -1258,7 +1258,7 @@ L_4393:
     {
         uint16_t type_address = (uint16_t)(unit_record(UNIT) + UNIT_TYPE);
         if (!is_ship_type(unit_type_of(UNIT)) && unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_ATTACK) > 1 && (int8_t)unit_byte(UNIT, UNIT_HOME_VILLAGE) >= 0) {
-            CALLF(colony_select, U16((int8_t)unit_byte(UNIT, UNIT_HOME_VILLAGE)));
+            c_colony_select((int8_t)unit_byte(UNIT, UNIT_HOME_VILLAGE));
             uint16_t record = selected_colony();
             if ((data_byte((uint16_t)(record + COLONY_AI_FLAGS)) & 4) &&
                 !(data_byte((uint16_t)(record + COLONY_UNKNOWN_1E)) == 0 && data_byte(type_address) == DRAGOON) &&
@@ -1285,7 +1285,7 @@ L_4393:
                 V(0x8) = 0;
         }
         if (V(0xe2) >= 0) {
-            CALLF(colony_select, U16(V(0xe2)));
+            c_colony_select(V(0xe2));
             if (data_byte((uint16_t)(selected_colony() + COLONY_NATION)) != (uint8_t)NATION && V(0x72) < 3)
                 V(0x8) = 0;
         }
@@ -1397,7 +1397,7 @@ L_4d2e:
         if (!is_ship_type(unit_type_of(UNIT)) && unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_ATTACK) > 1 &&
             (int16_t)c_map_colony_nation(V(0x16), V(0x1a)) >= 0) {
             if (V(0xe) == NATION) {
-                CALLF(colony_select, U16(V(0x60)));
+                c_colony_select(V(0x60));
                 uint8_t flags = data_byte((uint16_t)(selected_colony() + COLONY_AI_FLAGS));
                 if (flags & 0x40)
                     V(0x26) = (int16_t)(V(0x26) + 10);
@@ -1509,14 +1509,14 @@ L_54f5:
                         V(0x26) = (int16_t)(V(0x26) - 10);
             }
             if (is_ship_type(unit_type_of(UNIT))) {
-                V(0x90) = (int16_t)CALLF(colony_at, U16(V(0x2e)), U16(V(0x3e)));
+                V(0x90) = (int16_t)c_colony_at(V(0x2e), V(0x3e));
                 if (V(0x90) >= 0) {
                     V(0xe) = data_byte((uint16_t)(COLONIES + V(0x90) * COLONY_SIZE + COLONY_NATION));
                     V(0xae) = 0;
                     if ((c_nation_relation(NATION, V(0xe)) & 0x60) == RELATION_MET) {
-                        if (CALLF(colony_has_building, U16(V(0x90)), FORT))
+                        if (c_colony_has_building(V(0x90), FORT))
                             V(0xae) = 0x14;
-                        if (CALLF(colony_has_building, U16(V(0x90)), FORTRESS))
+                        if (c_colony_has_building(V(0x90), FORTRESS))
                             V(0xae) = 0x28;
                         for (V(0x56) = stack_at(V(0x2e), V(0x3e)); V(0x56) >= 0; V(0x56) = next_unit_on_tile(V(0x56)))
                             if (unit_type_of(V(0x56)) == ARTILLERY)
@@ -1567,7 +1567,7 @@ L_54f5:
         goto L_586a;
     }
     if (V(0x8c) != 0) {
-        CALLF(colony_select, U16(V(0x60)));
+        c_colony_select(V(0x60));
         goto L_5888;
     }
     if ((unit_type_byte(unit_type_of(UNIT), UNIT_TYPE_AI_ROLES) & 1) && V(0x2c) != 0) {
@@ -1602,7 +1602,7 @@ L_586a:
     goto L_589e;
 L_4722:
     set_unit_byte(UNIT, UNIT_HOME_VILLAGE, (uint8_t)V(0x60));
-    CALLF(colony_select, U16(V(0x60)));
+    c_colony_select(V(0x60));
 L_4567:
     set_goto(UNIT, '5', data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1)));
     goto L_5a78;

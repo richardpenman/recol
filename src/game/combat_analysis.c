@@ -78,7 +78,7 @@ static void unit_name_label(int16_t unit, uint16_t flags_high)
 {
     text_clear(local_address(LABEL));
     if (flags_high & 2)
-        text_table_string(local_address(LABEL), call_far_function(job_name, 1, (uint16_t)(int8_t)data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_JOB))));
+        text_table_string(local_address(LABEL), c_job_name((uint16_t)(int8_t)data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_JOB))));
     else
         text_table_string(local_address(LABEL), data_word((uint16_t)(UNIT_TYPES + data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_TYPE)) * UNIT_TYPE_SIZE)));
 }
@@ -92,10 +92,7 @@ static void side_lines(Analysis *a, int16_t unit)
     uint16_t unit_record = (uint16_t)(UNITS + unit * UNIT_SIZE);
     a->x = a->column;
     if (a->drawing) {
-        AX = (uint16_t)unit;
-        DX = 0;
-        BX = (uint16_t)a->x;
-        call_far_function_popping(unit_draw, 3, 0x64, 0, (uint16_t)a->y);
+        c_unit_draw(unit, 0, (uint16_t)a->x, 0x64, 0, (uint16_t)a->y);
     }
     a->x = (int16_t)(a->x + 0x11);
     /* the base strength */
@@ -141,7 +138,7 @@ static void side_lines(Analysis *a, int16_t unit)
         percent_line(a, data_word(ANALYSIS_AMBUSH), '+', 0x32, 1);
     if (high & 0x80) {
         int fortified = 1;
-        int16_t colony = (int16_t)call_far_function(colony_at, 2, (uint16_t)x0, (uint16_t)y0);
+        int16_t colony = (int16_t)c_colony_at(x0, y0);
         WW(SS, (uint16_t)(BP + 0x16), (uint16_t)colony);
         if (colony >= 0 && !(data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_FORTIFIED_FLAG_BYTE)) & COLONY_FORTIFIED_FLAG))
             fortified = 0;
@@ -152,14 +149,14 @@ static void side_lines(Analysis *a, int16_t unit)
         percent_line(a, data_word(ANALYSIS_FORTIFIED), '+', 0x32, 1);
     }
     if (flags_2 & 2) {
-        int16_t colony = (int16_t)call_far_function(colony_at, 2, (uint16_t)x0, (uint16_t)y0);
+        int16_t colony = (int16_t)c_colony_at(x0, y0);
         WW(SS, (uint16_t)(BP + 0x16), (uint16_t)colony);
-        call_far_function(colony_select, 1, (uint16_t)colony);
+        c_colony_select(colony);
         text_clear(local_address(LABEL));
         text_table_string(local_address(LABEL), data_word(ANALYSIS_REBELS));
         text_clear(local_address(VALUE));
         c_text_append_plus(local_address(VALUE));
-        append_number(local_address(VALUE), (uint16_t)(0x64 - call_far_function(selected_colony_liberty_percent, 0)));
+        append_number(local_address(VALUE), (uint16_t)(0x64 - c_selected_colony_liberty_percent()));
         c_text_append_percent(local_address(VALUE));
         emit_line(a);
     }
@@ -168,7 +165,7 @@ static void side_lines(Analysis *a, int16_t unit)
         text_table_string(local_address(LABEL), data_word(ANALYSIS_TORIES));
         text_clear(local_address(VALUE));
         c_text_append_plus(local_address(VALUE));
-        append_number(local_address(VALUE), call_far_function(selected_colony_liberty_percent, 0));
+        append_number(local_address(VALUE), c_selected_colony_liberty_percent());
         c_text_append_percent(local_address(VALUE));
         emit_line(a);
     }
@@ -190,27 +187,19 @@ static void side_lines(Analysis *a, int16_t unit)
     }
     if (low & 0x40) {
         if (a->drawing) {
-            AX = RW(SS, (uint16_t)(BP + 0x16));
-            DX = (uint16_t)a->x;
-            BX = (uint16_t)a->y;
-            call_far_function_popping(colony_draw, 7, 0, 0, 0x64, data_word(SCREEN_SURFACE), data_word(SCREEN_SURFACE + 2),
-                                      data_word(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 6));
+            c_colony_draw(RW(SS, (uint16_t)(BP + 0x16)), (uint16_t)a->x, (uint16_t)a->y, 0, 0, 0x64, surface_record(DS, SCREEN_SURFACE));
         }
         a->x = (int16_t)(a->x + 0x14);
         uint16_t label;
-        if (call_far_function(current_colony_has_building, 1, 0))
-            label = data_word((uint16_t)(ANALYSIS_STOCKADE_NAMES + call_far_function(selected_colony_highest_level, 1, 0) * 12));
+        if (c_current_colony_has_building(0))
+            label = data_word((uint16_t)(ANALYSIS_STOCKADE_NAMES + c_selected_colony_highest_level(0) * 12));
         else
             label = data_word(ANALYSIS_COLONY);
         percent_line(a, label, '+', (int16_t)((U16(c_selected_colony_fortification_level()) + 1) * 0x32), 1);
     }
     if (low & 8) {
         if (a->drawing) {
-            AX = RW(SS, (uint16_t)(BP + 0x18));
-            DX = (uint16_t)a->x;
-            BX = (uint16_t)a->y;
-            call_far_function_popping(village_draw, 5, 0x64, data_word(SCREEN_SURFACE), data_word(SCREEN_SURFACE + 2),
-                                      data_word(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 6));
+            c_village_draw(RW(SS, (uint16_t)(BP + 0x18)), (uint16_t)a->x, (uint16_t)a->y, 0x64, surface_record(DS, SCREEN_SURFACE));
         }
         a->x = (int16_t)(a->x + 0x14);
         int16_t times = (low & 0x10) ? 2 : 1;
@@ -251,7 +240,7 @@ static void side_lines(Analysis *a, int16_t unit)
 static void analysis_body(void)
 {
     if ((int16_t)frame_arg(8) >= 0)
-        call_far_function(colony_select, 1, frame_arg(8));
+        c_colony_select(frame_arg(8));
     if ((int16_t)frame_arg(9) >= 0)
         call_far_function(village_select, 1, frame_arg(9));
     int16_t left = 0, top = 0, first_y = 0;
@@ -288,8 +277,9 @@ static void analysis_body(void)
     c_screen_redraw_all();
 }
 
-LIFTED_FAR_UNCHECKED(combat_show_analysis) /* void (int attacker, int defender, ..., int x, int y, int attack,
-                                             int defence, int colony, int village, 3 debug values) */
+/* (In the original's frame, where the body reads the arguments and keeps the colony in the box's
+ * y.) */
+NATIVE_FAR_UNCHECKED void combat_show_analysis_native(int16_t attacker, int16_t defender, int16_t from_x, int16_t from_y, int16_t x, int16_t y, int16_t nation, int16_t defender_nation, uint16_t box_y, uint16_t box_x, uint16_t attack, uint16_t defence, uint16_t roll)
 {
     PUSH(BP);
     BP = SP;

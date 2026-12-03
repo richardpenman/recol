@@ -10,11 +10,9 @@
 /* The armed units (unit_stack_total 10) on the selected colony's tile, and around it: those of the
  * nation (their attack strength / 8 is the result), all of them, and the nation with the largest
  * stack; each written where a pointer (near, 0: none) is given. */
-LIFTED_FAR(selected_colony_adjacent_forces) /* int (int *strongest, int *own, int *total, int nation) */
+NATIVE_FAR int16_t selected_colony_adjacent_forces_native(uint16_t strongest_p, uint16_t own_p, uint16_t total_p, int16_t nation)
 {
     uint16_t colony = data_word(SELECTED_COLONY_RECORD);
-    int16_t nation = S16(arg_far(3));
-    uint16_t strongest_p = arg_far(0), own_p = arg_far(1), total_p = arg_far(2);
     uint16_t saved = frame_open(0x18);
     int16_t own = 0, strongest = -1, total = 0, attack = 0, largest = 0;
     int16_t stack = stack_at(data_byte(colony + COLONY_X), data_byte((uint16_t)(colony + COLONY_Y)));
@@ -44,12 +42,12 @@ LIFTED_FAR(selected_colony_adjacent_forces) /* int (int *strongest, int *own, in
         set_data_word(own_p, U16(own));
     if (total_p)
         set_data_word(total_p, U16(total));
-    AX = U16(attack);
+    return U16(attack);
 }
 
 /* The European nations ranked (NATION_RANK_ORDER, NATION_RANKS) by their gold / 100, colonies (x 2),
  * people and attack strength. */
-LIFTED_FAR(european_nations_rank) /* void (void) */
+NATIVE_FAR void european_nations_rank_native(void)
 {
     uint16_t keys = (uint16_t)(SP - 0x0a);     /* (where the original keeps them: bp - 8) */
     uint16_t saved = frame_open(0x10);
@@ -65,15 +63,15 @@ LIFTED_FAR(european_nations_rank) /* void (void) */
     for (int16_t n = 0; n < EUROPEAN_NATION_COUNT; n++)
         set_data_byte((uint16_t)(NATION_RANKS + data_byte((uint16_t)(NATION_RANK_ORDER + n))), (uint8_t)n);
     SP = saved;
-    return_nothing();
 }
 
 /* A European nation and a tribe meet: peace (RELATION_PEACE; the previous relation flags are the
  * result); a human player hears the tribe's welcome (INDIANPEACE), and INDIANCOME if the alarm is
  * low (the original asks tribe_alarm with the arguments the other way round). */
-LIFTED_FAR_CHECKED_WHEN(tribe_first_contact, !is_human_european(S16(arg_far(0)))) /* int (int nation, int tribe nation) */
+int tribe_first_contact_checked(void) { return !is_human_european(S16(arg_far(0))); }
+
+NATIVE_FAR_CHECKED_WHEN(tribe_first_contact_checked) uint16_t tribe_first_contact_native(int16_t nation, int16_t tribe)
 {
-    int16_t nation = S16(arg_far(0)), tribe = S16(arg_far(1));
     uint16_t saved = frame_open(4);
     uint16_t before = c_nations_add_relation_flags(nation, tribe, RELATION_PEACE);
     if (is_human_european(nation)) {
@@ -86,44 +84,42 @@ LIFTED_FAR_CHECKED_WHEN(tribe_first_contact, !is_human_european(S16(arg_far(0)))
         }
     }
     SP = saved;
-    AX = before;
+    return before;
 }
 
 /* Message string `slot`: line `line` (from 0) of the GAME.TXT section "GREAT" + suffix (the
  * section's name itself when it is missing; nothing past its end). */
-LIFTED_FAR(message_set_great_text) /* void (int slot, char *suffix, int line) */
+NATIVE_FAR void message_set_great_text_native(uint16_t slot, uint16_t suffix, int16_t line)
 {
     uint16_t bp = (uint16_t)(SP - 2), name = (uint16_t)(bp - 0x50);
     uint16_t saved = SP;
     SP = (uint16_t)(bp - 0x54);
     c_crt_strcpy(name, GREAT_SECTION);
-    c_crt_strcat(name, arg_far_at(saved, 1));
+    c_crt_strcat(name, suffix);
     uint16_t text = name;
     if (!c_text_file_open_section(GAME_TEXT_FILE, name))
-        for (int16_t i = 0; i <= S16(arg_far_at(saved, 2)); i++)
+        for (int16_t i = 0; i <= S16(line); i++)
             text = c_text_file_read_line();
-    c_message_set_string(arg_far_at(saved, 0), far_pointer(DS, text));
+    c_message_set_string(slot, far_pointer(DS, text));
     c_text_file_close();
     SP = saved;
-    return_nothing();
 }
 
 /* Message string `slot`: the second line of GAME.TXT's MEEKNESS (meek), or the first. (Without
  * the section, the original copies its uninitialized buffer: kept where its frame has it.) */
-LIFTED_FAR(message_set_meekness_text) /* void (int slot, int meek) */
+NATIVE_FAR void message_set_meekness_text_native(uint16_t slot, uint16_t meek)
 {
     uint16_t bp = (uint16_t)(SP - 2), text = (uint16_t)(bp - 0x50);
     uint16_t saved = SP;
     SP = (uint16_t)(bp - 0x56);
     if (!c_text_file_open_section(GAME_TEXT_FILE, MEEKNESS_SECTION)) {
-        int16_t lines = arg_far_at(saved, 1) == 0 ? 2 : 1;
+        int16_t lines = meek == 0 ? 2 : 1;
         for (int16_t i = 0; lines > i; i++)
             text = c_text_file_read_line();
     }
-    c_message_set_string(arg_far_at(saved, 0), far_pointer(DS, text));
+    c_message_set_string(slot, far_pointer(DS, text));
     c_text_file_close();
     SP = saved;
-    return_nothing();
 }
 
 static int met_without_treaty(int16_t nation, int16_t other)
@@ -192,20 +188,18 @@ static int wants_war_with_ranked(int16_t nation, int16_t other, int ranking)
 
 static int wants_war_with(int16_t nation, int16_t other) { return wants_war_with_ranked(nation, other, RANKING_AS_IS); }
 
-LIFTED_FAR(nation_wants_war_with) /* int (int nation, int other) */
+NATIVE_FAR uint16_t nation_wants_war_with_native(int16_t nation, int16_t other)
 {
-    int16_t nation = S16(arg_far(0)), other = S16(arg_far(1));
     uint16_t saved = frame_open(0x0e);
     int wants = wants_war_with(nation, other);
     SP = saved;
-    AX = U16(wants);
+    return U16(wants);
 }
 
 /* The nation's armed land units next to a colony of colony_nation stop fortifying (a treaty). */
-LIFTED_FAR(nation_units_near_colonies_clear_orders) /* void (int colony nation, int nation) */
+NATIVE_FAR void nation_units_near_colonies_clear_orders_native(int16_t colony_nation, uint16_t nation_argument)
 {
-    int16_t colony_nation = S16(arg_far(0));
-    uint8_t nation = (uint8_t)arg_far(1);
+    uint8_t nation = nation_argument;
     uint16_t saved = frame_open(0x0e);
     for (int16_t unit = 0; unit < S16(data_word(UNIT_COUNT)); unit++) {
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) != nation)
@@ -223,7 +217,6 @@ LIFTED_FAR(nation_units_near_colonies_clear_orders) /* void (int colony nation, 
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
     }
     SP = saved;
-    return_nothing();
 }
 
 /* What nations_update_relations will do: 0 nothing, else the GAME.TXT section it shows (with the
@@ -267,13 +260,13 @@ static void update_relations(int16_t nation, int16_t other)
         return;
     c_message_set_table_string(0, c_nation_adjective(nation));
     c_message_set_table_string(1, c_nation_adjective(other));
-    if (!CALLF(nation_wants_war_with, U16(nation), U16(other)) && !CALLF(nation_wants_war_with, U16(other), U16(nation))) {
+    if (!c_nation_wants_war_with(nation, other) && !c_nation_wants_war_with(other, nation)) {
         if (c_nation_relation(nation, other) & RELATION_PEACE)
             return;
         c_message_show_with_advisor(SIGN_TREATY_SECTION, 2);
         c_nations_add_relation_flags(nation, other, RELATION_PEACE);
-        CALLF(nation_units_near_colonies_clear_orders, U16(nation), U16(other));
-        CALLF(nation_units_near_colonies_clear_orders, U16(other), U16(nation));
+        c_nation_units_near_colonies_clear_orders(nation, other);
+        c_nation_units_near_colonies_clear_orders(other, nation);
         set_at_peace(nation, other, 1);
         set_at_peace(other, nation, 1);
         return;
@@ -290,22 +283,21 @@ static void update_relations(int16_t nation, int16_t other)
     c_nations_remove_relation_flags(nation, other, RELATION_PEACE);
 }
 
-LIFTED_FAR_CHECKED_WHEN(nations_update_relations, nations_relations_change(S16(arg_far(0)), S16(arg_far(1)), RANKING_AS_IS) == 0) /* void (int nation, int other) */
+int nations_update_relations_checked(void) { return nations_relations_change(S16(arg_far(0)), S16(arg_far(1)), RANKING_AS_IS) == 0; }
+
+NATIVE_FAR_CHECKED_WHEN(nations_update_relations_checked) void nations_update_relations_native(int16_t nation, int16_t other)
 {
-    int16_t nation = S16(arg_far(0)), other = S16(arg_far(1));
     uint16_t saved = frame_open(2);
     update_relations(nation, other);
     SP = saved;
-    return_nothing();
 }
 
 /* ---- units meeting ---- */
 
 /* A ship's chance to get away: its moves + 3 (doubled for a privateer, + 3 for a galleon), 4
  * less per hold in use; at least 1. */
-LIFTED_FAR(unit_ship_evasion) /* int (int unit) */
+NATIVE_FAR int16_t unit_ship_evasion_native(int16_t unit)
 {
-    int16_t unit = S16(arg_far(0));
     uint16_t saved = frame_open(2);
     int16_t evasion = S16((c_unit_movement_points(unit) & 0xff) + 3);
     SP = saved;
@@ -314,7 +306,7 @@ LIFTED_FAR(unit_ship_evasion) /* int (int unit) */
     if (unit_type_of(unit) == GALLEON)
         evasion = S16(evasion + 3);
     evasion = S16(evasion - unit_byte(unit, UNIT_CARGO_COUNT) * 4);
-    AX = U16(evasion < 1 ? 1 : evasion);
+    return U16(evasion < 1 ? 1 : evasion);
 }
 
 /* The nation of a tile's units, or else of its settlement (-1: none). */
@@ -379,8 +371,8 @@ static void check_contacts(int16_t unit, int16_t x, int16_t y)
                     if (unit_type_of(s) == MAN_O_WAR)
                         slowed = 8;
                     if (slowed) {
-                        int16_t evasion = S16(CALLF(unit_ship_evasion, U16(unit)));
-                        int16_t chase = S16(CALLF(unit_ship_evasion, U16(s)) + 2);
+                        int16_t evasion = S16(c_unit_ship_evasion(unit));
+                        int16_t chase = S16(c_unit_ship_evasion(s) + 2);
                         int16_t roll = S16(c_random_between(1, chase + evasion));
                         if (roll < evasion)
                             slowed = 0;
@@ -407,14 +399,14 @@ static void check_contacts(int16_t unit, int16_t x, int16_t y)
             int has_settlement = settlement >= 0;
             if (is_ship && has_settlement && unit_byte(unit, UNIT_MOVES_USED) < moves &&
                 (!(c_nation_relation(mine, theirs) & RELATION_PEACE) || unit_type_of(unit) == PRIVATEER)) {
-                int16_t colony = S16(CALLF(colony_at, U16(nx), U16(ny)));
+                int16_t colony = S16(c_colony_at(nx, ny));
                 if (colony >= 0) {
-                    CALLF(colony_select, U16(colony));
+                    c_colony_select(colony);
                     int16_t defence = -1;
-                    if (CALLF(current_colony_has_building, FORTRESS)) {
+                    if (c_current_colony_has_building(FORTRESS)) {
                         set_unit_byte(unit, UNIT_MOVES_USED, (uint8_t)(unit_byte(unit, UNIT_MOVES_USED) + 0x32));
                         defence = S16(data_word(BUILDINGS + FORTRESS * BUILDING_SIZE + BUILDING_NAME));
-                    } else if (CALLF(current_colony_has_building, FORT)) {
+                    } else if (c_current_colony_has_building(FORT)) {
                         set_unit_byte(unit, UNIT_MOVES_USED, (uint8_t)(unit_byte(unit, UNIT_MOVES_USED) + 2));
                         defence = S16(data_word(BUILDINGS + FORT * BUILDING_SIZE + BUILDING_NAME));
                     }
@@ -467,13 +459,13 @@ static void check_contacts(int16_t unit, int16_t x, int16_t y)
     }
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_check_contacts, !contacts_may_show(S16(arg_far(0)), S16(arg_far(1)), S16(arg_far(2)))) /* void (int unit, int x, int y) */
+int unit_check_contacts_checked(void) { return !contacts_may_show(S16(arg_far(0)), S16(arg_far(1)), S16(arg_far(2))); }
+
+NATIVE_FAR_CHECKED_WHEN(unit_check_contacts_checked) void unit_check_contacts_native(int16_t unit, int16_t x, int16_t y)
 {
-    int16_t unit = S16(arg_far(0)), x = S16(arg_far(1)), y = S16(arg_far(2));
     uint16_t saved = frame_open(0x4c);
     check_contacts(unit, x, y);
     SP = saved;
-    return_nothing();
 }
 
 /* ---- foreign colonies ---- */
@@ -508,7 +500,7 @@ static int16_t scout_colony(int16_t unit)
         }
         return chose;
     }
-    int16_t chance = S16((CALLF(selected_colony_building_level, STOCKADE) + 6) * 2);
+    int16_t chance = S16((c_selected_colony_building_level(STOCKADE) + 6) * 2);
     if (unit_byte(unit, UNIT_SPECIALTY) == SEASONED_SCOUT)
         chance = S16(chance >> 1);
     if (is_human_european(S16(data_word(PLAYING_NATION))))
@@ -528,23 +520,24 @@ static int16_t scout_colony(int16_t unit)
         set_data_word((uint16_t)(colony + COLONY_GOODS + HORSES * 2),
                       (uint16_t)(data_word((uint16_t)(colony + COLONY_GOODS + HORSES * 2)) + 100));
         c_unit_delete(unit);
-        CALLF(map_view_redraw, 1);
+        c_map_view_redraw(1);
     } else {
         set_data_word(COLONY_SCREEN_VIEW_ONLY, 1);
         set_data_byte(COLONY_SCREEN_INFO_MODE, 1);
-        CALLF(colony_screen_run, data_word(SELECTED_COLONY));
+        c_colony_screen_run(data_word(SELECTED_COLONY));
         set_data_word(COLONY_SCREEN_VIEW_ONLY, 0);
     }
     return chose;
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_scout_colony, !is_human_european(S16(unit_nation_of(S16(arg_far(0)))))) /* int (int unit) */
+int unit_scout_colony_checked(void) { return !is_human_european(S16(unit_nation_of(S16(arg_far(0))))); }
+
+NATIVE_FAR_CHECKED_WHEN(unit_scout_colony_checked) int16_t unit_scout_colony_native(int16_t unit)
 {
-    int16_t unit = S16(arg_far(0));
     uint16_t saved = frame_open(0x14);
     int16_t chose = scout_colony(unit);
     SP = saved;
-    AX = U16(chose);
+    return U16(chose);
 }
 
 /* A human player's wagon train or ship trades at a foreign colony: at peace, with Jan de Witt
@@ -554,35 +547,32 @@ LIFTED_FAR_CHECKED_WHEN(unit_scout_colony, !is_human_european(S16(unit_nation_of
  * intervening nation) worth no more than the hold, or for gold (TRADEWITH: 1 the goods, 2 the
  * gold): its worth at the colony nation's prices less tax, halved with... (relation flag 2), less a
  * random part. Always 1 (a computer player's units trade nothing). */
-LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nation_of(S16(arg_far(0)))))) /* int (int unit) */
+int unit_trade_with_colony_checked(void) { return !is_human_european(S16(unit_nation_of(S16(arg_far(0))))); }
+
+NATIVE_FAR_CHECKED_WHEN(unit_trade_with_colony_checked) uint16_t unit_trade_with_colony_native(int16_t unit)
 {
-    int16_t unit = S16(arg_far(0));
     int16_t nation = S16(unit_nation_of(unit));
     int16_t colony_nation = data_byte((uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NATION));
-    AX = 1;
     if (!is_human_european(nation))
-        return;
+        return 1;
     uint16_t saved = SP;
     uint16_t bp = (uint16_t)(SP - 2), text = (uint16_t)(bp - 0x56);
     SP = (uint16_t)(bp - 0x76);
     if (!(c_nation_relation(nation, colony_nation) & RELATION_PEACE)) {
         c_message_show_game_text(TRADE_AT_WAR_SECTION);
         SP = saved;
-        AX = 1;
-        return;
+        return 1;
     }
     if (!c_nation_has_founding_father(nation, JAN_DE_WITT)) {
-        CALLF(message_set_great_text, 0, LEADER2_SUFFIX, U16(colony_nation));
+        c_message_set_great_text(0, LEADER2_SUFFIX, colony_nation);
         c_message_show_with_european(TRADE_MERCANTILISM_SECTION, colony_nation);
         SP = saved;
-        AX = 1;
-        return;
+        return 1;
     }
     if (unit_byte(unit, UNIT_CARGO_COUNT) == 0) {
         c_message_show_with_european(TRADE_NO_CARGO_SECTION, colony_nation);
         SP = saved;
-        AX = 1;
-        return;
+        return 1;
     }
     int16_t hold = 0;
     if (unit_byte(unit, UNIT_CARGO_COUNT) > 1) {
@@ -590,8 +580,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         FarPointer menu = far_pointer(DX, AX);
         if (far_pointer_is_null(menu)) {
             SP = saved;
-            AX = 1;
-            return;
+            return 1;
         }
         for (int16_t h = 0; unit_byte(unit, UNIT_CARGO_COUNT) > h; h++) {
             int16_t cargo = S16(c_unit_cargo_type(unit, h));
@@ -607,8 +596,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         c_memory_free(menu);
         if (choice == 0 || choice == 0x63) {
             SP = saved;
-            AX = 1;
-            return;
+            return 1;
         }
         hold = S16(choice - 1);
     }
@@ -659,8 +647,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         set_message_int16(0, amount);
         c_message_show_with_european(TRADE_NO_WANT_SECTION, colony_nation);
         SP = saved;
-        AX = 1;
-        return;
+        return 1;
     }
     c_message_set_table_string(1, cargo_name(cargo));
     set_message_int16(1, amount);
@@ -681,7 +668,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         set_data_word(goods, (uint16_t)(data_word(goods) + amount));
     }
     SP = saved;
-    AX = 1;
+    return 1;
 }
 
 /* A unit entering a foreign colony: a scout scouts it, a wagon train or ship trades; during the
@@ -690,11 +677,11 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
 static int16_t enter_foreign_colony(int16_t unit, int16_t colony)
 {
     int16_t done = 0, count = S16(data_word(UNIT_COUNT));
-    CALLF(colony_select, U16(colony));
+    c_colony_select(colony);
     if (unit_type_of(unit) == SCOUT)
-        done = S16(CALLF(unit_scout_colony, U16(unit)));
+        done = S16(c_unit_scout_colony(unit));
     else if (unit_type_byte(unit_type_of(unit), UNIT_TYPE_CARGO) != 0)
-        done = S16(CALLF(unit_trade_with_colony, U16(unit)));
+        done = S16(c_unit_trade_with_colony(unit));
     if (count != S16(data_word(UNIT_COUNT)))
         return done;
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) && !done) {
@@ -710,12 +697,13 @@ static int16_t enter_foreign_colony(int16_t unit, int16_t colony)
     return done;
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_enter_foreign_colony, !is_human_european(S16(unit_nation_of(S16(arg_far(0)))))) /* int (int unit, int colony) */
+int unit_enter_foreign_colony_checked(void) { return !is_human_european(S16(unit_nation_of(S16(arg_far(0))))); }
+
+NATIVE_FAR_CHECKED_WHEN(unit_enter_foreign_colony_checked) int16_t unit_enter_foreign_colony_native(int16_t unit, int16_t colony)
 {
-    int16_t unit = S16(arg_far(0)), colony = S16(arg_far(1));
     uint16_t saved = frame_open(4);
     int16_t done = enter_foreign_colony(unit, colony);
     SP = saved;
-    AX = U16(done);
+    return U16(done);
 }
 

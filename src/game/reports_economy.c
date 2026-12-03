@@ -23,12 +23,12 @@ static uint16_t text_width_less_1(uint16_t text)
 }
 
 /* The title, the 16 goods' icons over the columns, the grid's lines. */
-LIFTED_FAR(report_economic_colony_goods_title) /* void (int nation) */
+NATIVE_FAR void report_economic_colony_goods_title_native(uint16_t nation)
 {
     enum { X = 0x02, Y = 0x04, I = 0x06 };
     frame_enter(6);
-    CF(european_nation_select, frame_arg(0));
-    CF(report_load_background, 5);
+    c_european_nation_select(nation);
+    c_report_load_background(5);
     draw_table_string_centred(data_word(LABEL_ECONOMIC_ADVISER_REPORT), 0, 0x140, 5, 0x90);
     draw_table_string_centred(data_word(LABEL_CARGO_IN_PORT), 0, 0x140, (uint16_t)(tiny_font_height() + 6), 0x91);
     set_local_word(X, 0x5a);
@@ -46,7 +46,7 @@ LIFTED_FAR(report_economic_colony_goods_title) /* void (int nation) */
 
 /* The goods stored in each of the nation's colonies (amounts of 1000 and more in K, in yellow;
  * 100 and more in white, the others in grey, none in black). */
-LIFTED_FAR_UNCHECKED(report_economic_colony_goods) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void report_economic_colony_goods_native(uint16_t nation)
 {
     enum {
         TEXT = 0x50, PAGED = 0x52, AMOUNT = 0x54, X = 0x56, Y = 0x58, TEXT_X = 0x5a, C = 0x5c,
@@ -54,14 +54,13 @@ LIFTED_FAR_UNCHECKED(report_economic_colony_goods) /* void (int nation) */
     };
     frame_enter(0x66);
     PUSH(SI);
-    uint16_t nation = frame_arg(0);
-    CF(report_economic_colony_goods_title, nation);
+    c_report_economic_colony_goods_title(nation);
     set_local_word(X, 2);
     set_local_word(Y, 0x2a);
     set_local_word(PAGED, 0);
     set_local_word(ROWS, 0);
     for (set_local_word(C, 0); local_int(C) < (int16_t)data_word(COLONY_COUNT); local_word_add(C, 1)) {
-        CF(colony_select, local_word(C));
+        c_colony_select(local_word(C));
         uint16_t record = data_word(SELECTED_COLONY_RECORD);
         if (data_byte((uint16_t)(record + COLONY_NATION)) != (uint8_t)nation)
             continue;
@@ -98,7 +97,7 @@ LIFTED_FAR_UNCHECKED(report_economic_colony_goods) /* void (int nation) */
         if (local_int(ROWS) < 0x11)
             continue;
         report_finish();
-        CF(report_economic_colony_goods_title, nation);
+        c_report_economic_colony_goods_title(nation);
         set_local_word(X, 2);
         set_local_word(Y, 0x2a);
         set_local_word(ROWS, 0);
@@ -144,7 +143,7 @@ static uint16_t load_signed_long(uint16_t local, uint16_t field, uint16_t nation
 
 /* The nation's trade by goods: the tons sold less bought and the gold they brought (red when
  * negative), the bid and ask prices; then the goods in the colonies. */
-LIFTED_FAR_UNCHECKED(report_economic_advisor) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void report_economic_advisor_native(uint16_t nation)
 {
     enum {
         VALUE = 0x04, TEXT = 0x54, X = 0x58, Y = 0x5a, SUFFIX = 0x82, CARGO = 0x84, COLUMN = 0x86,
@@ -152,9 +151,8 @@ LIFTED_FAR_UNCHECKED(report_economic_advisor) /* void (int nation) */
     };
     frame_enter(0x8c);
     PUSH(SI);
-    uint16_t nation = frame_arg(0);
-    CF(european_nation_select, nation);
-    CF(report_load_background, 5);
+    c_european_nation_select(nation);
+    c_report_load_background(5);
     draw_table_string_centred(data_word(LABEL_ECONOMIC_ADVISER_REPORT), 0, 0x140, 5, 0x90);
     draw_table_string_centred(data_word(LABEL_EUROPEAN_TRADE), 0, 0x140, (uint16_t)(tiny_font_height() + 6), 0x91);
     vertical_line(0x43, 0x19, 0xa1, 0x77);
@@ -216,7 +214,7 @@ LIFTED_FAR_UNCHECKED(report_economic_advisor) /* void (int nation) */
         local_word_add(Y, 8);
     }
     report_finish();
-    CF(report_economic_colony_goods, nation);
+    c_report_economic_colony_goods(nation);
     SI = POP();
     frame_leave();
 }

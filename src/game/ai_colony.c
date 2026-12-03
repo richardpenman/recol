@@ -7,15 +7,14 @@ static uint16_t production(uint16_t cargo) { return data_word((uint16_t)(PRODUCT
 
 /* What the custom house of a computer player's colony sells: neither food, lumber, horses, tools
  * nor muskets, and ore only if the colony has no armory and makes no tools or muskets. */
-LIFTED_FAR(selected_colony_ai_exports) /* int (int cargo) */
+NATIVE_FAR uint16_t selected_colony_ai_exports_native(int16_t cargo)
 {
-    int16_t cargo = (int16_t)arg_far(0);
     int exports = 0;
     if (cargo != FOOD && cargo != LUMBER && cargo != HORSES && cargo != TOOLS && cargo != MUSKETS) {
-        if (cargo != ORE || (!CALLF(current_colony_has_building, ARMORY) && !production(TOOLS) && !production(MUSKETS)))
+        if (cargo != ORE || (!c_current_colony_has_building(ARMORY) && !production(TOOLS) && !production(MUSKETS)))
             exports = 1;
     }
-    AX = (uint16_t)exports;
+    return (uint16_t)exports;
 }
 
 /* Has the selected colony build the building, or (if it cannot yet) its lower levels: 1 when it
@@ -23,9 +22,9 @@ LIFTED_FAR(selected_colony_ai_exports) /* int (int cargo) */
 static uint16_t try_to_build(int16_t building)
 {
     uint16_t result = 1;
-    if (building >= 0 && !CALLF(current_colony_has_building, U16(building))) {
+    if (building >= 0 && !c_current_colony_has_building(building)) {
         result = 0;
-        if (CALLF(selected_colony_can_build, U16(building)))
+        if (c_selected_colony_can_build(building))
             set_data_byte((uint16_t)(selected_colony() + COLONY_PRODUCING), (uint8_t)building);
         else if (try_to_build((int8_t)data_byte((uint16_t)(BUILDINGS + building * BUILDING_SIZE +
                                                           BUILDING_PREVIOUS_LEVEL))))
@@ -37,18 +36,18 @@ static uint16_t try_to_build(int16_t building)
     return result;
 }
 
-LIFTED_FAR(selected_colony_try_to_build) /* int (int building in AX) */
+NATIVE_FAR_REGISTERS(AX) uint16_t selected_colony_try_to_build_native(int16_t building)
 {
-    AX = try_to_build((int16_t)AX);
+    return try_to_build(building);
 }
 
 /* Whether the colony's factory of a chain (AI_FACTORY_CHAINS) is below what its raw material
  * calls for: level 2 from 3 a turn, 3 from 8 a turn or 100 stored. */
-LIFTED_FAR(ai_colony_needs_better_factory) /* int (int chain) */
+NATIVE_FAR uint16_t ai_colony_needs_better_factory_native(uint16_t chain_index)
 {
-    uint16_t chain = (uint16_t)(AI_FACTORY_CHAINS + arg_far(0) * 4);
+    uint16_t chain = (uint16_t)(AI_FACTORY_CHAINS + chain_index * 4);
     uint16_t input = data_byte((uint16_t)(chain + 2));
-    int16_t level = (int16_t)CALLF(selected_colony_building_level, data_byte(chain));
+    int16_t level = (int16_t)c_selected_colony_building_level(data_byte(chain));
     int16_t needed = 0;
     if (production(input) >= 3)
         needed = 2;
@@ -56,50 +55,54 @@ LIFTED_FAR(ai_colony_needs_better_factory) /* int (int chain) */
         needed = 3;
     if ((int16_t)colony_goods(input) >= 100)
         needed = 3;
-    AX = level < needed;
+    return level < needed;
 }
 
 /* The production number of the unit type (PRODUCTION_FIRST_UNIT on), the CHANGE button no
  * longer blinking. */
-LIFTED_FAR(selected_colony_unit_production_code) /* char (int unit type) */
+NATIVE_FAR uint8_t selected_colony_unit_production_code_native(uint16_t type)
 {
     set_data_byte((uint16_t)(selected_colony() + COLONY_FLAGS),
                   data_byte((uint16_t)(selected_colony() + COLONY_FLAGS)) & (uint8_t)~COLONY_FLAG_CHOOSE_PRODUCTION);
-    return_byte((uint8_t)(arg_far(0) + 0x1f));
+    return (uint8_t)(type + 0x1f);
 }
 
 /* The colony wants the cargo brought (COLONY_AI_WANTED_CARGO) if `wanted`, unless it makes it or
  * its warehouse is full; otherwise it no longer wants it. */
-LIFTED_FAR(selected_colony_set_wanted_cargo) /* void (int cargo, int wanted) */
+/* (`wanted` cleared in the call's frame, as the original does. AX: the capacity's high byte and
+ * the cargo, as the original leaves it.) */
+NATIVE_FAR uint16_t selected_colony_set_wanted_cargo_native(uint16_t cargo, uint16_t wanted_argument)
 {
-    uint16_t cargo = arg_far(0);
-    uint16_t capacity = CALLF0(selected_colony_storage_capacity);
-    if ((int16_t)colony_goods(cargo) >= (int16_t)capacity)
+    uint16_t capacity = c_selected_colony_storage_capacity();
+    if ((int16_t)colony_goods(cargo) >= (int16_t)capacity) {
+        wanted_argument = 0;
         set_arg_far(1, 0);
-    if (production(cargo) != 0)
+    }
+    if (production(cargo) != 0) {
+        wanted_argument = 0;
         set_arg_far(1, 0);
+    }
     uint16_t wanted = (uint16_t)(selected_colony() + COLONY_AI_WANTED_CARGO);
-    if (arg_far(1))
+    if (wanted_argument)
         set_data_byte(wanted, (uint8_t)cargo);
     else if (data_byte(wanted) == (uint8_t)cargo)
         set_data_byte(wanted, 0xff);
-    AX = (uint16_t)((capacity & 0xff00) | (cargo & 0xff));
+    return (uint16_t)((capacity & 0xff00) | (cargo & 0xff));
 }
 
 /* Sometimes (more often with more colonies in the region) has a pioneer of the selected
  * colony's build a step of road toward one of the nation's colonies nearby in the region: along
  * the path, at the first tile without a road or settlement, if the colony can spare the cost. 1
  * when a road was built. The search goes on from where the last path stopped. */
-LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
+NATIVE_FAR uint16_t ai_colony_build_road_to_neighbour_native(void)
 {
     uint16_t record = selected_colony();
     int16_t x = data_byte((uint16_t)(record + COLONY_X)), y = data_byte((uint16_t)(record + COLONY_Y));
     int16_t region = (int16_t)c_map_land_region(x, y);
     int16_t nation = data_byte((uint16_t)(selected_colony() + COLONY_NATION));
     uint8_t count = data_byte((uint16_t)(REGION_COLONY_COUNTS + nation * 16 + region));
-    AX = 0;
     if (count < 2)
-        return;
+        return 0;
     int16_t chance = (int16_t)(count - 2);
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
         uint16_t other = (uint16_t)(COLONIES + colony * COLONY_SIZE);
@@ -122,10 +125,7 @@ LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
         set_data_word(PATH_UNIT_TYPE, 1);
         int roads = 1;
         for (;;) {
-            AX = (uint16_t)x;
-            DX = (uint16_t)y;
-            BX = 0x63;
-            int16_t d = (int16_t)CALLF0(path_local_search);
+            int16_t d = (int16_t)c_path_local_search(x, y, 0x63);
             if (d < 0 || d == 8)
                 break;
             y = (int16_t)(y + direction_dy(d));
@@ -149,18 +149,14 @@ LIFTED_FAR(ai_colony_build_road_to_neighbour) /* int (void) */
             continue;
         uint16_t type = c_map_terrain_type(x, y);
         uint8_t cost = (uint8_t)(data_byte((uint16_t)(TERRAIN_TYPES + type * 16 + 4)) + 2);
-        if ((int8_t)cost > (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_UNKNOWN_8C))) {
-            AX = 0;
-            return;
-        }
+        if ((int8_t)cost > (int8_t)data_byte((uint16_t)(selected_colony() + COLONY_UNKNOWN_8C)))
+            return 0;
         /* (the pioneer type's icon is passed where a unit type is expected) */
-        int16_t pioneer = (int16_t)CALLF(colony_gun_unit_create, unit_type_byte(PIONEER, UNIT_TYPE_ICON), U16(x), U16(y),
-                                        U16(nation), 0);
+        int16_t pioneer = (int16_t)c_colony_gun_unit_create(unit_type_byte(PIONEER, UNIT_TYPE_ICON), x, y, nation, 0);
         set_unit_byte(pioneer, UNIT_WORK_TURNS, 0x63);
-        CALLF(unit_work_road, U16(pioneer));
-        CALLF0(colony_gun_unit_delete);
-        AX = 1;
-        return;
+        c_unit_work_road(pioneer);
+        c_colony_gun_unit_delete();
+        return 1;
     }
-    AX = 0;
+    return 0;
 }

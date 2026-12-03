@@ -23,10 +23,7 @@ static int is_colonist_role(int16_t unit)
 /* The unit at (x, y) at full size (unit_draw: AX the unit, DX flags, BX x). */
 static void draw_unit(int16_t unit, int16_t x, int16_t y)
 {
-    AX = (uint16_t)unit;
-    DX = 0;
-    BX = (uint16_t)x;
-    call_far_function_popping(unit_draw, 3, 100, 0, (uint16_t)y);
+    c_unit_draw(unit, 0, x, 100, 0, y);
 }
 
 /* " (and Veteran Soldier)" ... */
@@ -44,7 +41,7 @@ NATIVE_FAR_UNCHECKED void pedia_show_unit_native(uint16_t type)
     pedia_frame_enter(0x62);
     PUSH(SI);
     uint16_t text = (uint16_t)(BP - 0x52);
-    int16_t unit = (int16_t)call_far_function(display_unit_create, 4, 0, 0xfffa, 0xfffa, data_word(PLAYER_NATION));
+    int16_t unit = (int16_t)c_display_unit_create(0, 0xfffa, 0xfffa, data_word(PLAYER_NATION));
     if (unit < 0) {
         frame_leave();
         return;
@@ -81,7 +78,7 @@ NATIVE_FAR_UNCHECKED void pedia_show_unit_native(uint16_t type)
             }
         }
     } else if (is_colonist_role(unit)) {
-        job = (int16_t)call_far_function(unit_job, 1, (uint16_t)unit);
+        job = (int16_t)c_unit_job(unit);
         set_unit_byte(unit, UNIT_SPECIALTY, FREE_COLONIST);
         draw_unit(unit, x, y);
         x = (int16_t)(x + 0x12);

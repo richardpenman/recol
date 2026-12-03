@@ -73,7 +73,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
     int16_t no_recruits = 0;
     int16_t unit, first, price18 = 0, picked = 0;
     return_nothing();
-    CALLF(european_nation_select, U16(nation));
+    c_european_nation_select(nation);
 
     /* the king's subsidy */
     int16_t subsidy = (int16_t)((int16_t)(data_word(YEAR) - 1500) / 50 + nation_statistic(NATION_COLONY_COUNTS, nation));
@@ -90,9 +90,9 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
     selected_nation_add_gold(amount);
 
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT) && !college; colony++) {
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         if (data_byte((uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NATION)) == (uint8_t)nation &&
-            CALLF(current_colony_has_building, COLLEGE))
+            c_current_colony_has_building(COLLEGE))
             college = 1;
     }
     /* after the declaration, men-of-war in Europe go to the king */
@@ -215,10 +215,10 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             set_data_long((uint16_t)(record + EUROPEAN_NATION_GOLD),
                              data_long((uint16_t)(record + EUROPEAN_NATION_GOLD)) - price36);
             picked = random_up_to(2);
-            unit = (int16_t)CALLF(europe_create_unit, selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked)));
+            unit = (int16_t)c_europe_create_unit(selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked)));
             if (unit >= 0) {
                 first = unit;
-                uint8_t next = (uint8_t)CALLF(europe_random_immigrant, 0);
+                uint8_t next = (uint8_t)c_europe_random_immigrant(0);
                 set_nrec_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked), next);
             }
         }
@@ -228,7 +228,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
     for (int16_t pass = 0; pass < 2; pass++) {
         first = stack_at(europe, europe);
         for (unit = first; unit >= 0; unit = next_unit_on_tile(unit)) {
-            if (independence_declared() || (int16_t)CALLF(unit_job, U16(unit)) < 0)
+            if (independence_declared() || (int16_t)c_unit_job(unit) < 0)
                 continue;
             if (expert(unit) != (pass != 0))
                 continue;
@@ -251,7 +251,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
                         if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE))
                             set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) - 1));
                         else
-                            CALLF(european_market_record_purchase, MUSKETS, 50);
+                            c_european_market_record_purchase(MUSKETS, 50);
                         selected_nation_add_gold(-price18);
                         set_unit_byte(unit, UNIT_TYPE, SOLDIER);
                         swap_expert_to_docks(unit);
@@ -270,7 +270,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
                         if (nrec_word(NATION_HORSES_IN_EUROPE) >= 50)
                             set_nrec_word(NATION_HORSES_IN_EUROPE, (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) - 50));
                         else
-                            CALLF(european_market_record_purchase, HORSES, 50);
+                            c_european_market_record_purchase(HORSES, 50);
                         continue;
                     }
                 }
@@ -288,7 +288,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             if (selected_nation_gold() < price18)
                 goto missionary;
             selected_nation_add_gold(-price18);
-            CALLF(european_market_record_purchase, TOOLS, 100);
+            c_european_market_record_purchase(TOOLS, 100);
             set_unit_byte(unit, UNIT_TYPE, PIONEER);
             settle |= expansion;
             expansion = 0;
@@ -366,18 +366,18 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             if (selected_nation_gold() < price36)
                 break;
             picked = random_up_to(2);
-            unit = (int16_t)CALLF(europe_create_unit, selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked)));
+            unit = (int16_t)c_europe_create_unit(selected_nation_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked)));
             if (unit < 0)
                 goto ships;
             if (unit_type_of(unit) == SOLDIER || unit_type_of(unit) == DRAGOON) {
                 if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE) == 0) {
                     price36 = (int16_t)(price36 + (int16_t)(buy_price(MUSKETS) * -50));
-                    CALLF(european_market_record_sale, MUSKETS, 50);
+                    c_european_market_record_sale(MUSKETS, 50);
                 } else
                     set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) + 1));
             } else if (unit_type_of(unit) == PIONEER) {
                 price36 = (int16_t)(price36 + (int16_t)((int16_t)c_european_market_sell_price(TOOLS) * -100));
-                CALLF(european_market_record_sale, TOOLS, 100);
+                c_european_market_record_sale(TOOLS, 100);
             } else if (unit_type_of(unit) == SCOUT)
                 set_unit_byte(unit, UNIT_TYPE, DRAGOON);
             if (unit_type_of(unit) != DRAGOON) {
@@ -386,7 +386,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             }
             selected_nation_add_gold(-price36);
             if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE) == 0)
-                CALLF(european_market_record_purchase, MUSKETS, 50);
+                c_european_market_record_purchase(MUSKETS, 50);
             else
                 set_nrec_byte(NATION_MUSKETS_IN_EUROPE, (uint8_t)(selected_nation_byte(NATION_MUSKETS_IN_EUROPE) - 1));
             if (college && unit_byte(unit, UNIT_SPECIALTY) != VETERAN_SOLDIER && veteran_roll(nation))
@@ -402,8 +402,8 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
             if (nrec_word(NATION_HORSES_IN_EUROPE) >= 50)
                 set_nrec_word(NATION_HORSES_IN_EUROPE, (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) - 50));
             else
-                CALLF(european_market_record_purchase, HORSES, 50);
-            uint8_t next = (uint8_t)CALLF(europe_random_immigrant, 0);
+                c_european_market_record_purchase(HORSES, 50);
+            uint8_t next = (uint8_t)c_europe_random_immigrant(0);
             set_nrec_byte((uint16_t)(NATION_DOCK_SPECIALTIES + picked), next);
             sail_first = 1;
             recruited = 1;
@@ -437,7 +437,7 @@ ships:;
                     c_unit_unload_hold(unit, 0);
                     set_nrec_word(NATION_HORSES_IN_EUROPE, (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) + data_word(HOLD_AMOUNT)));
                 } else {
-                    int32_t income = (int16_t)CALLF(european_market_sell, U16(unit), 0, 100);
+                    int32_t income = (int16_t)c_european_market_sell(unit, 0, 100);
                     c_nation_add_gold(data_word(SELECTED_EUROPEAN_NATION), income);
                 }
             }
@@ -462,7 +462,7 @@ ships:;
                 price18 = (int16_t)(buy_price((uint16_t)cargo) * (int16_t)data_word(HOLD_AMOUNT));
                 if (selected_nation_gold() < price18)
                     continue;
-                CALLF(european_market_buy, U16(unit), U16(cargo), 100);
+                c_european_market_buy(unit, cargo, 100);
                 adjust_need(cargo, -1);
             }
             c_unit_sail_from_europe(unit);

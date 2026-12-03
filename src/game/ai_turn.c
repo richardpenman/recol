@@ -37,17 +37,17 @@ LIFTED_FAR_CHECKED_WHEN(ai_unit_turn, !turn_shown(S16(unit_nation_of(S16(arg_far
         return;
     switch (unit_byte(unit, UNIT_ORDERS)) {
     case ORDERS_BUILD_COLONY:
-        CALLF(unit_found_colony, U16(unit));
+        c_unit_found_colony(unit);
         break;
     case ORDERS_PLOW:
-        CALLF(unit_work_plow, U16(unit));
+        c_unit_work_plow(unit);
         break;
     case ORDERS_ROAD:
-        CALLF(unit_work_road, U16(unit));
+        c_unit_work_road(unit);
         break;
     case ORDERS_AI_GO_TO:
     case ORDERS_AI_GO_TO + 1:
-        CALLF(unit_follow_goto, U16(unit));
+        c_unit_follow_goto(unit);
         break;
     default:
         c_unit_use_up_moves(unit);
@@ -125,7 +125,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     set_data_word(AI_UNKNOWN_1740, 0);
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     set_data_word(PLAYING_NATION, (uint16_t)nation);
-    CALLF(european_nation_select, U16(nation));
+    c_european_nation_select(nation);
     c_turn_indicator_fill(data_byte((uint16_t)(NATION_COLORS + nation)));
     uint16_t indicator = (uint16_t)(data_byte((uint16_t)(NATION_COLORS + nation)) - 8);
     c_crt_memset(AI_CARGO_NEEDS, 0, CARGO_COUNT);
@@ -162,7 +162,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
         if (unit_nation_of(unit) != (uint8_t)nation)
             continue;
         if (unit_type_of(unit) == WAGON_TRAIN && (int8_t)unit_byte(unit, UNIT_HOME_VILLAGE) >= 0) {
-            CALLF(colony_select, U16((int8_t)unit_byte(unit, UNIT_HOME_VILLAGE)));
+            c_colony_select((int8_t)unit_byte(unit, UNIT_HOME_VILLAGE));
             uint16_t record = data_word(SELECTED_COLONY_RECORD);
             if (data_byte((uint16_t)(record + COLONY_NATION)) == (uint8_t)nation)
                 set_data_byte((uint16_t)(record + COLONY_FLAGS),

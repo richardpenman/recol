@@ -23,7 +23,7 @@ NATIVE_NEAR_POPPING(AX, DX, BX) void map_reveal_tile_native(int16_t x, int16_t y
     int16_t stack = (int16_t)c_unit_stack_at(x, y);
     if (!far || (data_byte((uint16_t)(UNITS + stack * UNIT_SIZE + UNIT_NATION)) & 0xf) < 4)
         c_unit_stack_set_seen_by(stack, nation);
-    int16_t colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
+    int16_t colony = (int16_t)c_colony_at(x, y);
     if (colony >= 0)
         CALLF(colony_update_seen_by_nation, U16(colony), nation);
     SP = BP;
@@ -42,7 +42,7 @@ NATIVE_FAR void colony_reveal_area_native(uint16_t colony_argument, uint16_t nat
             if (!c_map_is_inner_tile(x, y))
                 continue;
             mark_visible(x, y, nation);
-            int16_t colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
+            int16_t colony = (int16_t)c_colony_at(x, y);
             set_arg_far(0, U16(colony));
             if (colony >= 0) {
                 uint16_t seen = (uint16_t)(COLONIES + colony * COLONY_SIZE + nation);

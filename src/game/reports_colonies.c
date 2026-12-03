@@ -8,32 +8,28 @@
 /* The selected colony drawn at x + 2, y (colony_draw), its name to the right. */
 static uint16_t draw_colony_and_name(uint16_t x, uint16_t y)
 {
-    AX = data_word(SELECTED_COLONY);
-    DX = (uint16_t)(x + 2);
-    BX = y;
-    call_far_function_popping(colony_draw, 7, 0, 1, 0x64, SURFACE_ARGS(SCREEN_SURFACE));
+    c_colony_draw(data_word(SELECTED_COLONY), (uint16_t)(x + 2), y, 0, 1, 0x64, surface_record(DS, SCREEN_SURFACE));
     uint16_t text_y = (uint16_t)(y + 7);
     c_tiny_text_draw_colored(far_pointer(DS, (uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME)), (uint16_t)(x + 0x17), text_y, 0x92);
     return text_y;
 }
 
 /* The armed land units in each colony, spread over the line (sorted, strongest first). */
-LIFTED_FAR_UNCHECKED(report_colony_garrisons) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void report_colony_garrisons_native(uint16_t nation)
 {
     enum {
         TOTAL = 0x02, PAGED = 0x54, FIRST = 0x56, SPACING = 0x58, X = 0x5a, Y = 0x5e, C = 0x60,
         UNIT_X = 0x62, UNIT = 0x64, ROWS = 0x68,
     };
     frame_enter(0x68);
-    uint16_t nation = frame_arg(0);
-    CF(european_nation_select, nation);
+    c_european_nation_select(nation);
     set_local_word(X, 2);
     set_local_word(Y, 0x14);
-    CF0(report_colony_garrisons_title);
+    c_report_colony_garrisons_title();
     set_local_word(PAGED, 0);
     set_local_word(ROWS, 0);
     for (set_local_word(C, 0); local_int(C) < (int16_t)data_word(COLONY_COUNT); local_word_add(C, 1)) {
-        CF(colony_select, local_word(C));
+        c_colony_select(local_word(C));
         if (selected_colony_byte(COLONY_NATION) != (uint8_t)nation)
             continue;
         draw_colony_and_name(local_word(X), local_word(Y));
@@ -53,10 +49,7 @@ LIFTED_FAR_UNCHECKED(report_colony_garrisons) /* void (int nation) */
                 continue;
             if (local_int(UNIT_X) > 0x12c)
                 continue;
-            AX = local_word(UNIT);
-            DX = 0;
-            BX = local_word(UNIT_X);
-            call_far_function_popping(unit_draw, 3, 0x64, 0xffff, local_word(Y));
+            c_unit_draw(local_word(UNIT), 0, local_word(UNIT_X), 0x64, 0xffff, local_word(Y));
             local_word_add(UNIT_X, local_word(SPACING));
         }
         local_word_add(Y, 0x11);
@@ -64,7 +57,7 @@ LIFTED_FAR_UNCHECKED(report_colony_garrisons) /* void (int nation) */
         if (local_int(ROWS) < 9)
             continue;
         report_finish();
-        CF0(report_colony_garrisons_title);
+        c_report_colony_garrisons_title();
         set_local_word(X, 2);
         set_local_word(Y, 0x14);
         set_local_word(ROWS, 0);
@@ -72,13 +65,13 @@ LIFTED_FAR_UNCHECKED(report_colony_garrisons) /* void (int nation) */
     }
     if (local_word(ROWS) || !local_word(PAGED))
         report_finish();
-    CF(report_colony_liberty, nation);
+    c_report_colony_liberty(nation);
     frame_leave();
 }
 
 /* Each colony's Sons of Liberty (percent), its printing press or newspaper, the bells it makes
  * and its elder statesmen. */
-LIFTED_FAR_UNCHECKED(report_colony_liberty) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void report_colony_liberty_native(uint16_t nation)
 {
     enum {
         TEXT = 0x50, PAGED = 0x52, I = 0x54, X = 0x56, Y = 0x58, ICON = 0x5a, C = 0x5c, JOB = 0x5e,
@@ -86,35 +79,34 @@ LIFTED_FAR_UNCHECKED(report_colony_liberty) /* void (int nation) */
     };
     frame_enter(0x66);
     PUSH(SI);
-    uint16_t nation = frame_arg(0);
-    CF(european_nation_select, nation);
+    c_european_nation_select(nation);
     set_local_word(X, 2);
     set_local_word(Y, 0x14);
-    CF0(report_colony_liberty_title);
+    c_report_colony_liberty_title();
     set_local_word(PAGED, 0);
     set_local_word(ROWS, 0);
     for (set_local_word(C, 0); local_int(C) < (int16_t)data_word(COLONY_COUNT); local_word_add(C, 1)) {
-        CF(colony_select, local_word(C));
+        c_colony_select(local_word(C));
         if (selected_colony_byte(COLONY_NATION) != (uint8_t)nation)
             continue;
-        CF0(selected_colony_compute_native_claims);
-        CF0(selected_colony_update);
-        CF0(selected_colony_compute_production);
+        c_selected_colony_compute_native_claims();
+        c_selected_colony_update();
+        c_selected_colony_compute_production();
         uint16_t text_y = draw_colony_and_name(local_word(X), local_word(Y));
         set_local_word(TEXT_Y, text_y);
         /* the Sons of Liberty */
         draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, 0x7c, 0x6e, (int16_t)(local_word(Y) + 2));
         set_local_word(COLUMN, icon_width(0x7c) + 0x70);
         text_clear(local_address(TEXT));
-        append_number(local_address(TEXT), CF0(selected_colony_liberty_percent));
+        append_number(local_address(TEXT), c_selected_colony_liberty_percent());
         c_text_append_percent(local_address(TEXT));
         draw_tiny(local_address(TEXT), (uint16_t)(local_word(COLUMN) + 3), text_y, 0x92);
         /* the press */
         set_local_word(COLUMN, 0x96);
         text_clear(local_address(TEXT));
-        if (CF(current_colony_has_building, NEWSPAPER))
+        if (c_current_colony_has_building(NEWSPAPER))
             append_table_string(local_address(TEXT), data_word((uint16_t)(BUILDINGS + NEWSPAPER * BUILDING_SIZE + BUILDING_NAME)));
-        else if (CF(current_colony_has_building, PRINTING_PRESS))
+        else if (c_current_colony_has_building(PRINTING_PRESS))
             append_table_string(local_address(TEXT), data_word(LABEL_PRESS));
         draw_tiny(local_address(TEXT), (uint16_t)(local_word(COLUMN) + 3), (uint16_t)(local_word(Y) + 7), 0x92);
         text_y = (uint16_t)(local_word(Y) + 7);
@@ -127,10 +119,10 @@ LIFTED_FAR_UNCHECKED(report_colony_liberty) /* void (int nation) */
         /* the statesmen */
         set_local_word(COLUMN, 0xfa);
         for (set_local_word(I, 0); local_int(I) < (int8_t)selected_colony_byte(COLONY_POPULATION); local_word_add(I, 1)) {
-            set_local_word(JOB, CF(selected_colony_colonist_job, local_word(I)));
+            set_local_word(JOB, c_selected_colony_colonist_job(local_word(I)));
             if (local_word(JOB) != ELDER_STATESMAN)
                 continue;
-            set_local_word(ICON, CF(selected_colony_colonist_icon, local_word(I)));
+            set_local_word(ICON, c_selected_colony_colonist_icon(local_word(I)));
             c_icon_draw_with_shadow(local_word(ICON), local_word(COLUMN), (uint16_t)(local_word(Y) + 1), 7);
             local_word_add(COLUMN, 0xc);
         }
@@ -139,7 +131,7 @@ LIFTED_FAR_UNCHECKED(report_colony_liberty) /* void (int nation) */
         if (local_int(ROWS) < 9)
             continue;
         report_finish();
-        CF0(report_colony_liberty_title);
+        c_report_colony_liberty_title();
         set_local_word(X, 2);
         set_local_word(Y, 0x14);
         set_local_word(ROWS, 0);

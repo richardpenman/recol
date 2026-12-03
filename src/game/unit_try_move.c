@@ -90,9 +90,9 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
     if (L(NATION) < 4 && (int16_t)c_map_village_nation(TX, TY) >= 0 && CALLF(unit_enter_village, U16(UNIT), XY))
         goto finish;
     if (L(HOSTILE) && L(NATION) < 4 && L(DEFENDER_NATION) < 4) {
-        int16_t colony = (int16_t)CALLF(colony_at, XY);
+        int16_t colony = (int16_t)c_colony_at(TX, TY);
         if (colony >= 0) {
-            if (CALLF(unit_enter_foreign_colony, U16(UNIT), U16(colony)))
+            if (c_unit_enter_foreign_colony(UNIT, colony))
                 goto finish;
             if (data_word(UNIT_COUNT) != local_word(UNIT_COUNT_BEFORE))
                 goto finish;
@@ -246,7 +246,7 @@ move:
     c_unit_lift_from_map(UNIT);
     if (L(SHOW_MOVE)) {
         SET(ANIMATION, unit_nation_byte(UNIT) == data_byte(VIEWING_NATION) ? 0xc0 : 0xe0);
-        CALLF(unit_animate_move, U16(UNIT), local_word(ANIMATION), 0xffff, local_word(FROM_X), local_word(FROM_Y), XY);
+        c_unit_animate_move(UNIT, local_word(ANIMATION), -1, local_int(FROM_X), local_int(FROM_Y), TX, TY);
     }
     /* the units following the first of the stack wait (sentry) */
     SET(FIRST, c_unit_stack_sort_first(UNIT));
@@ -266,7 +266,7 @@ move:
             c_unit_select(local_word(NEW_FIRST));
     }
     if (c_unit_stack_has_ship(UNIT) || data_byte(unit_field(UNIT, UNIT_TYPE)) == WAGON_TRAIN) {
-        SET(ARRIVED_COLONY, CALLF(colony_at, XY));
+        SET(ARRIVED_COLONY, c_colony_at(TX, TY));
         if (L(ARRIVED_COLONY) >= 0) {
             /* a ship or a wagon train in a colony: its turn ends, the stack unloads */
             if (data_byte(unit_field(UNIT, UNIT_TYPE)) == WAGON_TRAIN && human(unit_nation_byte(UNIT))) {
@@ -316,24 +316,24 @@ move:
     }
     c_unit_reveal_surroundings(UNIT);
     if (L(SEEN))
-        CALLF(map_view_draw_area, U16(TX - 3), U16(TY - 3), 7, 7, 1);
+        c_map_view_draw_area(TX - 3, TY - 3, 7, 7, 1);
     if (L(RUMOUR) && L(NATION) < 4)
-        CALLF(unit_explore_rumour, U16(UNIT), XY);
+        c_unit_explore_rumour(UNIT, TX, TY);
     if (data_word(UNIT_COUNT) != local_word(UNIT_COUNT_BEFORE))
         goto finish;
     if (c_map_find_adjacent_foreign_nation(TX, TY, local_word(NATION)))
-        CALLF(unit_check_contacts, U16(UNIT), XY);
+        c_unit_check_contacts(UNIT, TX, TY);
     if (data_byte(unit_field(UNIT, UNIT_TYPE)) == TREASURE && human(L(NATION)) && (int16_t)c_map_colony_nation(TX, TY) >= 0) {
         /* treasure in a colony: the king offers to carry it (no galleon, or after the declaration, or Cortes) */
         if (data_byte((uint16_t)(NATION_UNIT_TYPE_COUNTS + L(NATION) * 0x13 + GALLEON)) == 0 ||
             (data_byte(HEADER_FLAGS) & 1) || c_nation_has_founding_father(local_word(NATION), FATHER_HERNAN_CORTES)) {
-            int16_t colony = (int16_t)CALLF(colony_at, XY);
+            int16_t colony = (int16_t)c_colony_at(TX, TY);
             if (data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_FLAGS)) & COLONY_FLAG_PORT)
                 c_unit_cash_treasure(UNIT, local_word(NATION));
         }
     }
     if (L(OPEN_COLONY) > 0)
-        CALLF(colony_screen_run, local_word(OPEN_COLONY));
+        c_colony_screen_run(local_word(OPEN_COLONY));
 done:
     SET(DONE, 1);
     goto finish;

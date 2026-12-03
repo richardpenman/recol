@@ -143,8 +143,7 @@ static void cheat_create_unit(void)
             break;
         case 7:     /* a wagon train, of the colony nearest */
             unit = create_unit(WAGON_TRAIN, nation);
-            CALLF(colony_find_nearest, cursor_x(), cursor_y(), nation, 0xffff);
-            set_data_byte(unit_field(unit, UNIT_HOME_VILLAGE), AL);
+            set_data_byte(unit_field(unit, UNIT_HOME_VILLAGE), (uint8_t)c_colony_find_nearest(cursor_x(), cursor_y(), nation, 0xffff));
             break;
         case 8:     /* a treasure of 100 (UNIT_SPECIALTY: its hundreds) */
             unit = create_unit(TREASURE, nation);
@@ -328,19 +327,19 @@ static void adviser_report(uint16_t command)
     if (nation < 0)
         return;
     switch (command) {
-    case COMMAND_INDIAN_ADVISER: CALLF(report_indian_advisor, U16(nation)); break;
-    case COMMAND_RELIGIOUS_ADVISER: CALLF(report_religious_advisor, U16(nation)); break;
-    case COMMAND_CONTINENTAL_CONGRESS: CALLF(report_continental_congress, U16(nation)); break;
-    case COMMAND_LABOR_ADVISER: CALLF(report_labor_advisor, U16(nation)); break;
-    case COMMAND_ECONOMIC_ADVISER: CALLF(report_economic_advisor, U16(nation)); break;
-    case COMMAND_COLONY_ADVISER: CALLF(report_colony_garrisons, U16(nation)); break;
-    case COMMAND_NAVAL_ADVISER: CALLF(report_naval_advisor, U16(nation)); break;
+    case COMMAND_INDIAN_ADVISER: c_report_indian_advisor(nation); break;
+    case COMMAND_RELIGIOUS_ADVISER: c_report_religious_advisor(nation); break;
+    case COMMAND_CONTINENTAL_CONGRESS: c_report_continental_congress(nation); break;
+    case COMMAND_LABOR_ADVISER: c_report_labor_advisor(nation); break;
+    case COMMAND_ECONOMIC_ADVISER: c_report_economic_advisor(nation); break;
+    case COMMAND_COLONY_ADVISER: c_report_colony_garrisons(nation); break;
+    case COMMAND_NAVAL_ADVISER: c_report_naval_advisor(nation); break;
     case COMMAND_FOREIGN_AFFAIRS: c_report_foreign_affairs(nation); break;
     case COMMAND_SCORE:     /* in the cheat mode, the game's end's score */
         if (cheat_mode())
-            CALLF0(game_end_show_score);
+            c_game_end_show_score();
         else
-            CALLF(report_score, 1);
+            c_report_score(1);
         break;
     }
     redraw_screen();
@@ -356,10 +355,10 @@ void menu_command_execute_body(void)
     uint16_t command = frame_arg(0);
     int16_t answer;
     switch (command) {
-    case COMMAND_GAME_OPTIONS: CALLF0(game_options_dialog); break;
-    case COMMAND_COLONY_REPORT_OPTIONS: CALLF0(colony_report_options_dialog); break;
-    case COMMAND_SOUND_OPTIONS: CALLF0(sound_options_dialog); break;
-    case COMMAND_PICK_MUSIC: CALLF0(music_pick_dialog); break;
+    case COMMAND_GAME_OPTIONS: c_game_options_dialog(); break;
+    case COMMAND_COLONY_REPORT_OPTIONS: c_colony_report_options_dialog(); break;
+    case COMMAND_SOUND_OPTIONS: c_sound_options_dialog(); break;
+    case COMMAND_PICK_MUSIC: c_music_pick_dialog(); break;
     case COMMAND_SAVE_GAME: c_game_save_dialog(); break;
     case COMMAND_LOAD_GAME:     /* 0: none loaded; 2: a game loaded */
         answer = (int16_t)c_game_load_dialog();
@@ -372,7 +371,7 @@ void menu_command_execute_body(void)
     case COMMAND_RETIRE:        /* the score shown (unless final already), the game left */
         if (show_message(RETIRE_SECTION, GAME_TEXT_FILE, 0) == 1) {
             if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_SCORING_COMPLETE))
-                CALLF0(game_end_show_score);
+                c_game_end_show_score();
             end_game_loop();
         }
         break;
@@ -382,33 +381,33 @@ void menu_command_execute_body(void)
         break;
     case COMMAND_MOVE_PIECES:   /* in the view mode, a unit selected (the mode left); else as Center View */
         if (data_word(VIEW_MODE)) {
-            CALLF(unit_select_next, 0);
+            c_unit_select_next(0);
             break;
         }
         /* fall through */
     case COMMAND_CENTER_VIEW: c_map_view_centre_on(cursor_x(), cursor_y(), 1); break;
-    case COMMAND_VIEW_PIECES: CALLF0(view_mode_enter); break;
+    case COMMAND_VIEW_PIECES: c_view_mode_enter(); break;
     case COMMAND_EUROPEAN_STATUS: european_status(); break;
-    case COMMAND_FIND_COLONY: CALLF0(colony_find_by_name); break;
-    case COMMAND_ZOOM_IN: CALLF(map_view_zoom_to, (uint16_t)(data_word(VIEW_ZOOM) - 1)); break;
-    case COMMAND_ZOOM_OUT: CALLF(map_view_zoom_to, (uint16_t)(data_word(VIEW_ZOOM) + 1)); break;
+    case COMMAND_FIND_COLONY: c_colony_find_by_name(); break;
+    case COMMAND_ZOOM_IN: c_map_view_zoom_to((uint16_t)(data_word(VIEW_ZOOM) - 1)); break;
+    case COMMAND_ZOOM_OUT: c_map_view_zoom_to((uint16_t)(data_word(VIEW_ZOOM) + 1)); break;
     case COMMAND_ZOOM_LEVEL_0: case COMMAND_ZOOM_LEVEL_0 + 1: case COMMAND_ZOOM_LEVEL_0 + 2: case COMMAND_ZOOM_LEVEL_3:
-        CALLF(map_view_zoom_to, (uint16_t)(COMMAND_ZOOM_LEVEL_3 - command));
+        c_map_view_zoom_to((uint16_t)(COMMAND_ZOOM_LEVEL_3 - command));
         break;
-    case COMMAND_HIDDEN_TERRAIN: CALLF0(map_view_show_hidden_terrain); break;
+    case COMMAND_HIDDEN_TERRAIN: c_map_view_show_hidden_terrain(); break;
     case ORDER_ACTIVATE: CALLF(unit_stack_choose_active, cursor_x(), cursor_y()); break;
-    case ORDER_WAIT: CALLF0(selected_unit_wait); break;
-    case ORDER_FORTIFY: case ORDER_FORTIFY_SHIP: CALLF0(selected_unit_fortify); break;
-    case ORDER_SENTRY: CALLF0(selected_unit_sentry); break;
-    case ORDER_BUILD_COLONY: case ORDER_JOIN_COLONY: CALLF0(selected_unit_build_colony); break;
-    case ORDER_CLEAR_FOREST: case ORDER_PLOW: CALLF0(selected_unit_plow); break;
-    case ORDER_ROAD: CALLF0(selected_unit_build_road); break;
-    case ORDER_LOAD: CALLF0(selected_unit_load_cargo); break;
-    case ORDER_UNLOAD: CALLF0(selected_unit_unload_cargo); break;
-    case ORDER_GO_TO_PORT: case ORDER_GO_TO_PLACE: CALLF0(selected_unit_go_to); break;
+    case ORDER_WAIT: c_selected_unit_wait(); break;
+    case ORDER_FORTIFY: case ORDER_FORTIFY_SHIP: c_selected_unit_fortify(); break;
+    case ORDER_SENTRY: c_selected_unit_sentry(); break;
+    case ORDER_BUILD_COLONY: case ORDER_JOIN_COLONY: c_selected_unit_build_colony(); break;
+    case ORDER_CLEAR_FOREST: case ORDER_PLOW: c_selected_unit_plow(); break;
+    case ORDER_ROAD: c_selected_unit_build_road(); break;
+    case ORDER_LOAD: c_selected_unit_load_cargo(); break;
+    case ORDER_UNLOAD: c_selected_unit_unload_cargo(); break;
+    case ORDER_GO_TO_PORT: case ORDER_GO_TO_PLACE: c_selected_unit_go_to(); break;
     case ORDER_TRADE_ROUTE: CALLF0(selected_unit_trade_route); break;
-    case ORDER_RETURN_TO_EUROPE: CALLF0(selected_unit_sail_to_europe); break;
-    case ORDER_NO_ORDERS: CALLF0(selected_unit_no_orders); break;
+    case ORDER_RETURN_TO_EUROPE: c_selected_unit_sail_to_europe(); break;
+    case ORDER_NO_ORDERS: c_selected_unit_no_orders(); break;
     case ORDER_DUMP_CARGO: CALLF0(selected_unit_dump_cargo); break;
     case ORDER_DISBAND: CALLF0(selected_unit_disband); break;
     case COMMAND_TERRAIN_INFORMATION: terrain_information(); break;
@@ -417,11 +416,11 @@ void menu_command_execute_body(void)
     case COMMAND_FOREIGN_AFFAIRS: case COMMAND_INDIAN_ADVISER: case COMMAND_SCORE:
         adviser_report(command);
         break;
-    case COMMAND_EDIT_TRADE_ROUTE: CALLF(trade_route_edit, 0xffff); break;
-    case COMMAND_CREATE_TRADE_ROUTE: CALLF0(trade_route_create); break;
-    case COMMAND_DELETE_TRADE_ROUTE: CALLF0(trade_route_delete_dialog); break;
+    case COMMAND_EDIT_TRADE_ROUTE: c_trade_route_edit(0xffff); break;
+    case COMMAND_CREATE_TRADE_ROUTE: c_trade_route_create(); break;
+    case COMMAND_DELETE_TRADE_ROUTE: c_trade_route_delete_dialog(); break;
     case COMMAND_CREATE_UNIT: cheat_create_unit(); break;
-    case COMMAND_DEBUG_FLAGS: CALLF0(debug_flags_dialog); break;
+    case COMMAND_DEBUG_FLAGS: c_debug_flags_dialog(); break;
     case COMMAND_REVEAL_MAP: cheat_reveal_map(); break;
     case COMMAND_SET_HUMAN_PLAYER: cheat_set_human_player(); break;
     case COMMAND_KILL_INDIANS: cheat_kill_indians(); break;
@@ -430,10 +429,10 @@ void menu_command_execute_body(void)
         if (!c_message_show_number_input(SOUND_SECTION, SOUND_FILE, 1))
             sound_effect(data_word(MESSAGE_INPUT_NUMBER));
         break;
-    case COMMAND_MEMORY_CHECK: CALLF0(debug_show_memory); break;
-    case COMMAND_SHOW_STRATEGY: CALLF0(debug_show_strategy); break;
-    case COMMAND_SHOW_COLONY_SITES: CALLF0(debug_show_colony_sites); break;
-    case COMMAND_TEST_ROUTINE: CALLF0(debug_test_routine); break;
+    case COMMAND_MEMORY_CHECK: c_debug_show_memory(); break;
+    case COMMAND_SHOW_STRATEGY: c_debug_show_strategy(); break;
+    case COMMAND_SHOW_COLONY_SITES: c_debug_show_colony_sites(); break;
+    case COMMAND_TEST_ROUTINE: c_debug_test_routine(); break;
     default:
         if (command >= COMMAND_PEDIA_FIRST && command <= COMMAND_PEDIA_LAST) {
             c_pedia_browse((uint16_t)(command - COMMAND_PEDIA_FIRST));
@@ -441,7 +440,7 @@ void menu_command_execute_body(void)
         }
         break;
     }
-    CALLF0(orders_menu_update);
+    c_orders_menu_update();
     frame_leave();
     result_none();
 }

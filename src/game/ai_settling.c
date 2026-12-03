@@ -68,8 +68,7 @@ static int16_t founding_modifier(int16_t nation, int16_t unit, int16_t region)
 {
     int16_t modifier = 0;
     if (data_byte((uint16_t)(NATION_COLONY_COUNTS + nation)) != 0) {
-        int16_t found = (int16_t)CALLF(colony_find_nearest, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y),
-                                      U16(nation), U16(region));
+        int16_t found = (int16_t)c_colony_find_nearest(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), nation, region);
         if (found >= 0)
             modifier = (int16_t)((int16_t)data_word(NEAREST_DISTANCE) / 5 - 1);
         else

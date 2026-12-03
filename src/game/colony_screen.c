@@ -16,93 +16,89 @@
 
 /* ---- loading and drawing the whole screen ---- */
 
-LIFTED_FAR(colony_screen_load_picture) /* void (void): COLONY.PIK into the background */
+/* COLONY.PIK into the background. */
+NATIVE_FAR void colony_screen_load_picture_native(void)
 {
     if (c_picture_load_into_surface(COLONY_SCREEN_PICTURE_NAME, surface_record(DS, BACKGROUND_SURFACE), 1)) {
         c_error_report(0xffad, 2, 0x2c, 0, 0);
     }
-    return_nothing();
 }
 
 /* What is under a part of the screen: the picture. Returns surface_copy_rectangle's result. */
-LIFTED_FAR(screen_restore_background) /* int (int x, int y, int width, int height) */
+NATIVE_FAR int16_t screen_restore_background_native(int16_t x, int16_t y, int16_t width, int16_t height)
 {
-    c_surface_copy_rectangle(arg_far(0), arg_far(1), arg_far(2), arg_far(3), surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
+    return (int16_t)c_surface_copy_rectangle(x, y, width, height, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
 }
 
-LIFTED_FAR(colony_screen_place_buildings_entry) /* void (void) */
+NATIVE_FAR void colony_screen_place_buildings_entry_native(void)
 {
-    call_far_function(colony_screen_place_buildings, 0);
-    return_nothing();
+    c_colony_screen_place_buildings();
 }
 
-LIFTED_FAR(colony_screen_draw) /* void (int show) */
+NATIVE_FAR void colony_screen_draw_native(uint16_t show)
 {
-    call_far_function(selected_colony_update, 0);
-    call_far_function(selected_colony_sort_colonists, 0);
-    call_far_function(colony_screen_draw_land_map, 0);
+    c_selected_colony_update();
+    c_selected_colony_sort_colonists();
+    c_colony_screen_draw_land_map();
     restore_background(0, 0, 320, 200);
-    call_far_function(colony_screen_show_title, 1, 0);
-    call_far_function(colony_screen_draw_land, 1, 0);
-    call_far_function(colony_screen_draw_population, 1, 0);
-    call_far_function(colony_screen_draw_goods, 1, 0);
-    call_far_function(colony_screen_draw_info_tabs, 2, 0, 0);
-    call_far_function(colony_screen_draw_port, 1, 0);
-    call_far_function(colony_screen_draw_info_panel, 1, 0);
-    call_far_function(colony_screen_draw_buildings, 1, 0);
-    if (arg_far(0))
+    c_colony_screen_show_title(0);
+    c_colony_screen_draw_land(0);
+    c_colony_screen_draw_population(0);
+    c_colony_screen_draw_goods(0);
+    c_colony_screen_draw_info_tabs(0, 0);
+    c_colony_screen_draw_port(0);
+    c_colony_screen_draw_info_panel(0);
+    c_colony_screen_draw_buildings(0);
+    if (show)
         show_rectangle(0, 0, 320, 200);
-    return_nothing();
 }
 
-LIFTED_FAR(colony_screen_reload) /* void (void) */
+NATIVE_FAR void colony_screen_reload_native(void)
 {
-    call_far_function(colony_screen_load_picture, 0);
-    call_far_function(colony_screen_draw, 1, 1);
-    return_nothing();
+    c_colony_screen_load_picture();
+    c_colony_screen_draw(1);
 }
 
 /* The panel with the focus drawn again, in the other phase of its blinking. */
-LIFTED_FAR(colony_screen_blink) /* void (void) */
+NATIVE_FAR void colony_screen_blink_native(void)
 {
     set_data_word(COLONY_SCREEN_BLINK, data_word(COLONY_SCREEN_BLINK) == 0);
     switch (data_word(COLONY_SCREEN_FOCUS)) {
     case FOCUS_LAND:
         if (!data_byte(COLONY_SCREEN_REDRAW_LAND))
-            call_far_function(colony_screen_draw_land, 1, 1);
+            c_colony_screen_draw_land(1);
         break;
     case FOCUS_POPULATION:
-        call_far_function(colony_screen_draw_population, 1, 1);
+        c_colony_screen_draw_population(1);
         break;
     case FOCUS_PORT:
-        call_far_function(colony_screen_draw_port, 1, 1);
+        c_colony_screen_draw_port(1);
         break;
     case FOCUS_INFORMATION:
-        call_far_function(colony_screen_draw_info_panel, 1, 1);
+        c_colony_screen_draw_info_panel(1);
         break;
     case FOCUS_GOODS:
         if (!data_byte(COLONY_SCREEN_REDRAW_GOODS))
-            call_far_function(colony_screen_draw_goods, 1, 1);
+            c_colony_screen_draw_goods(1);
         break;
     }
     if (data_byte(COLONY_SCREEN_INFO_MODE) == INFO_BUILDING && (selected_colony_byte(COLONY_FLAGS) & COLONY_FLAG_CHOOSE_PRODUCTION))
-        call_far_function(colony_screen_draw_change_button, 0);
-    return_nothing();
+        c_colony_screen_draw_change_button();
 }
 
 static void redraw_panels(int tabs)
 {
     set_data_word(COLONY_SCREEN_BLINK, 1);
-    call_far_function(selected_colony_recompute, 0);
-    call_far_function(colony_screen_draw_population, 1, 1);
-    call_far_function(colony_screen_draw_buildings, 1, 1);
-    call_far_function(colony_screen_draw_land, 1, 1);
+    c_selected_colony_recompute();
+    c_colony_screen_draw_population(1);
+    c_colony_screen_draw_buildings(1);
+    c_colony_screen_draw_land(1);
     if (tabs)
-        call_far_function(colony_screen_draw_info_tabs, 2, 1, 0);
-    call_far_function(colony_screen_draw_info_panel, 1, 1);
-    call_far_function(colony_screen_draw_port, 1, 1);
-    call_far_function(colony_screen_draw_goods, 1, 1);
-    call_far_function(colony_screen_show_title, 1, 1);
+        c_colony_screen_draw_info_tabs(1, 0);
+    c_colony_screen_draw_info_panel(1);
+    c_colony_screen_draw_port(1);
+    c_colony_screen_draw_goods(1);
+    c_colony_screen_show_title(1);
 }
 
 static void set_clock_long(uint16_t where, uint16_t ticks)
@@ -114,7 +110,7 @@ static void set_clock_long(uint16_t where, uint16_t ticks)
 
 /* After a change: everything drawn again; the first time goods run short (with the hints on), a
  * message says so. */
-LIFTED_FAR_UNCHECKED(colony_screen_redraw_and_check_shortage) /* void (void) */
+NATIVE_FAR_UNCHECKED void colony_screen_redraw_and_check_shortage_native(void)
 {
     redraw_panels(0);
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) && !(data_byte(HEADER_TUTORIAL_SHOWN) & TUTORIAL_SHORTAGE) &&
@@ -124,47 +120,42 @@ LIFTED_FAR_UNCHECKED(colony_screen_redraw_and_check_shortage) /* void (void) */
     }
     set_clock_long(COLONY_SCREEN_BLINK_TIME, 20);
     set_clock_long(COLONY_SCREEN_DRAG_TIME, 8);
-    return_nothing();
 }
 
-LIFTED_FAR(colony_screen_redraw) /* void (void) */
+NATIVE_FAR void colony_screen_redraw_native(void)
 {
     redraw_panels(1);
     set_clock_long(COLONY_SCREEN_BLINK_TIME, 20);
-    return_nothing();
 }
 
 /* ---- the status line ---- */
 
-LIFTED_FAR(status_append_message_label) /* void (int label): COLONY_MESSAGE_LABELS */
+/* (A label of COLONY_MESSAGE_LABELS.) */
+NATIVE_FAR void status_append_message_label_native(uint16_t label)
 {
-    c_status_append_table_string(data_word((uint16_t)(COLONY_MESSAGE_LABELS + 2 * arg_far(0))));
-    return_nothing();
+    c_status_append_table_string(data_word((uint16_t)(COLONY_MESSAGE_LABELS + 2 * label)));
 }
 
-LIFTED_FAR(status_show_message_label) /* void (int label, long duration) */
+NATIVE_FAR void status_show_message_label_native(uint16_t label, uint32_t duration)
 {
     c_status_hide(1);
-    call_far_function(status_append_message_label, 1, arg_far(0));
-    c_status_show_and_draw(3, ((uint32_t)(uint16_t)(arg_far(2)) << 16 | (uint16_t)(arg_far(1))));
-    return_nothing();
+    c_status_append_message_label(label);
+    c_status_show_and_draw(3, duration);
 }
 
-/* "Loading <goods>" or "Unloading <goods>". */
-LIFTED_FAR(colony_screen_status_transfer) /* void (int cargo, int unused, int loading) */
+/* "Loading <goods>" or "Unloading <goods>". (unused is not read.) */
+NATIVE_FAR void colony_screen_status_transfer_native(uint16_t cargo, uint16_t unused, uint16_t loading)
 {
     c_status_hide(1);
-    call_far_function(status_append_message_label, 1, arg_far(2) ? LABEL_LOADING : LABEL_UNLOADING);
-    c_status_append_table_string(data_word((uint16_t)(CARGO_NAMES + 2 * arg_far(0))));
+    c_status_append_message_label(loading ? LABEL_LOADING : LABEL_UNLOADING);
+    c_status_append_table_string(data_word((uint16_t)(CARGO_NAMES + 2 * cargo)));
     c_status_show_and_draw(1, U16(0));
-    return_nothing();
 }
 
 /* The colony's name, the season and year, and the treasury at the top (the computer players'
  * colonies, when the debug view shows them: their plans). */
-LIFTED_FAR(colony_screen_show_title) /* void (int kind) */
+NATIVE_FAR void colony_screen_show_title_native(uint16_t kind)
 {
-    uint16_t kind = arg_far(0);
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x54);
     FarPointer far_text = far_pointer(SS, text);
@@ -203,25 +194,23 @@ LIFTED_FAR(colony_screen_show_title) /* void (int kind) */
     c_text_append_nation_gold(nation, text);
     c_status_draw(kind, far_pointer(SS, text));
     SP = saved;
-    return_nothing();
 }
 
 /* ---- the land ---- */
 
 /* The map around the colony drawn small, enlarged into the background, with the special
  * resources of the tiles in the colony's reach. */
-LIFTED_FAR(colony_screen_draw_land_map) /* void (void) */
+NATIVE_FAR void colony_screen_draw_land_map_native(void)
 {
     uint16_t record = selected_colony();
     set_data_word(VIEW_CENTRE_X, data_byte((uint16_t)(record + COLONY_X)));
     set_data_word(VIEW_CENTRE_Y, data_byte((uint16_t)(record + COLONY_Y)));
-    DX = call_far_function(selected_colony_town_hall_level, 0);
-    AX = data_byte((uint16_t)(selected_colony() + COLONY_NATION));
-    call_far_function(map_view_draw_small, 0);
-    call_far_function(map_view_draw_all_colonies, 0);
-    call_far_function(map_view_draw_all_villages, 0);
+    uint16_t radius = c_selected_colony_town_hall_level();
+    c_map_view_draw_small(data_byte((uint16_t)(selected_colony() + COLONY_NATION)), radius);
+    c_map_view_draw_all_colonies();
+    c_map_view_draw_all_villages();
     c_surface_copy_enlarged_dithered(surface_record(DS, BACKGROUND_SURFACE), surface_record(DS, BACKGROUND_SURFACE), 0, 0, 200, 8, 80, 80);
-    int16_t level = (int16_t)call_far_function(selected_colony_town_hall_level, 0);
+    int16_t level = (int16_t)c_selected_colony_town_hall_level();
     int16_t tiles = data_byte((uint16_t)(TOWN_HALL_TILE_COUNTS + level));
     for (int16_t tile = 0; tile < tiles; tile++) {
         int8_t dx = (int8_t)data_byte((uint16_t)(COLONY_TILE_DX + tile));
@@ -243,14 +232,12 @@ LIFTED_FAR(colony_screen_draw_land_map) /* void (void) */
         draw_sprite_on(BACKGROUND_SURFACE, PHYS0_SPRITES, (int16_t)(resource + 0x5a), (int16_t)(dx * 24 + 0xfc),
                        (int16_t)(dy * 24 + 0x3c));
     }
-    return_nothing();
 }
 
 /* The 3 x 3 tiles: what each makes and who works it, the tiles another colony works, the native
  * land, foreign soldiers, the cursor. */
-LIFTED_FAR(colony_screen_draw_land) /* void (int show) */
+NATIVE_FAR void colony_screen_draw_land_native(uint16_t show)
 {
-    uint16_t show = arg_far(0);
     uint16_t saved = SP;
     uint16_t job_pointer = stack_reserve(2);
     set_data_word(ICON_ROW_SHOW_NUMBERS, data_byte(COLONY_SCREEN_SHOW_NUMBERS));
@@ -278,10 +265,7 @@ LIFTED_FAR(colony_screen_draw_land) /* void (int show) */
                     unit = (int16_t)c_unit_next_on_tile(unit);
                 }
                 if (unit >= 0) {
-                    AX = (uint16_t)unit;
-                    DX = 0xe0;
-                    BX = (uint16_t)(pixel_x + 4);
-                    call_far_function_popping(unit_draw, 3, 100, 16, (uint16_t)(pixel_y + 4));
+                    c_unit_draw(unit, 0xe0, (uint16_t)(pixel_x + 4), 100, 16, (uint16_t)(pixel_y + 4));
                 }
             }
             if (reach & REACH_COLONY_TILE) {
@@ -291,12 +275,11 @@ LIFTED_FAR(colony_screen_draw_land) /* void (int show) */
                                   (int8_t)data_byte(COLONY_TILE_OTHER_AMOUNT), pixel_x, (int16_t)(pixel_y + 0xd),
                                   0x18, 0x10, 0);
             }
-            int16_t production = (int16_t)call_far_function(selected_colony_tile_production, 4, (uint16_t)x,
-                                                             (uint16_t)y, job_pointer, 1);
+            int16_t production = (int16_t)c_selected_colony_tile_production(x, y, job_pointer, 1);
             int16_t job = (int16_t)data_word(job_pointer);
             int16_t icon = (int16_t)(job + 0x17);
-            int16_t worker = (int8_t)call_far_function(selected_colony_tile_worker, 2, (uint16_t)x, (uint16_t)y);
-            if ((int16_t)call_far_function(selected_colony_colonist_job, 1, (uint16_t)worker) == 8)
+            int16_t worker = (int8_t)c_selected_colony_tile_worker(x, y);
+            if ((int16_t)c_selected_colony_colonist_job(worker) == 8)
                 icon = 0x3a;    /* a fisherman: fish */
             if (production > 0) {
                 draw_icon_row(icon, production, pixel_x, pixel_y, 0x18, production > 2 ? 0x10 : 0x18, 0);
@@ -307,11 +290,11 @@ LIFTED_FAR(colony_screen_draw_land) /* void (int show) */
                 draw_sprite_on(SCREEN_SURFACE, ICON_SPRITES, 0x41, pixel_x, pixel_y);
             }
             if (job >= 0)
-                draw_icon_with_shadow((int16_t)call_far_function(selected_colony_colonist_icon, 1, (uint16_t)worker),
+                draw_icon_with_shadow((int16_t)c_selected_colony_colonist_icon(worker),
                                       (int16_t)(pixel_x + 0xc), (int16_t)(pixel_y + 6), 3);
             if (data_word(COLONY_SCREEN_VIEW_ONLY))
                 continue;
-            worker = (int8_t)call_far_function(selected_colony_tile_worker, 2, (uint16_t)x, (uint16_t)y);
+            worker = (int8_t)c_selected_colony_tile_worker(x, y);
             if (data_word(COLONY_SCREEN_SELECTED_COLONIST) == (uint16_t)worker &&
                 (!data_word(MOUSE_PREVIOUS_BUTTONS) || data_word(COLONY_SCREEN_MOUSE_AREA) != AREA_POPULATION))
                 outline_rectangle(pixel_x, pixel_y, (int16_t)(pixel_x + 0x17), (int16_t)(pixel_y + 0x17), 0xa);
@@ -321,9 +304,7 @@ LIFTED_FAR(colony_screen_draw_land) /* void (int show) */
                 cursor = 1;
             else
                 cursor = data_word(MOUSE_PREVIOUS_BUTTONS) && data_word(COLONY_SCREEN_MOUSE_AREA) == AREA_POPULATION &&
-                         (uint8_t)call_far_function(selected_colony_tile_worker, 2,
-                                                    data_word(COLONY_SCREEN_LAND_CURSOR_X),
-                                                    data_word(COLONY_SCREEN_LAND_CURSOR_Y)) ==
+                         (uint8_t)c_selected_colony_tile_worker(data_word(COLONY_SCREEN_LAND_CURSOR_X), data_word(COLONY_SCREEN_LAND_CURSOR_Y)) ==
                              data_byte(COLONY_SCREEN_PRESSED_COLONIST);
             if (cursor && x == (int16_t)data_word(COLONY_SCREEN_LAND_CURSOR_X) &&
                 y == (int16_t)data_word(COLONY_SCREEN_LAND_CURSOR_Y))
@@ -334,16 +315,16 @@ LIFTED_FAR(colony_screen_draw_land) /* void (int show) */
     SP = saved;
     if (show)
         show_rectangle(200, 8, 120, 120);
-    return_nothing();
 }
 
 /* ---- the buildings ---- */
 
 /* The units on the colony's tile that could join it, in a row from (x, y) (the argument moves
  * along). */
-LIFTED_FAR(colony_screen_draw_tile_colonists) /* void (int x, int y, int count) */
+/* (x moves along in the call's frame, where it is read.) */
+NATIVE_FAR void colony_screen_draw_tile_colonists_native(int16_t x, uint16_t y, uint16_t count)
 {
-    uint16_t x_argument = (uint16_t)(SP + 4), y = arg_far(1), count = arg_far(2);
+    uint16_t x_argument = (uint16_t)(SP + 4);
     uint16_t saved = SP;
     uint16_t spacing_pointers = stack_reserve(4);
     int8_t width = (int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_ROW_WIDTH + 3));
@@ -351,11 +332,11 @@ LIFTED_FAR(colony_screen_draw_tile_colonists) /* void (int x, int y, int count) 
                                                   (uint16_t)(spacing_pointers + 2), width, width, (int16_t)y, x_argument);
     int16_t shown = 0;
     for (int16_t unit = (int16_t)c_unit_stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)); unit >= 0;) {
-        if (call_far_function(unit_can_join_colony, 1, (uint16_t)unit) &&
+        if (c_unit_can_join_colony(unit) &&
             ++shown <= (int16_t)data_word(SELECTED_COLONY_TILE_COLONISTS)) {
-            call_far_function(unit_job, 1, (uint16_t)unit);
-            uint16_t number = call_far_function(selected_colony_tile_colonist_number, 1, (uint16_t)unit);
-            int16_t icon = (int16_t)call_far_function(selected_colony_colonist_icon, 1, number);
+            c_unit_job(unit);
+            uint16_t number = c_selected_colony_tile_colonist_number(unit);
+            int16_t icon = (int16_t)c_selected_colony_colonist_icon(number);
             int16_t x = (int16_t)RW(SS, x_argument), y = (int16_t)RW(SS, (uint16_t)(x_argument + 2));
             draw_icon_with_shadow(icon, x, y, 7);
             if (shown_selected_colonist() == number)
@@ -366,25 +347,23 @@ LIFTED_FAR(colony_screen_draw_tile_colonists) /* void (int x, int y, int count) 
         unit = (int16_t)c_unit_next_on_tile(unit);
     }
     SP = saved;
-    return_nothing();
 }
 
 /* The colonists working in a building, in a row from (x, y) (the argument moves along). */
-LIFTED_FAR(colony_screen_draw_building_workers) /* void (int job, int x, int y, int layout) */
+/* (x moves along in the call's frame, where it is read.) */
+NATIVE_FAR void colony_screen_draw_building_workers_native(int16_t job, int16_t x, int16_t y, uint16_t layout)
 {
     uint16_t x_argument = (uint16_t)(SP + 6);
-    int16_t job = (int16_t)arg_far(0), y = (int16_t)arg_far(2);
-    uint16_t layout = arg_far(3);
     uint16_t saved = SP;
     uint16_t spacing_pointers = stack_reserve(4);
-    int16_t count = (int16_t)call_far_function(selected_colony_count_job, 1, (uint16_t)job);
+    int16_t count = (int16_t)c_selected_colony_count_job(job);
     int8_t width = (int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_ROW_WIDTH + layout));
     int16_t spacing = (int16_t)c_icon_row_spacing((int16_t)(job + 0x52), count, (uint16_t)count, 2, spacing_pointers,
                                                   (uint16_t)(spacing_pointers + 2), width, width, y, x_argument);
     for (int16_t colonist = 0; colonist < (int8_t)selected_colony_byte(COLONY_POPULATION); colonist++) {
-        if ((int16_t)call_far_function(selected_colony_colonist_job, 1, (uint16_t)colonist) != job)
+        if ((int16_t)c_selected_colony_colonist_job(colonist) != job)
             continue;
-        int16_t icon = (int16_t)call_far_function(selected_colony_colonist_icon, 1, (uint16_t)colonist);
+        int16_t icon = (int16_t)c_selected_colony_colonist_icon(colonist);
         int16_t x = (int16_t)RW(SS, x_argument);
         draw_icon_with_shadow(icon, x, (int16_t)(y + 1), 7);
         if (shown_selected_colonist() == (uint16_t)colonist)
@@ -393,13 +372,11 @@ LIFTED_FAR(colony_screen_draw_building_workers) /* void (int job, int x, int y, 
         WW(SS, x_argument, (uint16_t)(RW(SS, x_argument) + spacing));
     }
     SP = saved;
-    return_nothing();
 }
 
 /* What a building makes (the amount), with the cargo (or -1) and its icon. */
-LIFTED_FAR(selected_colony_building_output) /* int (int building, int *cargo, int *icon, int *crossed) */
+NATIVE_FAR int16_t selected_colony_building_output_native(int16_t building, uint16_t cargo_pointer, uint16_t icon_pointer, uint16_t crossed_pointer)
 {
-    int16_t building = (int16_t)arg_far(0);
     int16_t cargo = -1, amount = 0, icon = 0;
     if (building == PRINTING_PRESS || building == NEWSPAPER) {
         amount = data_byte(EXTRA_BELLS);
@@ -408,8 +385,8 @@ LIFTED_FAR(selected_colony_building_output) /* int (int building, int *cargo, in
         amount = (int16_t)data_word((uint16_t)(PRODUCTION + 2 * HORSES));
         icon = 0x1f;
     } else {
-        int16_t job = (int16_t)call_far_function(building_job, 1, (uint16_t)building);
-        if (job >= 0 && (int16_t)call_far_function(selected_colony_building_workers, 1, (uint16_t)building) >= 0) {
+        int16_t job = (int16_t)c_building_job(building);
+        if (job >= 0 && (int16_t)c_selected_colony_building_workers(building) >= 0) {
             switch (job) {
             case MASTER_DISTILLER: case MASTER_TOBACCONIST: case MASTER_WEAVER: case MASTER_FUR_TRADER:
             case MASTER_BLACKSMITH: case MASTER_GUNSMITH:
@@ -435,22 +412,21 @@ LIFTED_FAR(selected_colony_building_output) /* int (int building, int *cargo, in
                 amount = (int16_t)(amount - data_byte(EXTRA_BELLS));
         }
     }
-    if (arg_far(1))
-        set_data_word(arg_far(1), (uint16_t)cargo);
-    if (arg_far(2))
-        set_data_word(arg_far(2), (uint16_t)icon);
-    if (arg_far(3))
-        set_data_word(arg_far(3), 0);
-    AX = (uint16_t)amount;
+    if (cargo_pointer)
+        set_data_word(cargo_pointer, (uint16_t)cargo);
+    if (icon_pointer)
+        set_data_word(icon_pointer, (uint16_t)icon);
+    if (crossed_pointer)
+        set_data_word(crossed_pointer, 0);
+    return (uint16_t)amount;
 }
 
 /* A building at (x, y) with what it makes and who works in it; the warehouse's and the custom
  * house's levels. The layout (BUILDING_LAYOUT_*) places them. The argument changes (a warehouse
  * with a stable is drawn as the stable and back). */
-LIFTED_FAR(colony_screen_draw_building) /* void (int building, int x, int y, int layout) */
+/* (The building changes in the call's frame, where it is read.) */
+NATIVE_FAR void colony_screen_draw_building_native(uint16_t building_word, int16_t x, int16_t y, uint16_t layout)
 {
-    int16_t x = (int16_t)arg_far(1), y = (int16_t)arg_far(2);
-    uint16_t layout = arg_far(3);
     uint16_t building_argument = (uint16_t)(SP + 4);   /* (changed in place) */
     uint16_t saved = SP;
     uint16_t locals = stack_reserve(0x10);
@@ -467,14 +443,13 @@ LIFTED_FAR(colony_screen_draw_building) /* void (int building, int x, int y, int
             sprite = 0x30;
     }
     draw_sprite_on(SCREEN_SURFACE, BUILDING_SPRITES, sprite, x, y);
-    int16_t job = (int16_t)call_far_function(building_job, 1, RW(SS, building_argument));
+    int16_t job = (int16_t)c_building_job(RW(SS, building_argument));
     if (RW(SS, building_argument) == WAREHOUSE && has_building(STABLE))
         WW(SS, building_argument, STABLE);
     int16_t building = (int16_t)RW(SS, building_argument);
     if (job >= 0 || building == PRINTING_PRESS || building == NEWSPAPER || building == STABLE) {
-        int16_t workers = (int16_t)call_far_function(selected_colony_building_workers, 1, (uint16_t)building);
-        int16_t amount = (int16_t)call_far_function(selected_colony_building_output, 4, (uint16_t)building, locals,
-                                                    (uint16_t)(locals + 2), (uint16_t)(locals + 4));
+        int16_t workers = (int16_t)c_selected_colony_building_workers(building);
+        int16_t amount = (int16_t)c_selected_colony_building_output(building, locals, (uint16_t)(locals + 2), (uint16_t)(locals + 4));
         if (building == STABLE)
             row_offset = 9;
         if (amount != 0) {
@@ -485,15 +460,10 @@ LIFTED_FAR(colony_screen_draw_building) /* void (int building, int x, int y, int
                           width, width, (int16_t)data_word((uint16_t)(locals + 4)));
         }
         if (workers > 0) {
-            call_far_function(building_base_level, 1, (uint16_t)building);
-            call_far_function(colony_screen_draw_building_workers, 4, (uint16_t)job,
-                              (uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_X + layout)) + x),
-                              (uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_Y + layout)) + y), layout);
-        } else if (workers < 0 && call_far_function(building_base_level, 1, (uint16_t)building) == 0) {
-            call_far_function(colony_screen_draw_tile_colonists, 3,
-                              (uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_X + layout)) + x),
-                              (uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_Y + layout)) + y),
-                              (uint16_t)-workers);
+            c_building_base_level(building);
+            c_colony_screen_draw_building_workers(job, (uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_X + layout)) + x), (uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_Y + layout)) + y), layout);
+        } else if (workers < 0 && c_building_base_level(building) == 0) {
+            c_colony_screen_draw_tile_colonists((uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_X + layout)) + x), (uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_Y + layout)) + y), (uint16_t)-workers);
         }
     }
     if (RW(SS, building_argument) == STABLE && has_building(WAREHOUSE))
@@ -509,19 +479,17 @@ LIFTED_FAR(colony_screen_draw_building) /* void (int building, int x, int y, int
     }
     set_data_word(ICON_ROW_SHOW_NUMBERS, 0);
     SP = saved;
-    return_nothing();
 }
 
 /* An empty lot. */
-LIFTED_FAR(colony_screen_draw_building_sprite) /* void (int x, int y, int layout) */
+NATIVE_FAR void colony_screen_draw_building_sprite_native(int16_t x, int16_t y, uint16_t layout)
 {
-    int8_t sprite = (int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_EMPTY_SPRITE + arg_far(2)));
+    int8_t sprite = (int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_EMPTY_SPRITE + layout));
     if (sprite)
-        draw_sprite_on(SCREEN_SURFACE, BUILDING_SPRITES, sprite, (int16_t)arg_far(0), (int16_t)arg_far(1));
-    return_nothing();
+        draw_sprite_on(SCREEN_SURFACE, BUILDING_SPRITES, sprite, x, y);
 }
 
-LIFTED_FAR(colony_screen_draw_buildings) /* void (int show) */
+NATIVE_FAR void colony_screen_draw_buildings_native(uint16_t show)
 {
     outline_rectangle(-1, 7, 0xc7, 0x80, 0);
     c_fill_with_colony_pattern(surface_record(DS, SCREEN_SURFACE), 0, 8, 0xc7, 0x78, 7);
@@ -531,21 +499,20 @@ LIFTED_FAR(colony_screen_draw_buildings) /* void (int show) */
         uint8_t layout = data_byte((uint16_t)(BUILDING_SLOT_LAYOUTS + slot));
         int8_t building = (int8_t)data_byte((uint16_t)(BUILDING_SLOT_BUILDINGS + slot));
         if (building < 0)
-            call_far_function(colony_screen_draw_building_sprite, 3, (uint16_t)x, (uint16_t)y, layout);
+            c_colony_screen_draw_building_sprite(x, y, layout);
         else
-            call_far_function(colony_screen_draw_building, 4, (uint16_t)building, (uint16_t)x, (uint16_t)y, layout);
+            c_colony_screen_draw_building(building, x, y, layout);
     }
-    if (arg_far(0))
+    if (show)
         show_rectangle(0, 8, 0xc7, 0x78);
-    return_nothing();
 }
 
 /* Where the buildings go: each layout (size) has its slots; the levels of a building share a
  * place, the places of a layout dealt out at random (seeded by the colony: always the same). */
-LIFTED_FAR(colony_screen_place_buildings) /* void (void) */
+NATIVE_FAR void colony_screen_place_buildings_native(void)
 {
     int16_t family_place[BUILDING_SLOTS], layout_used[5];
-    call_far_function(selected_colony_seed_random, 0);
+    c_selected_colony_seed_random();
     for (int16_t i = 0; i < BUILDING_SLOTS; i++) {
         set_data_byte((uint16_t)(BUILDING_PLACE_SLOTS + i), 0xff);
         set_data_byte((uint16_t)(BUILDING_SLOT_BUILDINGS + i), 0xff);
@@ -583,16 +550,14 @@ LIFTED_FAR(colony_screen_place_buildings) /* void (void) */
         int8_t slot = (int8_t)data_byte((uint16_t)(BUILDING_PLACE_SLOTS + family_place[family]));
         set_data_byte((uint16_t)(BUILDING_SLOT_BUILDINGS + slot), (uint8_t)building);
     }
-    return_nothing();
 }
 
 /* The colonists sorted by job (with their specialties and experience), the selected colonist and
  * the tiles' workers renumbered. The original's frame is kept: with no colonist selected (-1) it
  * reads the byte below its table (the loop counter's high byte: 0). */
-LIFTED_FAR(selected_colony_sort_colonists) /* void (void) */
+NATIVE_FAR void selected_colony_sort_colonists_native(void)
 {
     if ((int8_t)selected_colony_byte(COLONY_POPULATION) < 2) {
-        return_nothing();
         return;
     }
     uint16_t saved = SP;
@@ -608,7 +573,7 @@ LIFTED_FAR(selected_colony_sort_colonists) /* void (void) */
     for (i = 0; i < (int8_t)selected_colony_byte(COLONY_POPULATION); i++) {
         WB(SS, (uint16_t)(order + i), (uint8_t)i);
         WB(SS, (uint16_t)(specialties + i), selected_colony_byte((uint16_t)(COLONY_SPECIALTIES + i)));
-        WB(SS, (uint16_t)(experience + i), (uint8_t)call_far_function(selected_colony_colonist_experience, 1, (uint16_t)i));
+        WB(SS, (uint16_t)(experience + i), (uint8_t)c_selected_colony_colonist_experience(i));
         WB(SS, (uint16_t)(jobs + i), selected_colony_byte((uint16_t)(COLONY_JOBS + i)));
     }
     c_sort_byte_keys_with_bytes((uint16_t)(int8_t)selected_colony_byte(COLONY_POPULATION), far_pointer(SS, jobs), far_pointer(SS, order));
@@ -618,7 +583,7 @@ LIFTED_FAR(selected_colony_sort_colonists) /* void (void) */
         uint8_t new_place = RB(SS, (uint16_t)(place + i));
         set_data_byte((uint16_t)(selected_colony() + COLONY_SPECIALTIES + new_place), RB(SS, (uint16_t)(specialties + i)));
         set_data_byte((uint16_t)(selected_colony() + COLONY_JOBS + i), RB(SS, (uint16_t)(jobs + i)));
-        call_far_function(selected_colony_set_colonist_experience, 2, new_place, RB(SS, (uint16_t)(experience + i)));
+        c_selected_colony_set_colonist_experience(new_place, RB(SS, (uint16_t)(experience + i)));
     }
     WW(SS, counter, (uint16_t)i);
     set_data_word(COLONY_SCREEN_SELECTED_COLONIST,
@@ -629,193 +594,169 @@ LIFTED_FAR(selected_colony_sort_colonists) /* void (void) */
             set_data_byte((uint16_t)(selected_colony() + COLONY_TILE_WORKERS + i), RB(SS, (uint16_t)(place + worker)));
     }
     SP = saved;
-    return_nothing();
 }
 
 /* ---- the information panel and its tabs ---- */
 
-LIFTED_FAR(colony_screen_draw_info_panel) /* void (int show) */
+NATIVE_FAR void colony_screen_draw_info_panel_native(uint16_t show)
 {
     restore_background(0xd3, 0x82, 0x5b, 0x30);
     switch (data_byte(COLONY_SCREEN_INFO_MODE)) {
     case INFO_SUMMARY:
-        call_far_function(colony_screen_draw_production_summary, 0);
+        c_colony_screen_draw_production_summary();
         break;
     case INFO_UNITS:
-        call_far_function(colony_screen_draw_units_present, 0);
+        c_colony_screen_draw_units_present();
         break;
     case INFO_BUILDING:
-        call_far_function(colony_screen_draw_production, 0);
+        c_colony_screen_draw_production();
         break;
     }
-    if (arg_far(0))
+    if (show)
         show_rectangle(0xd3, 0x82, 0x5b, 0x30);
-    return_nothing();
 }
 
 /* A tab's icon size and the tabs' total height. */
-LIFTED_FAR(colony_screen_tab_metrics) /* void (int count, int icon, int *width, int *height, int *total) */
+NATIVE_FAR void colony_screen_tab_metrics_native(int16_t count, int16_t icon, uint16_t width_pointer, uint16_t height_pointer, uint16_t total_pointer)
 {
-    int16_t icon = (int16_t)arg_far(1);
     int16_t height = icon_height(icon);
-    set_data_word(arg_far(2), (uint16_t)icon_width(icon));
-    set_data_word(arg_far(3), (uint16_t)height);
-    AX = (uint16_t)((height + 2) * (int16_t)arg_far(0) - 2);
-    set_data_word(arg_far(4), AX);
-    return_nothing();
+    set_data_word(width_pointer, (uint16_t)icon_width(icon));
+    set_data_word(height_pointer, (uint16_t)height);
+    set_data_word(total_pointer, (uint16_t)((height + 2) * count - 2));
 }
 
-LIFTED_FAR(colony_screen_draw_info_tabs) /* void (int show, int pressed) */
+NATIVE_FAR void colony_screen_draw_info_tabs_native(uint16_t show, uint16_t pressed)
 {
     restore_background(0x12f, 0x84, 0x11, 0x2d);
     if (!data_word(COLONY_SCREEN_VIEW_ONLY))
-        call_far_function(colony_screen_draw_tab_icons, 3,
-                          arg_far(1) ? data_byte(COLONY_SCREEN_INFO_TAB_PRESSED) : data_byte(COLONY_SCREEN_INFO_MODE), 3,
-                          0x44);
-    if (arg_far(0))
+        c_colony_screen_draw_tab_icons(pressed ? data_byte(COLONY_SCREEN_INFO_TAB_PRESSED) : data_byte(COLONY_SCREEN_INFO_MODE), 3, 0x44);
+    if (show)
         show_rectangle(0x12f, 0x84, 0x11, 0x2d);
-    return_nothing();
 }
 
 /* The "CHANGE" button of what is being built, blinking with the focus. */
-LIFTED_FAR(colony_screen_draw_change_button) /* void (void) */
+NATIVE_FAR void colony_screen_draw_change_button_native(void)
 {
     if (data_word(MOUSE_PREVIOUS_BUTTONS) && data_word(COLONY_SCREEN_MOUSE_AREA) == AREA_INFORMATION) {
-        return_nothing();
         return;
     }
     restore_background(0x10e, 0x8a, 0x1e, 9);
-    call_far_function(colony_screen_draw_button, 4, data_word(LABEL_CHANGE), 0x10e, 0x8a,
-                      (data_word(COLONY_SCREEN_BLINK) == 0) | 2);
+    c_colony_screen_draw_button(data_word(LABEL_CHANGE), 0x10e, 0x8a, (data_word(COLONY_SCREEN_BLINK) == 0) | 2);
     show_rectangle(0x10e, 0x8a, 0x1e, 9);
-    return_nothing();
 }
 
 /* A button's size for its label (string table index). */
-LIFTED_FAR(colony_screen_button_size) /* void (int label, int *width, int *height) */
+NATIVE_FAR void colony_screen_button_size_native(uint16_t label, uint16_t width_pointer, uint16_t height_pointer)
 {
-    int16_t width = (int16_t)c_tiny_text_width(c_string_table_entry_far(arg_far(0)));
+    int16_t width = (int16_t)c_tiny_text_width(c_string_table_entry_far(label));
     FarPointer font = data_far_pointer(TINY_FONT);
-    set_data_word(arg_far(1), (uint16_t)(width + 6));
-    set_data_word(arg_far(2), (uint16_t)(far_byte(font, 0) - 1 + 4));
-    return_nothing();
+    set_data_word(width_pointer, (uint16_t)(width + 6));
+    set_data_word(height_pointer, (uint16_t)(far_byte(font, 0) - 1 + 4));
 }
 
 /* Where a ship's cargo hold is drawn in the port. */
-LIFTED_FAR(colony_screen_carrier_slot_position) /* void (int hold, int *x, int *y, int *width, int *height) */
+NATIVE_FAR void colony_screen_carrier_slot_position_native(uint16_t hold, uint16_t x, uint16_t y, uint16_t width, uint16_t height)
 {
-    set_data_word(arg_far(1), (uint16_t)(arg_far(0) * 12 + 0x7f));
-    set_data_word(arg_far(2), 0xa5);
-    set_data_word(arg_far(3), 0xa);
-    set_data_word(arg_far(4), 0x16);
-    AX = (uint16_t)(arg_far(0) * 12 + 0x7f);
-    return_nothing();
+    set_data_word(x, (uint16_t)(hold * 12 + 0x7f));
+    set_data_word(y, 0xa5);
+    set_data_word(width, 0xa);
+    set_data_word(height, 0x16);
 }
 
 /* A frame around a cargo's cell in the goods row. */
-LIFTED_FAR(colony_screen_outline_goods_cell) /* void (int cargo, char colour) */
+NATIVE_FAR void colony_screen_outline_goods_cell_native(uint16_t cargo, uint16_t colour)
 {
-    int16_t x = (int16_t)(arg_far(0) * 19 + 1);
+    int16_t x = (int16_t)(cargo * 19 + 1);
     if (!data_word(COLONY_SCREEN_VIEW_ONLY))
-        outline_rectangle((int16_t)(x - 1), 0xb3, (int16_t)(x + 0x12), 0xc7, (uint8_t)arg_far(1));
-    return_nothing();
+        outline_rectangle((int16_t)(x - 1), 0xb3, (int16_t)(x + 0x12), 0xc7, colour);
 }
 
 /* ---- the mouse and the keys ---- */
 
-LIFTED_FAR_UNCHECKED(colony_screen_drag_colonist) /* void (int colonist) */
+NATIVE_FAR_UNCHECKED void colony_screen_drag_colonist_native(uint16_t colonist)
 {
-    uint16_t colonist = arg_far(0);
     FarPointer sheet = data_far_pointer(ICON_SPRITES);
-    uint16_t icon = call_far_function(selected_colony_colonist_icon, 1, colonist);
+    uint16_t icon = c_selected_colony_colonist_icon(colonist);
     c_mouse_pointer_set_image_centred(icon, 1, sheet);
     set_data_word(COLONY_SCREEN_DRAGGING, 1);
     set_data_word(COLONY_SCREEN_MOUSE_AREA, AREA_DRAGGED_COLONIST);
     set_data_word(COLONY_SCREEN_SELECTED_COLONIST, colonist);
     set_data_word(COLONY_SCREEN_PRESSED_COLONIST, colonist);
-    call_far_function(colony_screen_redraw_and_check_shortage, 0);
-    return_nothing();
+    c_colony_screen_redraw_and_check_shortage();
 }
 
-LIFTED_FAR(colony_screen_drag_goods) /* void (int cargo, int amount) */
+NATIVE_FAR void colony_screen_drag_goods_native(uint16_t cargo, int16_t amount)
 {
     FarPointer sheet = data_far_pointer(ICON_SPRITES);
-    c_mouse_pointer_set_image_centred((uint16_t)(((int16_t)arg_far(1) >= 100 ? 0x17 : 0x27) + arg_far(0)), 0, sheet);
+    c_mouse_pointer_set_image_centred((uint16_t)((amount >= 100 ? 0x17 : 0x27) + cargo), 0, sheet);
     set_data_word(COLONY_SCREEN_DRAGGING, 1);
     set_data_word(COLONY_SCREEN_MOUSE_AREA, AREA_DRAGGED_GOODS);
-    return_nothing();
 }
 
-LIFTED_FAR(colony_screen_end_drag) /* void (void) */
+NATIVE_FAR void colony_screen_end_drag_native(void)
 {
     if (data_word(COLONY_SCREEN_DRAGGING)) {
         FarPointer arrow = data_far_pointer(MOUSE_ARROW_SPRITES);
         c_mouse_pointer_set_image(1, arrow);
         set_data_word(COLONY_SCREEN_DRAGGING, 0);
     }
-    return_nothing();
 }
 
-LIFTED_FAR(colony_screen_set_job_tile) /* void (int x, int y) */
+NATIVE_FAR void colony_screen_set_job_tile_native(uint16_t x, uint16_t y)
 {
     set_data_word(COLONY_SCREEN_JOB_TILE_SET, 1);
-    set_data_word(COLONY_SCREEN_JOB_TILE_X, arg_far(0));
-    set_data_word(COLONY_SCREEN_JOB_TILE_Y, arg_far(1));
-    return_nothing();
+    set_data_word(COLONY_SCREEN_JOB_TILE_X, x);
+    set_data_word(COLONY_SCREEN_JOB_TILE_Y, y);
 }
 
-LIFTED_FAR(colony_screen_click_exit) /* void (void) */
+NATIVE_FAR void colony_screen_click_exit_native(void)
 {
     if (data_word(COLONY_SCREEN_MOUSE_AREA) == AREA_EXIT && data_word(MOUSE_RELEASED))
         set_data_word(COLONY_SCREEN_RUNNING, 0);
-    return_nothing();
 }
 
-LIFTED_FAR_UNCHECKED(colony_screen_toggle_numbers) /* void (void) */
+NATIVE_FAR_UNCHECKED void colony_screen_toggle_numbers_native(void)
 {
     if (data_word(MOUSE_RELEASED)) {
         set_data_byte(COLONY_SCREEN_SHOW_NUMBERS, data_byte(COLONY_SCREEN_SHOW_NUMBERS) == 0);
-        call_far_function(colony_screen_redraw_and_check_shortage, 0);
+        c_colony_screen_redraw_and_check_shortage();
     }
-    return_nothing();
 }
 
 /* A click on the information panel: what it does depends on what it shows. */
-LIFTED_FAR_UNCHECKED(colony_screen_click_info_panel) /* void (void) */
+NATIVE_FAR_UNCHECKED void colony_screen_click_info_panel_native(void)
 {
     switch (data_byte(COLONY_SCREEN_INFO_MODE)) {
     case INFO_SUMMARY:
-        call_far_function(colony_screen_toggle_numbers, 0);
+        c_colony_screen_toggle_numbers();
         break;
     case INFO_UNITS:
-        call_far_function(colony_screen_click_units_present, 0);
+        c_colony_screen_click_units_present();
         break;
     case INFO_BUILDING:
-        call_far_function(colony_screen_click_production, 0);
+        c_colony_screen_click_production();
         break;
     }
-    return_nothing();
 }
 
 /* A click on the colony's name: a new name. */
-LIFTED_FAR_UNCHECKED(colony_screen_rename_colony) /* void (void) */
+NATIVE_FAR_UNCHECKED void colony_screen_rename_colony_native(void)
 {
     if (data_word(COLONY_SCREEN_MOUSE_AREA) == AREA_NAME && data_word(MOUSE_RELEASED)) {
         c_message_show_text_input(COLONY_NAME_SECTION, GAME_TEXT_FILE, (uint16_t)(selected_colony() + COLONY_NAME), 0x17);
         if (c_crt_strlen(MESSAGE_INPUT_TEXT)) {
             c_crt_strcpy((uint16_t)(selected_colony() + COLONY_NAME), MESSAGE_INPUT_TEXT);
-            call_far_function(colony_screen_redraw, 0);
+            c_colony_screen_redraw();
         }
     }
-    return_nothing();
 }
 
 /* The mouse: the area under it at a press (kept while the button is held), then that area's
  * handler. */
-LIFTED_FAR_UNCHECKED(colony_screen_handle_mouse) /* void (void) */
+NATIVE_FAR_UNCHECKED void colony_screen_handle_mouse_native(void)
 {
     if (data_word(MOUSE_PRESSED) || !data_word(MOUSE_ACTIVE)) {
-        uint16_t area = call_far_function(colony_screen_area_at_mouse, 0);
+        uint16_t area = c_colony_screen_area_at_mouse();
         set_data_word(COLONY_SCREEN_MOUSE_AREA, area);
         set_data_word(COLONY_SCREEN_MOUSE_AREA_COPY, area);
     }
@@ -823,7 +764,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_handle_mouse) /* void (void) */
     if (area == AREA_DRAGGED_COLONIST || area == AREA_DRAGGED_GOODS) {
         /* dropped where? the land, population and buildings take colonists, the goods and the
          * port goods */
-        area = (int16_t)call_far_function(colony_screen_area_at_mouse, 0);
+        area = (int16_t)c_colony_screen_area_at_mouse();
         uint16_t dragged = data_word(COLONY_SCREEN_MOUSE_AREA);
         int takes;
         if (area == AREA_PORT || area == AREA_GOODS)
@@ -840,55 +781,50 @@ LIFTED_FAR_UNCHECKED(colony_screen_handle_mouse) /* void (void) */
            (COLONY_REPORT_OPTIONS' bits 2 and 1) */
         if (area == AREA_BUILDINGS) {
             if (data_byte(COLONY_REPORT_OPTIONS) & 2) {
-                return_nothing();
                 return;
             }
         } else if (area == AREA_GOODS || area == AREA_LAND) {
             if (data_byte(COLONY_REPORT_OPTIONS) & 1) {
-                return_nothing();
                 return;
             }
         } else {
-            return_nothing();
             return;
         }
     }
     switch (area) {
-    case AREA_POPULATION: call_far_function(colony_screen_click_population, 0); break;
-    case AREA_LAND: call_far_function(colony_screen_click_land, 0); break;
-    case AREA_BUILDINGS: call_far_function(colony_screen_click_buildings, 0); break;
-    case AREA_TABS: call_far_function(colony_screen_click_info_tabs, 0); break;
-    case AREA_INFORMATION: call_far_function(colony_screen_click_info_panel, 0); break;
-    case AREA_GOODS: call_far_function(colony_screen_click_goods, 0); break;
-    case AREA_PORT: call_far_function(colony_screen_click_port, 0); break;
-    case AREA_EXIT: call_far_function(colony_screen_click_exit, 0); break;
-    case AREA_NAME: call_far_function(colony_screen_rename_colony, 0); break;
+    case AREA_POPULATION: c_colony_screen_click_population(); break;
+    case AREA_LAND: c_colony_screen_click_land(); break;
+    case AREA_BUILDINGS: c_colony_screen_click_buildings(); break;
+    case AREA_TABS: c_colony_screen_click_info_tabs(); break;
+    case AREA_INFORMATION: c_colony_screen_click_info_panel(); break;
+    case AREA_GOODS: c_colony_screen_click_goods(); break;
+    case AREA_PORT: c_colony_screen_click_port(); break;
+    case AREA_EXIT: c_colony_screen_click_exit(); break;
+    case AREA_NAME: c_colony_screen_rename_colony(); break;
     }
-    return_nothing();
 }
 
 /* The mouse handled, then the panels it asked to be drawn again (unless it asks again). */
-LIFTED_NEAR_UNCHECKED(colony_screen_update) /* void (void) */
+NATIVE_NEAR_UNCHECKED void colony_screen_update_native(void)
 {
     uint8_t buildings = data_byte(COLONY_SCREEN_REDRAW_BUILDINGS), goods = data_byte(COLONY_SCREEN_REDRAW_GOODS),
             land = data_byte(COLONY_SCREEN_REDRAW_LAND);
     set_data_byte(COLONY_SCREEN_REDRAW_BUILDINGS, 0);
     set_data_byte(COLONY_SCREEN_REDRAW_GOODS, 0);
     set_data_byte(COLONY_SCREEN_REDRAW_LAND, 0);
-    call_far_function(colony_screen_handle_mouse, 0);
+    c_colony_screen_handle_mouse();
     if (!data_byte(COLONY_SCREEN_REDRAW_BUILDINGS) && buildings)
-        call_far_function(colony_screen_draw_buildings, 1, 1);
+        c_colony_screen_draw_buildings(1);
     if (!data_byte(COLONY_SCREEN_REDRAW_GOODS) && goods)
-        call_far_function(colony_screen_draw_goods, 1, 1);
+        c_colony_screen_draw_goods(1);
     if (!data_byte(COLONY_SCREEN_REDRAW_LAND) && land)
-        call_far_function(colony_screen_draw_land, 1, 1);
+        c_colony_screen_draw_land(1);
     if (!data_byte(COLONY_SCREEN_REDRAW_BUILDINGS))
         set_data_byte(COLONY_SCREEN_DESCRIBED_BUILDING, 0xfe);
     if (!data_byte(COLONY_SCREEN_REDRAW_GOODS))
         set_data_byte(COLONY_SCREEN_DESCRIBED_GOODS, 0xfe);
     if (!data_byte(COLONY_SCREEN_REDRAW_LAND))
         set_data_byte(COLONY_SCREEN_DESCRIBED_TILE, 0xfe);
-    return_nothing();
 }
 
 /* The tutorial's first hints at the colony screen: what the first colonist makes and could make
@@ -898,13 +834,13 @@ static void show_tutorial_hints(void)
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) && !(data_byte(HEADER_TUTORIAL_SHOWN_3) & TUTORIAL_COLONY_SCREEN)) {
         uint16_t saved = SP;
         uint16_t tile = stack_reserve(4);
-        int16_t job = (int16_t)call_far_function(selected_colony_colonist_job, 1, 0);
+        int16_t job = (int16_t)c_selected_colony_colonist_job(0);
         int16_t shown, other = 0;
         if (job == MASTER_CARPENTER) {
             shown = PRODUCTION_HAMMERS;
         } else {
             shown = job;
-            call_far_function(selected_colony_colonist_tile, 3, 0, tile, (uint16_t)(tile + 2));
+            c_selected_colony_colonist_tile(0, tile, (uint16_t)(tile + 2));
             uint16_t record = selected_colony();
             int16_t x = (int16_t)(data_word(tile) + data_byte((uint16_t)(record + COLONY_X)) - 2);
             int16_t y = (int16_t)(data_word((uint16_t)(tile + 2)) + data_byte((uint16_t)(record + COLONY_Y)) - 2);
@@ -941,24 +877,24 @@ static void show_tutorial_hints(void)
  * only looked at (until a key or a click); in the demonstration mode (QUIT_REQUESTED's byte) it is
  * shown ten seconds or until a key, then the game saved. The panel with the focus blinks every 20
  * ticks; a press held 8 ticks may pick up what is under it. */
-LIFTED_FAR_UNCHECKED(colony_screen_run) /* void (int colony) */
+NATIVE_FAR_UNCHECKED void colony_screen_run_native(int16_t colony)
 {
-    call_far_function(map_view_save_for_nation, 0);
+    c_map_view_save_for_nation();
     c_status_hide(0);
     c_status_set_area(0, 0, 0x140, 7);
-    call_far_function(colony_select, 1, arg_far(0));
+    c_colony_select(colony);
     set_data_word(COLONY_SCREEN_SELECTED_COLONIST, 0);
-    call_far_function(selected_colony_compute_native_claims, 0);
+    c_selected_colony_compute_native_claims();
     set_data_word(COLONY_SCREEN_OPEN, 1);
-    call_far_function(colony_screen_load_picture, 0);
+    c_colony_screen_load_picture();
     if ((int16_t)data_word(COLONY_SCREEN_NEW_BUILDING) >= 0)
-        call_far_function(selected_colony_set_building, 2, data_word(COLONY_SCREEN_NEW_BUILDING), 0);
-    call_far_function(colony_screen_place_buildings_entry, 0);
-    call_far_function(colony_screen_draw, 1, 1);
+        c_selected_colony_set_building(data_word(COLONY_SCREEN_NEW_BUILDING), 0);
+    c_colony_screen_place_buildings_entry();
+    c_colony_screen_draw(1);
     if ((int16_t)data_word(COLONY_SCREEN_NEW_BUILDING) >= 0) {
-        call_far_function(selected_colony_set_building, 2, data_word(COLONY_SCREEN_NEW_BUILDING), 1);
-        call_far_function(colony_screen_place_buildings_entry, 0);
-        call_far_function(colony_screen_draw, 1, 0);
+        c_selected_colony_set_building(data_word(COLONY_SCREEN_NEW_BUILDING), 1);
+        c_colony_screen_place_buildings_entry();
+        c_colony_screen_draw(0);
         c_sound_command(0x54);
         c_screen_show_bytes(8);
     }
@@ -997,38 +933,36 @@ LIFTED_FAR_UNCHECKED(colony_screen_run) /* void (int colony) */
                     set_data_word(COLONY_SCREEN_DRAG_ARMED, 1);
                 }
                 if (now >= data_long(COLONY_SCREEN_BLINK_TIME)) {
-                    call_far_function(colony_screen_blink, 0);
+                    c_colony_screen_blink();
                     set_data_long(COLONY_SCREEN_BLINK_TIME, now + 20);
                 }
                 if (c_key_available()) {
                     uint16_t key = c_key_read();
                     if (data_word(COLONY_SCREEN_BLINK))
-                        call_far_function(colony_screen_blink, 0);
+                        c_colony_screen_blink();
                     call_far_function(colony_screen_handle_key, 1, key);
                 }
                 if (data_word(COLONY_SCREEN_DRAGGING) && !data_word(MOUSE_PREVIOUS_BUTTONS))
-                    call_far_function(colony_screen_end_drag, 0);
+                    c_colony_screen_end_drag();
                 if (data_word(MOUSE_PRESSED)) {
                     c_status_hide(0);
-                    call_far_function(colony_screen_show_title, 1, 1);
+                    c_colony_screen_show_title(1);
                 }
                 if (c_status_expire())
-                    call_far_function(colony_screen_show_title, 1, 1);
-                PUSH(0);    /* a near call */
-                colony_screen_update();
+                    c_colony_screen_show_title(1);
+                c_colony_screen_update();
                 AX = 0;
                 c_wait_for_next_tick(data_word(COLONY_SCREEN_RUNNING));
             } while (data_word(COLONY_SCREEN_RUNNING));
         }
-        call_far_function(colony_screen_end_drag, 0);
+        c_colony_screen_end_drag();
         c_status_hide(0);
         if (data_word(COLONY_SCREEN_DELETE_COLONY))
             call_far_function(colony_delete, 1, data_word(SELECTED_COLONY));
     }
     set_data_word(COLONY_SCREEN_JOINED_COLONIST, 0xffff);
     set_data_word(ICON_ROW_SHOW_NUMBERS, 0);
-    call_far_function(map_view_restore_for_nation, 0);
+    c_map_view_restore_for_nation();
     set_data_word(COLONY_SCREEN_OPEN, 0);
     c_screen_redraw_all();
-    return_nothing();
 }

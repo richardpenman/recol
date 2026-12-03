@@ -204,7 +204,7 @@ static void add_founding_father_body(void)
     enum { TEXT = 0x50, ALARM = 0x56, SAVED_COLONY = 0x58, I = 0x5a, SPECIALTY = 0x5c, J = 0x5e, COLONY = 0x60 };
     int16_t nation = frame_int(0), father = frame_int(1);
     set_local_word(SAVED_COLONY, data_word(SELECTED_COLONY));
-    CALLF(european_nation_select, U16(nation));
+    c_european_nation_select(nation);
     if (father >= 0) {
         CALLF(nation_set_founding_father, U16(nation), U16(father), 1);
         set_table_string(1, father_name(father));
@@ -231,11 +231,11 @@ static void add_founding_father_body(void)
         set_data_word((uint16_t)(record + EUROPEAN_NATION_BOYCOTTS), 0);
     if (father == SIEUR_DE_LA_SALLE)
         for (set_local_word(I, 0); (int16_t)data_word(COLONY_COUNT) > local_int(I); local_word_add(I, 1)) {
-            CALLF(colony_select, local_word(I));
+            c_colony_select(local_word(I));
             uint16_t colony = data_word(SELECTED_COLONY_RECORD);
             if (data_byte((uint16_t)(colony + COLONY_NATION)) == (uint8_t)nation &&
                 (int8_t)data_byte((uint16_t)(colony + COLONY_POPULATION)) >= 3)
-                CALLF(selected_colony_set_building, STOCKADE, 1);
+                c_selected_colony_set_building(STOCKADE, 1);
         }
     if (father == JOHN_PAUL_JONES) {
         /* (a frigate in Europe, bound for the nation's landing place) */
@@ -282,21 +282,21 @@ static void add_founding_father_body(void)
                 set_unit_byte(unit, UNIT_SPECIALTY, NO_SPECIALTY);
         }
         for (set_local_word(I, 0); (int16_t)data_word(COLONY_COUNT) > local_int(I); local_word_add(I, 1)) {
-            CALLF(colony_select, local_word(I));
+            c_colony_select(local_word(I));
             if (data_byte((uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_NATION)) != (uint8_t)nation)
                 continue;
             for (set_local_word(J, 0);
                  (int8_t)data_byte((uint16_t)(data_word(SELECTED_COLONY_RECORD) + COLONY_POPULATION)) > local_int(J);
                  local_word_add(J, 1)) {
-                set_local_word(SPECIALTY, CALLF(selected_colony_colonist_specialty, local_word(J)));
+                set_local_word(SPECIALTY, c_selected_colony_colonist_specialty(local_word(J)));
                 if (local_word(SPECIALTY) == INDIAN_CONVERT)
-                    CALLF(selected_colony_set_colonist_specialty, local_word(J), NO_SPECIALTY);
+                    c_selected_colony_set_colonist_specialty(local_word(J), NO_SPECIALTY);
             }
         }
     }
     if (father == FRANCISCO_CORONADO)
         for (set_local_word(COLONY, 0); (int16_t)data_word(COLONY_COUNT) > local_int(COLONY); local_word_add(COLONY, 1)) {
-            CALLF(colony_select, local_word(COLONY));
+            c_colony_select(local_word(COLONY));
             c_colony_reveal_area(local_word(COLONY), nation);
         }
     if (father == WILLIAM_BREWSTER)
@@ -305,8 +305,8 @@ static void add_founding_father_body(void)
             if (data_byte(recruit) == INDENTURED_SERVANT || data_byte(recruit) == PETTY_CRIMINAL)
                 set_data_byte(recruit, NO_SPECIALTY);
         }
-    CALLF(colony_select, local_word(SAVED_COLONY));
-    CALLF(map_view_redraw, 1);
+    c_colony_select(local_word(SAVED_COLONY));
+    c_map_view_redraw(1);
 }
 
 static int father_shown(int16_t nation, int16_t father) { return father >= 0 && is_human_european(nation); }
@@ -337,7 +337,7 @@ static void choose_next_father_body(void)
     int16_t nation = frame_int(0);
     set_local_word(MENU_SEGMENT, 0);
     set_local_word(MENU, 0);
-    CALLF(european_nation_select, U16(nation));
+    c_european_nation_select(nation);
     set_local_word(ERA, CALLF0(founding_father_era));
     set_local_word(CATEGORIES, 0);
     for (set_local_word(CATEGORY, 0); local_int(CATEGORY) < 5; local_word_add(CATEGORY, 1)) {
@@ -466,7 +466,7 @@ LIFTED_FAR(nation_liberty_bells_needed) /* int (int nation) */
 static void add_liberty_bells_body(void)
 {
     int16_t nation = frame_int(0), bells = frame_int(1);
-    CALLF(european_nation_select, U16(nation));
+    c_european_nation_select(nation);
     uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     uint16_t toward = (uint16_t)(record + EUROPEAN_NATION_BELLS_TOWARD_FATHER);
     set_data_word(toward, (uint16_t)(data_word(toward) + bells));

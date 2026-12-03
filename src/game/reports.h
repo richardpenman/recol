@@ -39,7 +39,7 @@ static inline void draw_table_string_centred(uint16_t index, uint16_t left, uint
 /* The end of most reports: the OK button, the whole screen shown, a key or a click awaited. */
 static inline void report_finish(void)
 {
-    CF(report_draw_ok_button, 0xfffe, 0xffff);
+    c_report_draw_ok_button(0xfffe, 0xffff);
     c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
     c_wait_for_key_or_click();
 }

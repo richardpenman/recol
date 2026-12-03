@@ -292,10 +292,7 @@ static void draw_selected_unit(void)
     int16_t top = panel_y();
     set_panel_y(top + 2);
     int16_t unit = (int16_t)data_word(HEADER_UNIT_INDEX);
-    AX = U16(unit);
-    DX = 0;
-    BX = panel_x();
-    call_far_function_popping(unit_draw, 3, UNIT_SCALE, UNIT_WIDTH, U16(top));
+    c_unit_draw(unit, 0, panel_x(), UNIT_SCALE, UNIT_WIDTH, top);
     uint16_t text_x = (uint16_t)(panel_x() + UNIT_TEXT_X);
     clear_text();
     append_label(INFO_MOVES);
@@ -332,7 +329,7 @@ static void draw_selected_unit(void)
     append_space();
     append_string(unit_type_name_of(unit));
     draw_line();
-    if ((int16_t)CALLF(unit_job, U16(unit)) >= 0) {
+    if ((int16_t)c_unit_job(unit) >= 0) {
         clear_text();
         c_text_append_unit_specialty(text(), unit, 1);
         draw_detail(panel_x(), panel_y());
@@ -445,13 +442,10 @@ static void next_icon_line(void) { set_panel_y(panel_y() + icon_word(ICON_CARGO_
  * player's colony asks for. */
 static void draw_colony(int16_t colony)
 {
-    CALLF(colony_select, U16(colony));
+    c_colony_select(colony);
     uint16_t text_x = (uint16_t)(panel_x() + SETTLEMENT_TEXT_X);
     uint16_t nation = data_byte((uint16_t)(selected_colony() + COLONY_NATION));
-    AX = U16(colony);
-    DX = (uint16_t)(panel_x() + 2);
-    BX = U16(panel_y());
-    call_far_function_popping(colony_draw, 7, 0, 0, UNIT_SCALE, SURFACE_WORDS(SCREEN_SURFACE));
+    c_colony_draw(colony, (uint16_t)(panel_x() + 2), panel_y(), 0, 0, UNIT_SCALE, surface_record(DS, SCREEN_SURFACE));
     c_tiny_text_draw(far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)), text_x, panel_y() + 10);
     set_panel_y(panel_y() + tiny_font_height() + 0x11);
     if (data_byte((uint16_t)(selected_colony() + COLONY_NATION)) != data_byte(VIEWING_NATION) && !data_word(REVEAL_MAP))
@@ -505,10 +499,7 @@ static void draw_village(int16_t village)
     uint16_t text_x = (uint16_t)(panel_x() + SETTLEMENT_TEXT_X);
     uint16_t record = (uint16_t)(VILLAGES + village * VILLAGE_SIZE);
     int16_t tribe = (int16_t)(data_byte((uint16_t)(record + VILLAGE_NATION)) - EUROPEAN_NATION_COUNT);
-    AX = U16(village);
-    DX = panel_x();
-    BX = U16(panel_y());
-    call_far_function_popping(village_draw, 5, UNIT_SCALE, SURFACE_WORDS(SCREEN_SURFACE));
+    c_village_draw(village, panel_x(), panel_y(), UNIT_SCALE, surface_record(DS, SCREEN_SURFACE));
     uint16_t level = data_byte((uint16_t)(TRIBES + tribe * TRIBE_SIZE + TRIBE_LEVEL));
     uint16_t mission = data_byte((uint16_t)(record + VILLAGE_MISSION)) & 0x0f;
     if (data_byte((uint16_t)(record + VILLAGE_FLAGS)) & VILLAGE_FLAGS_CAPITAL)
@@ -553,10 +544,7 @@ static void draw_stack(int16_t unit)
             draw_string(data_word(LABEL_MORE_UNITS), panel_x(), panel_y());
             return;
         }
-        AX = U16(unit);
-        DX = 0;
-        BX = text_x;
-        call_far_function_popping(unit_draw, 3, UNIT_SCALE, UNIT_WIDTH, U16(panel_y()));
+        c_unit_draw(unit, 0, text_x, UNIT_SCALE, UNIT_WIDTH, panel_y());
         text_x = (uint16_t)(text_x + UNIT_TEXT_X);
         int detailed = 1;
         if (unit_type_of(unit) == PIONEER) {
@@ -568,7 +556,7 @@ static void draw_stack(int16_t unit)
             panel_append_number(unit_byte(unit, UNIT_TOOLS));
             append_space();
             append_label(CARGO_NAMES + 2 * TOOLS);
-        } else if ((int16_t)CALLF(unit_job, U16(unit)) >= 0) {
+        } else if ((int16_t)c_unit_job(unit) >= 0) {
             clear_text();
             c_text_append_unit_specialty(text(), unit, 0);
         } else if (unit_type_of(unit) == TREASURE) {
@@ -613,10 +601,7 @@ static void draw_stack(int16_t unit)
 static void draw_foreign_unit(int16_t unit)
 {
     uint16_t text_x = panel_x();
-    AX = U16(unit);
-    DX = UNIT_DRAW_FOREIGN;
-    BX = text_x;
-    call_far_function_popping(unit_draw, 3, UNIT_SCALE, UNIT_WIDTH, U16(panel_y()));
+    c_unit_draw(unit, UNIT_DRAW_FOREIGN, text_x, UNIT_SCALE, UNIT_WIDTH, panel_y());
     text_x = (uint16_t)(text_x + UNIT_TEXT_X);
     clear_text();
     if (unit_type_of(unit) != PRIVATEER) {
@@ -682,7 +667,7 @@ void status_panel_draw_body(void)
             next_icon_line();
         }
         if (visible) {
-            int16_t colony = (int16_t)CALLF(colony_at, cursor_x(), cursor_y());
+            int16_t colony = (int16_t)c_colony_at(cursor_x(), cursor_y());
             if (colony >= 0 && CALLF(colony_known_to_nation, U16(colony), data_word(VIEWING_NATION)))
                 draw_colony(colony);
             int16_t village = (int16_t)c_village_at(cursor_x(), cursor_y());

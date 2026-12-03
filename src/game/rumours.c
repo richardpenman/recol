@@ -233,9 +233,9 @@ static void explore_body(void)
     }
     switch (result) {
     case RUMOUR_FOUNTAIN_OF_YOUTH:
-        CALLF(european_nation_select, U16(unit_nation((int16_t)frame_arg(0))));
+        c_european_nation_select(unit_nation((int16_t)frame_arg(0)));
         for (int i = 0; i < 8; i++)
-            CALLF(europe_recruit, 1, 0);
+            c_europe_recruit(1, 0);
         break;
     case RUMOUR_UNIT_LOST:
         if (human)
@@ -256,7 +256,7 @@ static void explore_body(void)
     }
 end:
     if (human && redraw) {
-        CALLF(map_view_draw_area, U16(x - 3), U16(y - 3), 7, 7, show == 0);
+        c_map_view_draw_area(x - 3, y - 3, 7, 7, show == 0);
         if (show)
             c_screen_show_bytes(8);
     }
@@ -269,12 +269,14 @@ static int human_explores(void)
     return nation == (int16_t)data_word(VIEWING_NATION) && nation < EUROPEAN_NATION_COUNT && is_human_player(nation);
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_explore_rumour, !human_explores()) /* void (int unit, int x, int y) */
+int unit_explore_rumour_checked(void) { return !human_explores(); }
+
+/* (In the original's frame, where the body reads the arguments.) */
+NATIVE_FAR_CHECKED_WHEN(unit_explore_rumour_checked) void unit_explore_rumour_native(int16_t unit, int16_t x, int16_t y)
 {
     frame_enter_saving(0x3c, 0);
     PUSH(DI);
     PUSH(SI);
     explore_body();
-    result_none();
     frame_leave();
 }

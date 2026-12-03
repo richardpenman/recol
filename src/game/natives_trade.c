@@ -29,7 +29,7 @@ static void selected_village_compute_trade_values_body(void)
         worked[i] = 0;
     /* the colonies' worked tiles (counted where they would be around the colony) */
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         for (int16_t i = 0; i < 5; i++)
             for (int16_t j = 0; j < 5; j++) {
                 uint16_t village = selected_village(), record = data_word(SELECTED_COLONY_RECORD);
@@ -39,7 +39,7 @@ static void selected_village_compute_trade_values_body(void)
                     continue;
                 if (x < 0 || x >= 5 || y < 0 || y >= 5)
                     continue;
-                if (!(j == 2 && i == 2) && (int8_t)CALLF(selected_colony_tile_worker, U16(j), U16(i)) < 0)
+                if (!(j == 2 && i == 2) && (int8_t)c_selected_colony_tile_worker(j, i) < 0)
                     continue;
                 worked[i * 5 + j] = 1;
             }
@@ -206,10 +206,12 @@ static void selected_village_compute_trade_values_body(void)
         c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
         c_key_read();
     }
-    result_none();
 }
 
-LIFTED_FAR_CHECKED_WHEN(selected_village_compute_trade_values, !(data_byte(DEBUG_FLAGS) & 4)) /* (void) */
+/* Checked without the debug display (it waits for a key). */
+int selected_village_compute_trade_values_checked(void) { return !(data_byte(DEBUG_FLAGS) & 4); }
+
+NATIVE_FAR_CHECKED_WHEN(selected_village_compute_trade_values_checked) void selected_village_compute_trade_values_native(void)
 {
     frame_enter_saving(0xa4, 2);
     selected_village_compute_trade_values_body();
@@ -279,7 +281,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
         WB(SS, (uint16_t)(sell_keys + i), (uint8_t)i);
     }
     c_random_reseed(data_word(GAME_RANDOM_SEED));
-    CALLF0(selected_village_compute_trade_values);
+    c_selected_village_compute_trade_values();
     int16_t food = supply(FOOD);
     set_supply(FOOD, 0);
     if (food > supply(TRADE_GOODS))
@@ -616,16 +618,13 @@ finish:
     (void)village;
 }
 
-static void unit_trade_with_village_body(void)
-{
-    trade((int16_t)frame_arg(0), (int16_t)frame_arg(1), (int16_t)frame_arg(2), (int16_t)frame_arg(3));
-    result_none();
-}
+/* Checked when the nation is not a human player's. */
+int unit_trade_with_village_checked(void) { return !is_human_european((int16_t)arg_far(2)); }
 
-LIFTED_FAR_CHECKED_WHEN(unit_trade_with_village, !is_human_european((int16_t)arg_far(2)))
-/* (int unit, int village, int nation, int tribe_nation) */
+/* (In the original's frame.) */
+NATIVE_FAR_CHECKED_WHEN(unit_trade_with_village_checked) void unit_trade_with_village_native(int16_t unit, int16_t village, int16_t nation, int16_t tribe_nation)
 {
     frame_enter_saving(0xd8, 2);
-    unit_trade_with_village_body();
+    trade(unit, village, nation, tribe_nation);
     frame_leave();
 }

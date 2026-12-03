@@ -4,7 +4,7 @@
  * converts who leave a lonely post. */
 #include "natives.h"    /* (the frame and result helpers) */
 
-static inline int colony_has(uint16_t building) { return CALLF(current_colony_has_building, building) != 0; }
+static inline int colony_has(uint16_t building) { return c_current_colony_has_building(building) != 0; }
 /* COLONY_ZOOM_REQUESTED as the messages pass it on: 1 the first time (the message offers to show
  * the colony), 0 once asked. */
 static inline uint16_t zoom_not_yet_requested(void) { return data_byte(COLONY_ZOOM_REQUESTED) == 0; }
@@ -77,7 +77,7 @@ static void show_colony_news(uint16_t section)
 static void selected_colony_complete_production_body(void)
 {
     int16_t what = 0;
-    int16_t kind = (int16_t)CALLF(production_decode, U16((int8_t)selected_colony_byte(COLONY_PRODUCING)), local_address(8));
+    int16_t kind = (int16_t)c_production_decode((int8_t)selected_colony_byte(COLONY_PRODUCING), local_address(8));
     what = (int16_t)local_word(8);
     if (kind == PRODUCING_NOTHING) {
         result_none();
@@ -106,7 +106,7 @@ static void selected_colony_complete_production_body(void)
                 set_building = 0;
         }
         if (set_building) {
-            CALLF(selected_colony_set_building, U16(what), 1);
+            c_selected_colony_set_building(what, 1);
             set_selected_colony_byte(COLONY_FLAGS, (uint8_t)(selected_colony_byte(COLONY_FLAGS) | COLONY_FLAG_CHOOSE_PRODUCTION));
         }
     } else if (kind == PRODUCING_UNIT) {
@@ -131,8 +131,7 @@ static void selected_colony_complete_production_body(void)
         }
     }
     set_data_word((uint16_t)(selected_colony() + COLONY_HAMMERS), 0);
-    CALLF(production_name, U16((int8_t)selected_colony_byte(COLONY_PRODUCING)));
-    c_message_set_string(1, far_pointer(DX, AX));
+    c_message_set_string(1, c_production_name((int8_t)selected_colony_byte(COLONY_PRODUCING)));
     if (data_byte(SELECTED_COLONY_IS_PLAYERS)) {
         int grand = kind == PRODUCING_BUILDING &&
                     (what == PRINTING_PRESS || what == NEWSPAPER || what == ARMORY || what == MAGAZINE);
@@ -142,7 +141,7 @@ static void selected_colony_complete_production_body(void)
     if (kind == PRODUCING_BUILDING && what != WAREHOUSE_EXPANSION && what != CAPITOL_EXPANSION)
         set_data_word(COLONY_SCREEN_NEW_BUILDING, U16(what));
     if (data_word(COLONY_SCREEN_RUNNING))
-        CALLF0(colony_screen_place_buildings);
+        c_colony_screen_place_buildings();
     result_none();
 }
 
@@ -160,10 +159,10 @@ static void selected_colony_deplete_mines_body(void)
 {
     for (int16_t row = 0; row < 5; row++)
         for (int16_t column = 0; column <= 5; column++) {
-            int16_t worker = (int8_t)CALLF(selected_colony_tile_worker, U16(column), U16(row));
+            int16_t worker = (int8_t)c_selected_colony_tile_worker(column, row);
             if (worker < 0)
                 continue;
-            int16_t job = (int16_t)CALLF(selected_colony_colonist_job, U16(worker));
+            int16_t job = (int16_t)c_selected_colony_colonist_job(worker);
             if (job != EXPERT_ORE_MINER && job != EXPERT_SILVER_MINER)
                 continue;
             int16_t y = (int16_t)(selected_colony_byte(COLONY_Y) + row - 2);
@@ -269,8 +268,7 @@ static void selected_colony_fire_on_ships_body(void)
         uint16_t viewer = data_word(VIEWING_NATION);
         int shown = c_map_nation_adjacent(x, y, viewer) != 0 ||
                     (unit_byte(ship, UNIT_NATION) & (0x10 << data_byte(VIEWING_NATION)));
-        int16_t gun = (int16_t)CALLF(colony_gun_unit_create, unit_type_byte(ARTILLERY, UNIT_TYPE_ICON), U16(x), U16(y),
-                                     U16(nation), U16(strength));
+        int16_t gun = (int16_t)c_colony_gun_unit_create(unit_type_byte(ARTILLERY, UNIT_TYPE_ICON), x, y, nation, strength);
         uint16_t gun_type = (uint16_t)(UNIT_TYPES + COLONY_GUN * UNIT_TYPE_SIZE);
         set_data_byte((uint16_t)(gun_type + UNIT_TYPE_GUNS), (uint8_t)strength);
         set_data_word((uint16_t)(gun_type + UNIT_TYPE_NAME), (uint8_t)fort_name);
@@ -284,7 +282,7 @@ static void selected_colony_fire_on_ships_body(void)
             show_with_advisor(FORT_FIRE_SECTION, 0);
         }
         CALLF(unit_attack, U16(gun), U16(tx), U16(ty), U16(shown), 1);
-        CALLF0(colony_gun_unit_delete);
+        c_colony_gun_unit_delete();
     }
     result_none();
 }
@@ -302,11 +300,11 @@ LIFTED_FAR_CHECKED_WHEN(selected_colony_fire_on_ships, fort_holds_fire()) /* (vo
  * the colony screen (selected_colony_approve_job_change: messages, questions). */
 static void colony_unit_join_body(void)
 {
-    CALLF(colony_select, frame_arg(0));
-    CALLF0(selected_colony_compute_native_claims);
-    CALLF0(selected_colony_update);
-    int16_t colonist = (int16_t)CALLF(selected_colony_tile_colonist_number, frame_arg(1));
-    result_word_keeping_void(CALLF(selected_colony_approve_job_change, U16(colonist), 0));
+    c_colony_select(frame_arg(0));
+    c_selected_colony_compute_native_claims();
+    c_selected_colony_update();
+    int16_t colonist = (int16_t)c_selected_colony_tile_colonist_number(frame_arg(1));
+    result_word_keeping_void(U16(c_selected_colony_approve_job_change(colonist, 0)));
 }
 
 LIFTED_FAR_UNCHECKED(colony_unit_join) /* int (int colony, int unit) */
@@ -319,11 +317,11 @@ LIFTED_FAR_UNCHECKED(colony_unit_join) /* int (int colony, int unit) */
 /* The same without the checks. (The result is a local the original never sets.) */
 static void colony_unit_join_unchecked_body(void)
 {
-    CALLF(colony_select, frame_arg(0));
-    CALLF0(selected_colony_compute_native_claims);
-    CALLF0(selected_colony_update);
-    int16_t colonist = (int16_t)CALLF(selected_colony_tile_colonist_number, frame_arg(1));
-    CALLF(selected_colony_set_colonist_job, U16(colonist), 0);
+    c_colony_select(frame_arg(0));
+    c_selected_colony_compute_native_claims();
+    c_selected_colony_update();
+    int16_t colonist = (int16_t)c_selected_colony_tile_colonist_number(frame_arg(1));
+    c_selected_colony_set_colonist_job(colonist, 0);
     result_word_keeping_void(local_word(4));
 }
 
@@ -341,7 +339,7 @@ LIFTED_FAR(colony_update_seen_by_nation) /* void (int colony, int nation) */
     uint16_t record = colony_record(colony);
     set_data_byte((uint16_t)(record + nation + COLONY_POPULATION_SEEN), data_byte((uint16_t)(record + COLONY_POPULATION)));
     frame_enter_saving(0, 1);
-    uint16_t level = CALLF(colony_building_level, U16(colony), STOCKADE);
+    uint16_t level = c_colony_building_level(colony, STOCKADE);
     frame_leave();
     set_data_byte((uint16_t)(record + nation + COLONY_STOCKADE_SEEN), (uint8_t)level);
     result_word_keeping_void(level);
@@ -381,7 +379,7 @@ static void colony_create_body(void)
     set_data_byte(count, (uint8_t)(data_byte(count) + 1));
     colony = (int16_t)data_word(COLONY_COUNT);
     set_data_word(COLONY_COUNT, U16(colony + 1));
-    CALLF(colony_select, U16(colony));
+    c_colony_select(colony);
     FarPointer flags = c_map_flags_pointer(x, y);
     set_far_byte(flags, 0, (uint8_t)(far_byte(flags, 0) | TILE_HAS_SETTLEMENT));
     uint16_t record = selected_colony();
@@ -406,26 +404,26 @@ static void colony_create_body(void)
     set_data_word((uint16_t)(record + COLONY_HAMMERS_BOUGHT), 0);
     c_crt_memset(record + COLONY_CUSTOM_HOUSE_EXPORTS, 0, 2);
     for (unsigned i = 0; i < sizeof new_colony_exports; i++)
-        CALLF(selected_colony_set_export, new_colony_exports[i], 1);
+        c_selected_colony_set_export(new_colony_exports[i], 1);
     c_crt_memset(selected_colony() + COLONY_BUILDINGS, 0, 6);
-    CALLF(selected_colony_set_building, CARPENTERS_SHOP, 1);
-    CALLF(selected_colony_set_building, TOWN_HALL, 1);
-    CALLF0(selected_colony_update);
+    c_selected_colony_set_building(CARPENTERS_SHOP, 1);
+    c_selected_colony_set_building(TOWN_HALL, 1);
+    c_selected_colony_update();
     c_crt_memset(selected_colony() + COLONY_GOODS, 0, 2 * CARGO_COUNT);
     c_crt_memset(selected_colony() + COLONY_TILE_WORKERS, 0xffff, 20);
     if (founder >= 0) {
-        int16_t colonist = (int16_t)CALLF(selected_colony_tile_colonist_number, U16(founder));
+        int16_t colonist = (int16_t)c_selected_colony_tile_colonist_number(founder);
         if (colonist >= 0)
-            CALLF(selected_colony_set_colonist_job, U16(colonist), 0);
+            c_selected_colony_set_colonist_job(colonist, 0);
         else {
             /* (a founder that cannot be a colonist: an unknown colonist instead) */
             set_data_byte((uint16_t)(colony_record(colony) + COLONY_POPULATION), 1);
-            CALLF(selected_colony_set_colonist_job, 0, 0);
-            CALLF(selected_colony_set_colonist_specialty, 0, NO_SPECIALTY);
+            c_selected_colony_set_colonist_job(0, 0);
+            c_selected_colony_set_colonist_specialty(0, NO_SPECIALTY);
         }
     }
-    CALLF0(selected_colony_compute_native_claims);
-    CALLF0(selected_colony_update);
+    c_selected_colony_compute_native_claims();
+    c_selected_colony_update();
     for (int16_t other = 0; other < EUROPEAN_NATION_COUNT; other++) {
         record = selected_colony();
         set_data_byte((uint16_t)(record + other + COLONY_POPULATION_SEEN), 1);
@@ -433,7 +431,7 @@ static void colony_create_body(void)
         if ((c_map_visibility(x, y) & 0xff) & (0x10 << other))
             set_data_byte((uint16_t)(selected_colony() + other + COLONY_POPULATION_SEEN), 1);
     }
-    if (CALLF(tile_next_to_water, U16(x), U16(y)) &&
+    if (c_tile_next_to_water(x, y) &&
         (uint8_t)c_map_region(data_word(WATER_NEIGHBOUR_X), data_word(WATER_NEIGHBOUR_Y)) == 1) {
         uint16_t field = (uint16_t)(colony_record(colony) + COLONY_FLAGS);
         set_data_byte(field, (uint8_t)(data_byte(field) | COLONY_FLAG_COASTAL));
@@ -472,16 +470,16 @@ static void colony_delete_body(void)
             set_data_word((uint16_t)(colony_record(i) + w), data_word((uint16_t)(colony_record((int16_t)(i + 1)) + w)));
     set_data_word(COLONY_COUNT, U16(data_word(COLONY_COUNT) - 1));
     for (int16_t route = 0; route < (int16_t)data_word(TRADE_ROUTE_COUNT); route++) {
-        CALLF(trade_route_select, U16(route));
+        c_trade_route_select(route);
         int16_t stop = (int16_t)(far_byte(data_far_pointer(SELECTED_TRADE_ROUTE), TRADE_ROUTE_STOP_COUNT) - 1);
         for (; stop >= 0; stop--) {
-            CALLF(trade_route_select_stop, U16(stop));
+            c_trade_route_select_stop(stop);
             FarPointer selected = data_far_pointer(SELECTED_TRADE_ROUTE_STOP);
             int16_t place = (int16_t)far_word(selected, 0);
             if (place == TRADE_STOP_EUROPE)
                 continue;
             if (place == colony)
-                CALLF(trade_route_delete_stop, U16(stop));
+                c_trade_route_delete_stop(stop);
             else if (place > colony)
                 set_far_word(selected, 0, U16(place - 1));
         }
@@ -524,7 +522,7 @@ static void unit_convert_check_abandoned_body(void)
             c_unit_delete(unit);
             stays = 0;
             if (is_human_european(nation)) {
-                CALLF(map_view_draw_area, U16(x), U16(y), 1, 1, 1);
+                c_map_view_draw_area(x, y, 1, 1, 1);
                 show_with_advisor(DEAD_CONVERTS_SECTION, 4);
             }
         }
@@ -579,7 +577,7 @@ static void nation_process_turn_body(void)
         x = unit_byte(unit, UNIT_X);
         y = unit_byte(unit, UNIT_Y);
         if (c_map_is_inner_tile(x, y)) {
-            int16_t colony = (int16_t)CALLF(colony_at, U16(x), U16(y));
+            int16_t colony = (int16_t)c_colony_at(x, y);
             set_local_word(0xa, U16(colony));
             if (colony >= 0)
                 c_message_set_string(1, far_pointer(DS, U16(colony_record(colony) + COLONY_NAME)));
@@ -590,8 +588,8 @@ static void nation_process_turn_body(void)
         if (!c_map_is_inner_tile(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)))
             set_data_word(EUROPE_HUMAN_HAS_SHIP, 1);
     }
-    CALLF(nation_count_specialties, U16(nation));
-    CALLF(nation_europe_turn, U16(nation));
+    c_nation_count_specialties(nation);
+    c_nation_europe_turn(nation);
     c_nation_advance_voyages();
     if (data_word(EUROPE_HUMAN_HAS_SHIP))
         CALLF(europe_screen_run, U16(nation), data_word(EUROPE_HUMAN_SHIP));
@@ -599,7 +597,7 @@ static void nation_process_turn_body(void)
     for (int16_t colony = (int16_t)(data_word(COLONY_COUNT) - 1); colony >= 0; colony--)
         if (colony_byte(colony, COLONY_NATION) == (uint8_t)nation)
             CALLF(colony_process_turn, U16(colony));
-    CALLF(nation_gather_statistics, U16(nation));
+    c_nation_gather_statistics(nation);
     CALLF(nation_update_rebel_sentiment, U16(nation));
     if ((data_byte(AI_COLONIES_NEAR_PRIVATEERS) || data_byte(AI_COLONIES_NEAR_SHIPS) > 3) &&
         data_byte((uint16_t)(NATION_UNIT_TYPE_COUNTS + nation * UNIT_TYPE_COUNT + FRIGATE)) == 0 &&
@@ -650,7 +648,7 @@ static void colony_news(uint16_t section, int plain, uint16_t info_mode, uint16_
     set_data_byte(COLONY_ZOOM_REQUESTED, (uint8_t)(data_byte(COLONY_ZOOM_REQUESTED) | zoom));
 }
 static inline int report_on(uint16_t option) { return !(data_word(COLONY_REPORT_OPTIONS) & option); }
-static inline int16_t net_production(uint16_t cargo) { return (int16_t)CALLF(colony_net_production, cargo, 0); }
+static inline int16_t net_production(uint16_t cargo) { return (int16_t)c_colony_net_production(cargo, 0); }
 static inline void add_long(uint16_t field, int32_t value) { set_data_long(field, data_long(field) + value); }
 static inline int player_colony(void) { return data_byte(SELECTED_COLONY_IS_PLAYERS) != 0; }
 static inline void colony_flags_set(uint8_t flag, int on)
@@ -686,8 +684,8 @@ static void colony_goods_turn(int16_t nation, int16_t before[16], int16_t spoili
         set_selected_colony_goods(cargo, stored < 0 ? 0 : stored);
         int exports = 0;
         if (colony_has(CUSTOM_HOUSE) && !((selected_colony_byte(COLONY_AI_FLAGS) & 3) && human))
-            exports = human ? CALLF(selected_colony_exports, U16(cargo)) != 0
-                            : CALLF(selected_colony_ai_exports, U16(cargo)) != 0;
+            exports = human ? c_selected_colony_exports(cargo) != 0
+                            : c_selected_colony_ai_exports(cargo) != 0;
         if (exports && selected_colony_goods(cargo) >= 100) {
             int16_t amount = (int16_t)(selected_colony_goods(cargo) - 50);
             set_selected_colony_goods(cargo, (int16_t)(selected_colony_goods(cargo) - amount));
@@ -701,7 +699,7 @@ static void colony_goods_turn(int16_t nation, int16_t before[16], int16_t spoili
                 income = (int16_t)(price - tax);
             }
             c_nation_add_gold(data_word(SELECTED_EUROPEAN_NATION), income);
-            CALLF(european_market_record_sale, U16(cargo), U16(amount));
+            c_european_market_record_sale(cargo, amount);
             uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
             add_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND), tax);
             add_long((uint16_t)(record + EUROPEAN_NATION_TRADE_INCOME), income);
@@ -719,10 +717,10 @@ static void colony_goods_turn(int16_t nation, int16_t before[16], int16_t spoili
                     rate = (int8_t)data_byte((uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_TAX_RATE));
                     c_status_append_number(rate);
                     c_status_remove_last_character();
-                    CALLF(status_append_message_label, CMESSAGE_TAX);
+                    c_status_append_message_label(CMESSAGE_TAX);
                     c_status_append_number(tax);
                     c_status_remove_last_character();
-                    CALLF(status_append_message_label, CMESSAGE_NET);
+                    c_status_append_message_label(CMESSAGE_NET);
                     c_status_append_number(income);
                 }
                 if (player_colony())
@@ -748,7 +746,7 @@ static void colony_goods_turn(int16_t nation, int16_t before[16], int16_t spoili
  * colony inefficient (INEFFICIENT, EFFICIENT). */
 static void colony_liberty_turn(int16_t nation, int16_t bells)
 {
-    int16_t before = (int16_t)CALLF0(selected_colony_liberty_percent);
+    int16_t before = (int16_t)c_selected_colony_liberty_percent();
     if (independence_declared() && selected_colony_byte(COLONY_NATION) == data_byte(TORY_NATION))
         bells = (int16_t)-(bells >> 1);
     else if ((int8_t)selected_colony_byte(COLONY_POPULATION) > bells)
@@ -767,7 +765,7 @@ static void colony_liberty_turn(int16_t nation, int16_t bells)
     if (numerator > denominator)
         numerator = denominator;
     set_data_long((uint16_t)(record + COLONY_LIBERTY_NUMERATOR), numerator);
-    int16_t percent = (int16_t)CALLF0(selected_colony_liberty_percent);
+    int16_t percent = (int16_t)c_selected_colony_liberty_percent();
     set_message_number(0, percent);
     int rebels_reported = report_on(COLONY_REPORT_NO_REBELS);
     uint16_t text = local_address(TURN_TEXT);
@@ -823,10 +821,10 @@ static void colony_training_turn(void)
     int16_t pupils[64], graduates[3];
     int16_t pupil_count = 0, graduate_count = 0;
     for (int16_t colonist = 0; colonist < (int8_t)selected_colony_byte(COLONY_POPULATION); colonist++) {
-        int16_t experience = (int16_t)CALLF(selected_colony_colonist_experience, U16(colonist));
-        int16_t job = (int16_t)CALLF(selected_colony_colonist_job, U16(colonist));
+        int16_t experience = (int16_t)c_selected_colony_colonist_experience(colonist);
+        int16_t job = (int16_t)c_selected_colony_colonist_job(colonist);
         experience++;
-        int16_t specialty = (int16_t)CALLF(selected_colony_colonist_specialty, U16(colonist));
+        int16_t specialty = (int16_t)c_selected_colony_colonist_specialty(colonist);
         if (specialty == PETTY_CRIMINAL || specialty == INDENTURED_SERVANT || specialty == NO_SPECIALTY ||
             specialty == FREE_COLONIST)
             pupils[pupil_count++ & 63] = colonist;
@@ -842,7 +840,7 @@ static void colony_training_turn(void)
                 }
             }
         }
-        CALLF(selected_colony_set_colonist_experience, U16(colonist), U16(experience));
+        c_selected_colony_set_colonist_experience(colonist, experience);
     }
     for (int16_t i = 0; i < graduate_count; i++) {
         if (pupil_count == 0) {
@@ -854,16 +852,16 @@ static void colony_training_turn(void)
         int16_t pick = random_number(0, (int16_t)(pupil_count - 1));
         int16_t pupil = pupils[pick];
         c_message_set_string(0, far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
-        int16_t specialty = (int16_t)CALLF(selected_colony_colonist_specialty, U16(pupil));
+        int16_t specialty = (int16_t)c_selected_colony_colonist_specialty(pupil);
         uint16_t section;
         if (specialty == PETTY_CRIMINAL) {
-            CALLF(selected_colony_set_colonist_specialty, U16(pupil), INDENTURED_SERVANT);
+            c_selected_colony_set_colonist_specialty(pupil, INDENTURED_SERVANT);
             section = TRAIN_CRIMINAL_SECTION;
         } else if (specialty == INDENTURED_SERVANT) {
-            CALLF(selected_colony_set_colonist_specialty, U16(pupil), NO_SPECIALTY);
+            c_selected_colony_set_colonist_specialty(pupil, NO_SPECIALTY);
             section = TRAIN_INDENTURED_SECTION;
         } else {
-            CALLF(selected_colony_set_colonist_specialty, U16(pupil), U16(graduates[i]));
+            c_selected_colony_set_colonist_specialty(pupil, graduates[i]);
             set_table_string(1, job_name_index(graduates[i]));
             section = TRAIN_PROFESSION_SECTION;
         }
@@ -874,8 +872,8 @@ static void colony_training_turn(void)
         pupil_count--;
     }
     for (int16_t colonist = 0; colonist < (int8_t)selected_colony_byte(COLONY_POPULATION); colonist++) {
-        int16_t job = (int16_t)CALLF(selected_colony_colonist_job, U16(colonist));
-        int16_t specialty = (int16_t)CALLF(selected_colony_colonist_specialty, U16(colonist));
+        int16_t job = (int16_t)c_selected_colony_colonist_job(colonist);
+        int16_t specialty = (int16_t)c_selected_colony_colonist_specialty(colonist);
         if (specialty == INDIAN_CONVERT || c_specialty_is_expert(specialty) || job < 1 || job > 4 ||
             data_byte((uint16_t)(SPECIALTY_COUNTS + job)))
             continue;
@@ -887,7 +885,7 @@ static void colony_training_turn(void)
         if (random_number(0, odds) != 0)
             continue;
         set_data_byte((uint16_t)(SPECIALTY_COUNTS + job), (uint8_t)(data_byte((uint16_t)(SPECIALTY_COUNTS + job)) + 1));
-        CALLF(selected_colony_set_colonist_specialty, U16(colonist), U16(job));
+        c_selected_colony_set_colonist_specialty(colonist, job);
         set_table_string(1, job_name_index(job));
         if (report_on(COLONY_REPORT_NO_TRAINING))
             colony_news(TRAIN_NATIVE_SECTION, 0, 0xffff, 2, TRAINING_SOUND);
@@ -900,7 +898,7 @@ static void colony_training_turn(void)
  * starved empty vanishes. Low food is reported (FOODLOW). Returns 0 when the colony is gone. */
 static int colony_food_turn(int16_t nation, int16_t food_before)
 {
-    int16_t needed = (int16_t)CALLF(colony_food_for_new_colonist, 0, 0);
+    int16_t needed = (int16_t)c_colony_food_for_new_colonist(0, 0);
     if (selected_colony_goods(FOOD) >= needed) {
         set_selected_colony_goods(FOOD, (int16_t)(selected_colony_goods(FOOD) - needed));
         c_unit_create(COLONIST, nation, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
@@ -929,8 +927,7 @@ static int colony_food_turn(int16_t nation, int16_t food_before)
             colony_news(first_season ? STARVE_1_SECTION : STARVE_2_SECTION, 0, 0, 5, 0);
         }
         for (int16_t i = 0; i < deaths; i++)
-            CALLF(selected_colony_remove_colonist,
-                  U16(random_number(0, (int16_t)((int8_t)selected_colony_byte(COLONY_POPULATION) - 1))));
+            c_selected_colony_remove_colonist(random_number(0, (int16_t)((int8_t)selected_colony_byte(COLONY_POPULATION) - 1)));
         if (selected_colony_byte(COLONY_POPULATION) == 0) {
             CALLF(colony_delete, data_word(SELECTED_COLONY));
             return 0;
@@ -981,19 +978,17 @@ static int colony_production_turn(int16_t nation)
     int16_t total = (int16_t)(data_word(hammers) + net_production(PRODUCTION_HAMMERS));
     hammers = (uint16_t)(selected_colony() + COLONY_HAMMERS);
     set_data_word(hammers, U16(total < 0 ? 0 : total));
-    int16_t cost = (int16_t)CALLF(production_cost, U16((int8_t)selected_colony_byte(COLONY_PRODUCING)), local_address(TURN_TOOLS));
+    int16_t cost = (int16_t)c_production_cost((int8_t)selected_colony_byte(COLONY_PRODUCING), local_address(TURN_TOOLS));
     int16_t tools = (int16_t)RW(SS, local_address(TURN_TOOLS));
     if (cost > (int16_t)data_word((uint16_t)(selected_colony() + COLONY_HAMMERS)) ||
         (int8_t)selected_colony_byte(COLONY_PRODUCING) < 0)
         return 1;
-    int16_t kind = (int16_t)CALLF(production_decode, U16((int8_t)selected_colony_byte(COLONY_PRODUCING)),
-                                  local_address(TURN_PRODUCED));
+    int16_t kind = (int16_t)c_production_decode((int8_t)selected_colony_byte(COLONY_PRODUCING), local_address(TURN_PRODUCED));
     int16_t what = (int16_t)RW(SS, local_address(TURN_PRODUCED));
     if (kind == PRODUCING_BUILDING && colony_has(U16(what))) {
         colony_flags_set(COLONY_FLAG_CHOOSE_PRODUCTION, 1);
         if (is_human_european(nation)) {
-            CALLF(production_name, U16((int8_t)selected_colony_byte(COLONY_PRODUCING)));
-            c_message_set_string(1, far_pointer(DX, AX));
+            c_message_set_string(1, c_production_name((int8_t)selected_colony_byte(COLONY_PRODUCING)));
             colony_news(ALREADY_HAVE_SECTION, 0, 2, 5, 0);
         }
         return 0;
@@ -1002,8 +997,7 @@ static int colony_production_turn(int16_t nation)
         if (!is_human_european(nation))
             set_selected_colony_goods(TOOLS, tools);
         else if (report_on(COLONY_REPORT_NO_TOOLS_NEEDED)) {
-            CALLF(production_name, U16((int8_t)selected_colony_byte(COLONY_PRODUCING)));
-            c_message_set_string(1, far_pointer(DX, AX));
+            c_message_set_string(1, c_production_name((int8_t)selected_colony_byte(COLONY_PRODUCING)));
             set_message_number(0, tools);
             set_message_number(1, selected_colony_goods(TOOLS));
             uint16_t text = local_address(TURN_TEXT);
@@ -1027,7 +1021,7 @@ static void colony_storage_turn(int16_t spoiling[16], int16_t capacity)
 {
     /* (worked out, not used: the lumber the lumberjacks keep) */
     int16_t lumber_kept = (int16_t)(data_byte(COLONY_TILE_OTHER_CARGO) == LUMBER ? 1 : 0);
-    lumber_kept = (int16_t)(lumber_kept + 2 * (int16_t)CALLF(selected_colony_count_job, EXPERT_LUMBERJACK));
+    lumber_kept = (int16_t)(lumber_kept + 2 * (int16_t)c_selected_colony_count_job(EXPERT_LUMBERJACK));
     (void)lumber_kept;
     int16_t spoiled_kinds = 0, last_cargo = 0, last_amount = 0;
     for (int16_t cargo = 1; cargo < 16; cargo++) {
@@ -1046,7 +1040,7 @@ static void colony_storage_turn(int16_t spoiling[16], int16_t capacity)
                 set_data_word(horses, U16(data_word(horses) + sold));
                 sold = 0;
             }
-            CALLF(european_market_record_sale, U16(cargo), U16(sold));
+            c_european_market_record_sale(cargo, sold);
             uint16_t trade = (uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + 4 * cargo);
             add_long((uint16_t)(trade + EUROPEAN_NATION_TRADE_VOLUME), cargo);  /* (sic: the cargo's number) */
             int16_t value = (int16_t)(data_byte((uint16_t)(EUROPEAN_SELL_PRICES + selected_colony_byte(COLONY_NATION) * 16 +
@@ -1123,15 +1117,15 @@ static void colony_process_turn_body(void)
     int16_t colony = (int16_t)frame_arg(0);
     int16_t before[16], spoiling[16];
     set_data_byte(COLONY_ZOOM_REQUESTED, 0);
-    CALLF(colony_select, U16(colony));
+    c_colony_select(colony);
     int16_t nation = selected_colony_byte(COLONY_NATION);
-    CALLF(european_nation_select, U16(nation));
+    c_european_nation_select(nation);
     CALLF0(selected_colony_fire_on_ships);
-    CALLF0(selected_colony_compute_native_claims);
-    CALLF0(selected_colony_update);
+    c_selected_colony_compute_native_claims();
+    c_selected_colony_update();
     int16_t bells = net_production(PRODUCTION_BELLS);
     CALLF(nation_add_liberty_bells, U16(nation), U16(bells));
-    int16_t capacity = (int16_t)CALLF0(selected_colony_storage_capacity);
+    int16_t capacity = (int16_t)c_selected_colony_storage_capacity();
     int16_t food_before = selected_colony_goods(FOOD);
     set_data_word((uint16_t)(selected_colony() + COLONY_KEPT_GOODS), 0);
     colony_goods_turn(nation, before, spoiling, capacity);
@@ -1150,7 +1144,7 @@ static void colony_process_turn_body(void)
     }
     colony_shortages_turn();
     if (colony_production_turn(nation))
-        capacity = (int16_t)CALLF0(selected_colony_storage_capacity);
+        capacity = (int16_t)c_selected_colony_storage_capacity();
     uint16_t crosses = (uint16_t)(nation_record(nation) + EUROPEAN_NATION_CROSSES);
     set_data_word(crosses, U16(data_word(crosses) + data_word((uint16_t)(PRODUCTION + 2 * PRODUCTION_CROSSES))));
     colony_storage_turn(spoiling, capacity);
@@ -1166,7 +1160,7 @@ static void colony_process_turn_body(void)
         }
     }
     if (data_byte(COLONY_ZOOM_REQUESTED))
-        CALLF(colony_screen_run, data_word(SELECTED_COLONY));
+        c_colony_screen_run(data_word(SELECTED_COLONY));
     set_data_word(COLONY_SCREEN_NEW_BUILDING, 0xffff);
     result_none();
 }
@@ -1205,7 +1199,7 @@ enum { END_TEXT = 0x56 };   /* (bp - offset: a GAME.TXT section's name built) */
 static void game_over(void)
 {
     if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_SCORING_COMPLETE))
-        CALLF0(game_end_show_score);
+        c_game_end_show_score();
     set_data_word(DEMONSTRATION_RUNNING, 0);
 }
 
@@ -1246,7 +1240,7 @@ static int independence_war_check(void)
     }
     int16_t coastal = 0;
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
-        CALLF(colony_select, U16(colony));
+        c_colony_select(colony);
         if (selected_colony_byte(COLONY_NATION) == (uint8_t)player && (selected_colony_byte(COLONY_FLAGS) & COLONY_FLAG_COASTAL))
             coastal++;
     }
@@ -1301,7 +1295,7 @@ static void other_independence_check(void)
     for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++) {
         if (is_human_european(nation))
             continue;
-        CALLF(european_nation_select, U16(nation));
+        c_european_nation_select(nation);
         uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
         if (data_byte((uint16_t)(record + EUROPEAN_NATION_FLAGS)) & EUROPEAN_NATION_FLAG_NO_WAR)
             continue;
@@ -1360,8 +1354,8 @@ static void game_check_end_conditions_body(void)
 {
     int go_on = 1;
     if (independence_declared())
-        CALLF(nation_gather_statistics, data_word(TORY_NATION));
-    CALLF(nation_gather_statistics, data_word(PLAYER_NATION));
+        c_nation_gather_statistics(data_word(TORY_NATION));
+    c_nation_gather_statistics(data_word(PLAYER_NATION));
     uint16_t count = (uint16_t)(NATION_COLONY_COUNTS + data_word(PLAYER_NATION));
     set_data_byte(count, 0);
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++)
@@ -1399,7 +1393,7 @@ static void game_check_end_conditions_body(void)
     if ((year == 1800 && !independence_declared()) || year == 1850) {
         int16_t biggest = 0, best = 0;
         for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
-            CALLF(colony_select, U16(colony));
+            c_colony_select(colony);
             if (selected_colony_byte(COLONY_NATION) == data_byte(PLAYER_NATION) &&
                 (int8_t)selected_colony_byte(COLONY_POPULATION) >= (int8_t)best) {
                 best = (int8_t)selected_colony_byte(COLONY_POPULATION);
@@ -1410,7 +1404,7 @@ static void game_check_end_conditions_body(void)
         c_message_set_string(1, far_pointer(DS, player_field((int16_t)data_word(PLAYER_NATION), PLAYER_LEADER_NAME)));
         c_message_set_string(2, far_pointer(DS, U16(colony_record(biggest) + COLONY_NAME)));
         c_message_show_game_text(independence_declared() ? RETIRING_2_SECTION : RETIRING_SECTION);
-        CALLF0(game_end_show_score);
+        c_game_end_show_score();
         set_data_word(DEMONSTRATION_RUNNING, 0);
     }
 scored:
