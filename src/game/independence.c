@@ -436,7 +436,7 @@ static void tory_uprising_body(void)
                       (uint8_t)(selected_colony_byte(COLONY_FLAGS) & ~COLONY_FLAG_TORY_UPRISING));
         return;
     }
-    CALLF(map_view_redraw_tile, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
+    c_map_view_redraw_tile(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
     c_message_set_string(0, far_pointer(DS, selected_colony_name()));
     show_advisor(TORY_UPRISING_SECTION, 1);
 }
@@ -623,7 +623,7 @@ static void ref_land_invasion_body(void)
     if (local_int(UNIT) < 0)
         goto end;
     CALLF(unit_set_seen_by, local_word(UNIT), U16(nation));
-    CALLF(map_view_centre_on, local_word(LAND_X), local_word(LAND_Y), 0);
+    c_map_view_centre_on(local_word(LAND_X), local_word(LAND_Y), 0);
     c_music_change_mood(3);
     c_message_set_string(0, far_pointer(DS, selected_colony_name()));
     show_advisor(INVASION_SECTION, 1);
@@ -831,7 +831,7 @@ static void foreign_force_arrive_body(void)
     if (local_int(UNIT) < 0)
         return;
     CALLF(unit_set_seen_by, local_word(UNIT), local_word(NATION));
-    CALLF(map_view_centre_on, local_word(LAND_X), local_word(LAND_Y), 0);
+    c_map_view_centre_on(local_word(LAND_X), local_word(LAND_Y), 0);
     c_message_set_string(0, far_pointer(DS, selected_colony_name()));
     if (!mercenaries) {
         c_music_set_next_mood(3);
@@ -1316,7 +1316,7 @@ static void mobilize_continental_army_body(void)
         }
         if (!local_word(CONVERTED))
             continue;
-        CALLF(map_view_redraw_tile, selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
+        c_map_view_redraw_tile(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y));
         if (local_word(CONVERTED) == 1) {
             show_advisor(MOBILIZE_SECTION, 1);
         } else {

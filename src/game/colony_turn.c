@@ -28,7 +28,7 @@ static void selected_colony_show_message_body(void)
                 WW(SS, (uint16_t)(BP + 0xc), selected_colony_byte(COLONY_X));
                 WW(SS, (uint16_t)(BP + 0xe), selected_colony_byte(COLONY_Y));
             }
-            CALLF(map_view_redraw_area, frame_arg(3), frame_arg(4), frame_arg(3), frame_arg(4), 0);
+            c_map_view_redraw_area(frame_arg(3), frame_arg(4), frame_arg(3), frame_arg(4), 0);
         }
         c_message_set_string(0, far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
         set_data_word(MESSAGE_ADVISOR, advisor);
@@ -277,7 +277,7 @@ static void selected_colony_fire_on_ships_body(void)
         set_data_byte((uint16_t)(gun_type + UNIT_TYPE_MOVES), 8);
         set_unit_byte(gun, UNIT_MOVES_USED, 0);
         if (shown) {
-            CALLF(map_view_redraw_area, U16(x), U16(y), U16(x), U16(y), 0);
+            c_map_view_redraw_area(x, y, x, y, 0);
             c_message_set_table_string(0, fort_name);
             c_message_set_string(1, far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
             c_message_set_table_string(2, c_nation_adjective(owner));
@@ -520,7 +520,7 @@ static void unit_convert_check_abandoned_body(void)
         if (unit_byte(unit, UNIT_WORK_TURNS) > 8) {
             int16_t nation = unit_nation_of(unit);
             if (is_human_european(nation))
-                CALLF(map_view_redraw_tile, U16(x), U16(y));
+                c_map_view_redraw_tile(x, y);
             CALLF(unit_delete, U16(unit));
             stays = 0;
             if (is_human_european(nation)) {
@@ -555,7 +555,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_convert_check_abandoned, convert_leaves_quietly((in
 static void nation_process_turn_body(void)
 {
     int16_t nation = (int16_t)data_word(PLAYING_NATION);
-    CALLF(turn_indicator_fill, data_byte((uint16_t)(NATION_COLORS + nation)));
+    c_turn_indicator_fill(data_byte((uint16_t)(NATION_COLORS + nation)));
     set_data_word(EUROPE_HUMAN_HAS_SHIP, 0);
     set_data_word(EUROPE_HUMAN_SHIP, 0xffff);
     for (int16_t unit = (int16_t)(data_word(UNIT_COUNT) - 1); unit >= 0; unit--) {
@@ -727,7 +727,7 @@ static void colony_goods_turn(int16_t nation, int16_t before[16], int16_t spoili
                     c_status_append_number(income);
                 }
                 if (player_colony())
-                    CALLF(status_show_and_draw, 1, 0x78, 0);
+                    c_status_show_and_draw(1, U16(0x78));
             }
         }
         if (cargo != FOOD)

@@ -176,7 +176,7 @@ LIFTED_FAR_UNCHECKED(colony_find_by_name) /* void (void) */
         if (found >= 0) {
             CALLF0(view_mode_enter);
             uint16_t record = data_word(SELECTED_COLONY_RECORD);
-            CALLF(map_view_centre_on, data_byte(record), data_byte((uint16_t)(record + 1)), 0);
+            c_map_view_centre_on(data_byte(record), data_byte((uint16_t)(record + 1)), 0);
         } else {
             c_message_set_string(0, far_pointer(DS, MESSAGE_INPUT_TEXT));
             show_game_text(NO_CITY_SECTION);

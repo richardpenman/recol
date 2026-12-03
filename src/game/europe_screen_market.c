@@ -34,7 +34,7 @@ static void status_text(uint16_t string) { c_status_append(far_pointer(DS, strin
 static void status_number(int16_t number) { c_status_append_number(number); }
 static void status_name(int16_t cargo) { c_status_append_table_string(cargo_name(cargo)); }
 static void status_remove_last(void) { c_status_remove_last_character(); }
-static void status_show_for(uint16_t kind, uint16_t duration) { call_far_function(status_show_and_draw, 3, kind, duration, 0); }
+static void status_show_for(uint16_t kind, uint16_t duration) { c_status_show_and_draw(kind, U16(duration)); }
 /* Shown for 0x78 ticks, or until the button is let go if it is held. */
 static uint16_t short_duration(void) { return data_word(MOUSE_PREVIOUS_BUTTONS) ? 0 : 0x78; }
 

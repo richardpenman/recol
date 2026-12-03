@@ -689,7 +689,7 @@ LIFTED_FAR(europe_screen_status_trade) /* void (int cargo, int amount, int buyin
     c_status_append_nation_gold(europe_nation());
     c_status_remove_last_character();
     c_status_append(far_pointer(DS, EUROPE_STATUS_TEXT_AFTER_GOLD));
-    call_far_function(status_show_and_draw, 3, 1, 0, 0);
+    c_status_show_and_draw(1, U16(0));
 }
 
 /* "English Caravel" and where it goes (LABELS.TXT word `label`, with the colony's country name for
@@ -706,7 +706,7 @@ LIFTED_FAR(europe_screen_status_ship) /* void (int unit, int label) */
         c_status_append(far_pointer(DS, (uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_COUNTRY_NAME)));
     else if (label == 26)
         c_status_append_table_string(data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
-    call_far_function(status_show_and_draw, 3, 1, 0, 0);
+    c_status_show_and_draw(1, U16(0));
 }
 
 /* ---- the mouse ---- */

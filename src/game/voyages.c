@@ -208,9 +208,9 @@ static void arrive_from_europe_body(void)
     AX = U16(unit);
     CALLF0(unit_reveal_surroundings);
     if ((uint8_t)unit_nation_of(unit) == data_byte(VIEWING_NATION)) {
-        if (!CALLF(map_view_redraw_area, U16(x), U16(y), U16(x), U16(y), 0))
+        if (!c_map_view_redraw_area(x, y, x, y, 0))
             CALLF(map_view_draw_area, U16(x - 3), U16(y - 3), 7, 7, 1);
-        CALLF(status_show_unit_inbound, U16(unit));
+        c_status_show_unit_inbound(unit);
     }
 }
 
@@ -287,7 +287,7 @@ static void advance_voyages_body(void)
     int16_t position = (int16_t)(playing_nation() + EUROPE_INBOUND_POSITION);
     for (int16_t unit = stack_at(position, position); unit >= 0; unit = next_unit_on_tile(unit)) {
         if (is_ship_type(unit_type_of(unit)) && arrived < 0 && data_word(PLAYING_NATION) == data_word(VIEWING_NATION)) {
-            CALLF(status_show_unit_arriving, U16(unit));
+            c_status_show_unit_arriving(unit);
             if (unit_byte(unit, UNIT_ORDERS) != ORDERS_TRADE_ROUTE) {
                 arrived = unit;
                 if (unit_byte(unit, UNIT_CARGO_COUNT))

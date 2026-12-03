@@ -195,7 +195,7 @@ static int16_t speak(int16_t unit, int16_t nation, int16_t tribe_nation)
         /* fall through */
     case 2:
         if (is_human_european(nation)) {
-            CALLF(map_view_centre_on, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 0);
+            c_map_view_centre_on(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 0);
             show_with_leader(CHIEF_AREA_SECTION);
         }
         c_unit_reveal_map_around(unit, 6);

@@ -147,7 +147,7 @@ static void unload_all_cargo_body(void)
     int16_t nation = S16(unit_nation_of(unit));
     int16_t holds = unit_byte(unit, UNIT_CARGO_COUNT);
     if (holds < 1) {
-        CALLF(status_show_label, STATUS_LABEL_NO_CARGO, STATUS_LABEL_KIND);
+        c_status_show_label(STATUS_LABEL_NO_CARGO, STATUS_LABEL_KIND);
         result_word(1);
         return;
     }
@@ -180,12 +180,12 @@ static void unload_all_cargo_body(void)
         uint16_t goods = selected_colony_goods_field(cargo);
         set_data_word(goods, (uint16_t)(data_word(goods) + data_word(HOLD_AMOUNT)));
         c_status_hide(1);
-        CALLF(status_append_label, STATUS_LABEL_UNLOADING);
+        c_status_append_label(STATUS_LABEL_UNLOADING);
         c_status_append_number(data_word(HOLD_AMOUNT));
         c_status_append_table_string(cargo_name(cargo));
-        CALLF(status_append_label, STATUS_LABEL_IN);
+        c_status_append_label(STATUS_LABEL_IN);
         c_status_append(far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
-        CALLF(status_show_and_draw, 1, 0x78, 0);
+        c_status_show_and_draw(1, U16(0x78));
     } else {
         if (c_european_market_boycotted(cargo) && !CALLF(europe_offer_lift_boycott, cargo)) {
             result_word(1);
@@ -230,7 +230,7 @@ static void load_colony_goods_body(void)
     int16_t nation = S16(unit_nation_of(unit));
     int16_t room = (int16_t)(unit_type_byte(unit_type_of(unit), UNIT_TYPE_CARGO) - unit_byte(unit, UNIT_CARGO_COUNT));
     if (room < 1) {
-        CALLF(status_show_label, STATUS_LABEL_NO_HOLDS, STATUS_LABEL_KIND);
+        c_status_show_label(STATUS_LABEL_NO_HOLDS, STATUS_LABEL_KIND);
         result_word(1);
         return;
     }
@@ -254,7 +254,7 @@ static void load_colony_goods_body(void)
             chosen = (int16_t)cargo;
     }
     if (chosen < 0) {
-        CALLF(status_show_label, STATUS_LABEL_NO_CARGO_READY, STATUS_LABEL_KIND);
+        c_status_show_label(STATUS_LABEL_NO_CARGO_READY, STATUS_LABEL_KIND);
         result_word(1);
         return;
     }
@@ -265,12 +265,12 @@ static void load_colony_goods_body(void)
     set_data_word(goods, (uint16_t)(data_word(goods) - amount));
     CALLF(unit_load_cargo, U16(unit), U16(chosen), U16(amount));
     c_status_hide(1);
-    CALLF(status_append_label, STATUS_LABEL_LOADING);
+    c_status_append_label(STATUS_LABEL_LOADING);
     c_status_append_number(amount);
     c_status_append_table_string(cargo_name(U16(chosen)));
-    CALLF(status_append_label, STATUS_LABEL_ONTO);
+    c_status_append_label(STATUS_LABEL_ONTO);
     c_status_append_table_string(unit_type_name(unit_type_of(unit)));
-    CALLF(status_show_and_draw, 1, 0x78, 0);
+    c_status_show_and_draw(1, U16(0x78));
     result_word(0);
 }
 

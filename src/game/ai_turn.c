@@ -128,7 +128,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     set_data_word(PLAYING_NATION, (uint16_t)nation);
     CALLF(european_nation_select, U16(nation));
-    CALLF(turn_indicator_fill, data_byte((uint16_t)(NATION_COLORS + nation)));
+    c_turn_indicator_fill(data_byte((uint16_t)(NATION_COLORS + nation)));
     uint16_t indicator = (uint16_t)(data_byte((uint16_t)(NATION_COLORS + nation)) - 8);
     c_crt_memset(AI_CARGO_NEEDS, 0, CARGO_COUNT);
     set_data_byte((uint16_t)(AI_EXPANDING + nation), 0);
@@ -136,7 +136,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     for (int16_t region = 0; region < 16; region++)
         if (data_byte((uint16_t)(REGION_FLAGS + region)) & 8)
             adjust_byte(AI_FORTIFIED_REGIONS, 1);
-    CALLF(turn_indicator_mark, 0, indicator);
+    c_turn_indicator_mark(0, indicator);
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
         if (data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_NATION)) != (uint8_t)nation)
             continue;
@@ -158,7 +158,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
         set_data_byte((uint16_t)(record + COLONY_FLAGS),
                       data_byte((uint16_t)(record + COLONY_FLAGS)) & (uint8_t)~COLONY_FLAG_WAGON_TRAIN);
     }
-    CALLF(turn_indicator_mark, 1, indicator);
+    c_turn_indicator_mark(1, indicator);
     c_crt_memcpy(AI_CARGO_NEEDS_BEFORE_SHIPS, AI_CARGO_NEEDS, CARGO_COUNT);
     for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++) {
         if (unit_nation_of(unit) != (uint8_t)nation)
@@ -185,14 +185,14 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
         if (data_byte((uint16_t)(record + EUROPEAN_NATION_AI_COUNTDOWNS)) != 0)
             adjust_byte((uint16_t)(record + EUROPEAN_NATION_AI_COUNTDOWNS), -1);
     }
-    CALLF(turn_indicator_mark, 2, indicator);
+    c_turn_indicator_mark(2, indicator);
     c_music_update();
     CALLF(ai_nation_buy_in_europe, U16(nation));
-    CALLF(turn_indicator_mark, 3, indicator);
+    c_turn_indicator_mark(3, indicator);
     c_music_update();
     c_ai_goals_reset_from_local(nation);
     CALLF(ai_nation_plan, U16(nation));
-    CALLF(turn_indicator_mark, 4, indicator);
+    c_turn_indicator_mark(4, indicator);
     c_music_update();
     uint16_t moved;
     do {
@@ -272,6 +272,6 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
         AX = 0;
         c_wait_for_next_tick(moved);
     } while (moved);
-    CALLF(turn_indicator_mark, 5, indicator);
+    c_turn_indicator_mark(5, indicator);
     return_nothing();
 }

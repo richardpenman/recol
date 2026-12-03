@@ -75,8 +75,7 @@ LIFTED_FAR_UNCHECKED(europe_ship_set_sail) /* void (int n) */
         AX = (uint16_t)ship;
         for (int16_t unit = (int16_t)call_far_function(unit_first_on_tile, 0); unit >= 0;
              unit = next_unit_on_tile(unit)) {
-            AX = (uint16_t)unit;
-            add_icon(message, call_far_function(unit_icon, 0));
+            add_icon(message, c_unit_icon((uint16_t)unit));
         }
         for (int16_t hold = 0; hold < unit_byte(ship, UNIT_CARGO_COUNT); hold++)
             add_icon(message, (uint16_t)(call_far_function(unit_cargo_type, 2, (uint16_t)ship, (uint16_t)hold) + 0x17));
@@ -427,7 +426,7 @@ LIFTED_FAR(europe_screen_describe_dock_unit) /* void (void) */
         c_status_append_table_string(data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_NAME)));
         c_status_append(far_pointer(DS, EUROPE_ARM_CLOSE_PARENTHESIS));
     }
-    call_far_function(status_show_and_draw, 3, 1, data_word(MOUSE_PREVIOUS_BUTTONS) ? 0 : 0x78, 0);
+    c_status_show_and_draw(1, U16(data_word(MOUSE_PREVIOUS_BUTTONS) ? 0 : 0x78));
     return_nothing();
 }
 
@@ -949,7 +948,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
         c_status_append_table_string(data_word((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
         c_status_append_table_string(data_word(LABEL_IN));
         c_status_append_table_string(data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
-        call_far_function(status_show_and_draw, 3, 1, 0x78, 0);
+        c_status_show_and_draw(1, U16(0x78));
     }
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) && !(data_byte(HEADER_TUTORIAL_SHOWN) & TUTORIAL_EUROPE)) {
         c_message_set_table_string(0, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));

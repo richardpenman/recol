@@ -198,7 +198,7 @@ static void native_unit_choose_direction_body(void)
         }
     }
     if (shown)
-        CALLF(map_view_redraw_tile, U16(x0), U16(y0));
+        c_map_view_redraw_tile(x0, y0);
     int16_t colony = (int16_t)CALLF(colony_find_nearest, U16(x0), U16(y0), U16(-1), region);
     int16_t home = (int8_t)unit_byte(unit, UNIT_HOME_VILLAGE);
     if (home < 0 || home >= (int16_t)data_word(VILLAGE_COUNT)) {
@@ -652,7 +652,7 @@ static void native_unit_choose_direction_body(void)
     if ((best_flags & AIM_ATTACK) && occupant < 4 && is_human_player(occupant)) {
         colony = (int16_t)CALLF(colony_find_nearest, U16(x), U16(y), U16(occupant), U16(-1));
         if (colony >= 0) {
-            CALLF(map_view_redraw_area, U16(x), U16(y), U16(x), U16(y), 0);
+            c_map_view_redraw_area(x, y, x, y, 0);
             c_message_set_table_string(0, c_nation_people_name(nation));
             c_message_set_string(1, far_pointer(DS, U16(data_word(SELECTED_COLONY_RECORD) + COLONY_NAME)));
             c_message_set_table_string(2, c_nation_adjective(nation));
@@ -877,7 +877,7 @@ static void tribe_process_turn_body(void)
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     set_data_word(PLAYING_NATION, (uint16_t)(tribe + 4));
     CALLF(tribe_select, U16(tribe));
-    CALLF(turn_indicator_fill, data_byte((uint16_t)(NATION_COLORS + 4 + tribe)));
+    c_turn_indicator_fill(data_byte((uint16_t)(NATION_COLORS + 4 + tribe)));
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) && !(selected_tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_SIDED_WITH_KING)) {
         int16_t alarm = (int16_t)c_tribe_alarm(tribe, data_word(PLAYER_NATION));
         int sides = 0;

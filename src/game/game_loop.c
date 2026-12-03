@@ -241,9 +241,9 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     PUSH(SI);
     set_local_word(PANEL_DRAWN, 0);
     c_menu_bar_create();
-    CALLF(turn_indicator_fill, 4);
+    c_turn_indicator_fill(4);
     CALLF0(minimap_centre_on_view);
-    CALLF(turn_indicator_fill, 5);
+    c_turn_indicator_fill(5);
     c_screen_redraw_all();
     if (data_byte(GAME_LOADED)) {
         /* (the computer players' idea of the prices, from each nation's market) */

@@ -157,7 +157,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
         }
         if (running() && (c_status_expire() || (data_word(MOUSE_CHANGED) && S16(data_word(MOUSE_Y)) < 7))) {
             c_status_hide(0);
-            CALLF(top_line_redraw, 1);
+            c_top_line_redraw(1);
         }
         if (running()) {
             if (data_word(ALT_ALONE) && !alt_now && !done) {
@@ -304,7 +304,7 @@ static void scroll_view(int vertical, int16_t delta)
     if (delta > 0 && value > last)
         value = last;
     set_data_word(centre, U16(value));
-    CALLF(map_view_centre_on, data_word(VIEW_CENTRE_X), data_word(VIEW_CENTRE_Y), 1);
+    c_map_view_centre_on(data_word(VIEW_CENTRE_X), data_word(VIEW_CENTRE_Y), 1);
 }
 
 /* The cheat mode toggled: the menu bar's cheat menu shown or hidden. */
@@ -312,7 +312,7 @@ static void toggle_cheat_mode(void)
 {
     FarPointer form = data_far_pointer(CURRENT_FORM);
     c_form_item_set_hidden(form, CHEAT_MENU_ITEM, cheat_mode() << 8);
-    CALLF(top_line_redraw, 1);
+    c_top_line_redraw(1);
     set_data_byte(HEADER_FLAGS_HIGH, (uint8_t)(data_byte(HEADER_FLAGS_HIGH) ^ HEADER_FLAG_CHEAT_MODE));
 }
 
@@ -373,7 +373,7 @@ LIFTED_FAR_UNCHECKED(map_handle_key) /* int (void) */
         if (data_word(VIEW_MODE) == 0)
             CALLF(selected_unit_move_by, U16(direction_dx(direction)), U16(direction_dy(direction)));
         else
-            CALLF(map_cursor_move, U16(direction));
+            c_map_cursor_move(direction);
         taken = 1;
     }
     CALLF0(orders_menu_update);
@@ -398,7 +398,7 @@ void map_view_zoom_to_body(void)
     set_data_word(VIEW_ZOOM, U16(zoom));
     c_map_view_layout();
     uint16_t x = data_word(CURSOR_X), y = data_word(CURSOR_Y);
-    if (!CALLF(map_view_redraw_area, x, y, x, y, 0))
+    if (!c_map_view_redraw_area(x, y, x, y, 0))
         CALLF(map_view_redraw, 1);
     frame_leave();
 }
@@ -443,7 +443,7 @@ void map_view_handle_click_body(void)
     if (data_word(VIEW_MODE) == 1 && (U16(x) != data_word(CURSOR_X) || U16(y) != data_word(CURSOR_Y))) {
         if (data_word(CURSOR_SHOWN))
             c_map_cursor_blink();
-        CALLF(map_cursor_set, U16(x), U16(y));
+        c_map_cursor_set(x, y);
         c_map_cursor_blink();
         c_status_panel_draw(1, 0);
     }
@@ -483,7 +483,7 @@ void map_view_handle_click_body(void)
         }
     }
     if (!done)
-        CALLF(map_view_centre_on, U16(x), U16(y), 1);
+        c_map_view_centre_on(x, y, 1);
 menu:
     CALLF0(orders_menu_update);
 end:

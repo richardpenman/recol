@@ -337,7 +337,7 @@ static void selected_unit_move_by_body(void)
                 answer = (int16_t)show_with_advisor(MOVE_SAIL_HOME_SECTION, 0);
             if (answer == 1) {
                 CALLF0(unit_sail_to_europe);
-                CALLF(status_show_unit_sailing, data_word(HEADER_UNIT_INDEX));
+                c_status_show_unit_sailing(data_word(HEADER_UNIT_INDEX));
                 result_word_keeping_void(1);
                 return;
             }
@@ -368,7 +368,7 @@ static void selected_unit_move_by_body(void)
         }
     }
     CALLF(unit_try_move_to, data_word(HEADER_UNIT_INDEX), U16(x), U16(y));
-    CALLF(map_cursor_set, U16(x), U16(y));
+    c_map_cursor_set(x, y);
     uint16_t flags = (uint16_t)(PLAYERS + data_word(PLAYING_NATION) * PLAYER_SIZE + PLAYER_FLAGS);
     if (!(data_byte(flags) & PLAYER_FLAG_LANDFALL)) {
         int found = 0;

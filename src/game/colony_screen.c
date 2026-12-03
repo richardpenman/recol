@@ -146,7 +146,7 @@ LIFTED_FAR(status_show_message_label) /* void (int label, long duration) */
 {
     c_status_hide(1);
     call_far_function(status_append_message_label, 1, arg_far(0));
-    call_far_function(status_show_and_draw, 3, 3, arg_far(1), arg_far(2));
+    c_status_show_and_draw(3, ((uint32_t)(uint16_t)(arg_far(2)) << 16 | (uint16_t)(arg_far(1))));
     return_nothing();
 }
 
@@ -156,7 +156,7 @@ LIFTED_FAR(colony_screen_status_transfer) /* void (int cargo, int unused, int lo
     c_status_hide(1);
     call_far_function(status_append_message_label, 1, arg_far(2) ? LABEL_LOADING : LABEL_UNLOADING);
     c_status_append_table_string(data_word((uint16_t)(CARGO_NAMES + 2 * arg_far(0))));
-    call_far_function(status_show_and_draw, 3, 1, 0, 0);
+    c_status_show_and_draw(1, U16(0));
     return_nothing();
 }
 
@@ -350,11 +350,8 @@ LIFTED_FAR(colony_screen_draw_tile_colonists) /* void (int x, int y, int count) 
     uint16_t saved = SP;
     uint16_t spacing_pointers = stack_reserve(4);
     int8_t width = (int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_ROW_WIDTH + 3));
-    AX = 0x67;
-    DX = BX = count;
-    int16_t spacing = (int16_t)call_far_function_popping(icon_row_spacing, 7, 2, spacing_pointers,
-                                                         (uint16_t)(spacing_pointers + 2), (uint16_t)width,
-                                                         (uint16_t)width, y, x_argument);
+    int16_t spacing = (int16_t)c_icon_row_spacing(0x67, (int16_t)count, count, 2, spacing_pointers,
+                                                  (uint16_t)(spacing_pointers + 2), width, width, (int16_t)y, x_argument);
     int16_t shown = 0;
     AX = selected_colony_byte(COLONY_X);
     DX = selected_colony_byte(COLONY_Y);
@@ -388,11 +385,8 @@ LIFTED_FAR(colony_screen_draw_building_workers) /* void (int job, int x, int y, 
     uint16_t spacing_pointers = stack_reserve(4);
     int16_t count = (int16_t)call_far_function(selected_colony_count_job, 1, (uint16_t)job);
     int8_t width = (int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_ROW_WIDTH + layout));
-    AX = (uint16_t)(job + 0x52);
-    DX = BX = (uint16_t)count;
-    int16_t spacing = (int16_t)call_far_function_popping(icon_row_spacing, 7, 2, spacing_pointers,
-                                                         (uint16_t)(spacing_pointers + 2), (uint16_t)width,
-                                                         (uint16_t)width, (uint16_t)y, x_argument);
+    int16_t spacing = (int16_t)c_icon_row_spacing((int16_t)(job + 0x52), count, (uint16_t)count, 2, spacing_pointers,
+                                                  (uint16_t)(spacing_pointers + 2), width, width, y, x_argument);
     for (int16_t colonist = 0; colonist < (int8_t)selected_colony_byte(COLONY_POPULATION); colonist++) {
         if ((int16_t)call_far_function(selected_colony_colonist_job, 1, (uint16_t)colonist) != job)
             continue;

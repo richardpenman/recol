@@ -386,7 +386,7 @@ void menu_command_execute_body(void)
             break;
         }
         /* fall through */
-    case COMMAND_CENTER_VIEW: CALLF(map_view_centre_on, cursor_x(), cursor_y(), 1); break;
+    case COMMAND_CENTER_VIEW: c_map_view_centre_on(cursor_x(), cursor_y(), 1); break;
     case COMMAND_VIEW_PIECES: CALLF0(view_mode_enter); break;
     case COMMAND_EUROPEAN_STATUS: european_status(); break;
     case COMMAND_FIND_COLONY: CALLF0(colony_find_by_name); break;

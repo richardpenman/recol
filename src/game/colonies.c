@@ -959,8 +959,7 @@ LIFTED_FAR(selected_colony_colonist_icon) /* int (int colonist) */
     int16_t job = (int16_t)call_far_function(selected_colony_colonist_job, 1, arg_far(0));
     int16_t specialty = (int16_t)call_far_function(selected_colony_colonist_specialty, 1, arg_far(0));
     if (job <= 19) {
-        AX = (uint16_t)(specialty == NO_SPECIALTY ? FREE_COLONIST : specialty);
-        AX = call_far_function(specialty_icon, 0);
+        AX = c_specialty_icon((uint16_t)(specialty == NO_SPECIALTY ? FREE_COLONIST : specialty));
         return;
     }
     int expert = specialty == job || (specialty == VETERAN_SOLDIER && job == VETERAN_DRAGOON);

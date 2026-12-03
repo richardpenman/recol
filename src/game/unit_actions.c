@@ -132,7 +132,7 @@ static void natives_object(int16_t village, int16_t nation, int16_t x, int16_t y
 static void redraw_tile(int16_t x, int16_t y)
 {
     if (playing_turn_drawn())
-        CALLF(map_view_redraw_area, U16(x), U16(y), U16(x), U16(y), 1);
+        c_map_view_redraw_area(x, y, x, y, 1);
 }
 static void draw_around(int16_t x, int16_t y)
 {
@@ -379,7 +379,7 @@ static void follow_goto_body(void)
             set_data_word(HEADER_UNIT_INDEX, U16(unit));
             CALLF0(unit_sail_to_europe);
             if ((uint8_t)unit_nation_of(unit) == data_byte(VIEWING_NATION))
-                CALLF(status_show_unit_sailing, data_word(HEADER_UNIT_INDEX));
+                c_status_show_unit_sailing(data_word(HEADER_UNIT_INDEX));
         }
         if (unit_type_of(unit) == PIONEER) {
             set_unit_byte(unit, UNIT_AI_SEARCH_WAIT, 0);

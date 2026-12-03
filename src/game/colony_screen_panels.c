@@ -108,10 +108,7 @@ LIFTED_FAR(colony_screen_draw_production) /* void (void) */
     int16_t y = 0x92;
     for (int16_t row = 0; row < rows; row++) {
         int16_t shown = hammers > per_row ? per_row : hammers;
-        AX = 0x37;
-        DX = (uint16_t)per_row;
-        BX = (uint16_t)shown;
-        call_far_function_popping(icon_row_draw, 6, 1, 0, 0, 0x59, (uint16_t)y, 0xd4);
+        c_icon_row_draw(0x37, per_row, shown, 1, 0, 0, 0x59, y, 0xd4);
         hammers = (int16_t)(hammers - shown);
         y = (int16_t)(y + row_height);
     }
@@ -134,18 +131,12 @@ LIFTED_FAR(colony_screen_draw_production) /* void (void) */
 
 static void icon_rows_add_entry(uint16_t icon, uint16_t amount, uint16_t crossed)
 {
-    AX = icon;
-    DX = amount;
-    BX = crossed;
-    call_far_function(icon_rows_add, 0);
+    c_icon_rows_add(icon, amount, crossed);
 }
 
 static void icon_rows_draw_at(int16_t y, uint16_t rows)
 {
-    AX = 0xd5;
-    DX = (uint16_t)y;
-    BX = 0x59;
-    call_far_function_popping(icon_rows_draw, 1, rows);
+    c_icon_rows_draw(0xd5, y, 0x59, rows);
 }
 
 /* The production: the raw goods (those used up beyond what is made crossed), the made goods
@@ -154,7 +145,7 @@ LIFTED_FAR(colony_screen_draw_production_summary) /* void (void) */
 {
     set_data_word(ICON_ROW_SHOW_NUMBERS, data_byte(COLONY_SCREEN_SHOW_NUMBERS));
     int16_t y = 0x86;
-    call_far_function(icon_rows_clear, 0);
+    c_icon_rows_clear();
     for (int16_t cargo = 0; cargo <= 7; cargo++) {
         uint16_t made = data_word((uint16_t)(PRODUCTION + 2 * cargo));
         if (made && cargo != LUMBER && cargo != FOOD) {
@@ -164,7 +155,7 @@ LIFTED_FAR(colony_screen_draw_production_summary) /* void (void) */
     }
     icon_rows_draw_at(y, 2);
     y = (int16_t)(y + 0xe);
-    call_far_function(icon_rows_clear, 0);
+    c_icon_rows_clear();
     for (int16_t cargo = 8; cargo <= 15; cargo++) {
         int16_t lacking = 0;
         int8_t from = (int8_t)data_byte((uint16_t)(CARGO_MADE_FROM + cargo));
@@ -176,7 +167,7 @@ LIFTED_FAR(colony_screen_draw_production_summary) /* void (void) */
     }
     icon_rows_draw_at(y, 2);
     y = (int16_t)(y + 0xe);
-    call_far_function(icon_rows_clear, 0);
+    c_icon_rows_clear();
     uint16_t lumber = data_word((uint16_t)(PRODUCTION + 2 * LUMBER));
     uint16_t lumber_used = data_word((uint16_t)(DEMAND + 2 * LUMBER));
     if (lumber_used < lumber) {
@@ -227,8 +218,7 @@ LIFTED_FAR(colony_screen_draw_units_present) /* void (void) */
                 call_far_function_popping(unit_draw, 3, 100, 16, (uint16_t)y);
             } else {
                 FarPointer sheet = data_far_pointer(ICON_SPRITES);
-                AX = (uint16_t)unit;
-                uint16_t icon = call_far_function(unit_icon, 0);
+                uint16_t icon = c_unit_icon(unit);
                 c_sprite_draw_scaled(icon, (int16_t)((width >> 1) + x), SCREEN_SURFACE, 0x23, (int16_t)(height + y - 1),
                                      sheet);
             }
@@ -472,7 +462,7 @@ LIFTED_FAR(colony_screen_draw_population) /* void (int show) */
             x = (int16_t)(x + 4);   /* a gap before the units on the tile */
     }
     set_data_word(ICON_ROW_SHOW_NUMBERS, data_byte(COLONY_SCREEN_SHOW_NUMBERS));
-    call_far_function(icon_rows_clear, 0);
+    c_icon_rows_clear();
     int16_t food = (int16_t)data_word((uint16_t)(PRODUCTION + 2 * FOOD));
     int16_t eaten = (int16_t)data_word((uint16_t)(DEMAND + 2 * FOOD));
     int16_t fish = data_byte(FISHERMEN_FOOD);
@@ -481,41 +471,20 @@ LIFTED_FAR(colony_screen_draw_population) /* void (int show) */
         int16_t fish_left = (int16_t)(fish - fish_eaten);
         if (fish_left < 0)
             fish_left = 0;
-        AX = 0x4017;
-        DX = (uint16_t)eaten;
-        BX = (uint16_t)(eaten - fish_eaten);
-        call_far_function(icon_rows_add, 0);
+        c_icon_rows_add(0x4017, eaten, (uint16_t)(eaten - fish_eaten));
         int16_t left = (int16_t)(food - eaten);
-        AX = 0x4017;
-        DX = (uint16_t)left;
-        BX = (uint16_t)(left - fish_left);
-        call_far_function(icon_rows_add, 0);
+        c_icon_rows_add(0x4017, left, (uint16_t)(left - fish_left));
     } else {
-        AX = 0x4017;
-        DX = (uint16_t)food;
-        BX = (uint16_t)(food - fish);
-        call_far_function(icon_rows_add, 0);
-        AX = 0x8017;
-        DX = data_word((uint16_t)(DEMAND_BEYOND_PRODUCTION + 2 * FOOD));
-        BX = 0;
-        call_far_function(icon_rows_add, 0);
+        c_icon_rows_add(0x4017, food, (uint16_t)(food - fish));
+        c_icon_rows_add(0x8017, data_word((uint16_t)(DEMAND_BEYOND_PRODUCTION + 2 * FOOD)), 0);
     }
     if (data_word((uint16_t)(PRODUCTION + 2 * PRODUCTION_CROSSES))) {
-        AX = 0x39;
-        DX = data_word((uint16_t)(PRODUCTION + 2 * PRODUCTION_CROSSES));
-        BX = 0;
-        call_far_function(icon_rows_add, 0);
+        c_icon_rows_add(0x39, data_word((uint16_t)(PRODUCTION + 2 * PRODUCTION_CROSSES)), 0);
     }
     if (data_word((uint16_t)(PRODUCTION + 2 * PRODUCTION_BELLS))) {
-        AX = 0x3f;
-        DX = data_word((uint16_t)(PRODUCTION + 2 * PRODUCTION_BELLS));
-        BX = 0;
-        call_far_function(icon_rows_add, 0);
+        c_icon_rows_add(0x3f, data_word((uint16_t)(PRODUCTION + 2 * PRODUCTION_BELLS)), 0);
     }
-    AX = 2;
-    DX = 0xa3;
-    BX = 0x76;
-    call_far_function_popping(icon_rows_draw, 1, 4);
+    c_icon_rows_draw(2, 0xa3, 0x76, 4);
     int16_t rebel_percent = (int16_t)call_far_function(selected_colony_liberty_percent, 0);
     int16_t tory_percent = (int16_t)(100 - rebel_percent);
     int16_t population = (int8_t)selected_colony_byte(COLONY_POPULATION);

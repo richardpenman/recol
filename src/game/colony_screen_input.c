@@ -726,12 +726,10 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_buildings) /* void (void) */
         else
             workers = (int16_t)-(int16_t)call_far_function(selected_colony_building_workers, 1, (uint16_t)building);
         int8_t width = (int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_ROW_WIDTH + layout));
-        AX = (uint16_t)(job + 0x52);
-        DX = BX = (uint16_t)workers;
-        worker_index = (int16_t)call_far_function_popping(
-            icon_row_icon_at, 5, 2, (uint16_t)width, (uint16_t)width,
-            (uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_Y + layout)) + y),
-            (uint16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_X + layout)) + x));
+        worker_index = c_icon_row_icon_at(
+            (int16_t)(job + 0x52), workers, (uint16_t)workers, 2, width, width,
+            (int16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_Y + layout)) + y),
+            (int16_t)((int8_t)data_byte((uint16_t)(BUILDING_LAYOUT_WORKERS_X + layout)) + x));
         if (call_far_function(building_base_level, 1, (uint16_t)building) == 0) {
             /* (the units on the tile, drawn in the building of level 0 of their kind) */
             if (worker_index >= 0)

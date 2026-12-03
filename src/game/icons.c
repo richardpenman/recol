@@ -31,16 +31,11 @@ static int16_t shift_right(int16_t value, uint16_t count)
  * width: at most the icon's width + 1, at least 1; and by how much the row is halved (*shift) when
  * even that does not fit. *leftover gets the pixels left over; with a centring width the x (a near
  * pointer) moves by half of them. */
-LIFTED_FAR_POPPING(icon_row_spacing, 0xe) /* int (int icon in AX, int count in DX, int shown in BX, int flags,
-                                             int *shift, int *leftover, int centre_width, int width, int y,
-                                             int *x) */
+/* (`y` is not read.) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t icon_row_spacing_native(int16_t icon, int16_t count, uint16_t shown, uint16_t flags, uint16_t shift, uint16_t leftover_pointer, int16_t centre_width, int16_t width, int16_t y, uint16_t x_pointer)
 {
-    int16_t icon = (int16_t)AX, count = (int16_t)DX;
-    uint16_t flags = arg_far(0), shift = arg_far(1), leftover_pointer = arg_far(2);
-    int16_t centre_width = (int16_t)arg_far(3), width = (int16_t)arg_far(4);
-    uint16_t x_pointer = arg_far(6);
     int16_t spacing = 0;
-    if (count && BX) {
+    if (count && shown) {
         WW(DS, shift, 0);
         int16_t icon_size = icon_width(icon);
         if (flags & ICON_ROW_SHADOWED)
@@ -68,12 +63,13 @@ LIFTED_FAR_POPPING(icon_row_spacing, 0xe) /* int (int icon in AX, int count in D
         if (centre_width)
             WW(DS, x_pointer, (uint16_t)(RW(DS, x_pointer) + (leftover >> 1)));
     }
-    result_word(U16(spacing));
+    return U16(spacing);
 }
 
 /* An amount as a number in the tiny font at (x + 1, y + 3), on a black box when `boxed`; nothing
  * for 0 or less. */
-LIFTED_FAR(icon_row_draw_number) /* void (int number, int x, int y, int colour, int boxed) */
+/* (In the call's frame, as the original: its y argument moved down 2 in place, then read there.) */
+NATIVE_FAR void icon_row_draw_number_native(int16_t number, int16_t x, int16_t y, uint16_t colour, uint16_t boxed)
 {
     enum { TEXT = 0x16, TEXT_WIDTH = 2 };
     frame_enter(0x16);
@@ -88,14 +84,13 @@ LIFTED_FAR(icon_row_draw_number) /* void (int number, int x, int y, int colour, 
         c_font_draw_text((uint16_t)(frame_arg(1) + 1), (uint16_t)(frame_arg(2) + 1), SCREEN_SURFACE, 0, far_pointer(SS, local_address(TEXT)), data_far_pointer(TINY_FONT));
     }
     frame_leave();
-    result_none();
 }
 
 /* A row of `count` icons (AX the icon; DX the count the spacing is worked out for, BX the count
  * drawn), the last `deficit` of them crossed out, from x (the argument moves along), with the
  * numbers when ICON_ROW_SHOW_NUMBERS is set or the icons are only a pixel apart. */
-LIFTED_FAR_POPPING(icon_row_draw, 0xc) /* void (int icon in AX, int count in DX, int shown in BX, int flags,
-                                         int deficit, int centre_width, int width, int y, int x) */
+/* (In the call's frame, as the original: its x argument moves along in place.) */
+NATIVE_FAR_POPPING(AX, DX, BX) void icon_row_draw_native(uint16_t icon, uint16_t count, uint16_t shown, uint16_t flags, uint16_t deficit, uint16_t centre_width, uint16_t width, uint16_t y, uint16_t x)
 {
     enum {
         ICON = 0x20, SPACING_COUNT = 0x1e, COUNT = 0x1c, SHIFTED_COUNT = 0x1a, PLAIN_SHIFTED = 0x18,
@@ -104,14 +99,15 @@ LIFTED_FAR_POPPING(icon_row_draw, 0xc) /* void (int icon in AX, int count in DX,
     };
     enum { FLAGS = 6, DEFICIT_ARGUMENT = 8, CENTRE_WIDTH = 0xa, WIDTH = 0xc, Y = 0xe, X = 0x10 };
     frame_enter(0x1a);
-    PUSH(BX);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH(shown);
+    PUSH(count);
+    PUSH(icon);
 #define ARG(offset) RW(SS, (uint16_t)(BP + (offset)))
 #define SET_ARG(offset, value) WW(SS, (uint16_t)(BP + (offset)), (uint16_t)(value))
     set_local_word(CROSS_X, 0);
-    set_local_word(SPACING, call_far_function_popping(icon_row_spacing, 7, ARG(FLAGS), local_address(SHIFT), local_address(LEFTOVER),
-                                           ARG(CENTRE_WIDTH), ARG(WIDTH), ARG(Y), (uint16_t)(BP + X)));
+    set_local_word(SPACING, c_icon_row_spacing((int16_t)icon, (int16_t)count, shown, ARG(FLAGS), local_address(SHIFT),
+                                               local_address(LEFTOVER), (int16_t)ARG(CENTRE_WIDTH), (int16_t)ARG(WIDTH),
+                                               (int16_t)ARG(Y), (uint16_t)(BP + X)));
     if (local_word(SPACING)) {
         set_local_word(ACCUMULATED, 0);
         set_local_word(DEFICIT, ARG(DEFICIT_ARGUMENT));
@@ -129,10 +125,7 @@ LIFTED_FAR_POPPING(icon_row_draw, 0xc) /* void (int icon in AX, int count in DX,
         for (set_local_word(I, 0); local_int(I) < local_int(SHIFTED_COUNT); set_local_word(I, local_word(I) + 1)) {
             int16_t y = (int16_t)(ARG(Y) + 1);
             if (ARG(FLAGS) & ICON_ROW_SHADOWED) {
-                AX = local_word(ICON);
-                DX = ARG(X);
-                BX = U16(y);
-                call_far_function_popping(icon_draw_with_shadow, 1, 3);
+                c_icon_draw_with_shadow(local_word(ICON), ARG(X), U16(y), 3);
             } else {
                 draw_icon(local_word(ICON), (int16_t)ARG(X), y);
             }
@@ -153,29 +146,26 @@ LIFTED_FAR_POPPING(icon_row_draw, 0xc) /* void (int icon in AX, int count in DX,
         if (local_word(SPACING) == 1 && local_int(COUNT) > 1)
             set_local_word(SHOW, 1);
         if (local_word(SHOW)) {
-            call_far_function(icon_row_draw_number, 5, local_word(PLAIN), (uint16_t)(local_word(START_X) + 2), ARG(Y), 0xf, 1);
-            call_far_function(icon_row_draw_number, 5, local_word(DEFICIT), (uint16_t)(local_word(CROSS_X) + 2), ARG(Y), 0xc, 1);
+            c_icon_row_draw_number(local_int(PLAIN), (int16_t)(local_word(START_X) + 2), (int16_t)ARG(Y), 0xf, 1);
+            c_icon_row_draw_number(local_int(DEFICIT), (int16_t)(local_word(CROSS_X) + 2), (int16_t)ARG(Y), 0xc, 1);
         }
     }
 #undef ARG
 #undef SET_ARG
     frame_leave();
-    result_none();
 }
 
 /* Which icon of a row (laid out as icon_row_draw does) the mouse is on, or -1. */
-LIFTED_FAR_POPPING(icon_row_icon_at, 0xa) /* int (int icon in AX, int count in DX, int shown in BX, int flags,
-                                            int centre_width, int width, int y, int x) */
+/* (The x argument, in the call's frame, is passed to icon_row_spacing and moved there, as the
+ * original does.) */
+NATIVE_FAR_POPPING(AX, DX, BX) int16_t icon_row_icon_at_native(int16_t icon, int16_t count, uint16_t shown, uint16_t flags, int16_t centre_width, int16_t width, int16_t y, int16_t x_value)
 {
     enum { SHIFT = 6 };
-    int16_t icon = (int16_t)AX, count = (int16_t)DX;
-    uint16_t flags = arg_far(0);
-    int16_t y = (int16_t)arg_far(3);
     uint16_t x_argument = (uint16_t)(SP + 4 + 2 * 4);
     frame_enter(0xc);
     int16_t found = -1;
-    int16_t spacing = (int16_t)call_far_function_popping(icon_row_spacing, 7, flags, local_address(SHIFT), 0, frame_arg(1),
-                                                         frame_arg(2), U16(y), x_argument);
+    int16_t spacing = (int16_t)c_icon_row_spacing(icon, count, shown, flags, local_address(SHIFT), 0, centre_width,
+                                                  width, y, x_argument);
     if (spacing) {
         int16_t width = icon_width(icon);
         if (flags & ICON_ROW_SHADOWED)
@@ -190,18 +180,17 @@ LIFTED_FAR_POPPING(icon_row_icon_at, 0xa) /* int (int icon in AX, int count in D
         WW(SS, x_argument, U16(x));
     }
     frame_leave();
-    result_word(U16(found));
+    return found;
 }
 
 /* The icon rows' entries, side by side from x (AX; y in DX) in the width (BX), `gap` pixels apart
  * (less, down to 0, and the icons overlapping, when they do not fit): each entry's amount of
  * icons, those in deficit crossed (ICON_ROWS_ICONS' flags: 0x8000 all crossed, 0x4000 shown as
  * lacking), with the numbers as icon_row_draw shows them. */
-LIFTED_FAR_POPPING(icon_rows_draw, 2) /* void (int x in AX, int y in DX, int width in BX, int gap) */
+/* (The gap is written back to its argument in the call's frame, as the original does.) */
+NATIVE_FAR_POPPING(AX, DX, BX) void icon_rows_draw_native(int16_t x, int16_t y, int16_t width, int16_t gap)
 {
-    int16_t x = (int16_t)AX, y = (int16_t)DX, width = (int16_t)BX;
     uint16_t gap_argument = (uint16_t)(SP + 4);
-    int16_t gap = (int16_t)RW(SS, gap_argument);
     int16_t count = (int16_t)data_word(ICON_ROWS_COUNT);
 #define AMOUNT(i) ((int16_t)data_word((uint16_t)(ICON_ROWS_AMOUNTS + 2 * (i))))
 #define DEFICIT(i) ((int16_t)data_word((uint16_t)(ICON_ROWS_DEFICITS + 2 * (i))))
@@ -273,66 +262,59 @@ LIFTED_FAR_POPPING(icon_rows_draw, 2) /* void (int x in AX, int y in DX, int wid
                 plain = (int16_t)(plain + crossed);
                 crossed = 0;
             }
-            call_far_function(icon_row_draw_number, 5, U16(plain), U16(start_x + 2), U16(y),
-                              (ICON(i) & 0x8000) ? 0xc : 0xf, 1);
-            call_far_function(icon_row_draw_number, 5, U16(crossed), U16(cross_x + 2), U16(y),
-                              (ICON(i) & 0x4000) ? 0xf : 0xc, 1);
+            c_icon_row_draw_number(plain, (int16_t)(start_x + 2), y, (ICON(i) & 0x8000) ? 0xc : 0xf, 1);
+            c_icon_row_draw_number(crossed, (int16_t)(cross_x + 2), y, (ICON(i) & 0x4000) ? 0xf : 0xc, 1);
         }
         x = (int16_t)(x + icon_width((int16_t)(ICON(i) & 0xfff)) - overlap + gap);
     }
 #undef AMOUNT
 #undef DEFICIT
 #undef ICON
-    result_none();
 }
 
-LIFTED_FAR(icon_rows_clear) /* void (void) */
+NATIVE_FAR void icon_rows_clear_native(void)
 {
     set_data_word(ICON_ROWS_COUNT, 0);
-    return_nothing();
 }
 
-/* Adds an entry to the icon rows: AX the icon (and flags), DX the amount, BX the deficit; none
- * when both are 0. */
-LIFTED_FAR(icon_rows_add) /* void (int icon in AX, int amount in DX, int deficit in BX) */
+/* Adds an entry to the icon rows: the icon (and flags), the amount, the deficit; none when both
+ * are 0. (AX left the deficit when added.) */
+NATIVE_FAR_REGISTERS(AX, DX, BX) void icon_rows_add_native(uint16_t icon, uint16_t amount, uint16_t deficit)
 {
-    if (DX || BX) {
+    if (amount || deficit) {
         uint16_t entry = (uint16_t)(2 * data_word(ICON_ROWS_COUNT));
-        set_data_word((uint16_t)(ICON_ROWS_ICONS + entry), AX);
-        set_data_word((uint16_t)(ICON_ROWS_AMOUNTS + entry), DX);
-        set_data_word((uint16_t)(ICON_ROWS_DEFICITS + entry), BX);
+        set_data_word((uint16_t)(ICON_ROWS_ICONS + entry), icon);
+        set_data_word((uint16_t)(ICON_ROWS_AMOUNTS + entry), amount);
+        set_data_word((uint16_t)(ICON_ROWS_DEFICITS + entry), deficit);
         set_data_word(ICON_ROWS_COUNT, (uint16_t)(data_word(ICON_ROWS_COUNT) + 1));
-        AX = BX;
+        AX = deficit;
     }
-    return_nothing();
 }
 
 /* ---- the units' icons (segment 012b) ---- */
 
-/* A colonist's icon by specialty (AX): the experts of the jobs past the 19 skills have their own;
- * the others the free colonist's numbering (specialty + 0x52). */
-LIFTED_FAR(specialty_icon) /* int (int specialty in AX) */
+/* A colonist's icon by specialty: the experts of the jobs past the 19 skills have their own; the
+ * others the free colonist's numbering (specialty + 0x52). (CX left the specialty, DX the icon.) */
+NATIVE_FAR_REGISTERS(AX) uint16_t specialty_icon_native(uint16_t specialty)
 {
     static const uint8_t icons[] = {0x65, 0x3b, 0x3c, 0x3d, 0, 0x3e, 0x6b, 0x6c, 0x43, 0x65};
-    uint16_t specialty = AX;
     uint16_t index = (uint16_t)(specialty - FREE_COLONIST);
     uint16_t icon = index < 10 && icons[index] ? icons[index] : (uint16_t)(specialty + 0x52);
     CX = specialty;
-    AX = DX = icon;
+    DX = icon;
+    return icon;
 }
 
-/* A unit's icon (AX the unit): its type's, a colonist's by specialty; soldiers, pioneers,
- * missionaries, dragoons and scouts who are not experts have their own; damaged artillery too. */
-LIFTED_FAR(unit_icon) /* int (int unit in AX) */
+/* A unit's icon: its type's, a colonist's by specialty; soldiers, pioneers, missionaries, dragoons
+ * and scouts who are not experts have their own; damaged artillery too. */
+NATIVE_FAR_REGISTERS(AX) uint16_t unit_icon_native(uint16_t unit)
 {
-    uint16_t record = (uint16_t)(UNITS + AX * UNIT_SIZE);
+    uint16_t record = (uint16_t)(UNITS + unit * UNIT_SIZE);
     uint8_t type = data_byte((uint16_t)(record + UNIT_TYPE));
     int16_t icon = data_byte((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_ICON));
     int16_t specialty = (int8_t)data_byte((uint16_t)(record + UNIT_SPECIALTY));
-    if (type == COLONIST) {
-        AX = U16(specialty);
-        icon = (int16_t)call_far_function(specialty_icon, 0);
-    }
+    if (type == COLONIST)
+        icon = (int16_t)c_specialty_icon(U16(specialty));
     if (type == PIONEER && specialty != HARDY_PIONEER)
         icon = 0x4a;
     if (type == SOLDIER && specialty != VETERAN_SOLDIER)
@@ -345,16 +327,16 @@ LIFTED_FAR(unit_icon) /* int (int unit in AX) */
         icon = 0x4e;
     if (type == ARTILLERY && (data_byte((uint16_t)(record + UNIT_STATUS)) & UNIT_STATUS_DAMAGED))
         icon = 0x42;
-    result_word(U16(icon));
+    return U16(icon);
 }
 
-/* The icon shown for a unit (AX) on the map: with DX set, the first ship on its tile instead
- * when there is one. The unit shown goes to the near pointer in BX. */
-LIFTED_FAR(unit_stack_display_icon) /* int (int unit in AX, int ships_first in DX, int *shown in BX) */
+/* The icon shown for a unit on the map: with ships_first set, the first ship on its tile instead
+ * when there is one. The unit shown goes to the near pointer `shown_pointer`. */
+NATIVE_FAR_REGISTERS(AX, DX, BX) uint16_t unit_stack_display_icon_native(uint16_t unit, uint16_t ships_first, uint16_t shown_pointer)
 {
-    uint16_t unit = AX, shown_pointer = BX;
     int16_t shown = -1;
-    if (DX) {
+    if (ships_first) {
+        AX = unit;  /* (unit_first_on_tile takes the unit in AX) */
         for (int16_t other = (int16_t)call_far_function(unit_first_on_tile, 0); other >= 0;) {
             uint8_t type = data_byte((uint16_t)(UNITS + other * UNIT_SIZE + UNIT_TYPE));
             if (type >= CARAVEL && type <= MAN_O_WAR)
@@ -368,21 +350,18 @@ LIFTED_FAR(unit_stack_display_icon) /* int (int unit in AX, int ships_first in D
     if (shown < 0)
         shown = (int16_t)unit;
     WW(DS, shown_pointer, U16(shown));
-    AX = U16(shown);
-    result_word(call_far_function(unit_icon, 0));
+    return c_unit_icon(U16(shown));
 }
 
-/* An icon (AX) at (DX, BX): flags 1 its silhouette (black, or 0x5f with flag 4), 2 the icon
- * itself 2 pixels to the right. */
-LIFTED_FAR_POPPING(icon_draw_with_shadow, 2) /* void (int icon in AX, int x in DX, int y in BX, int flags) */
+/* An icon at (x, y): flags 1 its silhouette (black, or 0x5f with flag 4), 2 the icon itself 2
+ * pixels to the right. */
+NATIVE_FAR_POPPING(AX, DX, BX) void icon_draw_with_shadow_native(uint16_t icon, uint16_t x, uint16_t y, uint16_t flags)
 {
-    uint16_t icon = AX, x = DX, y = BX, flags = arg_far(0);
     if (flags & 1) {
         c_sprite_draw_silhouette(icon, x, SCREEN_SURFACE, (flags & 4) ? 0x5f : 0, y, data_far_pointer(ICON_SPRITES));
     }
     if (flags & 2)
         draw_icon(icon, (int16_t)(x + 2), (int16_t)y);
-    result_none();
 }
 
 /* ---- a unit, a village, a colony drawn on the map (segment 012b) ----
@@ -422,10 +401,7 @@ static void fill_on_surface(uint16_t record, int16_t x, int16_t y, int16_t width
 
 static void icon_with_shadow(uint16_t icon, int16_t x, int16_t y, uint16_t flags)
 {
-    AX = icon;
-    DX = U16(x);
-    BX = U16(y);
-    call_far_function_popping(icon_draw_with_shadow, 1, flags);
+    c_icon_draw_with_shadow(icon, x, y, flags);
 }
 
 /* An ICONS.SS sprite scaled, centred on x, its bottom row at y, on the surface record at `surface`. */
@@ -455,10 +431,7 @@ void unit_draw_body(void) /* void (int unit in AX, int flags in DX, int x in BX,
     FarPointer sheet = data_far_pointer(ICON_SPRITES), tiny = data_far_pointer(TINY_FONT);
     set_local_byte(FLAGS, local_signed_byte(FLAGS) & ~UNIT_DRAW_NO_LETTER);
     uint16_t flags = local_word(FLAGS);
-    AX = unit;
-    DX = flags & UNIT_DRAW_SHIPS_FIRST;
-    BX = local_address(SHOWN);
-    uint16_t icon = call_far_function(unit_stack_display_icon, 0);
+    uint16_t icon = c_unit_stack_display_icon(unit, flags & UNIT_DRAW_SHIPS_FIRST, local_address(SHOWN));
     int stacked = 0;
     if (flags & UNIT_DRAW_STACKED) {
         AX = unit;

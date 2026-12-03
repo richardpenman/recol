@@ -20,9 +20,9 @@ static int16_t promoted_specialty(int16_t specialty)
     return promoted;
 }
 
-LIFTED_FAR(specialty_after_promotion) /* int (int specialty) */
+NATIVE_FAR int16_t specialty_after_promotion_native(int16_t specialty)
 {
-    AX = (uint16_t)promoted_specialty((int16_t)arg_far(0));
+    return promoted_specialty(specialty);
 }
 
 /* After a won battle, a soldier or dragoon may be promoted: the odds are the enemy's strength
@@ -55,7 +55,7 @@ static void try_promote(int16_t unit, int16_t own, int16_t enemy)
         odds = (int16_t)(odds - 5);
     if (!has_father(unit_nation_of(unit), GEORGE_WASHINGTON) && random_number(1, odds) > enemy)
         return;
-    int16_t promoted = (int16_t)CALLF(specialty_after_promotion, U16(specialty));
+    int16_t promoted = c_specialty_after_promotion(specialty);
     if (promoted == specialty)
         return;
     if (promoted < 0) {
@@ -78,22 +78,19 @@ static void try_promote(int16_t unit, int16_t own, int16_t enemy)
     }
 }
 
-LIFTED_FAR_CHECKED_WHEN(unit_try_promote, !is_human_european((int16_t)(unit_byte((int16_t)arg_far(0), UNIT_NATION) & 0x0f)))
-/* void (int unit, int own_strength, int enemy_strength) */
+int unit_try_promote_checked(void) { return !is_human_european((int16_t)(unit_byte((int16_t)arg_far(0), UNIT_NATION) & 0x0f)); }
+NATIVE_FAR_CHECKED_WHEN(unit_try_promote_checked) void unit_try_promote_native(int16_t unit, int16_t own, int16_t enemy)
 {
-    int16_t unit = (int16_t)arg_far(0), own = (int16_t)arg_far(1), enemy = (int16_t)arg_far(2);
     uint16_t entry = frame_open(0x0a);
     try_promote(unit, own, enemy);
     SP = entry;
-    return_nothing();
 }
 
 /* A treasure train reaches a colony with a port (or Europe): after independence it is all the
  * nation's; before, the King's galleons carry it for a share (the tax rate, at least 50% + 5% per
  * difficulty level and twice the tax without Hernan Cortes, 90% at most), if the player accepts. */
-LIFTED_FAR_UNCHECKED(unit_cash_treasure) /* void (int unit, int nation) */
+NATIVE_FAR_UNCHECKED void unit_cash_treasure_native(int16_t unit, int16_t nation)
 {
-    int16_t unit = (int16_t)arg_far(0), nation = (int16_t)arg_far(1);
     uint16_t saved = frame_open(0x64);
     uint16_t section = frame_local(saved, 0x50);
     uint16_t amount = (uint16_t)(100 * unit_byte(unit, UNIT_SPECIALTY));

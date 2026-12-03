@@ -134,10 +134,7 @@ LIFTED_FAR_UNCHECKED(report_colony_liberty) /* void (int nation) */
             if (local_word(JOB) != ELDER_STATESMAN)
                 continue;
             set_local_word(ICON, CF(selected_colony_colonist_icon, local_word(I)));
-            AX = local_word(ICON);
-            DX = local_word(COLUMN);
-            BX = (uint16_t)(local_word(Y) + 1);
-            call_far_function_popping(icon_draw_with_shadow, 1, 7);
+            c_icon_draw_with_shadow(local_word(ICON), local_word(COLUMN), (uint16_t)(local_word(Y) + 1), 7);
             local_word_add(COLUMN, 0xc);
         }
         local_word_add(Y, 0x11);

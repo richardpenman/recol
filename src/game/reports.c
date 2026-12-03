@@ -216,10 +216,7 @@ LIFTED_FAR_UNCHECKED(report_religious_advisor) /* void (int nation) */
     set_local_word(X, 10);
     set_local_word(Y, 0x19);
     uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
-    AX = 0x39;
-    DX = data_word((uint16_t)(record + EUROPEAN_NATION_CROSSES_NEEDED));
-    BX = data_word((uint16_t)(record + EUROPEAN_NATION_CROSSES));
-    call_far_function_popping(icon_row_draw, 6, 1, 0, 0, 0x12c, 0x19, 10);
+    c_icon_row_draw(0x39, data_word((uint16_t)(record + EUROPEAN_NATION_CROSSES_NEEDED)), data_word((uint16_t)(record + EUROPEAN_NATION_CROSSES)), 1, 0, 0, 0x12c, 0x19, 10);
     if (data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE) {
         record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
         CF(crt_sprintf, local_address(TEXT), REPORT_OF_FORMAT, data_word((uint16_t)(record + EUROPEAN_NATION_CROSSES)),
@@ -235,19 +232,13 @@ LIFTED_FAR_UNCHECKED(report_religious_advisor) /* void (int nation) */
 /* A row of icons per kind of unit (icon_rows_add: the icon, the count), with the numbers. */
 static void add_icon_row(uint16_t icon, uint16_t count)
 {
-    AX = icon;
-    DX = count;
-    BX = 0;
-    CF0(icon_rows_add);
+    c_icon_rows_add(icon, count, 0);
 }
 static void draw_icon_rows(uint16_t x, uint16_t y, int numbers)
 {
     if (numbers)
         set_data_word(ICON_ROW_SHOW_NUMBERS, 1);
-    AX = x;
-    DX = y;
-    BX = 0x12c;
-    call_far_function_popping(icon_rows_draw, 1, 4);
+    c_icon_rows_draw(x, y, 0x12c, 4);
     if (numbers)
         set_data_word(ICON_ROW_SHOW_NUMBERS, 0);
 }
@@ -306,10 +297,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     }
     draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
     local_word_add(Y, tiny_font_height() + 2);
-    AX = 0x3f;
-    DX = local_word(NEEDED);
-    BX = local_word(HAVE);
-    call_far_function_popping(icon_row_draw, 6, 1, 0, 0, 0x12c, local_word(Y), local_word(X));
+    c_icon_row_draw(0x3f, local_word(NEEDED), local_word(HAVE), 1, 0, 0, 0x12c, local_word(Y), local_word(X));
     set_local_word(Y, local_word(Y) + icon_height(0x3f) + 2);
     /* the rebels and the tories among the nation's people */
     uint8_t people = data_byte((uint16_t)(NATION_PEOPLE + nation));
@@ -336,7 +324,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
     local_word_add(Y, 0xc);
     draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
     set_local_word(Y, tiny_font_height() + local_word(Y) + 2);
-    CF0(icon_rows_clear);
+    c_icon_rows_clear();
     add_icon_row(0x7c, local_word(REBELS));
     add_icon_row(0x7d, local_word(TORIES));
     draw_icon_rows(local_word(X), local_word(Y), 0);
@@ -356,7 +344,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
         append_colon(local_address(TEXT));
         draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
         local_word_add(Y, tiny_font_height() + 2);
-        CF0(icon_rows_clear);
+        c_icon_rows_clear();
         add_icon_row(unit_type_icon(REGULAR), data_word(REF_UNIT_COUNTS));
         add_icon_row(unit_type_icon(CAVALRY), data_word(REF_UNIT_COUNTS + 2));
         add_icon_row(unit_type_icon(ARTILLERY), data_word(REF_UNIT_COUNTS + 6));
@@ -372,7 +360,7 @@ LIFTED_FAR_UNCHECKED(report_continental_congress) /* void (int nation) */
         append_colon(local_address(TEXT));
         draw_tiny(local_address(TEXT), local_word(X), local_word(Y), 0x92);
         local_word_add(Y, tiny_font_height() + 2);
-        CF0(icon_rows_clear);
+        c_icon_rows_clear();
         add_icon_row(unit_type_icon(CONTINENTAL_ARMY), data_word(INTERVENTION_UNIT_COUNTS));
         add_icon_row(unit_type_icon(CONTINENTAL_CAVALRY), data_word(INTERVENTION_UNIT_COUNTS + 2));
         add_icon_row(unit_type_icon(ARTILLERY), data_word(INTERVENTION_UNIT_COUNTS + 6));

@@ -494,7 +494,7 @@ void zoom_cursor_blink(void)
     set_data_word(CURSOR_SHOWN, data_word(CURSOR_SHOWN) == 0);
     if (!data_word(VIEW_MODE)) {
         uint16_t unit = (uint16_t)(UNITS + data_word(HEADER_UNIT_INDEX) * UNIT_SIZE);
-        call_far_function(map_cursor_set, 2, data_byte((uint16_t)(unit + UNIT_X)), data_byte((uint16_t)(unit + UNIT_Y)));
+        c_map_cursor_set(data_byte((uint16_t)(unit + UNIT_X)), data_byte((uint16_t)(unit + UNIT_Y)));
     }
     if (data_word(END_OF_TURN))
         c_status_panel_draw_end_of_turn(1);
@@ -553,8 +553,7 @@ static void surface_blit_records(int16_t from_x, int16_t from_y, uint16_t from, 
 static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t from_x, int16_t from_y, int16_t to_x,
                        int16_t to_y, int16_t steps, int32_t ticks_per_step)
 {
-    call_far_function(map_view_redraw_area, 5, (uint16_t)from_x, (uint16_t)from_y, (uint16_t)from_x,
-                      (uint16_t)from_y, 1);
+    c_map_view_redraw_area(from_x, from_y, from_x, from_y, 1);
     int16_t left = to_x < from_x ? to_x : from_x, top = to_y < from_y ? to_y : from_y;
     int16_t columns = to_x != from_x ? 2 : 1, rows = to_y != from_y ? 2 : 1;
     int16_t tile_width = data_int(VIEW_TILE_PIXELS_COPY), tile_height = data_int(VIEW_TILE_PIXELS);

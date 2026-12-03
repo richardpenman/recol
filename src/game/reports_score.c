@@ -134,7 +134,7 @@ static void report_score_body(void)
             continue;
         for (set_local_word(K, 0); (int16_t)(int8_t)selected_colony_byte(COLONY_POPULATION) > local_int(K); local_word_add(K, 1)) {
             set_local_word(SPECIALTY, CF(selected_colony_colonist_specialty, local_word(K)));
-            set_local_word(ICON, CF0(specialty_icon));
+            set_local_word(ICON, c_specialty_icon(local_word(SPECIALTY)));
             if (show)
                 call_near_function(score_draw_next_icon, 1, AX);
             count_citizen(CITIZEN_POINTS, SPECIALTY);
@@ -147,12 +147,11 @@ static void report_score_body(void)
             continue;
         if ((int16_t)CF(unit_job, local_word(UNIT)) < 0)
             continue;
-        AX = local_word(UNIT);
-        set_local_word(ICON, CF0(unit_icon));
+        set_local_word(ICON, c_unit_icon(local_word(UNIT)));
         if ((int16_t)AX >= 0x4a && (int16_t)AX <= 0x4e) {
             AX = U((int16_t)(int8_t)data_byte(unit_field(local_int(UNIT), UNIT_SPECIALTY)));
             set_local_word(SPECIALTY, AX);
-            set_local_word(ICON, CF0(specialty_icon));
+            set_local_word(ICON, c_specialty_icon(local_word(SPECIALTY)));
         }
         if (show)
             call_near_function(score_draw_next_icon, 1, AX);

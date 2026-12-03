@@ -24,7 +24,7 @@ static uint16_t tribe_mood_music(void)
 
 static void redraw_unit_tile(int16_t unit)
 {
-    CALLF(map_view_redraw_tile, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
+    c_map_view_redraw_tile(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
 }
 
 static int16_t show_leader(uint16_t section)
@@ -158,7 +158,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         }
     }
     if (human && colony >= 0) {
-        CALLF(map_view_centre_on, U16(nx), U16(ny), 0);
+        c_map_view_centre_on(nx, ny, 0);
         CALLF(unit_animate_move, U16(mover), 0xc0, 0xffff, U16(x), U16(y), U16(nx), U16(ny));
         CALLF(map_view_draw_area, U16(nx), U16(ny), 2, 2, 1);
         if (c_random_between(0, 8) == 0)
@@ -380,7 +380,7 @@ again:
     set_message_int16(0, amount);
     if (human) {
         c_music_change_mood(tribe_mood_music());
-        CALLF(map_view_centre_on, U16(nx), U16(ny), 0);
+        c_map_view_centre_on(nx, ny, 0);
         CALLF(unit_animate_move, U16(mover), 0xc0, 0xffff, U16(x), U16(y), U16(nx), U16(ny));
         CALLF(map_view_draw_area, U16(nx), U16(ny), 2, 2, 1);
         redraw_unit_tile(S16(arg_far_at(saved, 2)));

@@ -152,10 +152,9 @@ LIFTED_FAR_CHECKED_WHEN(unit_select_next, !tutorial_on()) /* int (int skip) */
         unit = selected_unit();
         if (!woken && c_map_is_inner_tile(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y))) {
             unit = selected_unit();
-            CALLF(map_cursor_set, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
+            c_map_cursor_set(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
             if (redraw)
-                CALLF(map_view_redraw_area, data_word(CURSOR_X), data_word(CURSOR_Y), data_word(CURSOR_X),
-                      data_word(CURSOR_Y), 0);
+                c_map_view_redraw_area(data_word(CURSOR_X), data_word(CURSOR_Y), data_word(CURSOR_X), data_word(CURSOR_Y), 0);
         }
         CALLF0(orders_menu_update);
     } else {

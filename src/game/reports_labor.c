@@ -6,11 +6,7 @@
 /* The specialty's icon (specialty_icon) with a shadow at x, y. */
 static void draw_specialty_icon(uint16_t specialty, uint16_t x, uint16_t y)
 {
-    AX = specialty;
-    CF0(specialty_icon);
-    DX = x;
-    BX = y;
-    call_far_function_popping(icon_draw_with_shadow, 1, 3);
+    c_icon_draw_with_shadow(c_specialty_icon(specialty), x, y, 3);
 }
 
 /* A word of an array local, and adding 1 to it. */

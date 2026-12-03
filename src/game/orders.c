@@ -49,7 +49,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_sail_to_europe, !independence_declared()) 
         return;
     }
     CALLF0(unit_sail_to_europe);
-    CALLF(status_show_unit_sailing, U16(selected_unit()));
+    c_status_show_unit_sailing(selected_unit());
     result_none();
 }
 

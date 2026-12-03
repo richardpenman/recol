@@ -343,7 +343,7 @@ move:
             (data_byte(HEADER_FLAGS) & 1) || c_nation_has_founding_father(local_word(NATION), FATHER_HERNAN_CORTES)) {
             int16_t colony = (int16_t)CALLF(colony_at, XY);
             if (data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_FLAGS)) & COLONY_FLAG_PORT)
-                CALLF(unit_cash_treasure, U16(UNIT), local_word(NATION));
+                c_unit_cash_treasure(UNIT, local_word(NATION));
         }
     }
     if (L(OPEN_COLONY) > 0)

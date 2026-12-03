@@ -772,7 +772,7 @@ LIFTED_FAR(unit_select) /* void (int unit) */
         move_unit_to(unit, x, y);
         AX = (uint16_t)unit;
         call_far_function(unit_reveal_surroundings, 0);
-        if (!call_far_function(map_view_redraw_area, 5, (uint16_t)x, (uint16_t)y, (uint16_t)x, (uint16_t)y, 0))
+        if (!c_map_view_redraw_area(x, y, x, y, 0))
             call_far_function(map_view_draw_area, 5, (uint16_t)(x - 3), (uint16_t)(y - 3), 7, 7, 1);
     }
     set_data_word(HEADER_UNIT_INDEX, (uint16_t)unit);

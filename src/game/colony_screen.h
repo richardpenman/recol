@@ -44,18 +44,12 @@ static inline void draw_sprite_on(uint16_t surface, uint16_t sheet_pointer, int1
 static inline void draw_icon_row(int16_t icon, int16_t count, int16_t x, int16_t y, int16_t width, int16_t spacing,
                           int16_t crossed)
 {
-    AX = (uint16_t)icon;
-    DX = BX = (uint16_t)count;
-    call_far_function_popping(icon_row_draw, 6, 0, (uint16_t)crossed, (uint16_t)spacing, (uint16_t)width,
-                              (uint16_t)y, (uint16_t)x);
+    c_icon_row_draw(icon, count, count, 0, crossed, spacing, width, y, x);
 }
 
 static inline void draw_icon_with_shadow(int16_t icon, int16_t x, int16_t y, int16_t shadow)
 {
-    AX = (uint16_t)icon;
-    DX = (uint16_t)x;
-    BX = (uint16_t)y;
-    call_far_function_popping(icon_draw_with_shadow, 1, (uint16_t)shadow);
+    c_icon_draw_with_shadow(icon, x, y, shadow);
 }
 
 /* The colonist shown selected: the one picked up while a button is held on the population. */

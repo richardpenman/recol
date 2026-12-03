@@ -144,8 +144,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             specialty = (int16_t)CALLF(selected_colony_colonist_specialty, U16(colonist));
             int16_t strength = type_byte(COLONIST, UNIT_TYPE_COMBAT);
             or_byte(COMBAT_DEFENCE_FLAGS + 1, 2);
-            AX = U16(specialty);
-            int16_t icon = (int16_t)CALLF0(specialty_icon);
+            int16_t icon = (int16_t)c_specialty_icon(U16(specialty));
             if (has_father(settlement, PAUL_REVERE) &&
                 (int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + MUSKETS * 2)) >= 50) {
                 icon = 0x4b;
@@ -290,7 +289,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         }
         if ((data_byte(HEADER_FLAGS_HIGH) & COMBAT_HEADER_ANALYSIS) &&
             (is_human_european(nation) || is_human_european(defender_nation) || data_word(REVEAL_MAP))) {
-            CALLF(map_view_redraw_tile, U16(x), U16(y));
+            c_map_view_redraw_tile(x, y);
             call_far_function(combat_show_analysis, 13, U16(attacker), U16(defender), U16(from_x), U16(from_y), U16(x),
                               U16(y), U16(nation), U16(defender_nation), data_word(COMBAT_ANALYSIS_Y),
                               data_word(COMBAT_ANALYSIS_X), U16(attack), U16(defence), U16(roll));
@@ -403,7 +402,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         }
         attacker = lifted_unit();
         WW(SS, attacker_argument, U16(attacker));
-        CALLF(unit_try_promote, U16(attacker), U16(attack), U16(defence));
+        c_unit_try_promote(attacker, attack, defence);
         if (nation >= EUROPEAN_NATION_COUNT && defender_nation < EUROPEAN_NATION_COUNT && !gun_defender && !raider_won) {
             /* braves take the horses of dragoons and scouts, the muskets of soldiers */
             if ((defender_type == DRAGOON || defender_type == SCOUT) && (attacker_type == BRAVE || attacker_type == ARMED_BRAVE)) {
@@ -422,7 +421,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         CALLF(unit_stack_move_to, U16(attacker), U16(from_x), U16(from_y));
     else {
         if (!won) {
-            CALLF(unit_try_promote, U16(defender), U16(defence), U16(attack));
+            c_unit_try_promote(defender, defence, attack);
             CALLF(unit_stack_lose_battle, U16(attacker), U16(defender), show, U16(from_x), U16(from_y));
         } else
             CALLF(unit_stack_delete, U16(attacker));

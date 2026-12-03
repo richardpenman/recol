@@ -52,7 +52,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, disband_refused()) /* void (void)
         }
         if (data_word(VIEW_MODE) == 0) {
             int16_t selected = selected_unit();
-            CALLF(map_view_centre_on, unit_byte(selected, UNIT_X), unit_byte(selected, UNIT_Y), 1);
+            c_map_view_centre_on(unit_byte(selected, UNIT_X), unit_byte(selected, UNIT_Y), 1);
         }
         goto done;
     }
