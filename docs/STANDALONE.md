@@ -228,9 +228,10 @@ against its original:
   `tests/standalone_compare.py`; with the pack alone `tests/pack_run.py`, `tests/pack_paths.py` and
   `tests/pack_combat.py`: a new game, Europe, saving and loading, independence and the war,
   diplomacy, the player's own saved games, combat: a village burned for its treasure, a native raid
-  on a colony, a foreign unit, colony and artillery attacked, a fortress attacked, ships damaged
-  and sent to be repaired) found none, but they do not reach every path (dragoons, ships sunk and
-  the web build are not yet tried without Colonization).
+  on a colony, a foreign unit, colony and artillery attacked, a fortress attacked, a dragoon
+  attacking and defending, a unit fortified in the open attacked, ships damaged and sent to be
+  repaired, a ship sunk with a soldier aboard) found none, but they do not reach every path (the
+  web build is not yet tried without Colonization).
 - `RECOL_VERIFY`, `RECOL_ORIGINAL`, `RECOL_INTERPRET`, `RECOL_LEARN` and `RECOL_BUILTIN_DATA` have no
   effect (there is no original); `RUN_ORIGINAL` and `orig_NAME` end the program with the name.
 
