@@ -70,12 +70,14 @@ NATIVE_FAR_POPPING() int32_t crt_long_divide_native(int32_t dividend, int32_t di
 
 `_REGISTERS(...)`: the caller removes the stack arguments (entry `LIFTED_FAR`); `_POPPING(...)`:
 the function does (entry `LIFTED_FAR_POPPING(name, n)`, n the stack arguments' bytes), with no
-register or more. (`NATIVE_NEAR_...` and `..._UNCHECKED_...` likewise.) The registers are AX, BX,
+register or more. (`NATIVE_NEAR_...` and `..._UNCHECKED_...` likewise; `NATIVE_NEAR_UNCHECKED_POPPING`
+has the entry `LIFTED_NEAR_UNCHECKED_POPPING(name, n)`, for `error_print_message`.) The registers are AX, BX,
 CX, DX, SI and DI; a `uint8_t` one is its low byte only (AL...), for the callers that set only
 that. The entry reads the registers into the parameters; `c_NAME` sets them (as the original's
 callers did) before it calls `NAME_native` or the entry, so the registers are as before in both
 paths. `native_callers.py` takes the register assignments just before such a call as its
-arguments.
+arguments (the call a statement of its own, an assignment, a return or a `for` loop's first
+clause, with a 16-bit cast or not); a call inside a larger expression is rewritten by hand.
 
 A far pointer result the original leaves in ES:DI rather than DX:AX is marked after the kind:
 
@@ -229,15 +231,20 @@ What is left as it is for now (the entry stays a `LIFTED_` macro written by hand
 - `LIFTED_INTERRUPT` (`timer_interrupt`, `crt_divide_error_handler`, `critical_error_handler`);
 - calls that push more words than the signature has (two callers of `random_seed` push a long,
   `reports.h`'s `tiny_width` pushes three words to `tiny_text_width`): they keep calling through
-  the machine, which still works (the entry is there);
+  the machine, which still works (the entry is there); so do `independence.c`'s two calls of
+  `unit_stack_total`, which push its arguments by hand around a call of `stack_at`;
 - the register routines of the fourth slice's files: `madspack_fab.c`'s refill and flush
   procedures (`madspack_fab_refill_input`, `_refill_input_2`, `madspack_fab_flush_output`: their
   state in DS, SI, DI, BP), `screen_dissolve_frame_pixels` (its result in CX), `crt_start.c`'s
   `crt_fatal_error` (reached by jumps), `crt_setargv` (moves the stack) and `crt_start` (the
-  program's entry), and `error_print_message` (a near routine that removes its arguments and
-  ends the program: no `NATIVE_NEAR_UNCHECKED_POPPING`);
+  program's entry);
 - `messages.c`'s `message_expand_text` (it advances its source argument in place, which its
-  callers read).
+  callers read);
+- `units.c`'s `unit_load_cargo`: on one path it returns the original's uninitialised variable
+  (`return_nothing` there only), so a typed result would compare an AX the original does not set;
+- `path_finding.c`'s `path_local_search`, `path_coarse_search` and `unit_goto_direction`:
+  `LIFTED_FAR_CHECKED_WHEN(_POPPING)` with register arguments, which `NATIVE_FAR_CHECKED_WHEN`
+  does not take.
 
 Some converted functions still work in the call's frame, which `c_NAME` makes as the original's
 call did (each says so in a comment): `widescreen.c`'s entries run the other files' bodies
@@ -249,7 +256,12 @@ in place; `tribe_change_alarm` halves its delta in place; `crt_exit` reads (and 
 status there; `first_event_set`, `first_event_seen`, `form_draw_text`, `form_item_pull_down`,
 `pedia_draw_cargo_row`, `selected_colony_building_family_slot`, `colony_reveal_area`,
 `status_panel_draw_cargo` and `surface_copy_enlarged_dithered` change an argument in place as the
-originals do. A function whose callers push a word more than it reads takes it as a parameter it
+originals do, and so do the fifth slice's `message_add_line` (its text moved past the marks),
+`icon_row_draw` (its x), `icon_row_draw_number` (its y), `icon_row_icon_at` (its x, through
+`icon_row_spacing`), `icon_rows_draw` (its gap), `unit_set_cargo_type` (its cargo),
+`unit_stack_swap` and `unit_stack_sort`; `message_layout`, `message_load`, `saves.c`'s,
+`voyages.c`'s, `program_main`, `report_foreign_affairs` and `path_finding.c`'s keep the original's
+frame (`frame_enter`, the registers pushed there) and read their arguments in it. A function whose callers push a word more than it reads takes it as a parameter it
 does not read (`tribe_change_alarm`'s `kind`), or the caller pushes it by hand around the call
 (`text_file_read_line`'s callers in the colony and Europe screens).
 
@@ -278,7 +290,7 @@ its C makes direct calls only, and its callers' conversion removes the most call
 machine. `python tools/native_progress.py --order` lists the files still to convert: first those
 whose callees (the functions of `re/names.txt` they name that other files define) are all native,
 then by the number of callees still to convert; among equals the most called first. After the
-fourth slice (1 to 4 below done but for the functions listed above as left for now):
+fifth slice (1 to 4 below done but for the functions listed above as left for now, 5 begun):
 
 | order | files | why |
 |---|---|---|
@@ -286,7 +298,7 @@ fourth slice (1 to 4 below done but for the functions listed above as left for n
 | 2 | `crt.c`, `sound.c`, `crt_io.c`, `timer.c`, `vga.c` | the C library and the machine (done) |
 | 3 | `text.c`, `messages.c`, `strings.c`, `mouse.c`, `surface_tools.c`, `madspack_files.c`, `terrain.c`, `game_files.c`, `files.c`, `europe.c`, `ai_settling.c` | the text, the files and the screen's tools (done) |
 | 4 | `text_files.c`, `madspack_fab.c`, `madspack_entries.c`, `memory.c`, `errors.c`, `hardware.c`, `crt_start.c`, `status.c`, `input.c`, `screen.c`, `tribes.c`, `widescreen.c`, `sprites.c`, `forms.c`, the pedia's files, ... | no callees left or one or two (done) |
-| 5 | `message_boxes.c`, `icons.c`, `map_cursor.c`, `units.c`, `colonies.c`, ... | the game's records (next) |
+| 5 | `message_boxes.c`, `icons.c`, `map_cursor.c`, `units.c`, `combat_rewards.c`, `voyages.c`, `saves.c`, ... (done); `europe_screen_draw.c`, `colonies.c`, `unit_moves.c`, `trade_routes.c`, `mapview.c`, ... | the game's records (next: `europe_screen_draw.c`, then `colonies.c`, whose `unit_load_cargo` and `map_offset_within_radius` callees stay through the machine) |
 | 6 | the screens, the AI's turns, `independence.c`, `ai_colony_plan.c` | the callers at the top, last |
 
 The files with the most emulated-register and stack references (`mouse.c`, `crt_io.c`,
@@ -312,13 +324,13 @@ with the counts at the commit before the first conversion (`1016b74`) and the pe
 since. `--files` gives each file's counts. (Macros that hide a reference, such as a file's own
 `L(offset)` for `local_int`, count once, at their definition.)
 
-| | before (`1016b74`) | after the first slice | after the second | after the third | after the fourth |
-|---|---|---|---|---|---|
-| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) | 369 (27.7%) | 589 (44.2%) |
-| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) | 8,395 (12.6% removed) | 7,802 (18.8% removed) |
-| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) | 8,004 (7.0% removed) | 7,677 (10.8% removed) |
-| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) | 3,140 (46.3% removed) | 2,413 (58.8% removed) |
-| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) | 19,539 (18.8% removed) | 17,892 (25.7% removed) |
+| | before (`1016b74`) | after the first slice | after the second | after the third | after the fourth | after the fifth |
+|---|---|---|---|---|---|---|
+| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) | 369 (27.7%) | 589 (44.2%) | 752 (56.4%) |
+| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) | 8,395 (12.6% removed) | 7,802 (18.8% removed) | 7,313 (23.9% removed) |
+| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) | 8,004 (7.0% removed) | 7,677 (10.8% removed) | 7,441 (13.6% removed) |
+| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) | 3,140 (46.3% removed) | 2,413 (58.8% removed) | 1,691 (71.1% removed) |
+| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) | 19,539 (18.8% removed) | 17,892 (25.7% removed) | 16,445 (31.7% removed) |
 
 The first slice: `map.c` (40 of its 42 functions: the map's layers, the tiles' nations, regions
 and terrain, the view's layout and clipping), `distances.c` (5), `nations.c` (20 of 22: relations,
@@ -367,3 +379,14 @@ Sizes in DX:AX are two register parameters (`size_low`, `size_high`), as for
 `file_read_far_block`; a function whose condition of `LIFTED_FAR_CHECKED_WHEN` was an expression
 names a function of its file that evaluates it (`status_wait_checked`, `tribe_change_alarm_checked`,
 ...).
+
+The fifth slice (163 functions; some 720 calls through the machine became direct C calls), with
+`NATIVE_NEAR_UNCHECKED_POPPING`: `message_boxes.c` (all 43: the elements, portraits, text,
+drawing, layout and loading; `message_load`'s callers pass the section, file and default choice
+in place of AX, BX and DX), `errors.c`'s `error_print_message`, `combat_rewards.c` (all 3),
+`icons.c` (all 11), `map_cursor.c` (all 15), `units.c` (61 of 62: the tile lists, the cargo, the
+stacks, the units around a tile; all but `unit_load_cargo`), `voyages.c` (all 9), `combat.c`'s
+`unit_stack_choose_defender`, `saves.c` (all 9), `program_start.c` (all 4), `path_finding.c` (4
+of 7: the coarse cells, `direction_from_delta`, `path_local_distance`), `tutorial.c` and
+`reports_foreign.c`. The callers of `units.c`'s register routines (`AX = unit;
+call_far_function(unit_next_on_tile, 0)` and the like) pass the unit as an argument.
