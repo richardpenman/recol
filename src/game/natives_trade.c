@@ -190,8 +190,7 @@ static void selected_village_compute_trade_values_body(void)
         else if (traded < 0)
             set_supply(cargo, (int16_t)(supply(cargo) + (int16_t)(traded + 50) / 100 * 2));
         if ((data_byte(DEBUG_FLAGS) & 4) && (supply(cargo) != 0 || demand(cargo) != 0)) {
-            c_string_table_entry_far(data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
-            FarPointer name = far_pointer_result();
+            FarPointer name = c_string_table_entry_far(data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
             CALLF(crt_sprintf, text, TRADE_DEBUG_FORMAT, name.offset, name.segment, U16(supply(cargo)), U16(demand(cargo)));
             c_tiny_text_draw_colored(far_pointer(SS, text), 1, (cargo + 1) << 3, 15);
         }
@@ -315,7 +314,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                     add_message_line(menu, far_pointer(SS, text), U16(index + 1));
                 }
                 add_message_line(menu, table_string(data_word(LABEL_NOTHING)), 0x63);
-                choice = (int16_t)CALLF(message_run, menu.offset, menu.segment);
+                choice = (int16_t)c_message_run(menu);
                 c_memory_free(menu);
                 if (choice == 0 || choice == 0x63)
                     goto done;

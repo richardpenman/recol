@@ -608,7 +608,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         }
         FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_NOTHING));
         CALLF(message_add_element, menu.offset, menu.segment, string_entry.offset, string_entry.segment, 0x63);
-        int16_t choice = S16(CALLF(message_run, menu.offset, menu.segment));
+        int16_t choice = S16(c_message_run(menu));
         c_memory_free(menu);
         if (choice == 0 || choice == 0x63) {
             SP = saved;

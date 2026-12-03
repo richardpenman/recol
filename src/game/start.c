@@ -120,17 +120,14 @@ LIFTED_FAR(tile_sheet_load) /* void far *(char *name) */
     set_local_word(RESULT_SEGMENT, 0);
     set_local_word(RESULT, 0);
     set_local_word(COUNT, TILES);
-    CF(memory_allocate_pages, TILES);
+    c_memory_allocate_pages(TILES);
     FarPointer pages = far_pointer_result();
     set_local_word(PAGES_SEGMENT, pages.segment);
     if (far_pointer_is_null(pages)) {
         set_data_word(STARTUP_ERROR, STARTUP_NO_TILE_MEMORY);
         goto end;
     }
-    AX = 0x4000;
-    BX = frame_arg(0);
-    CF0(sprite_sheet_load);
-    FarPointer sheet = far_pointer_result();
+    FarPointer sheet = c_sprite_sheet_load(0x4000, frame_arg(0));
     set_local_far(SHEET, SHEET_SEGMENT, sheet);
     if (far_pointer_is_null(sheet)) {
         set_data_word(STARTUP_ERROR, STARTUP_NO_TILE_SHEET);
@@ -175,11 +172,8 @@ LIFTED_FAR(terrain_sprites_load) /* int (void) */
 static void draw_king_sheet(uint16_t name)
 {
     enum { SHEET_SEGMENT = 0x02 };
-    CF0(sprite_arena_reset);
-    BX = name;
-    AX = 0;
-    CF0(sprite_arena_load_sheet);
-    FarPointer sheet = far_pointer_result();
+    c_sprite_arena_reset();
+    FarPointer sheet = c_sprite_arena_load_sheet(0, name);
     set_local_word(SHEET_SEGMENT, sheet.segment);
     if (!far_pointer_is_null(sheet)) {
         c_sprite_draw_scaled(1, far_word(sheet, 0x46), BACKGROUND_SURFACE, 100, far_word(sheet, 0x48), sheet);
@@ -205,7 +199,7 @@ LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *
     uint16_t background = frame_arg(0);
     c_crt_strcpy(name, KING_BACKGROUND_PICTURE);
     append_number(name, background);
-    if (!CF(picture_load, name, SURFACE_ARGS(BACKGROUND_SURFACE), 0, local_address(PALETTE), SS)) {
+    if (!c_picture_load(name, surface_record(DS, BACKGROUND_SURFACE), 0, far_pointer(SS, local_address(PALETTE)))) {
         if (data_word(PLAYER_NATION) <= 3) {
             static const uint16_t countries[] = {0x22fa, 0x2301, 0x2308, 0x230e};
             c_crt_strcpy(name, countries[data_word(PLAYER_NATION)]);
@@ -227,8 +221,7 @@ LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *
         c_palette_set(far_pointer(SS, local_address(PALETTE)));
         show_background();
         /* his words in his font (or the tiny one), in his colours */
-        BX = KING_FONT_NAME;
-        CF0(font_load);
+        c_font_load(KING_FONT_NAME);
         set_local_word(FONT, AX);
         set_local_word(FONT_SEGMENT, DX);
         FarPointer font = local_far(FONT, FONT_SEGMENT);
@@ -289,7 +282,7 @@ LIFTED_FAR_UNCHECKED(new_game_choose_settings) /* int (void) */
     save_si_di();
     set_local_word(RESULT, 1);
     if (!data_byte(QUIT_REQUESTED)) {
-        if (CF0(difficulty_choose))
+        if (c_difficulty_choose())
             goto end;
     } else {
         set_data_byte(DIFFICULTY, 2);
@@ -297,7 +290,7 @@ LIFTED_FAR_UNCHECKED(new_game_choose_settings) /* int (void) */
     if (!data_byte(DIFFICULTY))
         set_data_byte(HEADER_FLAGS, data_byte(HEADER_FLAGS) | HEADER_FLAG_TUTORIAL);
     if (!data_byte(QUIT_REQUESTED)) {
-        if (CF0(player_nation_choose))
+        if (c_player_nation_choose())
             goto end;
     } else {
         set_data_word(PLAYER_NATION, c_random_between(0, 3));
@@ -307,7 +300,7 @@ LIFTED_FAR_UNCHECKED(new_game_choose_settings) /* int (void) */
         set_data_word(PLAYER_NATION, 0);
     if (!data_byte(QUIT_REQUESTED)) {
         /* the leader's name, then the nation's introduction in two parts */
-        set_local_word(HAS_PICTURE, CF(picture_load_into_surface, WOOD_PANEL_PICTURE_3, SURFACE_ARGS(BACKGROUND_SURFACE), 0) == 0);
+        set_local_word(HAS_PICTURE, c_picture_load_into_surface(WOOD_PANEL_PICTURE_3, surface_record(DS, BACKGROUND_SURFACE), 0) == 0);
         if (local_word(HAS_PICTURE))
             show_background_for_message();
         if (c_message_show_text_input(LEADER_NAME_SECTION, GAME_TEXT_FILE, U(PLAYERS + data_word(PLAYER_NATION) * PLAYER_SIZE), 0x17))
@@ -515,7 +508,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     /* the voyage to its end */
     while (!CF0(voyage_step))
         ;
-    CF0(sprite_arena_reload);
+    c_sprite_arena_reload();
     c_screen_clear();
     set_game_palette();
     unhide_mouse_pointer();
@@ -613,7 +606,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
             set_data_byte(U(PLAYERS + local_word(I) * PLAYER_SIZE + PLAYER_CONTROL), PLAYER_CONTROL_COMPUTER);
         goto ready;
     }
-    if (CF(picture_load, OPENING_PICTURE, SURFACE_ARGS(BACKGROUND_SURFACE), 0, palette, SS)) {
+    if (c_picture_load(OPENING_PICTURE, surface_record(DS, BACKGROUND_SURFACE), 0, far_pointer(SS, palette))) {
         opening_picture_missing(palette);
         set_local_word(NO_PICTURE, 1);
     } else {
@@ -644,7 +637,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
              * chosen) */
             for (set_local_word(I, 0); local_int(I) < 5; local_word_add(I, 1))
                 set_data_word(U(WORLD_OPTIONS + 2 * local_word(I)), choice == BEGIN_CUSTOM_WORLD ? 1 : c_random_between(0, 3));
-            if (choice == BEGIN_CUSTOM_WORLD && CF0(world_options_choose))
+            if (choice == BEGIN_CUSTOM_WORLD && c_world_options_choose())
                 set_local_word(AGAIN, 1);
             CF0(screen_prepare_for_game);
             if (choice == BEGIN_AMERICA) {
@@ -674,7 +667,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
             }
         } else if (choice == BEGIN_LOAD) {
             CF0(screen_prepare_for_game);
-            set_local_word(HAS_PICTURE, CF(picture_load_into_surface, WOOD_PANEL_PICTURE_2, SURFACE_ARGS(BACKGROUND_SURFACE), 0) == 0);
+            set_local_word(HAS_PICTURE, c_picture_load_into_surface(WOOD_PANEL_PICTURE_2, surface_record(DS, BACKGROUND_SURFACE), 0) == 0);
             if (local_word(HAS_PICTURE))
                 show_background_for_message();
             set_local_word(ANSWER, CF0(game_load_dialog));
@@ -700,7 +693,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
         }
         if (local_word(AGAIN)) {
             /* back to the menu: the opening picture again */
-            if (CF(picture_load, OPENING_PICTURE_2, SURFACE_ARGS(BACKGROUND_SURFACE), 0, palette, SS)) {
+            if (c_picture_load(OPENING_PICTURE_2, surface_record(DS, BACKGROUND_SURFACE), 0, far_pointer(SS, palette))) {
                 opening_picture_missing(palette);
             } else {
                 CF0(screen_prepare_for_opening);
@@ -735,9 +728,7 @@ static int allocate_surface(uint16_t record, uint16_t width, uint16_t height)
  * sheet could not be loaded. */
 static int draw_sheet_into(uint16_t name, uint16_t record, uint16_t sheet_local, uint16_t sheet_segment_local)
 {
-    AX = 0x4000;
-    BX = name;
-    CF0(sprite_sheet_load);
+    c_sprite_sheet_load(0x4000, name);
     set_local_word(sheet_local, AX);
     set_local_word(sheet_segment_local, DX);
     FarPointer sheet = local_far(sheet_local, sheet_segment_local);
@@ -786,16 +777,14 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     }
     c_screen_show_init();
     c_surface_fill(0, surface_record(DS, SCREEN_SURFACE));
-    BX = LARGE_FONT_NAME;
-    CF0(font_load);
+    c_font_load(LARGE_FONT_NAME);
     set_data_word(LARGE_FONT, AX);
     set_data_word(U(LARGE_FONT + 2), DX);
     if (!(DX | data_word(LARGE_FONT))) {
         set_data_word(STARTUP_ERROR, STARTUP_NO_LARGE_FONT);
         goto shut_down;
     }
-    BX = TINY_FONT_NAME;
-    CF0(font_load);
+    c_font_load(TINY_FONT_NAME);
     set_data_word(TINY_FONT, AX);
     set_data_word(U(TINY_FONT + 2), DX);
     if (!(DX | data_word(TINY_FONT))) {
@@ -813,20 +802,18 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     CF(message_set_font, data_word(LARGE_FONT), data_word(U(LARGE_FONT + 2)), 0x1000);
     if (CF0(terrain_sprites_load))
         goto shut_down;
-    AX = 0x4000;
-    BX = MOUSE_ARROW_SHEET_NAME;
-    CF0(sprite_sheet_load);
+    c_sprite_sheet_load(0x4000, MOUSE_ARROW_SHEET_NAME);
     set_data_word(MOUSE_ARROW_SPRITES, AX);
     set_data_word(U(MOUSE_ARROW_SPRITES + 2), DX);
     if (!(DX | data_word(MOUSE_ARROW_SPRITES))) {
         set_data_word(STARTUP_ERROR, STARTUP_NO_MOUSE_ARROW);
         goto shut_down;
     }
-    if (CF0(sprite_arena_create)) {
+    if (c_sprite_arena_create()) {
         set_data_word(STARTUP_ERROR, STARTUP_NO_SPRITE_ARENA);
         goto shut_down;
     }
-    if (CF0(sprite_arena_reload)) {
+    if (c_sprite_arena_reload()) {
         set_data_word(STARTUP_ERROR, STARTUP_NO_SPRITES);
         goto shut_down;
     }
@@ -849,9 +836,7 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
         set_data_word(STARTUP_ERROR, STARTUP_NO_PARCHMENT_SHEET);
         goto shut_down;
     }
-    AX = 0x4000;
-    BX = OPENING_TILE_SHEET_NAME;
-    CF0(sprite_sheet_load);
+    c_sprite_sheet_load(0x4000, OPENING_TILE_SHEET_NAME);
     set_local_word(SHEET, AX);
     set_local_word(SHEET_SEGMENT, DX);
     if (!(AX | DX)) {
@@ -883,7 +868,7 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     set_data_word(DEMONSTRATION_RUNNING, 1);
     c_palette_cycles_load();
     c_palette_cycle_reset(!(data_byte(HEADER_FLAGS_HIGH) & 1));
-    CF0(palette_cycle_install);
+    c_palette_cycle_install();
     CF0(game_loop);
 shut_down:
     c_sound_shutdown();

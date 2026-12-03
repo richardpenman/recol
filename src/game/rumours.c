@@ -179,7 +179,7 @@ static void explore_body(void)
     if (human) {
         if (result == RUMOUR_FOUNTAIN_OF_YOUTH) {
             c_music_play_track(0x37);
-            CALLF(first_event_show, 8);
+            c_first_event_show(8);
         } else if (result == RUMOUR_LOST_CITY)
             c_music_play_track(0x3c);
         else if (result == RUMOUR_BURIAL_MOUNDS)
@@ -259,7 +259,7 @@ end:
     if (human && redraw) {
         CALLF(map_view_draw_area, U16(x - 3), U16(y - 3), 7, 7, show == 0);
         if (show)
-            CALLF(screen_show_bytes, 8);
+            c_screen_show_bytes(8);
     }
 }
 

@@ -111,7 +111,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
         if (!selected && page != 0)
             select_line(menu, 0x64);
         set_data_word(MESSAGE_HELP_AVAILABLE, 1);
-        int16_t choice = (int16_t)call_far_function(message_run, 2, menu.offset, menu.segment);
+        int16_t choice = (int16_t)c_message_run(menu);
         if (menu.segment | menu.offset)
             c_memory_free(menu);
         menu = far_pointer(0, 0);

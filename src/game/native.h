@@ -2840,6 +2840,78 @@ static inline uint16_t c_debug_warning(uint16_t text, int16_t a, int16_t b, int1
     return result;
 }
 
+/* difficulty_box_position (new_game_choices.c) */
+void difficulty_box_position_native(int16_t level, uint16_t x_at, uint16_t y_at);
+static inline void c_difficulty_box_position(int16_t level, uint16_t x_at, uint16_t y_at)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)y_at);
+    PUSH((uint16_t)x_at);
+    PUSH((uint16_t)level);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, difficulty_box_position))
+        difficulty_box_position();
+    else {
+        LIFT_POLL();
+        difficulty_box_position_native(level, x_at, y_at);
+    }
+    SP = sp;
+}
+
+/* difficulty_choose (new_game_choices.c) */
+uint16_t difficulty_choose_native(void);
+static inline uint16_t c_difficulty_choose(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, difficulty_choose)) {
+        difficulty_choose();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = difficulty_choose_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* difficulty_draw_choice (new_game_choices.c) */
+void difficulty_draw_choice_native(uint16_t level);
+static inline void c_difficulty_draw_choice(uint16_t level)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)level);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, difficulty_draw_choice))
+        difficulty_draw_choice();
+    else {
+        LIFT_POLL();
+        difficulty_draw_choice_native(level);
+    }
+    SP = sp;
+}
+
+/* difficulty_draw_title (new_game_choices.c) */
+void difficulty_draw_title_native(void);
+static inline void c_difficulty_draw_title(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, difficulty_draw_title))
+        difficulty_draw_title();
+    else {
+        LIFT_POLL();
+        difficulty_draw_title_native();
+    }
+    SP = sp;
+}
+
 /* directions_adjacent (distances.c) */
 int16_t directions_adjacent_native(uint16_t direction, uint16_t other);
 static inline int16_t c_directions_adjacent(uint16_t direction, uint16_t other)
@@ -3296,6 +3368,117 @@ static inline uint16_t c_fill_rectangle(int16_t x, int16_t y, int16_t width, uin
     return result;
 }
 
+/* fill_with_background_pattern (screen_effects.c) */
+void fill_with_background_pattern_native(Surface surface, uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t colour);
+static inline void c_fill_with_background_pattern(Surface surface, uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t colour)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)colour);
+    PUSH((uint16_t)height);
+    PUSH((uint16_t)width);
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
+    PUSH(surface.segment);
+    PUSH(surface.offset);
+    PUSH((uint16_t)surface.width);
+    PUSH((uint16_t)surface.height);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, fill_with_background_pattern))
+        fill_with_background_pattern();
+    else {
+        LIFT_POLL();
+        fill_with_background_pattern_native(surface, x, y, width, height, colour);
+    }
+    SP = sp;
+}
+
+/* fill_with_colony_pattern (screen_effects.c) */
+void fill_with_colony_pattern_native(Surface surface, uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t colour);
+static inline void c_fill_with_colony_pattern(Surface surface, uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t colour)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)colour);
+    PUSH((uint16_t)height);
+    PUSH((uint16_t)width);
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
+    PUSH(surface.segment);
+    PUSH(surface.offset);
+    PUSH((uint16_t)surface.width);
+    PUSH((uint16_t)surface.height);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, fill_with_colony_pattern))
+        fill_with_colony_pattern();
+    else {
+        LIFT_POLL();
+        fill_with_colony_pattern_native(surface, x, y, width, height, colour);
+    }
+    SP = sp;
+}
+
+/* first_event_seen (screen_effects.c) */
+uint16_t first_event_seen_native(uint16_t event);
+static inline uint16_t c_first_event_seen(uint16_t event)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)event);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, first_event_seen)) {
+        first_event_seen();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = first_event_seen_native(event);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* first_event_set (screen_effects.c) */
+void first_event_set_native(uint16_t event, uint16_t shown);
+static inline void c_first_event_set(uint16_t event, uint16_t shown)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)shown);
+    PUSH((uint16_t)event);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, first_event_set))
+        first_event_set();
+    else {
+        LIFT_POLL();
+        first_event_set_native(event, shown);
+    }
+    SP = sp;
+}
+
+/* first_event_show (screen_effects.c) */
+int first_event_show_checked(void);
+uint16_t first_event_show_native(int16_t event);
+static inline uint16_t c_first_event_show(int16_t event)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)event);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, first_event_show)) {
+        first_event_show();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = first_event_show_native(event);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
 /* font_draw_text (draw.c) */
 uint16_t font_draw_text_native(int16_t x, int16_t y, uint16_t surface_at, uint16_t spacing, FarPointer string, FarPointer font);
 static inline uint16_t c_font_draw_text(int16_t x, int16_t y, uint16_t surface_at, uint16_t spacing, FarPointer string, FarPointer font)
@@ -3319,6 +3502,27 @@ static inline uint16_t c_font_draw_text(int16_t x, int16_t y, uint16_t surface_a
         LIFT_POLL();
         result = font_draw_text_native(x, y, surface_at, spacing, string, font);
         AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* font_load (sprites.c) */
+FarPointer font_load_native(uint16_t name_argument);
+static inline FarPointer c_font_load(uint16_t name_argument)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    BX = (uint16_t)name_argument;
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, font_load)) {
+        font_load();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = font_load_native(name_argument);
+        AX = result.offset; DX = result.segment;
     }
     SP = sp;
     return result;
@@ -3371,6 +3575,27 @@ static inline uint16_t c_font_text_width(uint16_t spacing, FarPointer text, FarP
     }
     SP = sp;
     return result;
+}
+
+/* form_draw_bar (widescreen.c) */
+void form_draw_bar_native(FarPointer form, FarPointer highlighted, uint16_t show);
+static inline void c_form_draw_bar(FarPointer form, FarPointer highlighted, uint16_t show)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)show);
+    PUSH(highlighted.segment);
+    PUSH(highlighted.offset);
+    PUSH(form.segment);
+    PUSH(form.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, form_draw_bar))
+        form_draw_bar();
+    else {
+        LIFT_POLL();
+        form_draw_bar_native(form, highlighted, show);
+    }
+    SP = sp;
 }
 
 /* game_file_exists (game_files.c) */
@@ -4248,6 +4473,22 @@ static inline uint16_t c_map_create_empty(uint16_t width, uint16_t height)
     }
     SP = sp;
     return result;
+}
+
+/* map_cursor_blink (widescreen.c) */
+void map_cursor_blink_native(void);
+static inline void c_map_cursor_blink(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, map_cursor_blink))
+        map_cursor_blink();
+    else {
+        LIFT_POLL();
+        map_cursor_blink_native();
+    }
+    SP = sp;
 }
 
 /* map_distance (map.c) */
@@ -5539,6 +5780,27 @@ static inline FarPointer c_memory_allocate_named(uint16_t size_low, uint16_t siz
     return result;
 }
 
+/* memory_allocate_pages (screen_effects.c) */
+FarPointer memory_allocate_pages_native(int16_t pages);
+static inline FarPointer c_memory_allocate_pages(int16_t pages)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)pages);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, memory_allocate_pages)) {
+        memory_allocate_pages();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = memory_allocate_pages_native(pages);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
 /* memory_call_hook (memory.c) */
 void memory_call_hook_native(FarPointer hook);
 static inline void c_memory_call_hook(FarPointer hook)
@@ -5674,6 +5936,28 @@ static inline uint16_t c_message_flag(uint16_t flag)
     } else {
         LIFT_POLL();
         result = message_flag_native(flag);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* message_run (widescreen.c) */
+uint16_t message_run_native(FarPointer message);
+static inline uint16_t c_message_run(FarPointer message)
+{
+    uint16_t sp = SP;
+    PUSH(message.segment);
+    PUSH(message.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, message_run)) {
+        message_run();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = message_run_native(message);
         AX = (uint16_t)result;
     }
     SP = sp;
@@ -5963,6 +6247,22 @@ static inline uint16_t c_message_show_with_tribe_leader(uint16_t section, uint16
     return result;
 }
 
+/* minimap_handle_click (widescreen.c) */
+void minimap_handle_click_native(void);
+static inline void c_minimap_handle_click(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, minimap_handle_click))
+        minimap_handle_click();
+    else {
+        LIFT_POLL();
+        minimap_handle_click_native();
+    }
+    SP = sp;
+}
+
 /* mouse_driver_callback (mouse.c) */
 void mouse_driver_callback_native(uint16_t x, uint16_t y);
 static inline void c_mouse_driver_callback(uint16_t x, uint16_t y)
@@ -6214,6 +6514,26 @@ static inline void c_mouse_reset_events(void)
     SP = sp;
 }
 
+/* mouse_screen_area (widescreen.c) */
+uint16_t mouse_screen_area_native(void);
+static inline uint16_t c_mouse_screen_area(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, mouse_screen_area)) {
+        mouse_screen_area();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = mouse_screen_area_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
 /* mouse_state (mouse.c) */
 uint16_t mouse_state_native(uint16_t x_at, uint16_t y_at);
 static inline uint16_t c_mouse_state(uint16_t x_at, uint16_t y_at)
@@ -6312,6 +6632,27 @@ static inline void c_music_event_mood(uint16_t mood)
     SP = sp;
 }
 
+/* music_piece_track (screen_effects.c) */
+uint16_t music_piece_track_native(int16_t piece);
+static inline uint16_t c_music_piece_track(int16_t piece)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)piece);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, music_piece_track)) {
+        music_piece_track();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = music_piece_track_native(piece);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
 /* music_play_track (sound.c) */
 void music_play_track_native(int16_t track);
 static inline void c_music_play_track(int16_t track)
@@ -6359,6 +6700,22 @@ static inline void c_music_set_next_mood(uint16_t mood)
     else {
         LIFT_POLL();
         music_set_next_mood_native(mood);
+    }
+    SP = sp;
+}
+
+/* music_update (screen_effects.c) */
+void music_update_native(void);
+static inline void c_music_update(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, music_update))
+        music_update();
+    else {
+        LIFT_POLL();
+        music_update_native();
     }
     SP = sp;
 }
@@ -6681,6 +7038,22 @@ static inline uint16_t c_palette_area_save(uint16_t restore)
     return result;
 }
 
+/* palette_cycle_install (screen_effects.c) */
+void palette_cycle_install_native(void);
+static inline void c_palette_cycle_install(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, palette_cycle_install))
+        palette_cycle_install();
+    else {
+        LIFT_POLL();
+        palette_cycle_install_native();
+    }
+    SP = sp;
+}
+
 /* palette_cycle_reset (vga.c) */
 uint16_t palette_cycle_reset_native(uint16_t cycling);
 static inline uint16_t c_palette_cycle_reset(uint16_t cycling)
@@ -6893,6 +7266,47 @@ static inline uint16_t c_palette_write_timed(uint16_t first, uint16_t count, Far
     return result;
 }
 
+/* pedia_append_text (pedia_entries.c) */
+uint16_t pedia_append_text_native(uint16_t text, int16_t kind);
+static inline uint16_t c_pedia_append_text(uint16_t text, int16_t kind)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)kind);
+    PUSH((uint16_t)text);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, pedia_append_text)) {
+        pedia_append_text();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = pedia_append_text_native(text, kind);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* pedia_draw_cargo_row (pedia_entries.c) */
+void pedia_draw_cargo_row_native(int16_t cargo, int16_t job_argument, int16_t y);
+static inline void c_pedia_draw_cargo_row(int16_t cargo, int16_t job_argument, int16_t y)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)job_argument);
+    PUSH((uint16_t)cargo);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, pedia_draw_cargo_row))
+        pedia_draw_cargo_row();
+    else {
+        LIFT_POLL();
+        pedia_draw_cargo_row_native(cargo, job_argument, y);
+    }
+    SP = sp;
+}
+
 /* pedia_show_building (pedia_jobs.c) */
 void pedia_show_building_native(int16_t building);
 static inline void c_pedia_show_building(int16_t building)
@@ -6906,6 +7320,57 @@ static inline void c_pedia_show_building(int16_t building)
     else {
         LIFT_POLL();
         pedia_show_building_native(building);
+    }
+    SP = sp;
+}
+
+/* pedia_show_cargo (pedia_entries.c) */
+void pedia_show_cargo_native(int16_t cargo);
+static inline void c_pedia_show_cargo(int16_t cargo)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)cargo);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, pedia_show_cargo))
+        pedia_show_cargo();
+    else {
+        LIFT_POLL();
+        pedia_show_cargo_native(cargo);
+    }
+    SP = sp;
+}
+
+/* pedia_show_concept (pedia_entries.c) */
+void pedia_show_concept_native(int16_t entry);
+static inline void c_pedia_show_concept(int16_t entry)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)entry);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, pedia_show_concept))
+        pedia_show_concept();
+    else {
+        LIFT_POLL();
+        pedia_show_concept_native(entry);
+    }
+    SP = sp;
+}
+
+/* pedia_show_father (pedia_entries.c) */
+void pedia_show_father_native(int16_t father);
+static inline void c_pedia_show_father(int16_t father)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)father);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, pedia_show_father))
+        pedia_show_father();
+    else {
+        LIFT_POLL();
+        pedia_show_father_native(father);
     }
     SP = sp;
 }
@@ -6944,6 +7409,23 @@ static inline void c_pedia_show_terrain(int16_t terrain)
     SP = sp;
 }
 
+/* pedia_show_text (pedia_entries.c) */
+void pedia_show_text_native(uint16_t section);
+static inline void c_pedia_show_text(uint16_t section)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)section);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, pedia_show_text))
+        pedia_show_text();
+    else {
+        LIFT_POLL();
+        pedia_show_text_native(section);
+    }
+    SP = sp;
+}
+
 /* percent_quarter (nations.c) */
 uint16_t percent_quarter_native(int16_t percent);
 static inline uint16_t c_percent_quarter(int16_t percent)
@@ -6960,6 +7442,84 @@ static inline uint16_t c_percent_quarter(int16_t percent)
         LIFT_POLL();
         result = percent_quarter_native(percent);
         AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* picture_load (widescreen.c) */
+uint16_t picture_load_native(uint16_t name, Surface surface, uint16_t at_bottom, FarPointer palette);
+static inline uint16_t c_picture_load(uint16_t name, Surface surface, uint16_t at_bottom, FarPointer palette)
+{
+    uint16_t sp = SP;
+    PUSH(palette.segment);
+    PUSH(palette.offset);
+    PUSH((uint16_t)at_bottom);
+    PUSH(surface.segment);
+    PUSH(surface.offset);
+    PUSH((uint16_t)surface.width);
+    PUSH((uint16_t)surface.height);
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, picture_load)) {
+        picture_load();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = picture_load_native(name, surface, at_bottom, palette);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* picture_load_into_surface (widescreen.c) */
+uint16_t picture_load_into_surface_native(uint16_t name, Surface surface, uint16_t at_bottom);
+static inline uint16_t c_picture_load_into_surface(uint16_t name, Surface surface, uint16_t at_bottom)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)at_bottom);
+    PUSH(surface.segment);
+    PUSH(surface.offset);
+    PUSH((uint16_t)surface.width);
+    PUSH((uint16_t)surface.height);
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, picture_load_into_surface)) {
+        picture_load_into_surface();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = picture_load_into_surface_native(name, surface, at_bottom);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* pixel_dither (screen_effects.c) */
+uint8_t pixel_dither_native(uint8_t colour, uint8_t offset, uint16_t x, uint16_t y);
+static inline uint8_t c_pixel_dither(uint8_t colour, uint8_t offset, uint16_t x, uint16_t y)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    AL = colour;   /* (the low byte only, as the original's callers set it) */
+    BL = offset;   /* (the low byte only, as the original's callers set it) */
+    SI = (uint16_t)x;
+    DI = (uint16_t)y;
+    static int routed = -1;
+    uint8_t result;
+    if (NATIVE_ROUTED(&routed, pixel_dither)) {
+        pixel_dither();
+        result = AL;
+    } else {
+        LIFT_POLL();
+        result = pixel_dither_native(colour, offset, x, y);
+        AX = (uint8_t)result;
     }
     SP = sp;
     return result;
@@ -6984,6 +7544,78 @@ static inline uint16_t c_player_country_name(int16_t nation)
     }
     SP = sp;
     return result;
+}
+
+/* player_nation_box_position (new_game_choices.c) */
+void player_nation_box_position_native(int16_t nation, uint16_t x_at, uint16_t y_at);
+static inline void c_player_nation_box_position(int16_t nation, uint16_t x_at, uint16_t y_at)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)y_at);
+    PUSH((uint16_t)x_at);
+    PUSH((uint16_t)nation);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, player_nation_box_position))
+        player_nation_box_position();
+    else {
+        LIFT_POLL();
+        player_nation_box_position_native(nation, x_at, y_at);
+    }
+    SP = sp;
+}
+
+/* player_nation_choose (new_game_choices.c) */
+uint16_t player_nation_choose_native(void);
+static inline uint16_t c_player_nation_choose(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, player_nation_choose)) {
+        player_nation_choose();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = player_nation_choose_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* player_nation_draw_choice (new_game_choices.c) */
+void player_nation_draw_choice_native(int16_t nation);
+static inline void c_player_nation_draw_choice(int16_t nation)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)nation);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, player_nation_draw_choice))
+        player_nation_draw_choice();
+    else {
+        LIFT_POLL();
+        player_nation_draw_choice_native(nation);
+    }
+    SP = sp;
+}
+
+/* player_nation_draw_title (new_game_choices.c) */
+void player_nation_draw_title_native(void);
+static inline void c_player_nation_draw_title(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, player_nation_draw_title))
+        player_nation_draw_title();
+    else {
+        LIFT_POLL();
+        player_nation_draw_title_native();
+    }
+    SP = sp;
 }
 
 /* program_shutdown (errors.c) */
@@ -7106,6 +7738,115 @@ static inline void c_screen_clear(void)
     else {
         LIFT_POLL();
         screen_clear_native();
+    }
+    SP = sp;
+}
+
+/* screen_dissolve (widescreen.c) */
+void screen_dissolve_native(FarPointer from, FarPointer to, uint16_t speed);
+static inline void c_screen_dissolve(FarPointer from, FarPointer to, uint16_t speed)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)speed);
+    PUSH(to.segment);
+    PUSH(to.offset);
+    PUSH(from.segment);
+    PUSH(from.offset);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, screen_dissolve))
+        screen_dissolve();
+    else {
+        LIFT_POLL();
+        screen_dissolve_native(from, to, speed);
+    }
+    SP = sp;
+}
+
+/* screen_dissolve_calibrate (screen_effects.c) */
+uint16_t screen_dissolve_calibrate_native(void);
+static inline uint16_t c_screen_dissolve_calibrate(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_NEAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, screen_dissolve_calibrate)) {
+        screen_dissolve_calibrate();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = screen_dissolve_calibrate_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* screen_dissolve_pixels (screen_effects.c) */
+void screen_dissolve_pixels_native(uint16_t speed, uint16_t from, uint16_t to);
+static inline void c_screen_dissolve_pixels(uint16_t speed, uint16_t from, uint16_t to)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)to);
+    PUSH((uint16_t)from);
+    PUSH((uint16_t)speed);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, screen_dissolve_pixels))
+        screen_dissolve_pixels();
+    else {
+        LIFT_POLL();
+        screen_dissolve_pixels_native(speed, from, to);
+    }
+    SP = sp;
+}
+
+/* screen_draw_wood_panel (pedia_entries.c) */
+void screen_draw_wood_panel_native(void);
+static inline void c_screen_draw_wood_panel(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, screen_draw_wood_panel))
+        screen_draw_wood_panel();
+    else {
+        LIFT_POLL();
+        screen_draw_wood_panel_native();
+    }
+    SP = sp;
+}
+
+/* screen_redraw_all (widescreen.c) */
+void screen_redraw_all_native(void);
+static inline void c_screen_redraw_all(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, screen_redraw_all))
+        screen_redraw_all();
+    else {
+        LIFT_POLL();
+        screen_redraw_all_native();
+    }
+    SP = sp;
+}
+
+/* screen_show_bytes (screen_effects.c) */
+void screen_show_bytes_native(uint16_t step);
+static inline void c_screen_show_bytes(uint16_t step)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)step);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, screen_show_bytes))
+        screen_show_bytes();
+    else {
+        LIFT_POLL();
+        screen_show_bytes_native(step);
     }
     SP = sp;
 }
@@ -7592,6 +8333,88 @@ static inline int16_t c_specialty_is_expert(int16_t specialty)
     return result;
 }
 
+/* sprite_arena_create (sprites.c) */
+uint16_t sprite_arena_create_native(void);
+static inline uint16_t c_sprite_arena_create(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, sprite_arena_create)) {
+        sprite_arena_create();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = sprite_arena_create_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* sprite_arena_load_sheet (sprites.c) */
+FarPointer sprite_arena_load_sheet_native(uint16_t flags, uint16_t name);
+static inline FarPointer c_sprite_arena_load_sheet(uint16_t flags, uint16_t name)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    AX = (uint16_t)flags;
+    BX = (uint16_t)name;
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, sprite_arena_load_sheet)) {
+        sprite_arena_load_sheet();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = sprite_arena_load_sheet_native(flags, name);
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
+/* sprite_arena_reload (sprites.c) */
+uint16_t sprite_arena_reload_native(void);
+static inline uint16_t c_sprite_arena_reload(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED(&routed, sprite_arena_reload)) {
+        sprite_arena_reload();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = sprite_arena_reload_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* sprite_arena_reset (sprites.c) */
+FarPointer sprite_arena_reset_native(void);
+static inline FarPointer c_sprite_arena_reset(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, sprite_arena_reset)) {
+        sprite_arena_reset();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = sprite_arena_reset_native();
+        AX = result.offset; DX = result.segment;
+    }
+    SP = sp;
+    return result;
+}
+
 /* sprite_draw (draw.c) */
 void sprite_draw_native(uint16_t index, int16_t x, uint16_t surface_at, int16_t y, FarPointer sheet);
 static inline void c_sprite_draw(uint16_t index, int16_t x, uint16_t surface_at, int16_t y, FarPointer sheet)
@@ -7728,6 +8551,28 @@ static inline uint16_t c_sprite_scaled_rectangle(uint16_t index, int16_t x, int1
         LIFT_POLL();
         result = sprite_scaled_rectangle_native(index, x, y, rectangle, scale, sheet);
         AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* sprite_sheet_load (sprites.c) */
+FarPointer sprite_sheet_load_native(uint16_t flags, uint16_t name);
+static inline FarPointer c_sprite_sheet_load(uint16_t flags, uint16_t name)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    AX = (uint16_t)flags;
+    BX = (uint16_t)name;
+    static int routed = -1;
+    FarPointer result;
+    if (NATIVE_ROUTED(&routed, sprite_sheet_load)) {
+        sprite_sheet_load();
+        result = far_pointer(DX, AX);
+    } else {
+        LIFT_POLL();
+        result = sprite_sheet_load_native(flags, name);
+        AX = result.offset; DX = result.segment;
     }
     SP = sp;
     return result;
@@ -7974,6 +8819,130 @@ static inline void c_status_kind_position(uint16_t kind, uint16_t text_colour, u
     else {
         LIFT_POLL();
         status_kind_position_native(kind, text_colour, background_colour);
+    }
+    SP = sp;
+}
+
+/* status_panel_draw (widescreen.c) */
+void status_panel_draw_native(uint16_t show, uint16_t other_nation);
+static inline void c_status_panel_draw(uint16_t show, uint16_t other_nation)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)other_nation);
+    PUSH((uint16_t)show);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, status_panel_draw))
+        status_panel_draw();
+    else {
+        LIFT_POLL();
+        status_panel_draw_native(show, other_nation);
+    }
+    SP = sp;
+}
+
+/* status_panel_draw_background (widescreen.c) */
+void status_panel_draw_background_native(void);
+static inline void c_status_panel_draw_background(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, status_panel_draw_background))
+        status_panel_draw_background();
+    else {
+        LIFT_POLL();
+        status_panel_draw_background_native();
+    }
+    SP = sp;
+}
+
+/* status_panel_draw_cargo (widescreen.c) */
+void status_panel_draw_cargo_native(int16_t unit, uint16_t x, uint16_t y);
+static inline void c_status_panel_draw_cargo(int16_t unit, uint16_t x, uint16_t y)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)y);
+    PUSH((uint16_t)x);
+    PUSH((uint16_t)unit);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, status_panel_draw_cargo))
+        status_panel_draw_cargo();
+    else {
+        LIFT_POLL();
+        status_panel_draw_cargo_native(unit, x, y);
+    }
+    SP = sp;
+}
+
+/* status_panel_draw_end_of_turn (widescreen.c) */
+void status_panel_draw_end_of_turn_native(uint16_t show);
+static inline void c_status_panel_draw_end_of_turn(uint16_t show)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)show);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, status_panel_draw_end_of_turn))
+        status_panel_draw_end_of_turn();
+    else {
+        LIFT_POLL();
+        status_panel_draw_end_of_turn_native(show);
+    }
+    SP = sp;
+}
+
+/* status_panel_draw_feature_line (widescreen.c) */
+void status_panel_draw_feature_line_native(uint16_t name, uint16_t x_at, uint16_t y_at);
+static inline void c_status_panel_draw_feature_line(uint16_t name, uint16_t x_at, uint16_t y_at)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)y_at);
+    PUSH((uint16_t)x_at);
+    PUSH((uint16_t)name);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, status_panel_draw_feature_line))
+        status_panel_draw_feature_line();
+    else {
+        LIFT_POLL();
+        status_panel_draw_feature_line_native(name, x_at, y_at);
+    }
+    SP = sp;
+}
+
+/* status_panel_draw_terrain_line (widescreen.c) */
+void status_panel_draw_terrain_line_native(uint16_t terrain, uint16_t x_at, uint16_t y_at);
+static inline void c_status_panel_draw_terrain_line(uint16_t terrain, uint16_t x_at, uint16_t y_at)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)y_at);
+    PUSH((uint16_t)x_at);
+    PUSH((uint16_t)terrain);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, status_panel_draw_terrain_line))
+        status_panel_draw_terrain_line();
+    else {
+        LIFT_POLL();
+        status_panel_draw_terrain_line_native(terrain, x_at, y_at);
+    }
+    SP = sp;
+}
+
+/* status_panel_show (widescreen.c) */
+void status_panel_show_native(void);
+static inline void c_status_panel_show(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, status_panel_show))
+        status_panel_show();
+    else {
+        LIFT_POLL();
+        status_panel_show_native();
     }
     SP = sp;
 }
@@ -8468,6 +9437,36 @@ static inline uint16_t c_surface_clip_rectangle(uint16_t x_at, uint16_t y_at, ui
     }
     SP = sp;
     return result;
+}
+
+/* surface_copy_enlarged_dithered (screen_effects.c) */
+void surface_copy_enlarged_dithered_native(Surface from_surface, Surface to_surface, uint16_t from_x, uint16_t from_y, uint16_t to_x, uint16_t to_y, uint16_t width_argument, uint16_t rows);
+static inline void c_surface_copy_enlarged_dithered(Surface from_surface, Surface to_surface, uint16_t from_x, uint16_t from_y, uint16_t to_x, uint16_t to_y, uint16_t width_argument, uint16_t rows)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)rows);
+    PUSH((uint16_t)width_argument);
+    PUSH((uint16_t)to_y);
+    PUSH((uint16_t)to_x);
+    PUSH((uint16_t)from_y);
+    PUSH((uint16_t)from_x);
+    PUSH(to_surface.segment);
+    PUSH(to_surface.offset);
+    PUSH((uint16_t)to_surface.width);
+    PUSH((uint16_t)to_surface.height);
+    PUSH(from_surface.segment);
+    PUSH(from_surface.offset);
+    PUSH((uint16_t)from_surface.width);
+    PUSH((uint16_t)from_surface.height);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, surface_copy_enlarged_dithered))
+        surface_copy_enlarged_dithered();
+    else {
+        LIFT_POLL();
+        surface_copy_enlarged_dithered_native(from_surface, to_surface, from_x, from_y, to_x, to_y, width_argument, rows);
+    }
+    SP = sp;
 }
 
 /* surface_copy_rectangle (draw.c) */
@@ -10154,6 +11153,23 @@ static inline int16_t c_village_most_threatening_nation(int16_t village, uint16_
     return result;
 }
 
+/* voyage_show_frame (screen_effects.c) */
+void voyage_show_frame_native(int16_t frame);
+static inline void c_voyage_show_frame(int16_t frame)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)frame);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, voyage_show_frame))
+        voyage_show_frame();
+    else {
+        LIFT_POLL();
+        voyage_show_frame_native(frame);
+    }
+    SP = sp;
+}
+
 /* wait_for_key (input.c) */
 uint16_t wait_for_key_native(void);
 static inline uint16_t c_wait_for_key(void)
@@ -10229,6 +11245,101 @@ static inline uint16_t c_wait_vertical_retrace(void)
     }
     SP = sp;
     return result;
+}
+
+/* woodcut_show (widescreen.c) */
+uint16_t woodcut_show_native(uint16_t event);
+static inline uint16_t c_woodcut_show(uint16_t event)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)event);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, woodcut_show)) {
+        woodcut_show();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = woodcut_show_native(event);
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* world_options_box_position (new_game_choices.c) */
+void world_options_box_position_native(int16_t option, int16_t choice, uint16_t x_at, uint16_t y_at);
+static inline void c_world_options_box_position(int16_t option, int16_t choice, uint16_t x_at, uint16_t y_at)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)y_at);
+    PUSH((uint16_t)x_at);
+    PUSH((uint16_t)choice);
+    PUSH((uint16_t)option);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, world_options_box_position))
+        world_options_box_position();
+    else {
+        LIFT_POLL();
+        world_options_box_position_native(option, choice, x_at, y_at);
+    }
+    SP = sp;
+}
+
+/* world_options_choose (new_game_choices.c) */
+uint16_t world_options_choose_native(void);
+static inline uint16_t c_world_options_choose(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    uint16_t result;
+    if (NATIVE_ROUTED_UNCHECKED(&routed, world_options_choose)) {
+        world_options_choose();
+        result = AX;
+    } else {
+        LIFT_POLL();
+        result = world_options_choose_native();
+        AX = (uint16_t)result;
+    }
+    SP = sp;
+    return result;
+}
+
+/* world_options_draw_choice (new_game_choices.c) */
+void world_options_draw_choice_native(int16_t option, int16_t choice);
+static inline void c_world_options_draw_choice(int16_t option, int16_t choice)
+{
+    uint16_t sp = SP;
+    PUSH((uint16_t)choice);
+    PUSH((uint16_t)option);
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, world_options_draw_choice))
+        world_options_draw_choice();
+    else {
+        LIFT_POLL();
+        world_options_draw_choice_native(option, choice);
+    }
+    SP = sp;
+}
+
+/* world_options_draw_title (new_game_choices.c) */
+void world_options_draw_title_native(void);
+static inline void c_world_options_draw_title(void)
+{
+    uint16_t sp = SP;
+    NATIVE_RETURN_ADDRESS_FAR();
+    static int routed = -1;
+    if (NATIVE_ROUTED(&routed, world_options_draw_title))
+        world_options_draw_title();
+    else {
+        LIFT_POLL();
+        world_options_draw_title_native();
+    }
+    SP = sp;
 }
 
 /* wrap_index (input.c) */

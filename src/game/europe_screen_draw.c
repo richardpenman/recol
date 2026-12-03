@@ -101,7 +101,7 @@ LIFTED_FAR(europe_count_units) /* void (void) */
 
 LIFTED_FAR(europe_load_picture) /* void (void): EUROPE.PIK into the background */
 {
-    if (call_far_function(picture_load_into_surface, 6, EUROPE_PICTURE_NAME, SURFACE_ARGS(BACKGROUND_SURFACE), 0)) {
+    if (c_picture_load_into_surface(EUROPE_PICTURE_NAME, surface_record(DS, BACKGROUND_SURFACE), 0)) {
         c_error_report(0xffad, 2, 0x2b, 0, 0);
     }
     return_nothing();

@@ -56,7 +56,7 @@ static inline uint16_t show_message(uint16_t file, uint16_t section)
 }
 static inline uint16_t run_message(FarPointer message)
 {
-    return call_far_function_popping(message_run, 2, message.offset, message.segment);
+    return c_message_run(message);
 }
 
 /* The width of a text (near, in the stack segment) in a font (far pointer at `font`); AX: the

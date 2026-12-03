@@ -145,7 +145,7 @@ static void show_nation(int16_t nation)
         set_data_word(VIEWING_NATION, data_word(FIXED_VIEWING_NATION));
 }
 
-static void draw_status_panel(void) { CALLF(status_panel_draw, 1, 1); }
+static void draw_status_panel(void) { c_status_panel_draw(1, 1); }
 
 /* In a game of several human players, the screen goes black for the next one ("MULTINEXT"), and the
  * view moves to the nation's colony nearest the middle of the map. */
@@ -165,7 +165,7 @@ static void hand_over_to_next_player(int16_t nation)
         set_data_word(CURSOR_Y, data_byte((uint16_t)(record + 1)));
         set_data_word(VIEW_CENTRE_Y, data_byte((uint16_t)(record + 1)));
     }
-    CALLF0(screen_redraw_all);
+    c_screen_redraw_all();
 }
 
 /* The European nations' turns of a round: the colonies' turn (nation_process_turn) first, then the
@@ -219,7 +219,7 @@ static void demonstration_show(void)
         if ((int16_t)data_word(DEMONSTRATION_EVENT) < 25)
             do {
                 set_data_word(DEMONSTRATION_EVENT, (uint16_t)(data_word(DEMONSTRATION_EVENT) + 1));
-                set_local_word(SHOWN, CALLF(first_event_show, data_word(DEMONSTRATION_EVENT)));
+                set_local_word(SHOWN, c_first_event_show(data_word(DEMONSTRATION_EVENT)));
             } while (local_word(SHOWN) && (int16_t)data_word(DEMONSTRATION_EVENT) < 25);
     } else if (turn % 3 == 1) {
         int16_t y = (int16_t)c_random_between(2, map_height() - 2);
@@ -244,7 +244,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     CALLF(turn_indicator_fill, 4);
     CALLF0(minimap_centre_on_view);
     CALLF(turn_indicator_fill, 5);
-    CALLF0(screen_redraw_all);
+    c_screen_redraw_all();
     if (data_byte(GAME_LOADED)) {
         /* (the computer players' idea of the prices, from each nation's market) */
         for (set_local_word(NATION, 0); local_int(NATION) < 4; set_local_word(NATION, local_int(NATION) + 1)) {
@@ -263,7 +263,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
         c_keyboard_flush();
         c_music_change_mood(3);
         CALLF0(game_end_show_score);
-        CALLF0(screen_redraw_all);
+        c_screen_redraw_all();
         set_data_word(DEMONSTRATION_RUNNING, 0);
         set_data_word(REVEAL_MAP, 1);
         set_local_word(ANSWER, c_message_show_game_text(GAME_WON_SECTION));

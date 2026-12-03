@@ -497,7 +497,7 @@ void zoom_cursor_blink(void)
         call_far_function(map_cursor_set, 2, data_byte((uint16_t)(unit + UNIT_X)), data_byte((uint16_t)(unit + UNIT_Y)));
     }
     if (data_word(END_OF_TURN))
-        call_far_function(status_panel_draw_end_of_turn, 1, 1);
+        c_status_panel_draw_end_of_turn(1);
     int16_t x = data_int(CURSOR_X), y = data_int(CURSOR_Y);
     if (c_map_is_inner_tile(x, y)) {
         uint16_t nation = data_word(REVEAL_MAP) ? 0xffff : data_word(VIEWING_NATION);

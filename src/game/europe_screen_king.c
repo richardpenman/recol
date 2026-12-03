@@ -112,7 +112,7 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
         if (PAGES - 1 > page)
             add_element(message, table_string(data_word(LABEL_MORE)), MENU_NEXT_PAGE);
         set_data_word(MESSAGE_HELP_AVAILABLE, 1);
-        int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
+        int16_t choice = (int16_t)c_message_run(message);
         free_memory(message);
         message = far_pointer(0, 0);
         if (choice < 2)
@@ -331,7 +331,7 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
         int16_t choice;
         if (is_human_european(europe_nation())) {
             set_data_word(MESSAGE_HELP_AVAILABLE, 1);
-            choice = (int16_t)(call_far_function(message_run, 2, message.offset, message.segment) - 1);
+            choice = (int16_t)(c_message_run(message) - 1);
         } else {
             choice = 1;
         }
@@ -400,7 +400,7 @@ LIFTED_FAR_UNCHECKED(europe_purchase) /* void (void) */
                 disable_element(message, (uint16_t)(i + 2));
         }
         set_data_word(MESSAGE_HELP_AVAILABLE, 1);
-        int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
+        int16_t choice = (int16_t)c_message_run(message);
         free_memory(message);
         message = far_pointer(0, 0);
         if (choice < 2)

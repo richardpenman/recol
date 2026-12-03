@@ -271,8 +271,7 @@ static void analysis_body(void)
             int16_t box_top = (int16_t)(0x64 - (height >> 1));
             call_far_function(message_draw_frame, 6, 0, 0, 0x35, (uint16_t)box_top, 0xd6, (uint16_t)height);
             top = (int16_t)(box_top + 3);
-            c_string_table_entry_far(data_word(ANALYSIS_TITLE));
-            FarPointer title = far_pointer_result();
+            FarPointer title = c_string_table_entry_far(data_word(ANALYSIS_TITLE));
             c_tiny_text_draw_centered(title, 0x38, 0xd0, (uint16_t)(top + 6), data_byte(TEXT_COLOR_DEFAULT));
             left = 0x38;
             first_y = (int16_t)(top + 0x14);
@@ -286,7 +285,7 @@ static void analysis_body(void)
     }
     c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
     c_wait_for_key_or_click();
-    call_far_function(screen_redraw_all, 0);
+    c_screen_redraw_all();
 }
 
 LIFTED_FAR_UNCHECKED(combat_show_analysis) /* void (int attacker, int defender, ..., int x, int y, int attack,

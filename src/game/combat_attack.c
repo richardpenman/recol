@@ -60,7 +60,11 @@ static void draw_area(int16_t x, int16_t y, int16_t width, int16_t height, uint1
     last_result = CALLF(map_view_draw_area, U16(x), U16(y), U16(width), U16(height), show);
 }
 
-static void show_screen(void) { last_result = CALLF(screen_show_bytes, 8); }
+static void show_screen(void)
+{
+    c_screen_show_bytes(8);
+    last_result = AX;
+}
 
 /* The unit at the end of the lifted stack (the attacker, or what it became). */
 static int16_t lifted_unit(void)
@@ -281,8 +285,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         int16_t first = 0;
         if (nation >= EUROPEAN_NATION_COUNT && is_human_european(defender_nation)) {
             sound_effect(U16(attacker_type + 0x3b));
-            first = (int16_t)CALLF(first_event_seen, 0xd);
-            CALLF(first_event_show, 0xd);
+            first = (int16_t)c_first_event_seen(0xd);
+            c_first_event_show(0xd);
         }
         if ((data_byte(HEADER_FLAGS_HIGH) & COMBAT_HEADER_ANALYSIS) &&
             (is_human_european(nation) || is_human_european(defender_nation) || data_word(REVEAL_MAP))) {
@@ -469,7 +473,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             set_table_string(1, people_name(defender_nation));
             if (is_human_european(defender_nation)) {
                 c_music_change_mood(1);
-                CALLF(first_event_show, 0xb);
+                c_first_event_show(0xb);
                 show_advisor(COMBAT_BURNED_SECTION, ADVISOR_MILITARY);
             } else if (is_human_european(nation)) {
                 c_music_change_mood(4);
@@ -588,7 +592,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                     if (is_human_european(defender_nation)) {
                         sound_effect(0x53);
                         c_music_play_track(0x32);
-                        CALLF(first_event_show, 0xb);
+                        c_first_event_show(0xb);
                     }
                     if (is_human_european(defender_nation))
                         show_advisor(COMBAT_INDIANBURNCOLONY_SECTION, ADVISOR_MILITARY);

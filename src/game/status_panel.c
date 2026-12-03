@@ -400,7 +400,7 @@ static void draw_cursor_place(int visible)
 
 static void draw_feature_line(uint16_t name)
 {
-    call_far_function(status_panel_draw_feature_line, 3, name, local_address(D_X), local_address(D_Y));
+    c_status_panel_draw_feature_line(name, local_address(D_X), local_address(D_Y));
 }
 
 /* The cursor's tile: its terrain (an ocean apart from the high seas as a lake) and river, a road
@@ -416,7 +416,7 @@ static void draw_tile(int visible)
     int16_t type = (int16_t)c_map_terrain_type(cursor_x(), cursor_y());
     if (type == TERRAIN_OCEAN && (uint8_t)c_map_region(cursor_x(), cursor_y()) != REGION_HIGH_SEAS)
         type = TERRAIN_LAKE;
-    call_far_function(status_panel_draw_terrain_line, 3, U16(type), local_address(D_X), local_address(D_Y));
+    c_status_panel_draw_terrain_line(type, local_address(D_X), local_address(D_Y));
     if (terrain & TERRAIN_LAYER_RIVER)
         draw_feature_line((terrain & TERRAIN_LAYER_MAJOR_RIVER) ? OTHER_NAME_MAJOR_RIVER : OTHER_NAME_MINOR_RIVER);
     if ((uint8_t)c_map_flags(cursor_x(), cursor_y()) & (TILE_ROAD | TILE_HAS_SETTLEMENT))
@@ -577,7 +577,7 @@ static void draw_stack(int16_t unit)
             append_space();
             panel_append_number((uint16_t)(unit_byte(unit, UNIT_SPECIALTY) * 100));
         } else if (carries_cargo(unit)) {
-            CALLF(status_panel_draw_cargo, U16(unit), text_x, U16(panel_y()));
+            c_status_panel_draw_cargo(unit, text_x, panel_y());
             detailed = 0;
         } else {
             clear_text();
@@ -636,7 +636,7 @@ void status_panel_draw_body(void)
     PUSH(DI);
     PUSH(SI);
     uint16_t show = frame_arg(0), other_nation = frame_arg(1);
-    call_far_function(status_panel_draw_background, 0);
+    c_status_panel_draw_background();
     AX = cursor_x();
     DX = cursor_y();
     uint16_t stack = call_far_function(unit_stack_at, 0);
@@ -681,7 +681,7 @@ void status_panel_draw_body(void)
         set_panel_y(panel_y() + (line_height() >> 1));
         if (unit_shown && carries_cargo((int16_t)data_word(HEADER_UNIT_INDEX))) {
             uint16_t text_x = draw_icon_title(INFO_CARGO);
-            CALLF(status_panel_draw_cargo, data_word(HEADER_UNIT_INDEX), text_x, U16(panel_y()));
+            c_status_panel_draw_cargo(data_word(HEADER_UNIT_INDEX), text_x, panel_y());
             next_icon_line();
         }
         if (visible) {
@@ -720,10 +720,10 @@ void status_panel_draw_body(void)
             y = panel_y();
         set_panel_y(y);
         set_data_word(END_OF_TURN_Y, U16(y));
-        CALLF(status_panel_draw_end_of_turn, 0);
+        c_status_panel_draw_end_of_turn(0);
     }
     if (show)
-        call_far_function(status_panel_show, 0);
+        c_status_panel_show();
     SI = POP();
     DI = POP();
     frame_leave();

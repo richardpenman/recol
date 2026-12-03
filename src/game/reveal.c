@@ -95,7 +95,7 @@ LIFTED_NEAR_POPPING(map_reveal_around, 4) /* void (int x in AX, int y in DX, int
                            c_map_is_water(tx, ty) &&
                            (c_map_flags(tx, ty) & TILE_PACIFIC)) {
                     set_data_word(PACIFIC_SEEN, 1);
-                    CALLF(first_event_show, FIRST_EVENT_PACIFIC);
+                    c_first_event_show(FIRST_EVENT_PACIFIC);
                 }
                 AX = U16(tx);
                 DX = U16(ty);

@@ -599,7 +599,7 @@ static void unit_incite_natives_body(void)
             for (target = 0; target < EUROPEAN_NATION_COUNT; target++)
                 if (target != nation && target != (int16_t)data_word(TORY_NATION))
                     add_message_line(menu, table_string(people_name(target)), U16(target + 1));
-            target = (int16_t)CALLF(message_run, menu.offset, menu.segment);
+            target = (int16_t)c_message_run(menu);
             if (target < 1)
                 target = 1;
             target--;
@@ -737,7 +737,7 @@ static void unit_enter_village_body(void)
             break;
         }
     } else {
-        CALLF(first_event_show, 7);
+        c_first_event_show(7);
         set_table_string(0, data_word((uint16_t)(SETTLEMENT_NAMES + selected_tribe_byte(TRIBE_LEVEL) * SETTLEMENT_NAMES_SIZE)));
         set_table_string(1, people_name(tribe_nation));
         const char *mood;
@@ -790,7 +790,7 @@ static void unit_enter_village_body(void)
         if (!armed && attack != 0 && !is_ship_type(type))
             add_label_line(menu, 8, 9);
         add_label_line(menu, 9, 10);
-        choice = (int16_t)CALLF(message_run, menu.offset, menu.segment);
+        choice = (int16_t)c_message_run(menu);
         c_memory_free(menu);
     }
     switch (choice) {

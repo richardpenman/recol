@@ -30,7 +30,7 @@ static void show_whole_screen(void)
 /* WOODPANL.PIK into the screen surface (filled with colour 8 if it cannot be read). */
 LIFTED_FAR(score_load_background) /* void (void) */
 {
-    if (CF(picture_load_into_surface, SCORE_PICTURE_NAME, SURFACE_ARGS(SCREEN_SURFACE), 0)) {
+    if (c_picture_load_into_surface(SCORE_PICTURE_NAME, surface_record(DS, SCREEN_SURFACE), 0)) {
         c_surface_fill(8, surface_record(DS, SCREEN_SURFACE));
     }
 }
@@ -426,13 +426,13 @@ static void exploits_body(void)
         goto done;
 
     /* WOODPAN2 with the rank's picture (SCOREnn.SS) */
-    CF0(sprite_arena_reset);
+    c_sprite_arena_reset();
     c_crt_strcpy(text, EXPLOITS_SPRITE_PREFIX);
     if (local_int(RANK) < 9)
         c_crt_strcat(text, EXPLOITS_SPRITE_ZERO);
     append_number(text, local_word(RANK) + 1);
     c_screen_clear();
-    if (CF(picture_load, EXPLOITS_PICTURE_NAME, SURFACE_ARGS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
+    if (c_picture_load(EXPLOITS_PICTURE_NAME, surface_record(DS, SCREEN_SURFACE), 0, far_pointer(SS, local_address(PALETTE)))) {
         c_surface_fill(0, surface_record(DS, SCREEN_SURFACE));
     } else {
         c_palette_set(far_pointer(SS, local_address(PALETTE)));
@@ -440,9 +440,7 @@ static void exploits_body(void)
     c_crt_memcpy(local_address(SAVED_COLOURS), local_address(PALETTE_LAST_COLOURS), 0xc);
     set_data_word(SPRITE_PALETTE_DESTINATION, local_address(PALETTE));
     set_data_word(SPRITE_PALETTE_DESTINATION + 2, SS);
-    BX = text;
-    AX = 0;
-    CF0(sprite_arena_load_sheet);
+    c_sprite_arena_load_sheet(0, text);
     set_local_word(SHEET, AX);
     set_local_word(SHEET_SEGMENT, DX);
     AX = 0;
@@ -493,8 +491,8 @@ static void exploits_body(void)
         c_sprite_draw_scaled(1, far_word(sheet, 0x46), SCREEN_SURFACE, 0x64, height, sheet);
     }
     c_sound_command(local_int(RANK) >= 0x17 ? 0x24 : local_int(RANK) > 6 ? 0x25 : 0x21);
-    CF(screen_show_bytes, 8);
-    CF0(sprite_arena_reload);
+    c_screen_show_bytes(8);
+    c_sprite_arena_reload();
     c_keyboard_flush();
     c_wait_for_key_or_click();
     c_screen_clear();
@@ -604,7 +602,7 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
             set_frame_arg(0, 0);
         }
     }
-    if (CF(picture_load_into_surface, HALL_OF_FAME_PICTURE_NAME, SURFACE_ARGS(SCREEN_SURFACE), 0))
+    if (c_picture_load_into_surface(HALL_OF_FAME_PICTURE_NAME, surface_record(DS, SCREEN_SURFACE), 0))
         goto close;
     c_large_text_draw_centered(c_string_table_entry_far(data_word(LABEL_HALL_OF_FAME)), 0, 0x140, 3, text_colour(), shadow_colour());
     set_local_word(Y, 0x10);

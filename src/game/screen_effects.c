@@ -8,24 +8,21 @@
 /* ---- memory (segment 0101) ---- */
 
 /* Allocates `pages` of 256 bytes. */
-LIFTED_FAR(memory_allocate_pages) /* void far *(int pages) */
+NATIVE_FAR FarPointer memory_allocate_pages_native(int16_t pages)
 {
     frame_enter(8);
-    int32_t size = (int32_t)(int16_t)frame_arg(0) * 256;
-    c_memory_allocate(size, (uint16_t)((uint32_t)size >> 16));
+    int32_t size = (int32_t)pages * 256;
+    FarPointer block = c_memory_allocate((uint16_t)size, (uint16_t)((uint32_t)size >> 16));
     frame_leave();
-    lift_result_byte = 0;
-    lift_result_void = 0;
-    lift_result_long = 1;
+    return block;
 }
 
 /* ---- the voyage's pictures (segment 0262) ---- */
 
 /* The palette cycling runs on the timer from now on. */
-LIFTED_FAR(palette_cycle_install) /* void (void) */
+NATIVE_FAR void palette_cycle_install_native(void)
 {
     c_timer_set_callback(far_pointer(LOAD_SEG + 0x0a0a, 0x7a));  /* palette_cycle_step */
-    return_nothing();
 }
 
 /* One picture of the voyage from Europe (LEVN0001 ... LEVN0010, the screen cleared before the
@@ -33,20 +30,19 @@ LIFTED_FAR(palette_cycle_install) /* void (void) */
  * names the difficulty and the player's nation, the third the home port, the fourth the country
  * and its leader) shown in the voyage's colours; the first sets the palette. Not checked: the
  * screen is shown dissolving, which waits for the clock. */
-LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
+NATIVE_FAR_UNCHECKED void voyage_show_frame_native(int16_t frame)
 {
     enum { PALETTE = 0x350, NAME = 0x50 };
     frame_enter(0x350);
     PUSH(DI);
     PUSH(SI);
-    int16_t frame = frame_int(0);
     c_crt_strcpy(local_address(NAME), VOYAGE_PICTURE_PREFIX);
     if (frame < 10)
         c_crt_strcat(local_address(NAME), VOYAGE_PICTURE_ZERO);
     c_text_append_number(far_pointer(SS, local_address(NAME)), frame);
     if (frame == 1)
         c_screen_clear();
-    if (!call_far_function(picture_load, 8, local_address(NAME), SURFACE_WORDS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
+    if (!c_picture_load(local_address(NAME), surface_record(DS, SCREEN_SURFACE), 0, far_pointer(SS, local_address(PALETTE)))) {
         c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, BACKGROUND_SURFACE), surface_record(DS, SCREEN_SURFACE));
         uint16_t nation = data_word(PLAYER_NATION);
         switch (frame) {
@@ -79,31 +75,29 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
         set_data_word(MESSAGE_TEXT_COLORS + 6, colour_2);
         if (frame == 1)
             c_palette_set(far_pointer(SS, local_address(PALETTE)));
-        call_far_function(screen_show_bytes, 1, 8);
+        c_screen_show_bytes(8);
     }
     set_data_word(MESSAGE_SHOW_LATER, 0);
     set_data_word(MESSAGE_GAME_STYLE, 1);
     SI = POP();
     DI = POP();
     frame_leave();
-    result_none();
 }
 
 /* ---- the music (segment 029f) ---- */
 
 /* The driver's track of a piece of music (1 to 26); 0x25 for the others. */
-LIFTED_FAR(music_piece_track) /* int (int piece) */
+NATIVE_FAR uint16_t music_piece_track_native(int16_t piece)
 {
     static const uint8_t tracks[26] = {0x20, 0x21, 0x22, 0x23, 0x3a, 0x3b, 0x38, 0x24, 0x25, 0x26, 0x27, 0x39, 0,
                                        0, 0, 0, 0, 0, 0, 0, 0, 0, 0x33, 0x32, 0x35, 0x36};
     frame_enter(2);
-    int16_t piece = frame_int(0);
     uint16_t track = 0x25;
     if (piece >= 1 && piece <= 26)
         track = tracks[piece - 1] ? tracks[piece - 1] : (uint16_t)(piece + 0x1b);
     set_local_word(2, track);
     frame_leave();
-    result_word(track);
+    return track;
 }
 
 /* Keeps the music going: when the piece playing has ended (the driver says so), the next one: the
@@ -111,7 +105,7 @@ LIFTED_FAR(music_piece_track) /* int (int piece) */
  * those of the time (before or after the declaration of independence; any in a demonstration),
  * never the one that just played. The random numbers have their own seed (EXTRA_RANDOM_SEED) and
  * the game's are put back. */
-LIFTED_FAR(music_update) /* void (void) */
+NATIVE_FAR void music_update_native(void)
 {
     enum { BASE = 2, RANGE = 4, PIECE = 6, TRACK = 8 };
     frame_enter(8);
@@ -159,7 +153,7 @@ LIFTED_FAR(music_update) /* void (void) */
             }
             do {
                 set_local_word(PIECE, c_random_between(0, (int16_t)(local_word(RANGE) - 1)) + local_word(BASE));
-                set_local_word(TRACK, call_far_function(music_piece_track, 1, local_word(PIECE)));
+                set_local_word(TRACK, c_music_piece_track(local_int(PIECE)));
             } while (data_word(MUSIC_TRACK) == local_word(TRACK));
             c_random_reseed(data_word(GAME_RANDOM_SEED));
             if (data_word(MUSIC_NEXT_MOOD) == 0) {
@@ -180,45 +174,39 @@ LIFTED_FAR(music_update) /* void (void) */
         c_sound_command(local_word(TRACK));
     }
     frame_leave();
-    result_none();
 }
 
 /* ---- the screen (segments 02d6, 02dd) ---- */
 
 /* The screen surface onto the VGA, `step` bytes at a time in the dissolve's order (the mouse
  * pointer hidden meanwhile). Not checked: the dissolve waits for the clock. */
-LIFTED_FAR_UNCHECKED(screen_show_bytes) /* void (int step) */
+NATIVE_FAR_UNCHECKED void screen_show_bytes_native(uint16_t step)
 {
     c_mouse_pointer_hide();
-    call_far_function(screen_dissolve, 5, data_word(SCREEN_SURFACE + 4), data_word(SCREEN_SURFACE + 6), 0, 0xa000,
-                      arg_far(0));
+    c_screen_dissolve(far_pointer(data_word(SCREEN_SURFACE + 6), data_word(SCREEN_SURFACE + 4)), far_pointer(0xa000, 0), step);
     if (data_word(MOUSE_PRESENT))
         c_mouse_pointer_unhide();
-    result_none();
 }
 
 /* A rectangle of the surface tiled with the pattern (a surface record), or filled with the colour
  * when there is none. */
-static void fill_with_pattern(uint16_t pattern)
+static void fill_with_pattern(uint16_t pattern, Surface surface, uint16_t x, uint16_t y, uint16_t width, uint16_t height,
+                              uint16_t colour)
 {
-    uint16_t surface[4] = {arg_far(0), arg_far(1), arg_far(2), arg_far(3)};
-    uint16_t x = arg_far(4), y = arg_far(5), width = arg_far(6), height = arg_far(7);
-    if (pattern) {
-        c_surface_blit_tiled(surface_words(surface[0], surface[1], surface[2], surface[3]), surface_record(DS, pattern), x, y, width, height, 0, 0);
-    } else {
-        c_fill_rectangle(x, y, width, (uint8_t)arg_far(8), height, surface_words(surface[0], surface[1], surface[2], surface[3]));
-    }
-    result_none();
+    if (pattern)
+        c_surface_blit_tiled(surface, surface_record(DS, pattern), x, y, width, height, 0, 0);
+    else
+        c_fill_rectangle(x, y, width, (uint8_t)colour, height, surface);
 }
 
-LIFTED_FAR(fill_with_colony_pattern) /* void (Surface, int x, int y, int width, int height, int colour) */
+NATIVE_FAR void fill_with_colony_pattern_native(Surface surface, uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t colour)
 {
-    fill_with_pattern(data_word(BACKGROUND_PATTERN_2));
+    fill_with_pattern(data_word(BACKGROUND_PATTERN_2), surface, x, y, width, height, colour);
 }
 
-LIFTED_FAR(fill_with_background_pattern) /* void (Surface, int x, int y, int width, int height, int colour) */
+NATIVE_FAR void fill_with_background_pattern_native(Surface surface, uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint16_t colour)
 {
-    fill_with_pattern(data_word(BACKGROUND_PATTERN));
+    fill_with_pattern(data_word(BACKGROUND_PATTERN), surface, x, y, width, height, colour);
 }
 
 /* ---- the enlarged dithered copy (segment 02e9) ---- */
@@ -252,15 +240,17 @@ static uint8_t dither(uint8_t colour, uint8_t offset, uint16_t si, uint16_t di)
     return (uint8_t)(colour + step);
 }
 
-LIFTED_FAR(pixel_dither) /* char (char colour in AL, int offset in BL, int x in SI, int y in DI) */
+/* (AL, BL: only the low bytes are set and read.) */
+NATIVE_FAR_REGISTERS(AX, BX, SI, DI) uint8_t pixel_dither_native(uint8_t colour, uint8_t offset, uint16_t x, uint16_t y)
 {
-    AL = dither(AL, BL, SI, DI);
+    return dither(colour, offset, x, y);
 }
 
 /* A rectangle of one surface onto another half as large again (each second pixel and each second
- * row twice), dithered. */
-LIFTED_FAR(surface_copy_enlarged_dithered) /* void (Surface from, Surface to, int from_x, int from_y, int to_x,
-                                              int to_y, int width, int rows) */
+ * row twice), dithered. (In the call's frame, as the original: the surfaces are passed to
+ * surface_pixel_address there, and the rows are counted down in place. Leaves AX, BX, CX and DX as
+ * the original.) */
+NATIVE_FAR void surface_copy_enlarged_dithered_native(Surface from_surface, Surface to_surface, uint16_t from_x, uint16_t from_y, uint16_t to_x, uint16_t to_y, uint16_t width_argument, uint16_t rows)
 {
     enum { ROW_DITHER = 2, WRITTEN = 4 };
     frame_enter(0x10);
@@ -319,33 +309,33 @@ LIFTED_FAR(surface_copy_enlarged_dithered) /* void (Surface from, Surface to, in
     CX = cx;
     DX = (uint16_t)(dh << 8 | dl);
     frame_leave();
-    result_none();
 }
 
 /* ---- the "firsts" (segment 02fd) ---- */
 
 static uint16_t first_event_byte(uint16_t index) { return (uint16_t)(FIRST_EVENTS + ((int16_t)index >> 3)); }
 
-/* Marks the event (numbered from 1) shown, or not. */
-LIFTED_FAR(first_event_set) /* void (int event, int shown) */
+/* Marks the event (numbered from 1) shown, or not. (The original keeps the index in its argument's
+ * place, in the call's frame.) */
+NATIVE_FAR void first_event_set_native(uint16_t event, uint16_t shown)
 {
-    uint16_t index = (uint16_t)(arg_far(0) - 1);
+    uint16_t index = (uint16_t)(event - 1);
     set_arg_far(0, index);
     uint8_t bit = (uint8_t)(1 << (index & 7));
     uint16_t at = first_event_byte(index);
-    if (arg_far(1))
+    if (shown)
         set_data_byte(at, (uint8_t)(data_byte(at) | bit));
     else
         set_data_byte(at, (uint8_t)(data_byte(at) & ~bit));
-    return_nothing();
 }
 
-/* Whether the event (numbered from 1) was shown: its bit (not 0 or 1). */
-LIFTED_FAR(first_event_seen) /* int (int event) */
+/* Whether the event (numbered from 1) was shown: its bit (not 0 or 1). (The index in the
+ * argument's place, as first_event_set.) */
+NATIVE_FAR uint16_t first_event_seen_native(uint16_t event)
 {
-    uint16_t index = (uint16_t)(arg_far(0) - 1);
+    uint16_t index = (uint16_t)(event - 1);
     set_arg_far(0, index);
-    result_word(data_byte(first_event_byte(index)) & (1 << (index & 7)));
+    return data_byte(first_event_byte(index)) & (1 << (index & 7));
 }
 
 static int first_event_was_seen(int16_t event)
@@ -357,18 +347,17 @@ static int first_event_was_seen(int16_t event)
 /* A "first" of the game (event 1 and up, once a game; 0 and below every time): its music and its
  * woodcut, which waits for the player. Returns 1 when it was shown before, else the woodcut's
  * answer. Checked when it was shown before. */
-LIFTED_FAR_CHECKED_WHEN(first_event_show, first_event_was_seen((int16_t)arg_far(0))) /* int (int event) */
+int first_event_show_checked(void) { return first_event_was_seen((int16_t)arg_far(0)); }
+NATIVE_FAR_CHECKED_WHEN(first_event_show_checked) uint16_t first_event_show_native(int16_t event)
 {
     frame_enter(2);
-    int16_t event = frame_int(0);
     set_local_word(2, 1);
     if (event > 0) {
-        if (call_far_function(first_event_seen, 1, U16(event))) {
+        if (c_first_event_seen((uint16_t)event)) {
             frame_leave();
-            result_word(1);
-            return;
+            return 1;
         }
-        call_far_function(first_event_set, 2, U16(event), 1);
+        c_first_event_set((uint16_t)event, 1);
     }
     switch (event) {
     case 0:
@@ -383,10 +372,10 @@ LIFTED_FAR_CHECKED_WHEN(first_event_show, first_event_was_seen((int16_t)arg_far(
     case 6: c_music_play_track(0x39); break;
     case 9: c_music_change_mood(2); break;
     }
-    set_local_word(2, call_far_function(woodcut_show, 1, U16(event)));
+    set_local_word(2, c_woodcut_show(event));
     uint16_t shown = local_word(2);
     frame_leave();
-    result_word(shown);
+    return shown;
 }
 
 /* ---- the dissolve (segment 0d1d; widescreen.c lifts screen_dissolve for the map mode and runs
@@ -472,7 +461,7 @@ static uint16_t frame_pixels(uint16_t delay)
 
 /* The measures (0d1d:00ca): the pixels in a frame with a delay of 1, and what a step of delay
  * costs, from segment DS onto segment ES. Not checked. */
-LIFTED_NEAR_UNCHECKED(screen_dissolve_calibrate)
+NATIVE_NEAR_UNCHECKED uint16_t screen_dissolve_calibrate_native(void)
 {
     uint16_t fast = frame_pixels(1);
     WW(DISSOLVE_SEGMENT, DISSOLVE_FRAME_PIXELS, fast);
@@ -490,7 +479,7 @@ LIFTED_NEAR_UNCHECKED(screen_dissolve_calibrate)
     }
     cost = (uint16_t)(cost + ((lost >> 1) < remainder));    /* rounded */
     WW(DISSOLVE_SEGMENT, DISSOLVE_DELAY_COST, cost);
-    AX = cost;
+    return cost;
 }
 
 /* The original's routine (0d1d:0016): the picture in segment `from` onto segment `to` (both at
@@ -505,7 +494,7 @@ static void dissolve(uint16_t from, uint16_t to, uint16_t speed)
         uint16_t ds = DS, es = ES;
         DS = from;
         ES = to;
-        call_near_function(screen_dissolve_calibrate, 0);
+        c_screen_dissolve_calibrate();
         DS = ds;
         ES = es;
     }
@@ -551,15 +540,14 @@ static void dissolve(uint16_t from, uint16_t to, uint16_t speed)
 
 /* The routine's entry (0d1d:0016): the picture in segment `from` onto segment `to` at the speed.
  * Not checked (its delays are timed). */
-LIFTED_FAR_UNCHECKED(screen_dissolve_pixels) /* void (int speed, segment from, segment to) */
+NATIVE_FAR_UNCHECKED void screen_dissolve_pixels_native(uint16_t speed, uint16_t from, uint16_t to)
 {
     uint16_t si = SI, di = DI, ds = DS;
-    dissolve(arg_far(1), arg_far(2), arg_far(0));
+    dissolve(from, to, speed);
     SI = si;
     DI = di;
     DS = ds;
-    ES = arg_far(2);
-    return_nothing();
+    ES = to;
 }
 
 /* screen_dissolve as the original: the pictures' segments (their offsets are taken as 0) and the
@@ -568,7 +556,6 @@ void screen_dissolve_body(void) /* void (char far *from, char far *to, int speed
 {
     PUSH(BP);
     BP = SP;
-    call_far_function(screen_dissolve_pixels, 3, RW(SS, (uint16_t)(BP + 0xe)), RW(SS, (uint16_t)(BP + 8)),
-                      RW(SS, (uint16_t)(BP + 0xc)));
+    c_screen_dissolve_pixels(RW(SS, (uint16_t)(BP + 0xe)), RW(SS, (uint16_t)(BP + 8)), RW(SS, (uint16_t)(BP + 0xc)));
     BP = POP();
 }

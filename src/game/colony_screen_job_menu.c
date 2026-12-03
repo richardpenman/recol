@@ -268,7 +268,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
                 call_far_function(message_add_element, 5, menu.offset, menu.segment, string_entry.offset, string_entry.segment, JOB_MENU_OTHER_PAGE);
             }
             set_data_word(MESSAGE_HELP_AVAILABLE, 1);
-            choice = (int16_t)call_far_function(message_run, 2, menu.offset, menu.segment);
+            choice = (int16_t)c_message_run(menu);
             c_memory_free(menu);
             menu = far_pointer(0, 0);
             if (choice == JOB_MENU_OTHER_PAGE)

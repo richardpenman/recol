@@ -261,10 +261,15 @@ LIFTED_FAR(pedia_draw_index) /* void (int selected, int show) */
 
 static void show_entry(int16_t kind, uint16_t subtype)
 {
-    static const RecompFn pages[7] = {pedia_show_cargo, pedia_show_unit, pedia_show_terrain, pedia_show_job,
-                                      pedia_show_building, pedia_show_father, pedia_show_concept};
-    if (kind >= 0 && kind <= 6)
-        call_far_function(pages[kind], 1, subtype);
+    switch (kind) {
+    case 0: c_pedia_show_cargo((int16_t)subtype); break;
+    case 1: call_far_function(pedia_show_unit, 1, subtype); break;
+    case 2: c_pedia_show_terrain((int16_t)subtype); break;
+    case 3: c_pedia_show_job((int16_t)subtype); break;
+    case 4: c_pedia_show_building((int16_t)subtype); break;
+    case 5: c_pedia_show_father((int16_t)subtype); break;
+    case 6: c_pedia_show_concept((int16_t)subtype); break;
+    }
 }
 
 /* The Colonizopedia of a kind (7: all of it), from the index to the pages and back until left. */
@@ -283,7 +288,7 @@ LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
             int16_t selected = 0, pointed = 0, running, open, redraw;
             set_data_word(PEDIA_FIRST_COLUMN, 0);
             call_far_function(pedia_sort_entries, 0);
-            call_far_function(screen_draw_wood_panel, 0);
+            c_screen_draw_wood_panel();
             c_tiny_text_draw_centered(c_string_table_entry_far(data_word(LABEL_PEDIA_TITLE)), 0, 0x140, 5, 0xf);
             running = 1;
             call_far_function(pedia_draw_index, 2, 0, 1);

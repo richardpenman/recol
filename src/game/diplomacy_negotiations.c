@@ -110,7 +110,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     talk = S16(arg_far_at(saved, 4));
     if (!(relation(nation, other) & RELATION_MET)) {
         talk = 1;
-        CALLF(first_event_show, 10);
+        c_first_event_show(10);
     }
     if (S16(data_word((uint16_t)(WAR_DECLARED_TURNS + other * 2)) + 16) <= S16(data_word(TURN))) {
         talk = 1;
@@ -638,7 +638,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
             c_memory_free(menu);
             goto end;
         }
-        choice = S16(CALLF(message_run, menu.offset, menu.segment));
+        choice = S16(c_message_run(menu));
         c_memory_free(menu);
         if (choice <= 0)
             goto done_talking;

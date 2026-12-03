@@ -186,18 +186,18 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
             adjust_byte((uint16_t)(record + EUROPEAN_NATION_AI_COUNTDOWNS), -1);
     }
     CALLF(turn_indicator_mark, 2, indicator);
-    CALLF0(music_update);
+    c_music_update();
     CALLF(ai_nation_buy_in_europe, U16(nation));
     CALLF(turn_indicator_mark, 3, indicator);
-    CALLF0(music_update);
+    c_music_update();
     c_ai_goals_reset_from_local(nation);
     CALLF(ai_nation_plan, U16(nation));
     CALLF(turn_indicator_mark, 4, indicator);
-    CALLF0(music_update);
+    c_music_update();
     uint16_t moved;
     do {
         c_mouse_reset_events();
-        CALLF0(music_update);
+        c_music_update();
         AX = 0;
         c_mouse_poll();
         if (data_byte(QUIT_REQUESTED) && (data_word(MOUSE_RELEASED) || c_key_available())) {
@@ -236,7 +236,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
                             set_data_word(CURSOR_X, unit_byte(unit, UNIT_X));
                             set_data_word(CURSOR_Y, unit_byte(unit, UNIT_Y));
                         }
-                        CALLF(status_panel_draw, 1, 0);
+                        c_status_panel_draw(1, 0);
                         unit_count = (int16_t)data_word(UNIT_COUNT);
                     }
                     CALLF(ai_unit_turn, U16(unit));

@@ -60,8 +60,7 @@ NATIVE_FAR FarPointer text_append_country_name_native(int16_t nation, uint16_t c
                 set_data_byte(text, (uint8_t)(first + 0x20));
         }
     }
-    c_text_append_table_string(text, data_word((uint16_t)(COUNTRY_NAMES + nation * 2)));
-    return far_pointer_result();
+    return c_text_append_table_string(text, data_word((uint16_t)(COUNTRY_NAMES + nation * 2)));
 }
 
 /* The nation's people: "English", "Incas"; "Rebels" and "Tories" after the declaration of
@@ -229,8 +228,7 @@ NATIVE_FAR uint16_t nations_remove_relation_flags_native(int16_t nation, int16_t
 NATIVE_FAR FarPointer text_append_nation_gold_native(int16_t nation, uint16_t text)
 {
     uint32_t amount = (uint32_t)c_nation_gold(nation);
-    c_text_append_gold(far_pointer(DS, text), ((uint32_t)(uint16_t)((uint16_t)(amount >> 16)) << 16 | (uint16_t)((uint16_t)amount)));
-    return far_pointer_result();
+    return c_text_append_gold(far_pointer(DS, text), (int32_t)amount);
 }
 
 /* The same on the status line (status_append_gold). */

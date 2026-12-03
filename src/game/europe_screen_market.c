@@ -835,9 +835,9 @@ static void tax_rate_body(void)
         call_far_function(message_expand_text, 2, TEXT_FILE_LINE, text);
         call_far_function(message_add_element, 5, message.offset, message.segment, text, SS, 2);
         c_sound_command(0x3e);
-        int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
+        int16_t choice = (int16_t)c_message_run(message);
         c_memory_free(message);
-        call_far_function(screen_redraw_all, 0);
+        c_screen_redraw_all();
         if (choice == 2) {
             uint16_t rate = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE);
             set_data_byte(rate, (uint8_t)(data_byte(rate) - (uint8_t)change));

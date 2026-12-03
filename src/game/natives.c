@@ -907,7 +907,7 @@ static void tribe_process_turn_body(void)
     for (int16_t village = 0; village < (int16_t)data_word(VILLAGE_COUNT); village++)
         if (village_byte(village, VILLAGE_NATION) == data_byte(PLAYING_NATION)) {
             CALLF(village_process_turn, U16(village));
-            CALLF0(music_update);
+            c_music_update();
         }
     for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++) {
         uint16_t field = (uint16_t)(selected_tribe_record() + TRIBE_GOODS_TRADED + cargo * 2);
@@ -922,7 +922,7 @@ static void tribe_process_turn_body(void)
         }
     }
     CALLF(tribe_gather_statistics, U16(tribe));
-    CALLF0(music_update);
+    c_music_update();
     if (selected_tribe_byte(TRIBE_HORSE_HERDS) != 0) {
         uint16_t field = (uint16_t)(selected_tribe_record() + TRIBE_HORSES);
         int16_t horses = (int16_t)(data_word(field) + (int8_t)selected_tribe_byte(TRIBE_HORSE_HERDS));
@@ -934,7 +934,7 @@ static void tribe_process_turn_body(void)
             set_unit_byte(unit, UNIT_NATIVE_TRIES, 0);
     int moved;
     do {
-        CALLF0(music_update);
+        c_music_update();
         moved = 0;
         for (int16_t unit = 0; !moved && unit < (int16_t)data_word(UNIT_COUNT); unit++)
             for (;;) {

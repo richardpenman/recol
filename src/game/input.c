@@ -17,7 +17,7 @@ NATIVE_FAR_UNCHECKED uint16_t wait_for_key_native(void)
     uint16_t key = 0;
     while (key == 0) {
         IRQ_POLL();
-        call_far_function(music_update, 0);
+        c_music_update();
         if (key_waiting())
             key = c_key_read();
     }
@@ -123,7 +123,7 @@ NATIVE_FAR_UNCHECKED uint16_t wait_for_key_or_click_native(void)
     c_mouse_reset_events();
     while (waiting) {
         IRQ_POLL();
-        call_far_function(music_update, 0);
+        c_music_update();
         AX = 0;     /* (as the original's call has it) */
         c_mouse_poll();
         if (c_key_available()) {

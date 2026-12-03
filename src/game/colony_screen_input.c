@@ -289,7 +289,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_goods) /* void (void) */
     }
     if (data_word(MOUSE_RIGHT_PRESS)) {
         if (data_word(MOUSE_RELEASED)) {
-            call_far_function(pedia_show_cargo, 1, (uint16_t)cargo);
+            c_pedia_show_cargo(cargo);
             call_far_function(colony_screen_reload, 0);
         }
         return_nothing();
@@ -421,7 +421,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_ship_cargo) /* void (void) */
         call_far_function(colony_screen_drag_goods, 2, (uint16_t)cargo, amount);
     }
     if (data_word(MOUSE_RELEASED) && cargo >= 0 && data_word(MOUSE_RIGHT_PRESS)) {
-        call_far_function(pedia_show_cargo, 1, (uint16_t)cargo);
+        c_pedia_show_cargo(cargo);
         call_far_function(colony_screen_reload, 0);
     }
     return_nothing();
@@ -463,7 +463,7 @@ static int16_t run_unit_menu(int16_t unit, uint16_t text, uint16_t section, uint
         if (shown(unit, line))
             call_far_function(message_add_element, 5, message->offset, message->segment, text, SS, (uint16_t)line);
     }
-    int16_t choice = (int16_t)call_far_function(message_run, 2, message->offset, message->segment);
+    int16_t choice = (int16_t)c_message_run(*message);
     free_message(message);
     return choice;
 }
@@ -826,7 +826,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_custom_house_dialog) /* void (void) */
             uint16_t exported = call_far_function(selected_colony_exports, 1, (uint16_t)cargo);
             c_message_set_flag((uint16_t)(cargo + 1), exported);
         }
-        call_far_function(message_run, 2, message.offset, message.segment);
+        c_message_run(message);
         for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++) {
             uint16_t on = c_message_flag((uint16_t)(cargo + 1));
             call_far_function(selected_colony_set_export, 2, (uint16_t)cargo, on);

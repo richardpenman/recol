@@ -46,7 +46,7 @@ static void menu_set_list(FarPointer menu)
     set_far_word(menu, 0x22, 10);
 }
 static void menu_select(FarPointer menu, uint16_t line) { CALLF(message_select_element, menu.offset, menu.segment, line); }
-static int16_t menu_run(FarPointer menu) { return (int16_t)CALLF(message_run, menu.offset, menu.segment); }
+static int16_t menu_run(FarPointer menu) { return (int16_t)c_message_run(menu); }
 
 static int16_t show_game_message(uint16_t section)
 {
@@ -882,7 +882,7 @@ LIFTED_FAR_UNCHECKED(trade_route_edit) /* void (int route) */
         set_data_byte(TRADE_ROUTE_EDITOR_RUNNING, 1);
         c_mouse_reset_events();
         do {
-            CALLF0(music_update);
+            c_music_update();
             AX = 0;
             c_mouse_poll();
             if (c_key_available()) {
@@ -896,7 +896,7 @@ LIFTED_FAR_UNCHECKED(trade_route_edit) /* void (int route) */
             c_wait_for_next_tick(U16((int8_t)data_byte(TRADE_ROUTE_EDITOR_RUNNING)));
         } while (data_byte(TRADE_ROUTE_EDITOR_RUNNING));
         CALLF(unit_delete, U16(data_word(UNIT_COUNT) - 1));
-        CALLF0(screen_redraw_all);
+        c_screen_redraw_all();
     }
     frame_leave();
 }

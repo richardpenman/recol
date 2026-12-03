@@ -321,7 +321,7 @@ static void found_colony_body(void)
         CALLF(map_view_redraw, 1);
     if (actions_human(playing_nation())) {
         c_sound_command(FOUND_COLONY_SOUND);
-        CALLF(first_event_show, FIRST_EVENT_COLONY);
+        c_first_event_show(FIRST_EVENT_COLONY);
         set_data_byte(COLONY_SCREEN_INFO_MODE, 0);
         set_data_word(COLONY_SCREEN_JOINED_COLONIST, 0);
         CALLF(colony_screen_run, U16(colony));

@@ -50,11 +50,11 @@ LIFTED_FAR(map_view_centre_on) /* void (int x, int y, int restart_blink) */
     if (c_map_is_inner_tile(x, y)) {
         if (data_word(VIEW_MODE) == 1) {
             if (restart && data_word(CURSOR_SHOWN))
-                call_far_function(map_cursor_blink, 0);
+                c_map_cursor_blink();
             call_far_function(map_cursor_set, 2, x, y);
             if (restart) {
                 set_data_word(CURSOR_SHOWN, 0);
-                call_far_function(map_cursor_blink, 0);
+                c_map_cursor_blink();
             }
         }
         set_data_word(VIEW_CENTRE_X, x);
@@ -104,7 +104,7 @@ LIFTED_FAR(map_cursor_move) /* void (int direction) */
     if (c_map_is_inner_tile(to_x, to_y)) {
         call_far_function(map_view_redraw_area, 5, U16(x), U16(y), U16(x), U16(y), 1);
         call_far_function(map_cursor_set, 2, U16(to_x), U16(to_y));
-        call_far_function(map_cursor_blink, 0);
+        c_map_cursor_blink();
     }
     result_none();
 }
@@ -145,7 +145,7 @@ LIFTED_FAR(top_line_redraw) /* void (int show) */
         c_status_draw(0, far_pointer(0, 0));
     } else {
         surface_outline(SCREEN_SURFACE, -1, -1, 0x140, 7, 0);
-        call_far_function(form_draw_bar, 5, data_word(CURRENT_FORM), data_word(CURRENT_FORM + 2), 0, 0, 0);
+        c_form_draw_bar(data_far_pointer(CURRENT_FORM), far_pointer(0, 0), 0);
     }
     if (arg_far(0)) {
         c_screen_show_rectangle(0, 0, 0, 7, 0x140, 0);
@@ -194,7 +194,7 @@ void screen_redraw_all_body(void)
     c_status_set_area(0, 0, 0x140, 7);
     call_far_function(top_line_redraw, 1, 0);
     call_far_function(map_view_redraw, 1, 0);
-    call_far_function(status_panel_draw, 2, 0, 0);
+    c_status_panel_draw(0, 0);
     c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
 }
 
@@ -211,7 +211,7 @@ void map_cursor_blink_body(void)
         call_far_function(map_cursor_set, 2, data_byte((uint16_t)(unit + UNIT_X)), data_byte((uint16_t)(unit + UNIT_Y)));
     }
     if (data_word(END_OF_TURN))
-        call_far_function(status_panel_draw_end_of_turn, 1, 1);
+        c_status_panel_draw_end_of_turn(1);
     int16_t x = (int16_t)data_word(CURSOR_X), y = (int16_t)data_word(CURSOR_Y);
     if (c_map_is_inner_tile(x, y)) {
         uint16_t nation = data_word(REVEAL_MAP) ? 0xffff : data_word(VIEWING_NATION);

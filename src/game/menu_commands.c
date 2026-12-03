@@ -108,7 +108,7 @@ static int16_t show_message(uint16_t section, uint16_t file, uint16_t value)
     return (int16_t)c_message_show(section, file, value);
 }
 
-static void redraw_screen(void) { CALLF0(screen_redraw_all); }
+static void redraw_screen(void) { c_screen_redraw_all(); }
 
 /* Retire, Exit to DOS, Load Game: the game's loop ends. */
 static void end_game_loop(void) { set_data_word(DEMONSTRATION_RUNNING, 0); }
@@ -207,8 +207,7 @@ static void cheat_kill_indians(void)
         /* (the element's value pushed first, under the calls for its text) */
         PUSH((uint16_t)(tribe + 1));
         uint16_t name = c_nation_people_name((uint16_t)(tribe + FIRST_TRIBE_NATION));
-        c_string_table_entry_far(name);
-        FarPointer text = far_pointer_result();
+        FarPointer text = c_string_table_entry_far(name);
         SP = (uint16_t)(SP + 2);
         CALLF(message_add_element, message.offset, message.segment, text.offset, text.segment, (uint16_t)(tribe + 1));
     }

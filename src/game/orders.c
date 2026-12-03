@@ -62,7 +62,7 @@ LIFTED_FAR(selected_unit_load_cargo) /* void (void) */
     if (colony >= 0) {
         CALLF(colony_select, U16(colony));
         if (CALLF(unit_load_colony_goods, U16(unit)) == 0)
-            CALLF(status_panel_draw, 1, 0);
+            c_status_panel_draw(1, 0);
     }
     frame_leave();
     result_none();
@@ -77,7 +77,7 @@ LIFTED_FAR(selected_unit_unload_cargo) /* void (void) */
     if (colony >= 0) {
         CALLF(colony_select, U16(colony));
         if (CALLF(unit_unload_all_cargo, U16(unit), 0) == 0)
-            CALLF(status_panel_draw, 1, 0);
+            c_status_panel_draw(1, 0);
     }
     frame_leave();
     result_none();
@@ -242,7 +242,7 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
     if (gold < price)
         CALLF(message_element_set_disabled, message.offset, message.segment, 2, 1);
     set_data_word(MESSAGE_TRIBE, data_word(SELECTED_TRIBE));
-    int16_t answer = S16(call_far_function_popping(message_run, 2, message.offset, message.segment));
+    int16_t answer = S16(c_message_run(message));
     set_local_word(2, U16(answer));
     c_memory_free(message);
     if (answer == 1) {

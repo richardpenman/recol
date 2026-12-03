@@ -312,7 +312,7 @@ static void advance_voyages_body(void)
     }
     if (arrived >= 0 && actions_human(playing_nation())) {
         if (cargo_arrived)
-            CALLF(first_event_show, FIRST_EVENT_CARGO_IN_EUROPE);
+            c_first_event_show(FIRST_EVENT_CARGO_IN_EUROPE);
         set_data_word(EUROPE_HUMAN_HAS_SHIP, 1);
         set_data_word(EUROPE_HUMAN_SHIP, U16(arrived));
     }

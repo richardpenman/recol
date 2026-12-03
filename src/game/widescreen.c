@@ -300,9 +300,10 @@ int wide_mouse_origin(int *x, int *y, int *width, int *height)
 
 /* ---- the switch points and the screen's parts placed on the real size ----
  * These replacements run the original's behaviour in C (the *_body functions, with the stack as
- * at their entry): outside the map mode they do just what it does. Those that wait for the player
- * (a message, a woodcut) or for the display (a dissolve) are not checked against the original
- * (lift.h). */
+ * at their entry: they read their arguments in the call's frame, which c_NAME makes as the
+ * original's call did): outside the map mode they do just what it does. Those that wait for the
+ * player (a message, a woodcut) or for the display (a dissolve) are not checked against the
+ * original (lift.h). */
 static void extend_panel_background(void);
 
 /* Tiles the background pattern (as behind the panel) over a rectangle of the (whole) screen
@@ -321,7 +322,7 @@ static void fill_with_pattern(int x, int y, int width, int height, int origin_x)
 }
 
 /* The map screen's full redraw: the map mode starts (or the screen takes the window's new size). */
-LIFTED_FAR(screen_redraw_all) /* void (void) */
+NATIVE_FAR void screen_redraw_all_native(void)
 {
     uint64_t profile = plat_profile_start();
     wide_enter_map_mode();
@@ -338,7 +339,8 @@ LIFTED_FAR(screen_redraw_all) /* void (void) */
 }
 
 /* A picture loaded into the screen or background surface: the map mode ends (the original reads
- * the file into the surface's pixels). The surface is passed by value (arguments 1 to 4). */
+ * the file into the surface's pixels). The surface is passed by value (arguments 1 to 4: changed
+ * in place in the call's frame, where the body reads them). */
 static void picture_into_game_surface(void)
 {
     if (!W.map_mode || arg_far(4) != HOST_SEGMENT)
@@ -372,30 +374,32 @@ static void note_screen_name(void)
     plat_set_screen_name(name + start);
 }
 
-LIFTED_FAR(picture_load) /* int (char *name, Surface, int, ...) */
+NATIVE_FAR uint16_t picture_load_native(uint16_t name, Surface surface, uint16_t at_bottom, FarPointer palette)
 {
     note_screen_name();
     picture_into_game_surface();
     picture_load_body();
+    return AX;
 }
 
-LIFTED_FAR(picture_load_into_surface) /* int (char *name, Surface, int, ...) */
+NATIVE_FAR uint16_t picture_load_into_surface_native(uint16_t name, Surface surface, uint16_t at_bottom)
 {
     note_screen_name();
     picture_into_game_surface();
     picture_load_into_surface_body();
+    return AX;
 }
 
 /* The status panel (overlay 09) is drawn at x 240 to 319 of the 320x200 screen: in the map mode
  * on views of the screen and background surfaces that put it against the right edge. */
-LIFTED_FAR(status_panel_draw) /* void (int show, int other_nation) */
+NATIVE_FAR void status_panel_draw_native(uint16_t show, uint16_t other_nation)
 {
     wide_panel_begin();
     status_panel_draw_body();
     wide_panel_end();
     if (W.map_mode && !W.view_depth) {
         extend_panel_background();
-        if (arg_far(0))
+        if (show)
             wide_show(&(Surface){.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = HANDLE_SCREEN,
                                  .segment = HOST_SEGMENT},
                       wide_view_pixel_width(), 200, wide_view_pixel_width(), 200, W.width - wide_view_pixel_width(),
@@ -403,35 +407,36 @@ LIFTED_FAR(status_panel_draw) /* void (int show, int other_nation) */
     }
 }
 
-LIFTED_FAR(status_panel_show)
+NATIVE_FAR void status_panel_show_native(void)
 {
     wide_panel_begin();
     status_panel_show_body();
     wide_panel_end();
 }
 
-LIFTED_FAR(status_panel_draw_terrain_line)
+NATIVE_FAR void status_panel_draw_terrain_line_native(uint16_t terrain, uint16_t x_at, uint16_t y_at)
 {
     wide_panel_begin();
     status_panel_draw_terrain_line_body();
     wide_panel_end();
 }
 
-LIFTED_FAR(status_panel_draw_feature_line)
+NATIVE_FAR void status_panel_draw_feature_line_native(uint16_t name, uint16_t x_at, uint16_t y_at)
 {
     wide_panel_begin();
     status_panel_draw_feature_line_body();
     wide_panel_end();
 }
 
-LIFTED_FAR(status_panel_draw_end_of_turn)
+NATIVE_FAR void status_panel_draw_end_of_turn_native(uint16_t show)
 {
     wide_panel_begin();
     status_panel_draw_end_of_turn_body();
     wide_panel_end();
 }
 
-LIFTED_FAR(status_panel_draw_cargo)
+/* (`x` is moved past each icon in place, in the call's frame.) */
+NATIVE_FAR void status_panel_draw_cargo_native(int16_t unit, uint16_t x, uint16_t y)
 {
     wide_panel_begin();
     status_panel_draw_cargo_body();
@@ -457,7 +462,7 @@ static void extend_panel_background(void)
     AX = ax, BX = bx, CX = cx, DX = dx;
 }
 
-LIFTED_FAR(status_panel_draw_background) /* void (void) */
+NATIVE_FAR void status_panel_draw_background_native(void)
 {
     wide_panel_begin();
     status_panel_draw_background_body();
@@ -466,7 +471,8 @@ LIFTED_FAR(status_panel_draw_background) /* void (void) */
 }
 
 /* The menu bar (320 wide): across the screen, its last column repeated. */
-LIFTED_FAR(form_draw_bar) /* void (Form far *form, MenuItem far *highlighted, int show) */
+/* (Leaves AX as the body left it.) */
+NATIVE_FAR void form_draw_bar_native(FarPointer form, FarPointer highlighted, uint16_t show)
 {
     form_draw_bar_body();
     if (W.map_mode && !W.view_depth) {
@@ -477,7 +483,7 @@ LIFTED_FAR(form_draw_bar) /* void (Form far *form, MenuItem far *highlighted, in
                 hd_copy(row + x, row + 319, 1);
             memset(row + 320, row[319], (size_t)(W.width - 320));
         }
-        if (arg_far(4))
+        if (show)
             wide_show(&(Surface){.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = HANDLE_SCREEN,
                                  .segment = HOST_SEGMENT},
                       320, 0, 320, 0, W.width - 320, MENU_BAR_HEIGHT);
@@ -488,7 +494,7 @@ LIFTED_FAR(form_draw_bar) /* void (Form far *form, MenuItem far *highlighted, in
 /* ---- input ---- */
 
 /* Where the mouse is on the map screen: 1 the map view, 2 the minimap, 3 the status panel, else 0. */
-LIFTED_FAR(mouse_screen_area) /* int (void) */
+NATIVE_FAR uint16_t mouse_screen_area_native(void)
 {
     int16_t x = (int16_t)data_word(MOUSE_X), y = (int16_t)data_word(MOUSE_Y);
     int16_t shift = (int16_t)wide_panel_shift();
@@ -500,11 +506,11 @@ LIFTED_FAR(mouse_screen_area) /* int (void) */
         area = 2;
     if (c_mouse_in_rectangle((uint16_t)(0xf1 + shift), 0x32, 0x4f, (uint16_t)(W.map_mode ? W.height - 0x32 : 0x96)))
         area = 3;
-    AX = area;
+    return area;
 }
 
 /* A click on the minimap (when the button is released) centres the view on the tile. */
-LIFTED_FAR(minimap_handle_click) /* void (void) */
+NATIVE_FAR void minimap_handle_click_native(void)
 {
     if (data_word(MOUSE_RELEASED)) {
         int16_t y = (int16_t)(data_word(MOUSE_Y) - 9 + data_word(MINIMAP_TOP));
@@ -513,7 +519,6 @@ LIFTED_FAR(minimap_handle_click) /* void (void) */
         if (x != (int16_t)data_word(VIEW_CENTRE_X) || y != (int16_t)data_word(VIEW_CENTRE_Y))
             call_far_function(map_view_centre_on, 3, (uint16_t)x, (uint16_t)y, 1);
     }
-    return_nothing();
 }
 
 /* ---- messages ---- */
@@ -523,20 +528,22 @@ LIFTED_FAR(minimap_handle_click) /* void (void) */
  * on the real screen (on the axes asked so), the mouse given in the view's coordinates. */
 enum { MESSAGE_ASKED_X = 0x0c, MESSAGE_ASKED_Y = 0x0e };
 
-LIFTED_FAR_UNCHECKED_POPPING(message_run, 4) /* int (Message far *message) */
+/* (Leaves DX as the body left it.) */
+NATIVE_FAR_UNCHECKED_POPPING() uint16_t message_run_native(FarPointer message)
 {
-    FarPointer message = arg_far_pointer(0);
     int centred_x = (int16_t)RW(message.segment, (uint16_t)(message.offset + MESSAGE_ASKED_X)) == -1;
     int centred_y = (int16_t)RW(message.segment, (uint16_t)(message.offset + MESSAGE_ASKED_Y)) == -1;
     int view = W.map_mode && (centred_x || centred_y);
     if (view)
         wide_view_begin(centred_x ? (W.width - 320) / 2 : 0, centred_y ? (W.height - 200) / 2 : 0, 320, 200, 1);
     message_run_body();
+    uint16_t choice = AX;
     if (view) {
-        uint16_t ax = AX, dx = DX;
+        uint16_t dx = DX;
         wide_view_end();
-        AX = ax, DX = dx;
+        DX = dx;
     }
+    return choice;
 }
 
 /* ---- the window resized ---- */
@@ -546,13 +553,13 @@ int wide_redraw_if_resized(void)
     if (!wide_resized() || W.view_depth)
         return 0;
     uint16_t ax = AX, bx = BX, cx = CX, dx = DX;
-    call_far_function(screen_redraw_all, 0);
+    c_screen_redraw_all();
     AX = ax, BX = bx, CX = cx, DX = dx;
     return 1;
 }
 
 /* The map cursor's blink (view mode, or no unit to move): a resize is handled there too. */
-LIFTED_FAR(map_cursor_blink) /* void (void) */
+NATIVE_FAR void map_cursor_blink_native(void)
 {
     if (wide_redraw_if_resized())
         return;
@@ -560,20 +567,16 @@ LIFTED_FAR(map_cursor_blink) /* void (void) */
         zoom_cursor_blink();
     else
         map_cursor_blink_body();
-    return_nothing();
-    lift_result_long = 0;
-    lift_result_byte = 0;
 }
 
 /* Shows a 320x200 picture (64000 bytes) on the VGA's memory a pixel at a time in a scattered
  * order (a dissolve). In the map mode, from a host surface: shown at once. */
-LIFTED_FAR_UNCHECKED(screen_dissolve) /* void (char far *from, char far *to, int speed) */
+NATIVE_FAR_UNCHECKED void screen_dissolve_native(FarPointer from, FarPointer to, uint16_t speed)
 {
-    if (W.map_mode && arg_far(1) == HOST_SEGMENT) {
-        Surface from = {.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = arg_far(0),
-                        .segment = HOST_SEGMENT};
-        wide_show(&from, 0, 0, 0, 0, W.width, W.height);
-        return_nothing();
+    if (W.map_mode && from.segment == HOST_SEGMENT) {
+        Surface surface = {.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = from.offset,
+                           .segment = HOST_SEGMENT};
+        wide_show(&surface, 0, 0, 0, 0, W.width, W.height);
         return;
     }
     screen_dissolve_body();
@@ -623,8 +626,9 @@ const uint8_t *wide_pointer_image(int x, int y, int *left, int *top)
  * A woodcut (the game's "firsts") is a 320x200 picture drawn on the screen surface: the map mode
  * ends for it (it is shown centred, as the other screens), and the map screen's full redraw that
  * follows starts it again. */
-LIFTED_FAR_UNCHECKED(woodcut_show) /* int (int event) */
+NATIVE_FAR_UNCHECKED uint16_t woodcut_show_native(uint16_t event)
 {
     wide_leave_map_mode();
     woodcut_show_body();
+    return AX;
 }

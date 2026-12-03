@@ -41,7 +41,7 @@ static void selected_colony_show_message_body(void)
             if (sound > 0) {
                 c_sound_command(sound);
             }
-            if (call_far_function_popping(message_run, 2, message.offset, message.segment) == 2) {
+            if (c_message_run(message) == 2) {
                 zoom = 1;
                 if (info_mode >= 0)
                     set_data_byte(COLONY_SCREEN_INFO_MODE, (uint8_t)info_mode);
@@ -1277,7 +1277,7 @@ static int independence_war_check(void)
         c_message_show_game_text(text);
         set_table_string(0, data_word((uint16_t)(COUNTRY_NAMES + 2 * data_word(PLAYER_NATION))));
         CALLF(king_audience_show, 2, 1, KING_WIN_SECTION);
-        CALLF0(sprite_arena_reload);
+        c_sprite_arena_reload();
         game_over();
         return 0;
     }
@@ -1419,7 +1419,7 @@ scored:
         if (go_on) {
             if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE_WON)
                 set_data_word(REVEAL_MAP, 1);
-            CALLF0(screen_redraw_all);
+            c_screen_redraw_all();
             if (c_message_show_game_text(SCORED_SECTION) == 2)
                 set_data_word(DEMONSTRATION_RUNNING, 1);
         }

@@ -139,7 +139,7 @@ static void label_regions_body(void)
 #undef SET_COUNT
 #undef LABEL
 #undef SET_LABEL
-    CALLF0(sprite_arena_reload);
+    c_sprite_arena_reload();
     result_word(overflow);
 }
 
@@ -1348,8 +1348,7 @@ static void villages_body(void)
     for (int16_t tribe = 0; tribe < 8; tribe++) {
         show_voyage();
         if (from_file) {
-            c_string_table_entry_far(data_word((uint16_t)(TRIBE_NAMES + tribe * TRIBE_NAMES_SIZE + TRIBE_NAME_ADJECTIVE)));
-            FarPointer name = far_pointer_result();
+            FarPointer name = c_string_table_entry_far(data_word((uint16_t)(TRIBE_NAMES + tribe * TRIBE_NAMES_SIZE + TRIBE_NAME_ADJECTIVE)));
             c_crt_far_strcpy(far_pointer(SS, local_address(SECTION)), name);
             c_crt_far_strupr(far_pointer(SS, local_address(SECTION)));
             /* (read when the section is not found, as the original does) */

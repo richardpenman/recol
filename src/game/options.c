@@ -114,7 +114,7 @@ LIFTED_FAR_UNCHECKED(music_pick_dialog) /* void (void) */
     if (!far_pointer_is_null(message)) {
         if (line)
             CALLF(message_element_set_highlighted, message.offset, message.segment, line, 1);
-        int16_t answer = S16(call_far_function_popping(message_run, 2, message.offset, message.segment));
+        int16_t answer = S16(c_message_run(message));
         c_memory_free(message);
         if (answer >= 1 && answer <= 12) {
             track = MUSIC_TRACKS[answer - 1];
@@ -201,7 +201,7 @@ LIFTED_FAR(message_set_version_strings) /* void (void) */
  * country's name first shown; up to 23 characters), and the tutorial's TUTORIAL2. */
 LIFTED_FAR_UNCHECKED(landfall_ask_country_name) /* void (void) */
 {
-    CALLF(first_event_show, 1);
+    c_first_event_show(1);
     set_data_word(MESSAGE_ADVISOR, 0);
     uint16_t name = (uint16_t)(PLAYERS + data_word(PLAYING_NATION) * PLAYER_SIZE + PLAYER_COUNTRY_NAME);
     c_message_show_text_input(LANDHO_SECTION, GAME_TEXT_FILE, name, 0x17);

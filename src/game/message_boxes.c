@@ -335,10 +335,7 @@ LIFTED_NEAR_POPPING(message_set_european_portrait, 4) /* void (Message far *mess
  * the king's animation). */
 static FarPointer load_portrait_sheet(uint16_t name)
 {
-    AX = 0;
-    BX = name;
-    call_far_function(sprite_sheet_load, 0);
-    return far_pointer_result();
+    return c_sprite_sheet_load(0, name);
 }
 
 /* The portrait whose sheet message_set_*_portrait named (and the king's animation, its name with
@@ -374,7 +371,7 @@ LIFTED_NEAR_POPPING(message_load_portrait, 4) /* int (Message far *message) */
     set_data_word(SPRITE_PALETTE_DESTINATION + 2, SCRATCH_SEGMENT);
     FarPointer sheet = load_portrait_sheet(name);
     if (far_pointer_is_null(sheet)) {
-        call_far_function(sprite_arena_reset, 0);
+        c_sprite_arena_reset();
         set_data_word(MESSAGE_PORTRAIT_IN_ARENA, 1);
         sheet = load_sheet_into_arena(name);
     }
@@ -390,7 +387,7 @@ LIFTED_NEAR_POPPING(message_load_portrait, 4) /* int (Message far *message) */
                 set_far_pointer_at(animation, PICTURE_SHEET, load_portrait_sheet(name));
             if (far_pointer_is_null(far_pointer_at(animation, PICTURE_SHEET)) && !data_word(MESSAGE_PORTRAIT_IN_ARENA)) {
                 set_data_word(MESSAGE_PORTRAIT_IN_ARENA, 2);
-                call_far_function(sprite_arena_reset, 0);
+                c_sprite_arena_reset();
             }
             if (data_word(MESSAGE_PORTRAIT_IN_ARENA))
                 set_far_pointer_at(animation, PICTURE_SHEET, load_sheet_into_arena(name));
@@ -537,8 +534,7 @@ LIFTED_FAR(message_add_line) /* Line far *(Message far *message, char far *text)
     for (FarPointer line = far_pointer_at(message, MESSAGE_FIRST_LINE); !far_pointer_is_null(line);
          line = far_pointer_at(line, LINE_NEXT))
         last = line;
-    c_arena_allocate(LINE_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
-    FarPointer line = far_pointer_result();
+    FarPointer line = c_arena_allocate(LINE_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     set_far_pointer_at(far_pointer_is_null(last) ? message : last,
                        far_pointer_is_null(last) ? MESSAGE_FIRST_LINE : LINE_NEXT, line);
     set_far_long(line, LINE_NEXT, 0);
@@ -554,8 +550,7 @@ LIFTED_FAR(message_add_line) /* Line far *(Message far *message, char far *text)
         }
     }
     FarPointer text = arg_far_pointer(2);
-    c_arena_allocate((uint16_t)(far_string_length(text) + 1), 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
-    FarPointer copy = far_pointer_result();
+    FarPointer copy = c_arena_allocate((uint16_t)(far_string_length(text) + 1), 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     set_far_pointer_at(line, LINE_TEXT, copy);
     far_string_copy(copy, text);
     set_far_word(message, MESSAGE_LINE_COUNT, (uint16_t)(far_word(message, MESSAGE_LINE_COUNT) + 1));
@@ -602,8 +597,7 @@ LIFTED_FAR(message_create) /* Message far *(int size, Font far *font) */
     FarPointer font = arg_far_pointer(1);
     set_data_word(MESSAGE_KING_SHOWN, 0);
     set_data_word(MESSAGE_PORTRAIT_IN_ARENA, 0);
-    c_memory_allocate((uint16_t)(size + MESSAGE_SIZE), 0);
-    FarPointer message = far_pointer_result();
+    FarPointer message = c_memory_allocate((uint16_t)(size + MESSAGE_SIZE), 0);
     if (far_pointer_is_null(message)) {
         return_far(message);
         return;
@@ -656,8 +650,7 @@ LIFTED_FAR(message_add_element) /* Element far *(Message far *message, char far 
     for (FarPointer element = far_pointer_at(message, MESSAGE_FIRST_ELEMENT); !far_pointer_is_null(element);
          element = far_pointer_at(element, ELEMENT_NEXT))
         last = element;
-    c_arena_allocate(ELEMENT_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
-    FarPointer element = far_pointer_result();
+    FarPointer element = c_arena_allocate(ELEMENT_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     if (!far_pointer_is_null(last)) {
         set_far_pointer_at(last, ELEMENT_NEXT, element);
         set_far_pointer_at(element, ELEMENT_PREVIOUS, last);
@@ -678,8 +671,7 @@ LIFTED_FAR(message_add_element) /* Element far *(Message far *message, char far 
     set_far_long(element, ELEMENT_NEXT, 0);
     set_far_word(element, ELEMENT_FLAGS, 0);
     set_far_word(element, ELEMENT_VALUE, 0);
-    c_arena_allocate((uint16_t)(far_string_length(text) + prefix_length + 1), 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
-    FarPointer copy = far_pointer_result();
+    FarPointer copy = c_arena_allocate((uint16_t)(far_string_length(text) + prefix_length + 1), 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     set_far_pointer_at(element, ELEMENT_TEXT, copy);
     far_string_copy(copy, far_pointer(SS, prefix));
     far_string_append(copy, text);
@@ -717,8 +709,7 @@ LIFTED_FAR(message_add_checkbox) /* Element far *(Message far *message, char far
 
 static FarPointer arena_piece(FarPointer message, uint16_t size)
 {
-    c_arena_allocate(size, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
-    return far_pointer_result();
+    return c_arena_allocate(size, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
 }
 
 /* A text field (a label, then room for `length` characters, the default text in it) added at the
@@ -745,8 +736,7 @@ LIFTED_FAR(message_add_text_field) /* TextField far *(Message far *message, char
     set_far_word(field, FIELD_LABEL_WIDTH, text_width(text, style));
     set_far_word(field, FIELD_LENGTH, length);
     int32_t value_size = (int16_t)(length + 1);
-    c_arena_allocate(value_size, (uint16_t)((uint32_t)value_size >> 16), far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
-    FarPointer value = far_pointer_result();
+    FarPointer value = c_arena_allocate(value_size, (uint16_t)((uint32_t)value_size >> 16), far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     set_far_pointer_at(field, FIELD_VALUE, value);
     set_far_word(field, FIELD_WIDTH,
                  (uint16_t)(text_width(data_pointer(MESSAGE_FIELD_CHARACTER), style) * length));
@@ -829,8 +819,7 @@ LIFTED_FAR(message_add_icon) /* Icon far *(Message far *message, SpriteSheet far
 LIFTED_FAR(message_set_picture) /* Picture far *(Message far *message, SpriteSheet far *sheet, int x) */
 {
     FarPointer message = arg_far_pointer(0);
-    c_arena_allocate(PICTURE_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
-    FarPointer picture = far_pointer_result();
+    FarPointer picture = c_arena_allocate(PICTURE_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     set_far_pointer_at(message, MESSAGE_PICTURE, picture);
     set_far_pointer_at(picture, PICTURE_SHEET, arg_far_pointer(2));
     set_far_word(picture, PICTURE_X, arg_far(4));
@@ -923,10 +912,7 @@ LIFTED_FAR(message_load_colors) /* void (void) */
     WW(SS, (uint16_t)(surface + 2), 1);
     WW(SS, (uint16_t)(surface + 4), pixel);
     WW(SS, (uint16_t)(surface + 6), SS);
-    AX = 0;
-    BX = MESSAGE_COLORS_SHEET_NAME;
-    call_far_function(sprite_sheet_load, 0);
-    FarPointer sheet = far_pointer_result();
+    FarPointer sheet = c_sprite_sheet_load(0, MESSAGE_COLORS_SHEET_NAME);
     if (!far_pointer_is_null(sheet)) {
         for (int i = 0; i < 7; i++) {
             c_sprite_draw((uint16_t)(i + 1), 0, surface, 0, sheet);
@@ -2002,7 +1988,7 @@ void message_run_body(void)
         goto end;
     }
     do {
-        call_far_function(music_update, 0);
+        c_music_update();
         AX = 0;
         c_mouse_poll();
         int off_choices = 0;
@@ -2111,7 +2097,7 @@ end:
     }
     c_mouse_reset_events();
     if (data_word(MESSAGE_PORTRAIT_IN_ARENA))
-        call_far_function(sprite_arena_reload, 0);
+        c_sprite_arena_reload();
     AX = far_word(message, MESSAGE_RESULT);
     SI = POP();
     SP = BP;

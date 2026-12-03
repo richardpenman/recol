@@ -82,7 +82,7 @@ LIFTED_FAR_UNCHECKED(europe_ship_set_sail) /* void (int n) */
             add_icon(message, (uint16_t)(call_far_function(unit_cargo_type, 2, (uint16_t)ship, (uint16_t)hold) + 0x17));
         uint16_t place = (uint16_t)europe_position();
         call_far_function(unit_stack_move_to, 3, (uint16_t)ship, place, place);
-        if (call_far_function(message_run, 2, message.offset, message.segment) == 1) {
+        if (c_message_run(message) == 1) {
             call_far_function(unit_sail_from_europe, 1, (uint16_t)ship);
             if (data_word(EUROPE_SCREEN_FOCUS) == EUROPE_FOCUS_DOCKS) {
                 if ((int16_t)data_word(EUROPE_SHIP_COUNT) <= 1)
@@ -135,7 +135,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
                 if (shown)
                     call_far_function(message_add_element, 5, message.offset, message.segment, text, SS, (uint16_t)line);
             }
-            int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
+            int16_t choice = (int16_t)c_message_run(message);
             c_memory_free(message);
             message = far_pointer(0, 0);
             if (choice == 1) {
@@ -240,7 +240,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship_cargo) /* void (void) */
         }
     } else if (data_word(MOUSE_RIGHT_PRESS)) {
         if (data_word(MOUSE_RELEASED) && cargo >= 0) {
-            call_far_function(pedia_show_cargo, 1, (uint16_t)cargo);
+            c_pedia_show_cargo(cargo);
             call_far_function(europe_screen_reload, 0);
         }
     } else if (data_word(MOUSE_PRESSED) && cargo >= 0) {
@@ -396,7 +396,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
         }
         if (data_word(MOUSE_RIGHT_PRESS)) {
             if (data_word(MOUSE_RELEASED)) {
-                call_far_function(pedia_show_cargo, 1, (uint16_t)cargo);
+                c_pedia_show_cargo(cargo);
                 call_far_function(europe_screen_reload, 0);
             }
         } else if (data_word(MOUSE_RELEASED) && boycotted(cargo)) {
@@ -526,7 +526,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
                                           (uint16_t)line, 1);
                 }
             }
-            int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
+            int16_t choice = (int16_t)c_message_run(message);
             c_memory_free(message);
             message = far_pointer(0, 0);
             switch (choice) {
@@ -769,7 +769,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
         break;
     case KEY_F1:
         switch (data_word(EUROPE_SCREEN_FOCUS)) {
-        case EUROPE_FOCUS_MARKET: call_far_function(pedia_show_cargo, 1, market_cargo()); break;
+        case EUROPE_FOCUS_MARKET: c_pedia_show_cargo(market_cargo()); break;
         case EUROPE_FOCUS_DOCKS:
             if (data_word(EUROPE_SHIP_COUNT))
                 call_far_function(pedia_show_unit, 1, unit_byte(selected_ship(), UNIT_TYPE));
@@ -963,7 +963,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
     if (data_byte(QUIT_REQUESTED)) {
         int32_t start = clock_now();
         do {
-            call_far_function(music_update, 0);
+            c_music_update();
             AX = 0;
             c_mouse_poll();
             if (data_word(MOUSE_RELEASED) || c_key_available()) {
@@ -979,7 +979,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
         } while (data_word(EUROPE_SCREEN_RUNNING));
     } else {
         do {
-            call_far_function(music_update, 0);
+            c_music_update();
             AX = 0;
             c_mouse_poll();
             int32_t now = clock_now();
@@ -1011,6 +1011,6 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
     c_status_hide(0);
     call_far_function(map_view_restore_for_nation, 0);
     set_data_word(EUROPE_SCREEN_OPEN, 0);
-    call_far_function(screen_redraw_all, 0);
+    c_screen_redraw_all();
     return_nothing();
 }

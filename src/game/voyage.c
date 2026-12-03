@@ -27,7 +27,7 @@ LIFTED_FAR_UNCHECKED(voyage_step) /* int (void) */
             set_data_word(VOYAGE_DONE, 1);
         } else {
             set_data_word(VOYAGE_FRAME, (uint16_t)(data_word(VOYAGE_FRAME) + 1));
-            call_far_function(voyage_show_frame, 1, data_word(VOYAGE_FRAME));
+            c_voyage_show_frame(data_word(VOYAGE_FRAME));
         }
     }
     if (c_key_available()) {

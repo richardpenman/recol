@@ -234,7 +234,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
                 int32_t gold = c_nation_gold(selected_colony_byte(COLONY_NATION));
                 if (long_price > gold)
                     call_far_function(message_element_set_disabled, 4, message.offset, message.segment, 2, 1);
-                int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
+                int16_t choice = (int16_t)c_message_run(message);
                 c_memory_free(message);
                 if (choice == 1)
                     goto done;      /* (cancelled) */

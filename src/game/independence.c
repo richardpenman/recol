@@ -944,14 +944,14 @@ static void declaration_show_body(void)
         UPPER_SHEETS = 0x1a6, LOWER_NAME = 0x1f6, NOW_HIGH = 0x1f8, NOW = 0x1fa, X = 0x1fc,
         PALETTE = 0x4fc, Y = 0x4fe, UPPER_USED = 0x518, KEY = 0x51a, CAPITAL = 0x51c, FRAMES = 0x51e,
     };
-    if (CALLF(picture_load, DECLARATION_PICTURE_NAME, SURFACE_ARGS(BACKGROUND_SURFACE), 0, local_address(PALETTE), SS))
+    if (c_picture_load(DECLARATION_PICTURE_NAME, surface_record(DS, BACKGROUND_SURFACE), 0, far_pointer(SS, local_address(PALETTE))))
         return;
     c_screen_clear();
     set_data_word(PALETTE_CYCLING, 0);
     c_palette_set(far_pointer(SS, local_address(PALETTE)));
     c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
     c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
-    CALLF0(sprite_arena_reset);
+    c_sprite_arena_reset();
     /* the leader's name, its words capitalized; the letters it uses */
     c_crt_strcpy(local_address(NAME), player_record(player_nation()) + PLAYER_LEADER_NAME);
     c_crt_strlwr(local_address(NAME));
@@ -983,27 +983,21 @@ static void declaration_show_body(void)
         WB(SS, (uint16_t)(local_address(UPPER_NAME) + 7), (uint8_t)('A' + local_word(LETTER)));
         WB(SS, (uint16_t)(local_address(LOWER_NAME) + 7), (uint8_t)('a' + local_word(LETTER)));
         if (RB(SS, (uint16_t)(local_address(UPPER_USED) + local_word(LETTER)))) {
-            BX = local_address(UPPER_NAME);
-            AX = 0;
-            CALLF0(sprite_arena_load_sheet);
+            c_sprite_arena_load_sheet(0, local_address(UPPER_NAME));
             WW(SS, (uint16_t)(local_address(UPPER_SHEETS) + 4 * local_word(LETTER)), AX);
             WW(SS, (uint16_t)(local_address(UPPER_SHEETS) + 4 * local_word(LETTER) + 2), DX);
             if (!(DX | AX))
                 goto finish;
         }
         if (RB(SS, (uint16_t)(local_address(LOWER_USED) + local_word(LETTER)))) {
-            BX = local_address(LOWER_NAME);
-            AX = 0;
-            CALLF0(sprite_arena_load_sheet);
+            c_sprite_arena_load_sheet(0, local_address(LOWER_NAME));
             WW(SS, (uint16_t)(local_address(LOWER_SHEETS) + 4 * local_word(LETTER)), AX);
             WW(SS, (uint16_t)(local_address(LOWER_SHEETS) + 4 * local_word(LETTER) + 2), DX);
             if (!(DX | AX))
                 goto finish;
         }
     }
-    BX = DECLARATION_FLOURISH_SPRITE;
-    AX = 0;
-    CALLF0(sprite_arena_load_sheet);
+    c_sprite_arena_load_sheet(0, DECLARATION_FLOURISH_SPRITE);
     set_local_word(FLOURISH, AX);
     set_local_word(FLOURISH_SEGMENT, DX);
     if (!(DX | AX))
@@ -1078,12 +1072,12 @@ static void declaration_show_body(void)
         local_word_add(Y, local_int(STEP_Y));
     }
 finish:
-    CALLF0(sprite_arena_reload);
+    c_sprite_arena_reload();
     c_wait_for_key_or_click();
     c_screen_clear();
     c_palette_set(far_pointer(0xa000, 0xfc00));
     set_data_word(PALETTE_CYCLING, !(data_byte(HEADER_FLAGS_HIGH) & 1));
-    CALLF0(screen_redraw_all);
+    c_screen_redraw_all();
 }
 
 LIFTED_FAR_UNCHECKED(declaration_of_independence_show) /* void (void) */

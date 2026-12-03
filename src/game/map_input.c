@@ -73,7 +73,7 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
         }
         if (data_word(HUMAN_TURN_ACTIVE)) {
             if (!woken)
-                CALLF(status_panel_draw, 1, 0);
+                c_status_panel_draw(1, 0);
             if (data_word(VIEW_MODE) == 0)
                 CALLF0(selected_unit_follow_orders);
             else
@@ -98,12 +98,12 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
         set_data_word(PLAYER_GAVE_ORDERS, 1);
     set_data_long(CURSOR_BLINK_TIME, clock_now() + CURSOR_BLINK_TICKS);
     set_data_word(CURSOR_SHOWN, data_word(VIEW_MODE) == 0 ? 1 : 0);
-    CALLF0(map_cursor_blink);
+    c_map_cursor_blink();
     c_mouse_reset_events();
     uint16_t alt_before = alt_down();
     do {
         IRQ_POLL();
-        CALLF0(music_update);
+        c_music_update();
         set_data_long(MAP_INPUT_CLOCK, clock_now());
         AX = 0;
         c_mouse_poll();
@@ -113,7 +113,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
             set_data_long(CURSOR_BLINK_TIME, data_word(CURSOR_SHOWN) ? now : now + CURSOR_BLINK_TICKS);
         }
         if (data_long(CURSOR_BLINK_TIME) <= data_long(MAP_INPUT_CLOCK)) {
-            CALLF0(map_cursor_blink);
+            c_map_cursor_blink();
             set_data_long(CURSOR_BLINK_TIME, data_long(MAP_INPUT_CLOCK) + CURSOR_BLINK_TICKS);
         }
         uint16_t alt_now = alt_down();
@@ -186,7 +186,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
             set_data_byte(MOUSE_POINTER_CHANGED, 0);
             CALLF0(mouse_pointer_set_default);
         }
-        CALLF0(music_update);
+        c_music_update();
     }
     frame_leave();
     result_none();
@@ -198,13 +198,13 @@ LIFTED_FAR_UNCHECKED(map_handle_mouse) /* int (void) */
 {
     frame_enter_saving(2, 0);
     uint16_t done = 0;
-    set_data_word(MOUSE_AREA, CALLF0(mouse_screen_area));
+    set_data_word(MOUSE_AREA, c_mouse_screen_area());
     if (data_word(MOUSE_PRESSED))
         set_data_word(MOUSE_PRESSED_AREA, data_word(MOUSE_AREA));
     if (data_word(MOUSE_ACTIVE)) {
         switch (data_word(MOUSE_PRESSED_AREA)) {
         case 1: done = CALLF0(map_view_handle_click); break;
-        case 2: CALLF0(minimap_handle_click); break;
+        case 2: c_minimap_handle_click(); break;
         case 3: done = CALLF0(status_panel_handle_click); break;
         }
     }
@@ -221,7 +221,7 @@ LIFTED_FAR_UNCHECKED(status_panel_handle_click) /* int (void) */
     if (data_word(MOUSE_AREA) == data_word(MOUSE_PRESSED_AREA) && data_word(MOUSE_RELEASED)) {
         done = 1;
         if (data_word(CURSOR_SHOWN))
-            CALLF0(map_cursor_blink);
+            c_map_cursor_blink();
         if (data_word(END_OF_TURN))
             set_data_word(HUMAN_TURN_ACTIVE, 0);
         else if (data_word(VIEW_MODE) == 1)
@@ -230,7 +230,7 @@ LIFTED_FAR_UNCHECKED(status_panel_handle_click) /* int (void) */
             CALLF0(view_mode_enter);
     }
     if (done)
-        CALLF0(map_cursor_blink);
+        c_map_cursor_blink();
     frame_leave();
     result_word_keeping_void(done);
 }
@@ -447,10 +447,10 @@ void map_view_handle_click_body(void)
                           S16(data_word(VIEW_TOP)));
     if (data_word(VIEW_MODE) == 1 && (U16(x) != data_word(CURSOR_X) || U16(y) != data_word(CURSOR_Y))) {
         if (data_word(CURSOR_SHOWN))
-            CALLF0(map_cursor_blink);
+            c_map_cursor_blink();
         CALLF(map_cursor_set, U16(x), U16(y));
-        CALLF0(map_cursor_blink);
-        CALLF(status_panel_draw, 1, 0);
+        c_map_cursor_blink();
+        c_status_panel_draw(1, 0);
     }
     if (data_word(MOUSE_RELEASED) && data_byte(MOUSE_POINTER_CHANGED)) {
         done = 1;
@@ -469,7 +469,7 @@ void map_view_handle_click_body(void)
         goto menu;
     /* (the cursor or the unit shown steadily again) */
     if (data_word(CURSOR_SHOWN) == (data_word(VIEW_MODE) == 0))
-        CALLF0(map_cursor_blink);
+        c_map_cursor_blink();
     if (!data_word(MOUSE_RIGHT_PRESS)) {
         int16_t colony = colony_on(x, y);
         if (colony >= 0 && (data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_NATION)) ==

@@ -63,7 +63,7 @@ static void show_pedia(void)
         }
         break;
     case FOCUS_GOODS:
-        call_far_function(pedia_show_cargo, 1, data_byte(COLONY_SCREEN_SELECTED_GOODS));
+        c_pedia_show_cargo(data_byte(COLONY_SCREEN_SELECTED_GOODS));
         break;
     }
     call_far_function(colony_screen_reload, 0);

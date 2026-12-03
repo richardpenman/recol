@@ -302,8 +302,7 @@ static inline void add_message_line(FarPointer message, FarPointer text, uint16_
 }
 static inline FarPointer table_string(uint16_t index)
 {
-    c_string_table_entry_far(index);
-    return far_pointer_result();
+    return c_string_table_entry_far(index);
 }
 static inline void set_table_string(uint16_t slot, uint16_t index) { c_message_set_table_string(slot, index); }
 static inline void set_message_number(uint16_t slot, int32_t number)
@@ -372,10 +371,7 @@ static inline void free_memory(FarPointer block)
 }
 static inline FarPointer load_sheet_into_arena(uint16_t name)
 {
-    AX = 0;
-    BX = name;
-    call_far_function(sprite_arena_load_sheet, 0);
-    return far_pointer_result();
+    return c_sprite_arena_load_sheet(0, name);
 }
 static inline void sound_effect(uint16_t command)
 {

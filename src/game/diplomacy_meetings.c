@@ -83,7 +83,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
             else
                 c_music_change_mood(mood);
             redraw_unit_tile(mover);
-            CALLF(first_event_show, selected_tribe() == 0 ? 5 : selected_tribe() == 1 ? 4 : 3);
+            c_first_event_show(selected_tribe() == 0 ? 5 : selected_tribe() == 1 ? 4 : 3);
             choice = show_leader(INDIAN_WELCOME_SECTION);
         } else
             choice = 1;

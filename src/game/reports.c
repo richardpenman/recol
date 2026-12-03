@@ -15,7 +15,7 @@ LIFTED_FAR(report_load_background) /* void (int n) */
     frame_enter(0x352);
     c_crt_strcpy(local_address(NAME), REPORT_PICTURE_NAME);
     append_number(local_address(NAME), frame_arg(0));
-    if (CF(picture_load, local_address(NAME), SURFACE_ARGS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
+    if (c_picture_load(local_address(NAME), surface_record(DS, SCREEN_SURFACE), 0, far_pointer(SS, local_address(PALETTE)))) {
         c_surface_fill(0x22, surface_record(DS, SCREEN_SURFACE));
     } else {
         set_local_word(SAVED_CYCLING, data_word(PALETTE_CYCLING));

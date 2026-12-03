@@ -280,8 +280,7 @@ LIFTED_FAR(form_create) /* Form far *(int size, Font far *font) */
     int16_t size = (int16_t)arg_far(0);
     FarPointer font = arg_far_pointer(1);
     int32_t block_size = (int16_t)(size + FORM_SIZE);     /* (a 16-bit sum) */
-    c_memory_allocate(block_size, (uint16_t)((uint32_t)block_size >> 16));
-    FarPointer form = far_pointer_result();
+    FarPointer form = c_memory_allocate(block_size, (uint16_t)((uint32_t)block_size >> 16));
     if (far_pointer_is_null(form)) {
         return_far(form);
         return;
@@ -440,16 +439,14 @@ LIFTED_FAR(form_show_all_options) /* void (Form far *form) */
 /* A copy of the text in the form's arena. */
 static FarPointer copy_text(FarPointer form, FarPointer text)
 {
-    c_arena_allocate((uint16_t)(far_string_length(text) + 1), 0, far_pointer(form.segment, (uint16_t)(form.offset + FORM_ARENA)));
-    FarPointer copy = far_pointer_result();
+    FarPointer copy = c_arena_allocate((uint16_t)(far_string_length(text) + 1), 0, far_pointer(form.segment, (uint16_t)(form.offset + FORM_ARENA)));
     far_string_copy(copy, text);
     return copy;
 }
 
 static FarPointer arena_piece(FarPointer form, uint16_t size)
 {
-    c_arena_allocate(size, 0, far_pointer(form.segment, (uint16_t)(form.offset + FORM_ARENA)));
-    return far_pointer_result();
+    return c_arena_allocate(size, 0, far_pointer(form.segment, (uint16_t)(form.offset + FORM_ARENA)));
 }
 
 /* A menu added to the bar, after the others (at the right edge when `right`). */
@@ -674,10 +671,7 @@ LIFTED_FAR(form_load_colors) /* void (void) */
     WW(SS, (uint16_t)(surface + 2), 1);
     WW(SS, (uint16_t)(surface + 4), pixel);
     WW(SS, (uint16_t)(surface + 6), SS);
-    AX = 0;
-    BX = MENU_COLORS_SHEET_NAME;
-    call_far_function(sprite_sheet_load, 0);
-    FarPointer sheet = far_pointer_result();
+    FarPointer sheet = c_sprite_sheet_load(0, MENU_COLORS_SHEET_NAME);
     if (!far_pointer_is_null(sheet)) {
         for (int i = 0; i < MENU_COLOR_COUNT; i++) {
             c_sprite_draw((uint16_t)(i + 1), 0, surface, 0, sheet);
@@ -729,7 +723,7 @@ again:
     redraw = 1;
     if (far_pointer_is_null(far_pointer_at(ITEM(), ITEM_FIRST_OPTION)))
         goto done;
-    call_far_function(form_draw_bar, 5, form.offset, form.segment, ITEM().offset, ITEM().segment, 1);
+    c_form_draw_bar(form, far_pointer(ITEM().segment, ITEM().offset), 1);
     call_far_function(form_item_dropdown_rectangle, 8, ITEM().offset, ITEM().segment, (uint16_t)(BP - RECT_X),
                       (uint16_t)(BP - RECT_Y), (uint16_t)(BP - RECT_WIDTH), (uint16_t)(BP - RECT_HEIGHT),
                       (uint16_t)(BP - TEXT_X), (uint16_t)(BP - TEXT_Y));
@@ -740,7 +734,7 @@ again:
     if (buttons_held == 0)
         highlighted = far_pointer_at(ITEM(), ITEM_FIRST_OPTION);
     for (;;) {
-        call_far_function(music_update, 0);
+        c_music_update();
         AX = 0;
         c_mouse_poll();
         int16_t mx = (int16_t)data_word(MOUSE_X), my = (int16_t)data_word(MOUSE_Y);
@@ -880,7 +874,7 @@ again:
     set_far_word(form, FORM_RESULT, far_pointer_is_null(highlighted) ? 0 : far_word(highlighted, OPTION_ID));
 done:
     c_mouse_reset_events();
-    call_far_function(form_draw_bar, 5, form.offset, form.segment, 0, 0, 1);
+    c_form_draw_bar(form, far_pointer(0, 0), 1);
 #undef ITEM
 #undef SET_ITEM
 #undef LOCAL

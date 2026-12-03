@@ -50,12 +50,10 @@ void woodcut_show_body(void)
     c_file_name_add_default_extension(far_pointer(DS, WOODCUT_PICTURE_EXTENSION), far_pointer(SS, name));
     if (!c_game_file_exists(name))
         goto end;
-    BX = WOODCUT_FONT_NAME;
-    call_far_function(font_load, 0);
-    font = far_pointer_result();
+    font = c_font_load(WOODCUT_FONT_NAME);
     if (far_pointer_is_null(font))
         goto end;
-    call_far_function(sprite_arena_reset, 0);
+    c_sprite_arena_reset();
     FarPointer frame = load_sheet_into_arena(WOODCUT_FRAME_NAME);
     if (far_pointer_is_null(frame))
         goto cleanup;
@@ -114,7 +112,7 @@ void woodcut_show_body(void)
     c_fill_rectangle(0x3f, 0x28, 0xc0, 0xa, 0x70, surface_record(DS, SCREEN_SURFACE));
     show_rectangle(0, 0, 0x140, 0xc8);
     call_near_function(woodcut_draw_centred, 2, picture.offset, picture.segment);
-    call_far_function(screen_show_bytes, 1, 8);
+    c_screen_show_bytes(8);
     if (!no_wait) {
         c_keys_discard();
         c_wait_for_key_or_click();
@@ -131,9 +129,9 @@ cleanup:
     set_data_word(SPRITE_PALETTE_DESTINATION, 0);
     if (!far_pointer_is_null(font))
         c_memory_free(font);
-    call_far_function(sprite_arena_reload, 0);
+    c_sprite_arena_reload();
     if (!no_wait)
-        call_far_function(screen_redraw_all, 0);
+        c_screen_redraw_all();
 end:
     AX = RW(SS, (uint16_t)(BP - W_RESULT));
     frame_leave();

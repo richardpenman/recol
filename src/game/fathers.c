@@ -133,10 +133,8 @@ static void draw_fathers_body(void)
         if (local_int(FATHER) < 10)
             c_crt_strcat(local_address(NAME), CONGRESS_SPRITE_ZERO);
         c_text_append_number(far_pointer(SS, local_address(NAME)), local_word(FATHER));
-        CALLF0(sprite_arena_reset);
-        BX = local_address(NAME);
-        AX = 0;
-        CALLF0(sprite_arena_load_sheet);
+        c_sprite_arena_reset();
+        c_sprite_arena_load_sheet(0, local_address(NAME));
         set_local_word(SHEET, AX);
         set_local_word(SHEET_SEGMENT, DX);
         if (DX | AX) {
@@ -162,7 +160,7 @@ static void congress_show_body(void)
     enum { PALETTE = 0x300 };
     int16_t nation = frame_int(0), father = frame_int(1);
     set_data_word(PALETTE_CYCLING, 0);
-    if (!CALLF(picture_load, CONGRESS_PICTURE_NAME, SURFACE_ARGS(BACKGROUND_SURFACE), 0, local_address(PALETTE), SS)) {
+    if (!c_picture_load(CONGRESS_PICTURE_NAME, surface_record(DS, BACKGROUND_SURFACE), 0, far_pointer(SS, local_address(PALETTE)))) {
         c_screen_clear();
         c_palette_set(far_pointer(SS, local_address(PALETTE)));
         c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
@@ -173,7 +171,7 @@ static void congress_show_body(void)
         if (father >= 0) {
             CALLF(nation_set_founding_father, U16(nation), U16(father), 1);
             CALLF(continental_congress_draw_fathers, U16(nation));
-            CALLF(screen_show_bytes, 8);
+            c_screen_show_bytes(8);
         }
         c_wait_for_key_or_click();
         c_screen_clear();
@@ -181,7 +179,7 @@ static void congress_show_body(void)
     }
     /* (the palette cycles again unless the header's flag 0x100 holds it) */
     set_data_word(PALETTE_CYCLING, !(data_byte(HEADER_FLAGS_HIGH) & 1));
-    CALLF0(sprite_arena_reload);
+    c_sprite_arena_reload();
 }
 
 LIFTED_FAR_UNCHECKED(continental_congress_show) /* void (int nation, int father) */
@@ -222,8 +220,8 @@ static void add_founding_father_body(void)
         c_music_change_mood(3);
         show_game_message(FREEDOM_SECTION);
         CALLF(continental_congress_show, U16(nation), U16(father));
-        CALLF(pedia_show_father, U16(father));
-        CALLF0(screen_redraw_all);
+        c_pedia_show_father(father);
+        c_screen_redraw_all();
     }
     uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     set_data_byte((uint16_t)(record + EUROPEAN_NATION_FATHER_COUNT),
@@ -408,8 +406,8 @@ static void choose_next_father_body(void)
             set_local_word(CATEGORY_CHOSEN, chosen);
             if (!data_word(MESSAGE_HELP_REQUESTED))
                 break;
-            CALLF(pedia_show_father, RW(SS, (uint16_t)(local_address(CANDIDATES) + 2 * chosen)));
-            CALLF0(screen_redraw_all);
+            c_pedia_show_father(RW(SS, (uint16_t)(local_address(CANDIDATES) + 2 * chosen)));
+            c_screen_redraw_all();
         }
     }
     set_data_word(selected_nation_field(EUROPEAN_NATION_FATHER_ELECTED),

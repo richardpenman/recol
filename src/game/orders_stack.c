@@ -103,7 +103,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, has_no_cargo()) /* void (void)
                 c_text_append_table_string(line, data_word((uint16_t)(CARGO_NAMES + cargo * 2)));
                 CALLF(message_add_element, message.offset, message.segment, line, SS, U16(hold + 1));
             }
-            int16_t chosen = S16(call_far_function_popping(message_run, 2, message.offset, message.segment));
+            int16_t chosen = S16(c_message_run(message));
             if (chosen > 0 && chosen != 99)
                 CALLF(unit_unload_hold, U16(unit), U16(chosen - 1));
         }
@@ -241,7 +241,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
         } while (unit >= 0 && count < STACK_MENU_LINES);
         CALLF(message_set_picture, message.offset, message.segment, data_word(ICON_SPRITES),
               data_word(ICON_SPRITES + 2), STACK_MENU_PICTURE);
-        int16_t answer = S16(call_far_function_popping(message_run, 2, message.offset, message.segment));
+        int16_t answer = S16(c_message_run(message));
         if (answer < 1)
             goto done;
         chosen = first;
