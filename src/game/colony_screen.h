@@ -27,9 +27,7 @@ static inline int16_t icon_height(int16_t icon)
 /* Copies a rectangle of the screen surface to the VGA, to the same place. */
 static inline void show_rectangle(int16_t x, int16_t y, int16_t width, int16_t height)
 {
-    AX = BX = (uint16_t)x;
-    DX = (uint16_t)y;
-    call_far_function_popping(screen_show_rectangle, 3, (uint16_t)height, (uint16_t)width, (uint16_t)y);
+    c_screen_show_rectangle(x, y, x, height, width, y);
 }
 
 static inline void outline_rectangle(int16_t left, int16_t top, int16_t right, int16_t bottom, uint8_t colour)

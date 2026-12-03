@@ -99,14 +99,14 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
     set_data_long(CURSOR_BLINK_TIME, clock_now() + CURSOR_BLINK_TICKS);
     set_data_word(CURSOR_SHOWN, data_word(VIEW_MODE) == 0 ? 1 : 0);
     CALLF0(map_cursor_blink);
-    CALLF0(mouse_reset_events);
+    c_mouse_reset_events();
     uint16_t alt_before = alt_down();
     do {
         IRQ_POLL();
         CALLF0(music_update);
         set_data_long(MAP_INPUT_CLOCK, clock_now());
         AX = 0;
-        CALLF0(mouse_poll);
+        c_mouse_poll();
         uint16_t key = c_key_available();
         if (key || (AX = 0, call_far_function_popping(form_check_click, 2, data_word(CURRENT_FORM), data_word(CURRENT_FORM + 2)))) {
             int32_t now = data_long(MAP_INPUT_CLOCK);
@@ -155,14 +155,13 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
             CALLF(menu_command_execute, form_command());
         }
         AX = 0;
-        DX = data_word(DEMONSTRATION_RUNNING);
-        CALLF0(wait_for_next_tick);
+        c_wait_for_next_tick(data_word(DEMONSTRATION_RUNNING));
         if ((data_word(MOUSE_RELEASED) || !data_word(MOUSE_ACTIVE)) && data_byte(MOUSE_POINTER_CHANGED)) {
             set_data_byte(MOUSE_POINTER_CHANGED, 0);
             CALLF0(mouse_pointer_set_default);
         }
-        if (running() && (CALLF0(status_expire) || (data_word(MOUSE_CHANGED) && S16(data_word(MOUSE_Y)) < 7))) {
-            CALLF(status_hide, 0);
+        if (running() && (c_status_expire() || (data_word(MOUSE_CHANGED) && S16(data_word(MOUSE_Y)) < 7))) {
+            c_status_hide(0);
             CALLF(top_line_redraw, 1);
         }
         if (running()) {

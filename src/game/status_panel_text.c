@@ -1,5 +1,5 @@
-/* Texts of the status panel (overlay 09): where a unit is, what it is good at. Both leave in AX
- * (and DX) what their last call or step left there, as the originals do. */
+/* Texts of the status panel (overlay 09): where a unit is, what it is good at. Both return (in AX)
+ * what their last call or step left in AX (and DX), as the originals do. */
 #include "helpers.h"
 
 /* Appends to the text (a near pointer) where x, y is: off the map, the nation's home port (x is
@@ -32,23 +32,21 @@ static void tile_location(uint16_t text, uint16_t x, uint16_t y, uint16_t nation
     c_text_append_close_parenthesis(text);
 }
 
-LIFTED_FAR(text_append_tile_location) /* (char *text, int x, int y, int nation, int sailing) */
+NATIVE_FAR uint16_t text_append_tile_location_native(uint16_t text, uint16_t x, uint16_t y, uint16_t nation, uint16_t sailing)
 {
-    uint16_t text = arg_far(0), x = arg_far(1), y = arg_far(2), nation = arg_far(3), sailing = arg_far(4);
     PUSH(BP);   /* (the original's frame) */
     BP = SP;
     tile_location(text, x, y, nation, sailing);
     SP = BP;
     BP = POP();
+    return AX;
 }
 
 /* Appends to the text the unit's specialty (a free colonist if none) when it shows: a colonist's
  * always, another unit's when it is an expert's or `always`; a veteran soldier or dragoon is
  * "Veteran", a seasoned scout or a Jesuit missionary "Expert". */
-LIFTED_FAR(text_append_unit_specialty) /* (char *text, int unit, int always) */
+NATIVE_FAR uint16_t text_append_unit_specialty_native(uint16_t text, int16_t unit, uint16_t always)
 {
-    int16_t unit = (int16_t)arg_far(1);
-    uint16_t text = arg_far(0), always = arg_far(2);
     PUSH(BP);   /* (the original's frame: enter 6, 0) */
     BP = SP;
     SP = (uint16_t)(SP - 6);
@@ -70,4 +68,5 @@ LIFTED_FAR(text_append_unit_specialty) /* (char *text, int unit, int always) */
         c_text_append_table_string(text, label);
     SP = BP;
     BP = POP();
+    return AX;
 }

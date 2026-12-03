@@ -204,10 +204,7 @@ static void selected_village_compute_trade_values_body(void)
         set_demand(cargo, value < least ? least : value);
     }
     if (data_byte(DEBUG_FLAGS) & 4) {
-        AX = 0;
-        DX = 0;
-        BX = 0;
-        CALLF(screen_show_rectangle, 0xc8, 0x140, 0);
+        c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
         c_key_read();
     }
     result_none();
@@ -319,7 +316,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                 }
                 add_message_line(menu, table_string(data_word(LABEL_NOTHING)), 0x63);
                 choice = (int16_t)CALLF(message_run, menu.offset, menu.segment);
-                call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
+                c_memory_free(menu);
                 if (choice == 0 || choice == 0x63)
                     goto done;
                 hold = (int16_t)(choice - 1);

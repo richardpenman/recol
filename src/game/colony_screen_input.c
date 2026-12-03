@@ -104,7 +104,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_population) /* void (void) */
                                                            data_word(COLONY_SCREEN_SELECTED_COLONIST));
             if (specialty == NO_SPECIALTY)
                 specialty = FREE_COLONIST;
-            call_far_function(pedia_show_job, 1, (uint16_t)specialty);
+            c_pedia_show_job(specialty);
             call_far_function(colony_screen_reload, 0);
         }
     }
@@ -260,7 +260,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_goods) /* void (void) */
     if (data_word(COLONY_SCREEN_MOUSE_AREA) == AREA_DRAGGED_GOODS) {
         if (data_word(MOUSE_RELEASED) && !data_byte(COLONY_SCREEN_DRAG_FROM_COLONY)) {
             int16_t ship = (int16_t)call_far_function(selected_colony_nth_carrier, 1, data_word(COLONY_SCREEN_SELECTED_SHIP));
-            uint16_t shift = call_far_function(keyboard_shift_state, 0);
+            uint16_t shift = c_keyboard_shift_state();
             call_far_function(colony_unload_cargo, 3, (uint16_t)ship, data_byte(COLONY_SCREEN_DRAGGED_CARGO), shift);
         }
         return_nothing();
@@ -358,12 +358,12 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_ship) /* void (void) */
             if (!data_byte(COLONY_SCREEN_DRAG_FROM_COLONY)) {
                 uint16_t from = call_far_function(selected_colony_nth_carrier, 1, data_word(COLONY_SCREEN_SELECTED_SHIP));
                 uint16_t to = call_far_function(selected_colony_nth_carrier, 1, (uint16_t)index);
-                uint16_t shift = call_far_function(keyboard_shift_state, 0);
+                uint16_t shift = c_keyboard_shift_state();
                 call_far_function(colony_screen_transfer_goods_amount, 4, from, to, data_byte(COLONY_SCREEN_DRAGGED_HOLD),
                                   shift);
             } else {
                 uint16_t ship = call_far_function(selected_colony_nth_carrier, 1, (uint16_t)index);
-                uint16_t shift = call_far_function(keyboard_shift_state, 0);
+                uint16_t shift = c_keyboard_shift_state();
                 call_far_function(colony_load_cargo, 4, ship, data_byte(COLONY_SCREEN_DRAGGED_CARGO), 1, shift);
             }
         }
@@ -405,7 +405,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_ship_cargo) /* void (void) */
     int16_t cargo = (int16_t)call_far_function(unit_cargo_type, 2, ship, (uint16_t)hold);
     if (data_word(COLONY_SCREEN_MOUSE_AREA) == AREA_DRAGGED_GOODS) {
         if (data_word(MOUSE_RELEASED) && data_byte(COLONY_SCREEN_DRAG_FROM_COLONY) == 1) {
-            uint16_t shift = call_far_function(keyboard_shift_state, 0);
+            uint16_t shift = c_keyboard_shift_state();
             call_far_function(colony_load_cargo, 4, ship, data_byte(COLONY_SCREEN_DRAGGED_CARGO), 1, shift);
         }
         return_nothing();
@@ -430,7 +430,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_ship_cargo) /* void (void) */
 static void free_message(FarPointer *message)
 {
     if (message->segment | message->offset)
-        call_far_function_popping(memory_free, 2, message->offset, message->segment);
+        c_memory_free(far_pointer(message->segment, message->offset));
     message->segment = message->offset = 0;
 }
 
@@ -450,13 +450,15 @@ static int16_t run_unit_menu(int16_t unit, uint16_t text, uint16_t section, uint
     if (!(message->segment | message->offset))
         return 0;
     set_far_byte(*message, 0xa, (uint8_t)(far_byte(*message, 0xa) | 3));
-    if (call_far_function(text_file_open_section, 2, GAME_TEXT_FILE, options))
+    if (c_text_file_open_section(GAME_TEXT_FILE, options))
         return 0;
     FarPointer icons = data_far_pointer(ICON_SPRITES);
     call_far_function(message_add_icon, 8, message->offset, message->segment, icons.offset, icons.segment,
                       (uint16_t)unit, 0, 0, 0);
     for (int16_t line = 1; line <= lines; line++) {
-        uint16_t read = call_far_function(text_file_read_line, 1, text);
+        PUSH(text);   /* (the original pushes a word the function does not read) */
+        uint16_t read = c_text_file_read_line();
+        SP = (uint16_t)(SP + 2);
         call_far_function(message_expand_text, 2, read, text);
         if (shown(unit, line))
             call_far_function(message_add_element, 5, message->offset, message->segment, text, SS, (uint16_t)line);
@@ -680,7 +682,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_land) /* void (void) */
             int16_t map_y = (int16_t)(tile_y + data_byte((uint16_t)(record + COLONY_Y)) - 2);
             int16_t map_x = (int16_t)(tile_x + data_byte((uint16_t)(record + COLONY_X)) - 2);
             uint16_t type = c_map_terrain_type(map_x, map_y);
-            call_far_function(pedia_show_terrain, 1, type);
+            c_pedia_show_terrain(type);
             call_far_function(colony_screen_reload, 0);
         }
     }
@@ -789,11 +791,11 @@ LIFTED_FAR_UNCHECKED(colony_screen_click_buildings) /* void (void) */
                                                            data_word(COLONY_SCREEN_SELECTED_COLONIST));
             if (specialty == NO_SPECIALTY)
                 specialty = FREE_COLONIST;
-            call_far_function(pedia_show_job, 1, (uint16_t)specialty);
+            c_pedia_show_job(specialty);
             call_far_function(colony_screen_reload, 0);
         }
     } else if (data_word(MOUSE_RIGHT_PRESS)) {
-        call_far_function(pedia_show_building, 1, (uint16_t)building);
+        c_pedia_show_building(building);
         call_far_function(colony_screen_reload, 0);
     } else if (job >= 0) {
         if (job == JOB_SOLDIER) {
@@ -832,7 +834,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_custom_house_dialog) /* void (void) */
     }
     call_far_function(colony_screen_redraw, 0);
     if (message.segment | message.offset)
-        call_far_function_popping(memory_free, 2, message.offset, message.segment);
+        c_memory_free(message);
     return_nothing();
 }
 

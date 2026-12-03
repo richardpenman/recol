@@ -34,7 +34,7 @@ static uint16_t read_raw_line(void)
     return 1;
 }
 
-LIFTED_FAR(text_file_close) /* void (void) */
+NATIVE_FAR void text_file_close_native(void)
 {
     uint16_t file = data_word(TEXT_FILE);
     if (file) {
@@ -47,9 +47,8 @@ LIFTED_FAR(text_file_close) /* void (void) */
  * where it is, an empty line taken once at its end) and reads up to the line "@SECTION"
  * (upper-cased). 0 when found (the line's end is then the field cursor),
  * otherwise 1 with the file closed. */
-LIFTED_FAR(text_file_open_section) /* int (char *file, char *section) */
+NATIVE_FAR uint16_t text_file_open_section_native(uint16_t file, uint16_t section)
 {
-    uint16_t file = arg_far(0), section = arg_far(1);
     uint16_t saved_sp = SP;
     SP = (uint16_t)(SP - 2 * TEXT_FILE_LINE_SIZE - 4);
     uint16_t name = SP, heading = (uint16_t)(SP + TEXT_FILE_LINE_SIZE);
@@ -61,7 +60,7 @@ LIFTED_FAR(text_file_open_section) /* int (char *file, char *section) */
     uint16_t failed = 1;
     int one_more_try = 0;
     if (file) {
-        call_far_function(text_file_close, 0);
+        c_text_file_close();
         far_string_copy(far_pointer(SS, name), data_pointer(file));
         c_file_name_add_default_extension(far_pointer(DS, TEXT_FILE_EXTENSION), far_pointer(SS, name));
         uint16_t handle = c_game_file_open(TEXT_FILE_MODE, far_pointer(SS, name));
@@ -87,14 +86,14 @@ LIFTED_FAR(text_file_open_section) /* int (char *file, char *section) */
     failed = 0;
 done:
     if (failed)
-        call_far_function(text_file_close, 0);
+        c_text_file_close();
     SP = saved_sp;
-    AX = failed;
+    return failed;
 }
 
 /* The next line, '_' read as ' ', its fields to be read from its start; 0 at the end of the file
  * (which is then closed). */
-LIFTED_FAR(text_file_read_line) /* char *(void) */
+NATIVE_FAR uint16_t text_file_read_line_native(void)
 {
     uint16_t line = 0;
     if (read_raw_line()) {
@@ -105,12 +104,12 @@ LIFTED_FAR(text_file_read_line) /* char *(void) */
         set_data_word(TEXT_FILE_CURSOR, line);
     }
     if (!line)
-        call_far_function(text_file_close, 0);
-    AX = line;
+        c_text_file_close();
+    return line;
 }
 
 /* The line's next field (up to a comma, trimmed) into TEXT_FILE_FIELD. */
-LIFTED_FAR(text_file_read_field) /* char *(void) */
+NATIVE_FAR uint16_t text_file_read_field_native(void)
 {
     uint16_t from = data_word(TEXT_FILE_CURSOR), to = TEXT_FILE_FIELD;
     while (data_byte(from) && data_byte(from) != ',')
@@ -120,53 +119,51 @@ LIFTED_FAR(text_file_read_field) /* char *(void) */
     set_data_word(TEXT_FILE_CURSOR, from);
     set_data_byte(to, 0);
     c_string_trim(far_pointer(DS, TEXT_FILE_FIELD));
-    AX = TEXT_FILE_FIELD;
+    return TEXT_FILE_FIELD;
 }
 
-LIFTED_FAR(text_file_read_number) /* int (void) */
+NATIVE_FAR int16_t text_file_read_number_native(void)
 {
-    uint16_t field = call_far_function(text_file_read_field, 0);
-    c_string_parse_number(field);   /* (its result left in AX) */
+    return c_string_parse_number(c_text_file_read_field());
 }
 
 /* The next line or field added to the string table: its index. */
-LIFTED_FAR(text_file_read_line_to_string_table) /* int (void) */
+NATIVE_FAR uint16_t text_file_read_line_to_string_table_native(void)
 {
-    call_far_function(text_file_read_line, 0);
-    c_string_table_add(far_pointer(DS, TEXT_FILE_LINE));
+    c_text_file_read_line();
+    return c_string_table_add(far_pointer(DS, TEXT_FILE_LINE));
 }
 
-LIFTED_FAR(text_file_read_field_to_string_table) /* int (void) */
+NATIVE_FAR uint16_t text_file_read_field_to_string_table_native(void)
 {
-    call_far_function(text_file_read_field, 0);
-    c_string_table_add(far_pointer(DS, TEXT_FILE_FIELD));
+    c_text_file_read_field();
+    return c_string_table_add(far_pointer(DS, TEXT_FILE_FIELD));
 }
 
 /* A field of '0's and '1's ("01101") read as a binary number (a byte). */
-LIFTED_FAR(text_file_read_binary_number) /* char (void) */
+NATIVE_FAR uint8_t text_file_read_binary_number_native(void)
 {
     uint8_t number = 0;
-    call_far_function(text_file_read_field, 0);
+    c_text_file_read_field();
     for (uint16_t digit = TEXT_FILE_FIELD; data_byte(digit) == '0' || data_byte(digit) == '1'; digit++)
         number = (uint8_t)(number << 1 | (data_byte(digit) == '1'));
-    return_byte(number);
+    return number;
 }
 
 /* Opens a section and reads its line `line` (from 0) into TEXT_FILE_LINE, then closes the file:
  * 0, or 1 when the section was not found. */
-LIFTED_FAR(text_file_read_section_line) /* int (char *file, char *section, int line) */
+NATIVE_FAR uint16_t text_file_read_section_line_native(uint16_t file, uint16_t section, int16_t line)
 {
     uint16_t failed = 1;
-    if (!call_far_function(text_file_open_section, 2, arg_far(0), arg_far(1))) {
-        uint16_t line = arg_far(2);
-        if ((int16_t)line >= 0) {
+    if (!c_text_file_open_section(file, section)) {
+        if (line >= 0) {
             uint16_t count = (uint16_t)(line + 1);
             do
-                call_far_function(text_file_read_line, 0);
+                c_text_file_read_line();
             while (--count);
         }
         failed = 0;
     }
-    call_far_function(text_file_close, 0);
-    AX = failed;
+    c_text_file_close();
+    return failed;
 }

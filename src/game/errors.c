@@ -48,15 +48,13 @@ static void cut_control_characters(uint16_t line)
 }
 
 /* Line `number` (from 1) of a database file into the buffer: 0, or 1 when there is none. */
-LIFTED_NEAR(error_database_line) /* int (char *file in AX, int number in DX, char *buffer in BX) */
+NATIVE_NEAR_REGISTERS(AX, DX, BX) uint16_t error_database_line_native(uint16_t file, int16_t number, uint16_t buffer)
 {
     enum { LINE = 0x28 };
-    uint16_t file = AX, buffer = BX;
-    int16_t number = (int16_t)DX;
     frame_enter(0x2e);
-    PUSH(DX);
-    PUSH(AX);
-    PUSH(BX);
+    PUSH((uint16_t)number);
+    PUSH(file);
+    PUSH(buffer);
     PUSH(SI);
     uint16_t failed = 1;
     uint16_t stream = c_game_file_open(ERROR_DATABASE_MODE, far_pointer(DS, file));
@@ -77,16 +75,15 @@ LIFTED_NEAR(error_database_line) /* int (char *file in AX, int number in DX, cha
     }
     SI = POP();
     frame_leave();
-    AX = failed;
+    return failed;
 }
 
 /* A warning file printed on the console, up to its "***" line. */
-LIFTED_FAR(error_print_file) /* void (char *file in BX) */
+NATIVE_FAR_REGISTERS(BX) void error_print_file_native(uint16_t file)
 {
     enum { LINE = 0x50 };
-    uint16_t file = BX;
     frame_enter(0x58);
-    PUSH(BX);
+    PUSH(file);
     PUSH(SI);
     uint16_t stream = c_game_file_open(ERROR_WARNING_MODE, far_pointer(DS, file));
     if (stream) {
@@ -103,13 +100,12 @@ LIFTED_FAR(error_print_file) /* void (char *file in BX) */
     }
     SI = POP();
     frame_leave();
-    return_nothing();
 }
 
 /* The sound stopped, the timer and the mouse uninstalled, the screen back in text mode. */
-LIFTED_FAR(program_shutdown) /* void (void) */
+NATIVE_FAR void program_shutdown_native(void)
 {
-    PUSH(BP);
+    PUSH(BP);   /* (the original's frame) */
     BP = SP;
     if (c_sound_driver_linked()) {
         c_sound_driver_command(0);
@@ -120,7 +116,6 @@ LIFTED_FAR(program_shutdown) /* void (void) */
     AX = 3;
     cpu_int(0x10);
     BP = POP();
-    return_nothing();
 }
 
 static void console_line(uint16_t text, uint16_t segment)
@@ -152,7 +147,7 @@ LIFTED_NEAR_UNCHECKED(error_print_message) /* void (char *description in AX, cha
     WW(SS, local_address(0x52), module);
     uint16_t number = RW(SS, (uint16_t)(BP + 0xa));
     uint16_t text = local_address(TEXT);
-    call_far_function(program_shutdown, 0);
+    c_program_shutdown();
     uint16_t warning = ERROR_WARNING_MEMORY_FILE;
     if (RW(SS, (uint16_t)(BP + 4)) != ERROR_CODE_OUT_OF_MEMORY) {
         c_crt_strcpy(text, ERROR_TEXT_ERROR);
@@ -194,11 +189,10 @@ LIFTED_NEAR_UNCHECKED(error_print_message) /* void (char *description in AX, cha
         console_line(ERROR_TEXT_BLANK_2, DS);
         warning = ERROR_WARNING_FILE;
     }
-    BX = warning;
-    call_far_function(error_print_file, 0);
+    c_error_print_file(warning);
     call_exit_hook(ERROR_EXIT_HOOK);
     call_exit_hook(ERROR_EXIT_HOOK_2);
-    call_far_function(crt_exit, 1, 3);
+    c_crt_exit(3);
     SI = POP();
     DI = POP();
     frame_leave();
@@ -208,36 +202,28 @@ LIFTED_NEAR_UNCHECKED(error_print_message) /* void (char *description in AX, cha
 
 /* An error: when its severity reaches ERROR_REPORT_THRESHOLD, its description (ERRORS.DB, line
  * -code) and module (MODULES.DB) looked up and the program ended (error_print_message). */
-LIFTED_FAR_UNCHECKED_POPPING(error_report, 8) /* void (int code in AX, int severity in DX, int module in BX; long a,
-                                      long b) */
+NATIVE_FAR_UNCHECKED_POPPING(AX, DX, BX) void error_report_native(int16_t code, int16_t severity, int16_t module, int32_t a, int32_t b)
 {
     enum { CODE_TEXT = 0x42, MODULE_TEXT = 0x6a, B_TEXT = 0xe, A_TEXT = 0x1a };
-    int16_t code = (int16_t)AX, severity = (int16_t)DX, module = (int16_t)BX;
     frame_enter(0x6a);
-    PUSH(BX);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH((uint16_t)module);
+    PUSH((uint16_t)severity);
+    PUSH((uint16_t)code);
     PUSH(DI);
     PUSH(SI);
     if (severity >= (int16_t)data_word(ERROR_REPORT_THRESHOLD)) {
         c_crt_itoa(code, local_address(CODE_TEXT), 10);
         c_crt_itoa(module, local_address(MODULE_TEXT), 10);
-        c_crt_ltoa((int32_t)((uint32_t)RW(SS, (uint16_t)(BP + 0xc)) << 16 | RW(SS, (uint16_t)(BP + 0xa))), local_address(B_TEXT), 10);
-        c_crt_ltoa((int32_t)((uint32_t)RW(SS, (uint16_t)(BP + 8)) << 16 | RW(SS, (uint16_t)(BP + 6))), local_address(A_TEXT), 10);
-        AX = ERROR_DATABASE_ERRORS;
-        DX = (uint16_t)-code;
-        BX = local_address(CODE_TEXT);
-        call_near_function(error_database_line, 0);
-        AX = ERROR_DATABASE_MODULES;
-        DX = (uint16_t)module;
-        BX = local_address(MODULE_TEXT);
-        call_near_function(error_database_line, 0);
+        c_crt_ltoa(b, local_address(B_TEXT), 10);
+        c_crt_ltoa(a, local_address(A_TEXT), 10);
+        c_error_database_line(ERROR_DATABASE_ERRORS, (int16_t)-code, local_address(CODE_TEXT));
+        c_error_database_line(ERROR_DATABASE_MODULES, module, local_address(MODULE_TEXT));
         PUSH(local_address(A_TEXT));
         PUSH(0);
         PUSH(0);
-        memory_largest_free();
-        PUSH(DX);
-        PUSH(AX);
+        uint32_t largest = c_memory_largest_free();
+        PUSH((uint16_t)(largest >> 16));
+        PUSH((uint16_t)largest);
         PUSH((uint16_t)code);
         AX = local_address(MODULE_TEXT);
         DX = local_address(B_TEXT);

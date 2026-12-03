@@ -5,74 +5,74 @@
 #include "lift.h"
 #include "native.h"
 
-static void append(FarPointer word)
+static FarPointer append(FarPointer word)
 {
     FarPointer text = data_pointer(STATUS_TEXT);
     far_string_append(text, word);
     far_string_append(text, data_pointer(STATUS_SEPARATOR));
-    return_long((uint32_t)text.segment << 16 | text.offset);
+    return text;
 }
 
-static void append_text(const char *word)
+static FarPointer append_text(const char *word)
 {
     FarPointer text = data_pointer(STATUS_TEXT);
     far_string_append_text(text, word);
     far_string_append(text, data_pointer(STATUS_SEPARATOR));
-    return_long((uint32_t)text.segment << 16 | text.offset);
+    return text;
 }
 
-LIFTED_FAR(status_append) /* char far *(char far *word) */
+NATIVE_FAR FarPointer status_append_native(FarPointer word)
 {
-    append(arg_far_pointer(0));
+    return append(word);
 }
 
-LIFTED_FAR(status_append_table_string) /* char far *(int string_index) */
+NATIVE_FAR FarPointer status_append_table_string_native(uint16_t string_index)
 {
-    append(string_table_entry(arg_far(0)));
+    return append(string_table_entry(string_index));
 }
 
-LIFTED_FAR(status_append_number) /* char far *(int number) */
+NATIVE_FAR FarPointer status_append_number_native(int16_t value)
 {
     char number[8];
-    snprintf(number, sizeof number, "%d", (int16_t)arg_far(0));
-    append_text(number);
+    snprintf(number, sizeof number, "%d", value);
+    return append_text(number);
 }
 
-LIFTED_FAR(status_append_long) /* char far *(long number) */
+NATIVE_FAR FarPointer status_append_long_native(int32_t value)
 {
     char number[16];
-    snprintf(number, sizeof number, "%ld", (long)(int32_t)(arg_far(0) | (uint32_t)arg_far(1) << 16));
-    append_text(number);
+    snprintf(number, sizeof number, "%ld", (long)value);
+    return append_text(number);
 }
 
 /* Removes the last character (the space after the last word). */
-LIFTED_FAR(status_remove_last_character) /* int (void) */
+NATIVE_FAR uint16_t status_remove_last_character_native(void)
 {
     uint16_t length = far_string_length(data_pointer(STATUS_TEXT));
     if (length)
         set_data_byte((uint16_t)(STATUS_TEXT + length - 1), 0);
-    AX = length;
+    return length;
 }
 
 /* Shows the status line for `duration` clock ticks (or, if shown while a mouse button is down,
  * until it is released). Not checked: status_wait waits for the clock, which does not move
  * while the check holds the interrupts. */
-LIFTED_FAR_UNCHECKED(status_show) /* void (int kind, long duration) */
+/* (Leaves the time in DX:AX, as the original.) */
+NATIVE_FAR_UNCHECKED void status_show_native(uint16_t kind, int32_t duration)
 {
-    call_far_function(status_wait, 0);
+    c_status_wait();
     set_data_byte(STATUS_VISIBLE, 1);
     set_data_byte(STATUS_WAIT_FOR_BUTTONS, data_byte(MOUSE_PREVIOUS_BUTTONS));
-    set_data_byte(STATUS_KIND, (uint8_t)arg_far(0));
-    uint32_t hide = c_clock_ticks() + (arg_far(1) | (uint32_t)arg_far(2) << 16);
+    set_data_byte(STATUS_KIND, (uint8_t)kind);
+    uint32_t hide = c_clock_ticks() + (uint32_t)duration;
     set_data_word(STATUS_HIDE_TIME, (uint16_t)hide);
     set_data_word(STATUS_HIDE_TIME + 2, (uint16_t)(hide >> 16));
     AX = (uint16_t)hide;
     DX = (uint16_t)(hide >> 16);
-    return_nothing();
 }
 
 /* Takes the status line away once its time has come; returns whether it did. */
-LIFTED_FAR(status_expire) /* int (void) */
+NATIVE_FAR uint16_t status_expire_native(void)
 {
     int expired = 0;
     if (data_byte(STATUS_VISIBLE) && (!data_byte(STATUS_WAIT_FOR_BUTTONS) || !data_word(MOUSE_ACTIVE))) {
@@ -80,23 +80,22 @@ LIFTED_FAR(status_expire) /* int (void) */
         int32_t now = (int32_t)c_clock_ticks();
         int32_t hide = (int32_t)(data_word(STATUS_HIDE_TIME) | (uint32_t)data_word(STATUS_HIDE_TIME + 2) << 16);
         if (now >= hide) {
-            call_far_function(status_hide, 1, 0);
+            c_status_hide(0);
             expired = 1;
         }
     }
-    AX = (uint16_t)expired;
+    return (uint16_t)expired;
 }
 
-LIFTED_FAR(status_set_area) /* void (int x, int y, int width, int height) */
+/* (Leaves the height in AX, as the original.) */
+NATIVE_FAR void status_set_area_native(uint16_t x, uint16_t y, uint16_t width, uint16_t height)
 {
-    set_data_word(STATUS_AREA_X, arg_far(0));
-    set_data_word(STATUS_AREA_Y, arg_far(1));
+    set_data_word(STATUS_AREA_X, x);
+    set_data_word(STATUS_AREA_Y, y);
     /* (the resizable screen's map mode: across the screen) */
-    set_data_word(STATUS_AREA_WIDTH, wide_map_mode() && arg_far(0) == 0 && arg_far(2) == 320 ? (uint16_t)wide_width()
-                                                                                             : arg_far(2));
-    set_data_word(STATUS_AREA_HEIGHT, arg_far(3));
-    AX = arg_far(3);
-    return_nothing();
+    set_data_word(STATUS_AREA_WIDTH, wide_map_mode() && x == 0 && width == 320 ? (uint16_t)wide_width() : width);
+    set_data_word(STATUS_AREA_HEIGHT, height);
+    AX = height;
 }
 
 /* ---- showing and hiding the status line ---- */
@@ -109,11 +108,8 @@ static int32_t status_hide_time(void)
 }
 static void show_status_area(void)
 {
-    AX = data_word(STATUS_AREA_X);
-    DX = data_word(STATUS_AREA_Y);
-    BX = AX;
-    call_far_function_popping(screen_show_rectangle, 3, data_word(STATUS_AREA_HEIGHT), data_word(STATUS_AREA_WIDTH),
-                              data_word(STATUS_AREA_Y));
+    c_screen_show_rectangle(data_word(STATUS_AREA_X), data_word(STATUS_AREA_Y), data_word(STATUS_AREA_X),
+                            data_word(STATUS_AREA_HEIGHT), data_word(STATUS_AREA_WIDTH), data_word(STATUS_AREA_Y));
 }
 /* The status line's area filled with the colour, or with STATUS_BACKGROUND's pattern when there
  * is one and the colour is the usual background (0x22). */
@@ -129,19 +125,18 @@ static void clear_status_area(uint8_t colour)
 
 /* The colours of a kind of status line: the text's (kinds 1 and 2: 0x95, 3: 0x0c, others 0x44)
  * and the background's (always 0x22), stored through the two near pointers. */
-LIFTED_FAR(status_kind_position) /* void (int kind, int *text_colour, int *background_colour) */
+NATIVE_FAR void status_kind_position_native(uint16_t kind, uint16_t text_colour, uint16_t background_colour)
 {
-    uint16_t kind = arg_far(0);
-    WW(DS, arg_far(1), kind == 1 || kind == 2 ? 0x95 : kind == 3 ? 0x0c : 0x44);
-    WW(DS, arg_far(2), STATUS_BACKGROUND_COLOUR);
-    result_none();
+    WW(DS, text_colour, kind == 1 || kind == 2 ? 0x95 : kind == 3 ? 0x0c : 0x44);
+    WW(DS, background_colour, STATUS_BACKGROUND_COLOUR);
 }
 
 /* Before the status line changes: one shown (unless kept while a button is held) stays at least
  * until its time is up or 30 ticks have passed, whichever is first; a key or a click cuts it
  * short. Then the keys typed ahead are thrown away. Checked when it does not wait (the clock does
  * not move while the check holds the interrupts). */
-LIFTED_FAR_CHECKED_WHEN(status_wait, !data_byte(STATUS_VISIBLE) || data_word(MOUSE_PREVIOUS_BUTTONS))
+int status_wait_checked(void) { return !data_byte(STATUS_VISIBLE) || data_word(MOUSE_PREVIOUS_BUTTONS); }
+NATIVE_FAR_CHECKED_WHEN(status_wait_checked) void status_wait_native(void)
 {
     frame_enter(8);
     if (status_visible() && !data_word(MOUSE_PREVIOUS_BUTTONS)) {
@@ -157,18 +152,18 @@ LIFTED_FAR_CHECKED_WHEN(status_wait, !data_byte(STATUS_VISIBLE) || data_word(MOU
                 break;
         }
     }
-    call_far_function(keyboard_flush, 0);
+    c_keyboard_flush();
     frame_leave();
-    result_none();
 }
 
 /* Takes the status line away (after status_wait); with `redraw`, a status line shown is cleared
  * on the screen and the clock is let tick once. Checked when none is shown. */
-LIFTED_FAR_CHECKED_WHEN(status_hide, !data_byte(STATUS_VISIBLE)) /* void (int redraw) */
+int status_hide_checked(void) { return !data_byte(STATUS_VISIBLE); }
+NATIVE_FAR_CHECKED_WHEN(status_hide_checked) void status_hide_native(uint16_t redraw)
 {
     frame_enter(4);
-    call_far_function(status_wait, 0);
-    if (status_visible() && frame_arg(0)) {
+    c_status_wait();
+    if (status_visible() && redraw) {
         clear_status_area(STATUS_BACKGROUND_COLOUR);
         show_status_area();
         int32_t start = clock_now();
@@ -180,50 +175,45 @@ LIFTED_FAR_CHECKED_WHEN(status_hide, !data_byte(STATUS_VISIBLE)) /* void (int re
     set_data_byte(STATUS_KIND, 0);
     set_data_byte(STATUS_TEXT, 0);
     frame_leave();
-    result_none();
 }
 
 /* Appends the amount of gold ("1,234") as a word; returns the text. */
-LIFTED_FAR(status_append_gold) /* char far *(long gold) */
+NATIVE_FAR FarPointer status_append_gold_native(int32_t gold)
 {
     frame_enter(0x14);
     set_local_byte(0x14, 0);
-    c_text_append_gold(far_pointer(SS, local_address(0x14)), ((uint32_t)(uint16_t)(frame_arg(1)) << 16 | (uint16_t)(frame_arg(0))));
-    call_far_function(status_append, 2, local_address(0x14), SS);
-    uint32_t text = AX | (uint32_t)DX << 16;
+    c_text_append_gold(far_pointer(SS, local_address(0x14)), gold);
+    FarPointer text = c_status_append(far_pointer(SS, local_address(0x14)));
     frame_leave();
-    result_none();
-    return_long(text);
+    return text;
 }
 
 /* Draws the status line: STATUS_TEXT when one is shown, else the text given (if any), centred in
  * its area with a black frame round it, in the kind's colours; with `show`, onto the screen. */
-LIFTED_FAR(status_draw) /* void (int show, char far *text) */
+NATIVE_FAR void status_draw_native(uint16_t show, FarPointer text)
 {
     enum { TEXT = 0x54, TEXT_COLOUR = 4, BACKGROUND_COLOUR = 2 };
     frame_enter(0x54);
-    if (status_visible() || frame_arg(1) || frame_arg(2)) {
+    if (status_visible() || text.offset || text.segment) {
         int16_t x = (int16_t)data_word(STATUS_AREA_X), y = (int16_t)data_word(STATUS_AREA_Y);
         surface_outline(SCREEN_SURFACE, (int16_t)(x - 1), (int16_t)(y - 1), (int16_t)(x + data_word(STATUS_AREA_WIDTH)),
                         (int16_t)(y + data_word(STATUS_AREA_HEIGHT)), 0);
-        call_far_function(status_kind_position, 3, data_byte(STATUS_KIND), local_address(TEXT_COLOUR), local_address(BACKGROUND_COLOUR));
+        c_status_kind_position(data_byte(STATUS_KIND), local_address(TEXT_COLOUR), local_address(BACKGROUND_COLOUR));
         clear_status_area((uint8_t)local_word(BACKGROUND_COLOUR));
         if (status_visible())
             far_string_copy(far_pointer(SS, local_address(TEXT)), data_pointer(STATUS_TEXT));
         else
-            far_string_copy(far_pointer(SS, local_address(TEXT)), far_pointer(frame_arg(2), frame_arg(1)));
+            far_string_copy(far_pointer(SS, local_address(TEXT)), text);
         c_tiny_text_draw_centered(far_pointer(SS, local_address(TEXT)), data_word(STATUS_AREA_X), data_word(STATUS_AREA_WIDTH), (uint16_t)(data_word(STATUS_AREA_Y) + 1), local_word(TEXT_COLOUR));
-        if (frame_arg(0))
+        if (show)
             show_status_area();
     }
     frame_leave();
-    result_none();
 }
 
 /* Shows the status line (status_show) and draws it at once. */
-LIFTED_FAR_CHECKED_WHEN(status_show_now, !data_byte(STATUS_VISIBLE) || data_word(MOUSE_PREVIOUS_BUTTONS)) /* void (int kind, long duration) */
+NATIVE_FAR_CHECKED_WHEN(status_wait_checked) void status_show_now_native(uint16_t kind, int32_t duration)
 {
-    call_far_function(status_show, 3, arg_far(0), arg_far(1), arg_far(2));
-    call_far_function(status_draw, 3, 1, 0, 0);
-    return_nothing();
+    c_status_show(kind, duration);
+    c_status_draw(1, far_pointer(0, 0));
 }

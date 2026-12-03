@@ -115,7 +115,7 @@ LIFTED_FAR_UNCHECKED(music_pick_dialog) /* void (void) */
         if (line)
             CALLF(message_element_set_highlighted, message.offset, message.segment, line, 1);
         int16_t answer = S16(call_far_function_popping(message_run, 2, message.offset, message.segment));
-        call_far_function_popping(memory_free, 2, message.offset, message.segment);
+        c_memory_free(message);
         if (answer >= 1 && answer <= 12) {
             track = MUSIC_TRACKS[answer - 1];
         } else if (answer == 13) {
@@ -227,7 +227,7 @@ LIFTED_FAR_UNCHECKED(debug_test_routine) /* void (void) */
  * long at +0x4a, the near heap's largest free block (_memmax), the stack never used and the word at 0x27b2. */
 LIFTED_FAR_UNCHECKED(debug_show_memory) /* void (void) */
 {
-    CALLF0(memory_largest_free);
+    c_memory_largest_free();
     set_data_word(MESSAGE_NUMBERS, AX);
     set_data_word(MESSAGE_NUMBERS + 2, DX);
     FarPointer form = data_far_pointer(CURRENT_FORM);
@@ -251,8 +251,8 @@ LIFTED_FAR_UNCHECKED(debug_show_colony_sites) /* void (void) */
     frame_enter_saving(4, 0);
     for (int16_t x = S16(data_word(VIEW_LEFT)); x <= S16(data_word(VIEW_RIGHT)); x++)
         for (int16_t y = S16(data_word(VIEW_TOP)); y <= S16(data_word(VIEW_BOTTOM)); y++)
-            CALLF(map_tile_draw_number, U16(x), U16(y), c_map_visibility(x, y) & 0x0f, 0x0f);
-    CALLF0(wait_for_key_or_click);
+            c_map_tile_draw_number(x, y, c_map_visibility(x, y) & 0x0f, 0x0f);
+    c_wait_for_key_or_click();
     CALLF(map_view_redraw, 1);
     frame_leave();
     result_none();
@@ -268,10 +268,9 @@ LIFTED_FAR_UNCHECKED(debug_show_strategy) /* void (void) */
     for (int16_t i = 0; i < 64; i++) {
         uint16_t goal = (uint16_t)(AI_GOALS + (nation * 64 + i) * 4);
         if (data_byte((uint16_t)(goal + 2)) != 0xff)
-            CALLF(map_tile_draw_number, U16((int8_t)data_byte(goal)), U16((int8_t)data_byte((uint16_t)(goal + 1))),
-                  U16((int8_t)data_byte((uint16_t)(goal + 3))), U16((int8_t)data_byte((uint16_t)(goal + 2)) + 1));
+            c_map_tile_draw_number((int8_t)data_byte(goal), (int8_t)data_byte((uint16_t)(goal + 1)), (int8_t)data_byte((uint16_t)(goal + 3)), (int8_t)data_byte((uint16_t)(goal + 2)) + 1);
     }
-    CALLF0(wait_for_key_or_click);
+    c_wait_for_key_or_click();
     CALLF(map_view_redraw, 1);
     uint16_t text = local_address(0x50);
     for (int16_t region = 1; region < 15; region++) {
@@ -287,11 +286,8 @@ LIFTED_FAR_UNCHECKED(debug_show_strategy) /* void (void) */
         c_text_append_binary_byte(far_pointer(SS, text), data_byte((uint16_t)(REGION_FLAGS + region)));
         c_tiny_text_draw_colored(far_pointer(SS, text), 5, region * 7 + 10, 0x0f);
     }
-    AX = 0;
-    DX = 0;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 200, 320, 0);
-    CALLF0(wait_for_key_or_click);
+    c_screen_show_rectangle(0, 0, 0, 200, 320, 0);
+    c_wait_for_key_or_click();
     CALLF(map_view_redraw, 1);
     frame_leave();
     result_none();
@@ -310,7 +306,7 @@ LIFTED_FAR_UNCHECKED(map_view_show_hidden_terrain) /* void (void) */
         CALLF0(map_view_dissolve);
     }
     set_data_word(VIEW_HIDDEN_TERRAIN, 0);
-    uint16_t key = CALLF0(wait_for_key_or_click);
+    uint16_t key = c_wait_for_key_or_click();
     if (data_byte((uint16_t)(CTYPE_CLASSES + key)) & CTYPE_LOWER)
         key = (uint16_t)(key - 0x20);
     if (key == 'H') {

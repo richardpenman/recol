@@ -229,10 +229,7 @@ LIFTED_FAR(form_item_dropdown_rectangle) /* int (MenuItem far *item, int *x, int
     set_data_word(arg_far(7), AX);
     int16_t x = (int16_t)data_word(x_at), y = (int16_t)data_word(y_at);
     if (x < 0 || y < 0) {
-        AX = 0xffb0;
-        DX = 2;
-        BX = 0x28;
-        call_far_function_popping(error_report, 4, (uint16_t)y, (uint16_t)(y >> 15), (uint16_t)x, (uint16_t)(x >> 15));
+        c_error_report(0xffb0, 2, 0x28, y, x);
     }
 }
 
@@ -283,18 +280,13 @@ LIFTED_FAR(form_create) /* Form far *(int size, Font far *font) */
     int16_t size = (int16_t)arg_far(0);
     FarPointer font = arg_far_pointer(1);
     int32_t block_size = (int16_t)(size + FORM_SIZE);     /* (a 16-bit sum) */
-    AX = (uint16_t)block_size;
-    DX = (uint16_t)((uint32_t)block_size >> 16);
-    call_far_function(memory_allocate, 0);
+    c_memory_allocate(block_size, (uint16_t)((uint32_t)block_size >> 16));
     FarPointer form = far_pointer_result();
     if (far_pointer_is_null(form)) {
         return_far(form);
         return;
     }
-    AX = FORM_ARENA_ID;
-    call_far_function_popping(arena_init, 6, (uint16_t)size, (uint16_t)((int32_t)size >> 16),
-                              (uint16_t)(form.offset + FORM_SIZE), form.segment,
-                              (uint16_t)(form.offset + FORM_ARENA), form.segment);
+    c_arena_init(FORM_ARENA_ID, size, far_pointer(form.segment, (uint16_t)(form.offset + FORM_SIZE)), far_pointer(form.segment, (uint16_t)(form.offset + FORM_ARENA)));
     set_far_pointer_at(form, FORM_FIRST_ITEM, far_pointer(0, 0));
     set_far_word(form, FORM_ITEM_COUNT, 0);
     set_far_word(form, FORM_LEFT_MARGIN, 0xc);
@@ -448,9 +440,7 @@ LIFTED_FAR(form_show_all_options) /* void (Form far *form) */
 /* A copy of the text in the form's arena. */
 static FarPointer copy_text(FarPointer form, FarPointer text)
 {
-    AX = (uint16_t)(far_string_length(text) + 1);
-    DX = 0;
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(form.offset + FORM_ARENA), form.segment);
+    c_arena_allocate((uint16_t)(far_string_length(text) + 1), 0, far_pointer(form.segment, (uint16_t)(form.offset + FORM_ARENA)));
     FarPointer copy = far_pointer_result();
     far_string_copy(copy, text);
     return copy;
@@ -458,9 +448,7 @@ static FarPointer copy_text(FarPointer form, FarPointer text)
 
 static FarPointer arena_piece(FarPointer form, uint16_t size)
 {
-    AX = size;
-    DX = 0;
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(form.offset + FORM_ARENA), form.segment);
+    c_arena_allocate(size, 0, far_pointer(form.segment, (uint16_t)(form.offset + FORM_ARENA)));
     return far_pointer_result();
 }
 
@@ -593,10 +581,7 @@ LIFTED_FAR(form_item_draw_dropdown) /* void (MenuItem far *item, MenuOption far 
         }
         text_y = (uint16_t)(text_y + font_height(option_font) + far_word(form, FORM_08));
     }
-    AX = x;
-    DX = y;
-    BX = x;
-    call_far_function_popping(screen_show_rectangle, 3, height, width, y);
+    c_screen_show_rectangle(x, y, x, height, width, y);
     SP = entry;
 }
 
@@ -644,7 +629,7 @@ LIFTED_FAR_UNCHECKED_POPPING(form_check_menu_hotkey, 4) /* int (int key in AX, F
                 break;
             }
     }
-    call_far_function(mouse_reset_events, 0);
+    c_mouse_reset_events();
     AX = found;
 }
 
@@ -700,7 +685,7 @@ LIFTED_FAR(form_load_colors) /* void (void) */
             set_data_word(colors[i][0], color);
             set_data_word(colors[i][1], color);
         }
-        call_far_function_popping(memory_free, 2, sheet.offset, sheet.segment);
+        c_memory_free(sheet);
     }
     SP = entry;
     return_nothing();
@@ -749,18 +734,15 @@ again:
                       (uint16_t)(BP - RECT_Y), (uint16_t)(BP - RECT_WIDTH), (uint16_t)(BP - RECT_HEIGHT),
                       (uint16_t)(BP - TEXT_X), (uint16_t)(BP - TEXT_Y));
     option_height = (int16_t)(style_font_height(form, FORM_OPTION_STYLE) + far_word(form, FORM_08));
-    AX = 0xfff8;
-    DX = 0xffff;
-    BX = SCREEN_SURFACE;
-    saved = call_far_function_popping(surface_save_area, 4, (uint16_t)LOCAL(RECT_HEIGHT), (uint16_t)LOCAL(RECT_WIDTH),
-                                      (uint16_t)LOCAL(RECT_Y), (uint16_t)LOCAL(RECT_X));
+    DX = 0xffff;    /* (as the original's call has it) */
+    saved = c_surface_save_area(-8, SCREEN_SURFACE, LOCAL(RECT_HEIGHT), LOCAL(RECT_WIDTH), LOCAL(RECT_Y), LOCAL(RECT_X));
     buttons_held = data_word(MOUSE_PREVIOUS_BUTTONS);
     if (buttons_held == 0)
         highlighted = far_pointer_at(ITEM(), ITEM_FIRST_OPTION);
     for (;;) {
         call_far_function(music_update, 0);
         AX = 0;
-        call_far_function(mouse_poll, 0);
+        c_mouse_poll();
         int16_t mx = (int16_t)data_word(MOUSE_X), my = (int16_t)data_word(MOUSE_Y);
         if (data_word(MOUSE_ACTIVE)) {
             found = 0;
@@ -885,26 +867,19 @@ again:
             buttons_held = 0;
         }
         AX = 0;
-        DX = (uint16_t)running;
-        call_far_function(wait_for_next_tick, 0);
+        c_wait_for_next_tick(running);
         if (!running || switch_item)
             break;
     }
-    AX = saved;
-    DX = 0xffff;
-    BX = SCREEN_SURFACE;
-    call_far_function_popping(surface_restore_area, 4, (uint16_t)LOCAL(RECT_HEIGHT), (uint16_t)LOCAL(RECT_WIDTH),
-                              (uint16_t)LOCAL(RECT_Y), (uint16_t)LOCAL(RECT_X));
-    AX = (uint16_t)LOCAL(RECT_X);
-    DX = (uint16_t)LOCAL(RECT_Y);
-    BX = AX;
-    call_far_function_popping(screen_show_rectangle, 3, (uint16_t)LOCAL(RECT_HEIGHT), (uint16_t)LOCAL(RECT_WIDTH),
-                              (uint16_t)LOCAL(RECT_Y));
+    DX = 0xffff;    /* (as the original's call has it) */
+    c_surface_restore_area((int16_t)saved, SCREEN_SURFACE, LOCAL(RECT_HEIGHT), LOCAL(RECT_WIDTH), LOCAL(RECT_Y), LOCAL(RECT_X));
+    c_screen_show_rectangle((uint16_t)LOCAL(RECT_X), (uint16_t)LOCAL(RECT_Y), (uint16_t)LOCAL(RECT_X),
+                            (uint16_t)LOCAL(RECT_HEIGHT), (uint16_t)LOCAL(RECT_WIDTH), (uint16_t)LOCAL(RECT_Y));
     if (running)
         goto again;
     set_far_word(form, FORM_RESULT, far_pointer_is_null(highlighted) ? 0 : far_word(highlighted, OPTION_ID));
 done:
-    call_far_function(mouse_reset_events, 0);
+    c_mouse_reset_events();
     call_far_function(form_draw_bar, 5, form.offset, form.segment, 0, 0, 1);
 #undef ITEM
 #undef SET_ITEM
@@ -972,9 +947,7 @@ void form_draw_bar_body(void) /* void (Form far *form, MenuItem far *highlighted
     }
     AX = 0;     /* (the last item's null next) */
     if (show) {
-        DX = 0;
-        BX = 0;
-        call_far_function_popping(screen_show_rectangle, 3, height, SCREEN_WIDTH, 0);
+        c_screen_show_rectangle(0, 0, 0, height, SCREEN_WIDTH, 0);
     }
     SI = POP();
     SP = BP;

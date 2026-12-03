@@ -1156,7 +1156,7 @@ static int village_land(int16_t x, int16_t y)
 }
 static int16_t find_nearest_village(int16_t x, int16_t y)
 {
-    return (int16_t)CALLF(village_find_nearest, U16(x), U16(y), 0xffff, 0xffff);
+    return (int16_t)c_village_find_nearest(x, y, 0xffff, 0xffff);
 }
 static int16_t create_village(int16_t nation, int16_t x, int16_t y)
 {
@@ -1169,11 +1169,11 @@ static void tribes_reset(void)
 {
     for (int16_t tribe = 0; tribe < 8; tribe++) {
         CALLF(tribe_select, U16(tribe));
-        CALLF0(text_file_read_line);
-        CALLF0(text_file_read_number);
-        CALLF0(text_file_read_number);
-        CALLF0(text_file_read_number);
-        uint16_t level = CALLF0(text_file_read_number);
+        c_text_file_read_line();
+        c_text_file_read_number();
+        c_text_file_read_number();
+        c_text_file_read_number();
+        uint16_t level = c_text_file_read_number();
         set_data_byte(selected_tribe_field(TRIBE_LEVEL), (uint8_t)level);
         set_data_byte(selected_tribe_field(1), 1);
         set_data_byte(selected_tribe_field(0), 1);
@@ -1230,9 +1230,9 @@ static void villages_from_file(int16_t tribe)
     enum { VILLAGES_MADE = 0xbe };
     int capital = 1;
     for (;;) {
-        CALLF0(text_file_read_line);
-        int16_t x = (int16_t)CALLF0(text_file_read_number);
-        int16_t y = (int16_t)CALLF0(text_file_read_number);
+        c_text_file_read_line();
+        int16_t x = (int16_t)c_text_file_read_number();
+        int16_t y = (int16_t)c_text_file_read_number();
         if (x <= 0)
             return;
         int16_t tries = 0, vx, vy;
@@ -1327,7 +1327,7 @@ static void villages_body(void)
 {
     enum { PATH = 0xa8, SECTION = 0x56 };
     c_random_reseed(data_word(GAME_RANDOM_SEED));
-    CALLF(text_file_open_section, TRIBES_NAMES_FILE_NAME, TRIBES_SECTION_NAME);
+    c_text_file_open_section(TRIBES_NAMES_FILE_NAME, TRIBES_SECTION_NAME);
     c_crt_memset(AI_COARSE_MAP, 0, AI_COARSE_MAP_SIZE);
     int16_t made = 0;
     for (int i = 0; i < 8; i++)
@@ -1353,7 +1353,7 @@ static void villages_body(void)
             c_crt_far_strcpy(far_pointer(SS, local_address(SECTION)), name);
             c_crt_far_strupr(far_pointer(SS, local_address(SECTION)));
             /* (read when the section is not found, as the original does) */
-            if (!CALLF(text_file_open_section, local_address(PATH), local_address(SECTION)))
+            if (!c_text_file_open_section(local_address(PATH), local_address(SECTION)))
                 villages_from_file(tribe);
             continue;
         }

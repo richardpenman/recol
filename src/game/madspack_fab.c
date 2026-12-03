@@ -245,10 +245,10 @@ static void fab_store_written(uint16_t from_offset, uint16_t from_segment, uint1
 }
 
 /* The work buffer's segment (its offset rounded up to a paragraph), 0 if none. */
-static uint16_t fab_work_segment(void)
+static uint16_t fab_work_segment(FarPointer work)
 {
-    AX = frame_arg(0);
-    ES = frame_arg(1);
+    AX = work.offset;
+    ES = work.segment;
     AX = (uint16_t)((uint16_t)(AX + 0xf) >> 4);
     DX = (uint16_t)(ES + AX);
     return DX;
@@ -266,24 +266,24 @@ static void fab_enter_work(void)
 
 /* Decodes from the read procedure to the write procedure through the work buffer: 0, 0x16 not
  * FAB, 0x382c no work buffer; the bytes written at the work buffer's (unaligned) start. */
-static void decode_streams_body(void)
+static void decode_streams_body(FarPointer work_buffer, FarPointer write, FarPointer read)
 {
     static const FabDecoder decoder = {
         FAB_STREAMS, FAB_INPUT_LAST, madspack_fab_refill_input,
         {0x00db, 0x00f1, 0x010c, 0x0125, 0x013e, 0x0156, 0x0167, 0x0199}, 0, FAB_DISTANCE_SHIFT};
     FabDecoder work = decoder;
-    if (!fab_work_segment()) {
+    if (!fab_work_segment(work_buffer)) {
         AX = 0x382c;
         return;
     }
     fab_enter_work();
     work.parameters_segment = DS;
-    AX = frame_arg(4);
-    ES = frame_arg(5);
+    AX = read.offset;
+    ES = read.segment;
     WW(DS, FAB_READ_PROC, AX);
     WW(DS, FAB_READ_PROC + 2, ES);
-    AX = frame_arg(2);
-    ES = frame_arg(3);
+    AX = write.offset;
+    ES = write.segment;
     WW(DS, FAB_WRITE_PROC, AX);
     WW(DS, FAB_WRITE_PROC + 2, ES);
     SI = FAB_INPUT + FAB_INPUT_SIZE;
@@ -312,8 +312,8 @@ static void decode_streams_body(void)
     fab_flush(0x01ad);
     BP = RW(DS, FAB_CALLER_BP);
     SI = FAB_TOTAL;
-    DI = frame_arg(0);
-    ES = frame_arg(1);
+    DI = work_buffer.offset;
+    ES = work_buffer.segment;
     for (int i = 0; i < 2; i++) {
         WW(ES, DI, RW(DS, SI));
         SI = (uint16_t)(SI + 2);
@@ -322,17 +322,19 @@ static void decode_streams_body(void)
     AX = 0;
 }
 
-LIFTED_FAR_POPPING(madspack_fab_decode_streams, 12) /* int (void far *work, write procedure, read procedure) */
+NATIVE_FAR_POPPING() uint16_t madspack_fab_decode_streams_native(FarPointer work, FarPointer write, FarPointer read)
 {
     frame_enter(0);
     PUSH(SI);
     PUSH(DI);
     PUSH(DS);
-    decode_streams_body();
+    decode_streams_body(work, write, read);
+    uint16_t result = AX;
     DS = POP();
     DI = POP();
     SI = POP();
     frame_leave();
+    return result;
 }
 
 /* The input's last 0x800 bytes asked of the read procedure (the byte not read yet kept before
@@ -394,25 +396,25 @@ LIFTED_NEAR(madspack_fab_flush_output) /* void (DS = ES: the work buffer, DI: th
 
 /* Decodes from the read procedure to memory (the input through the work buffer): 0, 0x16 not FAB,
  * 0x820 no work buffer; the bytes written at the work buffer's (unaligned) start. */
-static void decode_to_memory_body(void)
+static void decode_to_memory_body(FarPointer work_buffer, FarPointer to, FarPointer read)
 {
     static const FabDecoder decoder = {
         FAB_TO_MEMORY, FAB2_INPUT_LAST, madspack_fab_refill_input_2,
         {0x0316, 0x032c, 0x033e, 0x0357, 0x0370, 0x0388, 0x0399, 0x03c2}, 0, FAB_DISTANCE_SHIFT};
     FabDecoder work = decoder;
-    if (!fab_work_segment()) {
+    if (!fab_work_segment(work_buffer)) {
         AX = 0x820;
         return;
     }
     fab_enter_work();
     work.parameters_segment = DS;
-    AX = frame_arg(4);
-    ES = frame_arg(5);
+    AX = read.offset;
+    ES = read.segment;
     WW(FAB_SEGMENT, FAB2_READ_PROC, AX);
     WW(FAB_SEGMENT, FAB2_READ_PROC + 2, ES);
     SI = FAB2_INPUT + FAB_INPUT_SIZE;
-    DI = frame_arg(2);
-    ES = frame_arg(3);
+    DI = to.offset;
+    ES = to.segment;
     FabDecoder header = work;
     header.returns[SITE_FLAGS] = 0x02a0;
     fab_load_word(&header, SITE_FLAGS);
@@ -431,28 +433,30 @@ static void decode_to_memory_body(void)
     fab_decode(&work);
     BP = RW(DS, FAB_CALLER_BP);
     uint16_t end_segment = ES, end_offset = DI;
-    ES = frame_arg(3);
-    DI = frame_arg(2);
+    ES = to.segment;
+    DI = to.offset;
     uint16_t to_segment = ES, to_offset = DI;
     ES = end_segment;
     DI = end_offset;
-    fab_store_written(to_offset, to_segment, frame_arg(0), frame_arg(1));
+    fab_store_written(to_offset, to_segment, work_buffer.offset, work_buffer.segment);
     ES = to_segment;
     DI = to_offset;
     AX = 0;
 }
 
-LIFTED_FAR_POPPING(madspack_fab_decode_to_memory, 12) /* int (void far *work, void far *to, read procedure) */
+NATIVE_FAR_POPPING() uint16_t madspack_fab_decode_to_memory_native(FarPointer work, FarPointer to, FarPointer read)
 {
     frame_enter(0);
     PUSH(SI);
     PUSH(DI);
     PUSH(DS);
-    decode_to_memory_body();
+    decode_to_memory_body(work, to, read);
+    uint16_t result = AX;
     DS = POP();
     DI = POP();
     SI = POP();
     frame_leave();
+    return result;
 }
 
 LIFTED_NEAR(madspack_fab_refill_input_2) /* void (DS: the work buffer, SI: the input's end) */
@@ -476,7 +480,7 @@ LIFTED_NEAR(madspack_fab_refill_input_2) /* void (DS: the work buffer, SI: the i
 
 /* Decodes from memory to memory: 0, 0x16 not FAB (then, as the original, with DS, DI and SI
  * popped one place off), 4 no result pointer; the bytes written into *written. */
-LIFTED_FAR_POPPING(madspack_fab_decode_memory, 12) /* int (long far *written, void far *to, void far *from) */
+NATIVE_FAR_POPPING() uint16_t madspack_fab_decode_memory_native(FarPointer written, FarPointer to, FarPointer from)
 {
     static const FabDecoder decoder = {
         FAB_MEMORY, 0, 0, {0}, FAB_SEGMENT, FAB3_PARAMETERS};
@@ -484,17 +488,17 @@ LIFTED_FAR_POPPING(madspack_fab_decode_memory, 12) /* int (long far *written, vo
     PUSH(SI);
     PUSH(DI);
     PUSH(DS);
-    DI = frame_arg(0);
-    ES = frame_arg(1);
+    DI = written.offset;
+    ES = written.segment;
     if (!(ES | DI)) {
         AX = 4;
         goto done;
     }
     PUSH(BP);
-    SI = frame_arg(4);
-    DS = frame_arg(5);
-    DI = frame_arg(2);
-    ES = frame_arg(3);
+    SI = from.offset;
+    DS = from.segment;
+    DI = to.offset;
+    ES = to.segment;
     AX = RW(DS, SI);
     SI = (uint16_t)(SI + 2);
     if (AX != FAB_SIGNATURE)
@@ -507,16 +511,18 @@ LIFTED_FAR_POPPING(madspack_fab_decode_memory, 12) /* int (long far *written, vo
     SI = (uint16_t)(SI + 2);
     fab_decode(&decoder);
     BP = POP();
-    fab_store_written(frame_arg(2), frame_arg(3), frame_arg(0), frame_arg(1));
+    fab_store_written(to.offset, to.segment, written.offset, written.segment);
     AX = 0;
     goto done;
 not_fab:
     AX = 0x16;
-done:
+done:;
+    uint16_t result = AX;
     DS = POP();
     DI = POP();
     SI = POP();
     frame_leave();
+    return result;
 }
 
 /* ---- the procedures feeding the decoders ---- */
@@ -543,13 +549,13 @@ static uint16_t take_from_limit(uint16_t limit, uint16_t count, int *none_left)
 }
 
 /* Up to *count bytes from MADSPACK_INPUT_POINTER (within MADSPACK_INPUT_LIMIT) to `to`: how many. */
-LIFTED_FAR_POPPING(madspack_read_memory, 8) /* int (int far *count, void far *to) */
+NATIVE_FAR_POPPING() uint16_t madspack_read_memory_native(FarPointer count, FarPointer to)
 {
     frame_enter(2);
     PUSH(DI);
     PUSH(SI);
-    DI = frame_arg(0);
-    ES = frame_arg(1);
+    DI = count.offset;
+    ES = count.segment;
     int none_left;
     CX = take_from_limit(MADSPACK_INPUT_LIMIT, RW(ES, DI), &none_left);
     if (none_left)
@@ -559,8 +565,8 @@ LIFTED_FAR_POPPING(madspack_read_memory, 8) /* int (int far *count, void far *to
         AX = CX;
         if (CX) {
             FarPointer from = data_far_pointer(MADSPACK_INPUT_POINTER);
-            DI = frame_arg(2);
-            ES = frame_arg(3);
+            DI = to.offset;
+            ES = to.segment;
             SI = from.offset;
             for (; CX; CX--) {
                 WB(ES, DI, RB(from.segment, SI));
@@ -576,22 +582,23 @@ LIFTED_FAR_POPPING(madspack_read_memory, 8) /* int (int far *count, void far *to
     set_data_word(MADSPACK_INPUT_POINTER, input.offset);
     set_data_word(MADSPACK_INPUT_POINTER + 2, input.segment);
     AX = local_word(2);
-    lift_result_long = 0;
+    uint16_t result = AX;
     SI = POP();
     DI = POP();
     frame_leave();
+    return result;
 }
 
 /* *count bytes from `from` to MADSPACK_OUTPUT_POINTER (within MADSPACK_OUTPUT_LIMIT); returns the
  * pointer's new offset (normalised). */
-LIFTED_FAR_POPPING(madspack_write_memory, 8) /* int (int far *count, void far *from) */
+NATIVE_FAR_POPPING() uint16_t madspack_write_memory_native(FarPointer count, FarPointer from)
 {
     PUSH(BP);
     BP = SP;
     PUSH(DI);
     PUSH(SI);
-    DI = frame_arg(0);
-    ES = frame_arg(1);
+    DI = count.offset;
+    ES = count.segment;
     int none_left;
     CX = take_from_limit(MADSPACK_OUTPUT_LIMIT, RW(ES, DI), &none_left);
     if (!none_left) {
@@ -601,10 +608,9 @@ LIFTED_FAR_POPPING(madspack_write_memory, 8) /* int (int far *count, void far *f
             FarPointer to = data_far_pointer(MADSPACK_OUTPUT_POINTER);
             DI = to.offset;
             ES = to.segment;
-            SI = frame_arg(2);
-            uint16_t from_segment = frame_arg(3);
+            SI = from.offset;
             for (; CX; CX--) {
-                WB(ES, DI, RB(from_segment, SI));
+                WB(ES, DI, RB(from.segment, SI));
                 SI++;
                 DI++;
             }
@@ -616,11 +622,11 @@ LIFTED_FAR_POPPING(madspack_write_memory, 8) /* int (int far *count, void far *f
     set_data_word(MADSPACK_OUTPUT_POINTER, output.offset);
     set_data_word(MADSPACK_OUTPUT_POINTER + 2, output.segment);
     AX = output.offset;
-    lift_result_long = 0;
     SI = POP();
     DI = POP();
     SP = BP;
     BP = POP();
+    return output.offset;
 }
 
 /* The count asked limited to what the limit (a long, negative: none) leaves. */
@@ -639,40 +645,41 @@ static uint16_t limited_count(uint16_t limit, uint16_t count)
 
 /* Up to *count bytes (within MADSPACK_INPUT_LIMIT) read from MADSPACK_INPUT_FILE to `to`: how
  * many. */
-LIFTED_FAR_POPPING(madspack_read_file, 8) /* int (int far *count, void far *to) */
+NATIVE_FAR_POPPING() uint16_t madspack_read_file_native(FarPointer count, FarPointer to)
 {
     PUSH(BP);
     BP = SP;
     PUSH(SI);
-    BX = frame_arg(0);
-    ES = frame_arg(1);
+    BX = count.offset;
+    ES = count.segment;
     SI = limited_count(MADSPACK_INPUT_LIMIT, RW(ES, BX));
     if (SI) {
-        SI = (uint16_t)c_file_read_far_block(1, 0, data_word(MADSPACK_INPUT_FILE), SI, far_pointer(frame_arg(3), frame_arg(2)));
+        SI = (uint16_t)c_file_read_far_block(1, 0, data_word(MADSPACK_INPUT_FILE), SI, to);
         if ((int32_t)data_unsigned_long(MADSPACK_INPUT_LIMIT) > 0)
             set_data_long(MADSPACK_INPUT_LIMIT, data_unsigned_long(MADSPACK_INPUT_LIMIT) - SI);
         AX = 0;
         set_data_long(MADSPACK_INPUT_COUNT, data_unsigned_long(MADSPACK_INPUT_COUNT) + SI);
     }
     AX = SI;
-    lift_result_long = 0;
+    uint16_t result = AX;
     SI = POP();
     BP = POP();
+    return result;
 }
 
 /* *count bytes (within MADSPACK_OUTPUT_LIMIT) from `from` written to MADSPACK_OUTPUT_FILE: how
  * many (0 if not written). */
-LIFTED_FAR_POPPING(madspack_write_file, 8) /* int (int far *count, void far *from) */
+NATIVE_FAR_POPPING() uint16_t madspack_write_file_native(FarPointer count, FarPointer from)
 {
     frame_enter(4);
     PUSH(SI);
-    BX = frame_arg(0);
-    ES = frame_arg(1);
+    BX = count.offset;
+    ES = count.segment;
     SI = limited_count(MADSPACK_OUTPUT_LIMIT, RW(ES, BX));
     if (SI) {
         set_local_word(4, SI);
         set_local_word(2, 0);
-        if (!c_file_write_far_block(SI, 0, data_word(MADSPACK_OUTPUT_FILE), 1, far_pointer(frame_arg(3), frame_arg(2))))
+        if (!c_file_write_far_block(SI, 0, data_word(MADSPACK_OUTPUT_FILE), 1, from))
             SI = 0;
         else {
             if ((int32_t)data_unsigned_long(MADSPACK_OUTPUT_LIMIT) > 0)
@@ -683,13 +690,14 @@ LIFTED_FAR_POPPING(madspack_write_file, 8) /* int (int far *count, void far *fro
         }
     }
     AX = SI;
-    lift_result_long = 0;
+    uint16_t result = AX;
     SI = POP();
     frame_leave();
+    return result;
 }
 
 /* The FAB coder's entries (none to compress; the decompressing ones in segment 1c2f). */
-LIFTED_FAR(madspack_init_methods) /* void (void) */
+NATIVE_FAR void madspack_init_methods_native(void)
 {
     enum { FAB_ENTRIES_SEGMENT = 0x1c2f };
     set_data_word(MADSPACK_COMPRESSION, 1);

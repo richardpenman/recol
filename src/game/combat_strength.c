@@ -77,7 +77,7 @@ LIFTED_FAR(unit_defence_strength) /* int (int unit, int attacker) */
     set_data_word(COMBAT_ATTACK_BONUS, 0);
     if ((int16_t)c_map_village_nation(x, y) >= 0) {
         bonus = 2;
-        int16_t village = (int16_t)CALLF(village_at, U16(x), U16(y));
+        int16_t village = (int16_t)c_village_at(x, y);
         set_data_word(COMBAT_ANALYSIS_X, U16(village));     /* (the village, for the analysis) */
         uint16_t tribe = (uint16_t)(data_byte((uint16_t)(VILLAGES + village * VILLAGE_SIZE + VILLAGE_NATION)) - 4);
         if (data_byte((uint16_t)(TRIBES + tribe * TRIBE_SIZE + TRIBE_LEVEL)) >= 2) {

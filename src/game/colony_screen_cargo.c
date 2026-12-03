@@ -19,9 +19,9 @@ static int16_t ask_amount(uint16_t section, int16_t amount)
 /* "<amount> <goods> <label 2> <where>" on the status line. */
 static void show_moved(int16_t cargo)
 {
-    call_far_function(status_hide, 1, 1);
-    call_far_function(status_append_number, 1, data_word(HOLD_AMOUNT));
-    call_far_function(status_append_table_string, 1, cargo_name(cargo));
+    c_status_hide(1);
+    c_status_append_number(data_word(HOLD_AMOUNT));
+    c_status_append_table_string(cargo_name(cargo));
     call_far_function(status_append_message_label, 1, 2);
 }
 
@@ -37,17 +37,17 @@ LIFTED_FAR_UNCHECKED(colony_load_cargo) /* int (int unit, int cargo, int load, i
     int16_t result = 1;
     int problem = 0;
     if ((int16_t)data_word((uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo)) < 1) {
-        call_far_function(status_hide, 1, 1);
+        c_status_hide(1);
         call_far_function(status_append_message_label, 1, 6);
-        call_far_function(status_append_table_string, 1, cargo_name(cargo));
+        c_status_append_table_string(cargo_name(cargo));
         call_far_function(status_append_message_label, 1, 7);
         problem = 1;
     } else if (data_word(COLONY_SCREEN_OPEN) && data_word(SELECTED_COLONY_CARRIER_COUNT) == 0) {
-        call_far_function(status_hide, 1, 1);
+        c_status_hide(1);
         call_far_function(status_append_message_label, 1, 5);
-        call_far_function(status_append_table_string, 1, cargo_name(cargo));
-        call_far_function(status_remove_last_character, 0);
-        call_far_function(status_append, 2, EXCLAMATION_MARK, DS);
+        c_status_append_table_string(cargo_name(cargo));
+        c_status_remove_last_character();
+        c_status_append(far_pointer(DS, EXCLAMATION_MARK));
         problem = 1;
     }
     if (problem) {
@@ -56,11 +56,11 @@ LIFTED_FAR_UNCHECKED(colony_load_cargo) /* int (int unit, int cargo, int load, i
         set_data_word(COLONY_SCREEN_MOUSE_AREA, 0x14);
     } else if (load) {
         if (!call_far_function(unit_cargo_room, 3, (uint16_t)unit, (uint16_t)cargo, room_pointer)) {
-            call_far_function(status_hide, 1, 1);
+            c_status_hide(1);
             call_far_function(status_append_message_label, 1, 4);
-            call_far_function(status_append_table_string, 1, cargo_name(cargo));
-            call_far_function(status_remove_last_character, 0);
-            call_far_function(status_append, 2, EXCLAMATION_MARK_2, DS);
+            c_status_append_table_string(cargo_name(cargo));
+            c_status_remove_last_character();
+            c_status_append(far_pointer(DS, EXCLAMATION_MARK_2));
             call_far_function(status_show_and_draw, 3, 3, 0x78, 0);
         } else {
             int16_t amount = (int16_t)data_word(room_pointer);
@@ -81,7 +81,7 @@ LIFTED_FAR_UNCHECKED(colony_load_cargo) /* int (int unit, int cargo, int load, i
             }
             call_far_function(selected_colony_load_unit, 3, (uint16_t)unit, (uint16_t)cargo, (uint16_t)amount);
             show_moved(cargo);
-            call_far_function(status_append_table_string, 1, unit_type_name_of(unit));
+            c_status_append_table_string(unit_type_name_of(unit));
             call_far_function(status_show_and_draw, 3, 1, 0x78, 0);
             if (data_word(COLONY_SCREEN_OPEN))
                 call_far_function(colony_screen_redraw, 0);
@@ -105,9 +105,9 @@ LIFTED_FAR_UNCHECKED(colony_unload_cargo) /* int (int unit, int cargo, int ask) 
     int16_t hold = (int16_t)call_far_function(unit_find_cargo, 2, (uint16_t)unit, (uint16_t)cargo);
     if (hold < 0) {
         if (data_word(COLONY_SCREEN_OPEN)) {
-            call_far_function(status_hide, 1, 1);
+            c_status_hide(1);
             call_far_function(status_append_message_label, 1, 9);
-            call_far_function(status_append_table_string, 1, cargo_name(cargo));
+            c_status_append_table_string(cargo_name(cargo));
             call_far_function(status_append_message_label, 1, 10);
             call_far_function(status_show_and_draw, 3, 3, 0x78, 0);
         }
@@ -153,7 +153,7 @@ LIFTED_FAR_UNCHECKED(colony_unload_cargo) /* int (int unit, int cargo, int ask) 
     call_far_function(unit_load_cargo, 3, (uint16_t)unit, (uint16_t)cargo, (uint16_t)kept);
     set_data_word(HOLD_AMOUNT, amount);
     show_moved(cargo);
-    call_far_function(status_append, 2, (uint16_t)(selected_colony() + COLONY_NAME), DS);
+    c_status_append(far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
     call_far_function(status_show_and_draw, 3, 1, 0x78, 0);
     if (data_word(COLONY_SCREEN_OPEN))
         call_far_function(colony_screen_redraw, 0);
@@ -209,7 +209,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_transfer_goods_amount) /* int (int from, int 
     if (data_byte(orders) != ORDERS_TRADE_ROUTE)
         set_data_byte(orders, ORDERS_NONE);
     show_moved(cargo);
-    call_far_function(status_append_table_string, 1, unit_type_name_of(to));
+    c_status_append_table_string(unit_type_name_of(to));
     call_far_function(status_show_and_draw, 3, 1, 0x78, 0);
     call_far_function(colony_screen_redraw, 0);
     result = 0;

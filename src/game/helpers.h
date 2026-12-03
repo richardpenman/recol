@@ -267,7 +267,7 @@ static inline uint16_t selected_village_alarm_field(int16_t nation) { return (ui
 static inline int16_t alarm_of(int16_t nation) { return (int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), nation); }
 static inline void change_selected_tribe_alarm(int16_t nation, int16_t change)
 {
-    CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(nation), U16(change), 0);
+    c_tribe_change_alarm(data_word(SELECTED_TRIBE), nation, change, 0);
 }
 
 /* ---- The map ---- */
@@ -346,12 +346,12 @@ static inline void restore_background(int16_t x, int16_t y, int16_t width, int16
 }
 static inline int mouse_in(int16_t x, int16_t y, int16_t width, int16_t height)
 {
-    return call_far_function(mouse_in_rectangle, 4, (uint16_t)x, (uint16_t)y, (uint16_t)width, (uint16_t)height) != 0;
+    return c_mouse_in_rectangle(x, y, width, height) != 0;
 }
 /* Whether Alt is held (the BIOS's keyboard flags at 0040:0017, bit 3). */
 static inline uint16_t alt_down(void) { return (uint16_t)(RB(0x40, 0x17) & 8); }
 /* An index moved past either end of 0 .. count - 1 to the other (wrap_index). */
-static inline uint16_t wrap(int16_t index, int16_t count) { return CALLF(wrap_index, U16(index), U16(count)); }
+static inline uint16_t wrap(int16_t index, int16_t count) { return (uint16_t)c_wrap_index(index, count); }
 
 /* ---- The rest ---- */
 
@@ -368,7 +368,7 @@ static inline int32_t clock_now(void)
 }
 static inline void free_memory(FarPointer block)
 {
-    call_far_function_popping(memory_free, 2, block.offset, block.segment);
+    c_memory_free(block);
 }
 static inline FarPointer load_sheet_into_arena(uint16_t name)
 {

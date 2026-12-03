@@ -60,7 +60,7 @@ static void set_game_palette(void) { c_palette_set(far_pointer(0xa000, 0xfc00));
 /* The screen cleared, the game's palette and message style. */
 static void prepare_for_game(void)
 {
-    CF0(screen_clear);
+    c_screen_clear();
     set_game_palette();
     CF0(message_style_set_game);
 }
@@ -73,7 +73,7 @@ LIFTED_FAR(screen_prepare_for_game) /* void (void) */
 /* The screen cleared, the opening's message style. */
 LIFTED_FAR(screen_prepare_for_opening) /* void (void) */
 {
-    CF0(screen_clear);
+    c_screen_clear();
     CF0(message_style_set_opening);
     result_none();
 }
@@ -83,9 +83,8 @@ LIFTED_FAR_UNCHECKED(screen_fade_out) /* void (void) */
 {
     enum { PALETTE = 0x300 };
     frame_enter(0x300);
-    call_far_function_popping(palette_read_vga, 2, local_address(PALETTE), SS);
-    AX = 0;
-    call_far_function_popping(palette_fade_out, 2, local_address(PALETTE), SS);
+    c_palette_read_vga(far_pointer(SS, local_address(PALETTE)));
+    c_palette_fade_out(0, far_pointer(SS, local_address(PALETTE)));
     frame_leave();
     result_none();
 }
@@ -94,10 +93,7 @@ LIFTED_FAR_UNCHECKED(screen_fade_out) /* void (void) */
 static void show_background(void)
 {
     c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
-    AX = 0;
-    DX = 0;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+    c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
 }
 
 /* The same after a message drawn without its box (message_next_without_box): the pictures shown
@@ -227,7 +223,7 @@ LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *
             c_crt_strcpy(name, KING_WIN_SHEET);
         }
         draw_king_sheet(name);
-        CF0(screen_clear);
+        c_screen_clear();
         c_palette_set(far_pointer(SS, local_address(PALETTE)));
         show_background();
         /* his words in his font (or the tiny one), in his colours */
@@ -250,7 +246,7 @@ LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *
         set_data_word(U(MESSAGE_STYLE_COLORS + 0xa), color_0);
         set_data_word(U(MESSAGE_STYLE_COLORS + 0x10), color_3);
         set_data_word(U(MESSAGE_STYLE_COLORS + 0x12), local_word(SAVED_COLOR_3));
-        CF0(screen_clear);
+        c_screen_clear();
         set_game_palette();
     }
     if (local_word(FONT_SEGMENT) | local_word(FONT))
@@ -453,12 +449,11 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
         set_data_word(MAP_TILE_COUNT, NEW_WORLD_MAP_WIDTH * NEW_WORLD_MAP_HEIGHT);
         set_data_word(U(MAP_TILE_COUNT + 2), 0);
     }
-    AX = 0;
-    if (CF0(map_load_size_and_allocate))
+    if (c_map_load_size_and_allocate(0))
         goto end;
     CF0(voyage_step);
     if (america) {
-        if (CF0(map_load)) {
+        if (c_map_load()) {
             set_data_word(STARTUP_ERROR, data_word(MAP_ERROR));
             goto end;
         }
@@ -521,7 +516,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     while (!CF0(voyage_step))
         ;
     CF0(sprite_arena_reload);
-    CF0(screen_clear);
+    c_screen_clear();
     set_game_palette();
     unhide_mouse_pointer();
     c_music_play_track(0x25);
@@ -732,10 +727,7 @@ leave:
 /* A surface record allocated (width, height): nonzero when it has its pixels. */
 static int allocate_surface(uint16_t record, uint16_t width, uint16_t height)
 {
-    AX = width;
-    DX = height;
-    BX = record;
-    CF0(surface_allocate);
+    c_surface_allocate(width, height, record);
     return (data_word(U(record + 4)) | data_word(U(record + 6))) != 0;
 }
 
@@ -765,7 +757,7 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     enum { OLD_MODE = 0x02, SHEET_SEGMENT = 0x04, SHEET = 0x06, MODE = 0x08, WOOD_SEGMENT = 0x0a, WOOD = 0x0c };
     frame_enter(0xc);
     set_local_word(MODE, 0x13);
-    CF0(palette_measure_speed);
+    c_palette_measure_speed();
     c_timer_install();
     /* three seeds (random_initial_seed: 0 in this version), the clock's seed after each */
     set_data_word(GAME_RANDOM_SEED, c_random_initial_seed());
@@ -783,8 +775,7 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     else
         set_data_word(VIDEO_MODE, local_word(MODE));
     c_mouse_initialize(1, local_word(MODE));
-    BX = PALETTE_FILE_NAME;
-    if (call_far_function_popping(palette_load, 2, 0xfc00, 0xa000)) {
+    if (c_palette_load(PALETTE_FILE_NAME, far_pointer(0xa000, 0xfc00))) {
         set_data_word(STARTUP_ERROR, STARTUP_NO_PALETTE);
         goto shut_down;
     }
@@ -811,8 +802,8 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
         set_data_word(STARTUP_ERROR, STARTUP_NO_TINY_FONT);
         goto shut_down;
     }
-    CF0(names_load);
-    CF0(buildings_init);
+    c_names_load();
+    c_buildings_init();
     /* the menus' colours from @COLORS */
     static const struct {
         uint16_t word, color;
@@ -881,22 +872,21 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     set_data_word(BACKGROUND_PATTERN, GAME_MESSAGE_BACKGROUND);
     set_data_word(BACKGROUND_PATTERN_2, PARCHMENT_BACKGROUND);
     CF0(minimap_init_colors);
-    BX = SOUND_DRIVER_FILE_NAME;
-    AX = (uint16_t)((AX & 0xff00) | data_byte(SOUND_DRIVER_LETTER));
-    DX = data_word(SOUND_CONFIG);
-    call_far_function_popping(sound_initialize, 6, data_word(0x2616), data_word(0x2614), data_word(0x2612),
-                              data_word(0x2610), data_word(0x260e), data_word(0x260c));
+    /* (AH as it was: the original sets AL only) */
+    c_sound_initialize((uint16_t)((AX & 0xff00) | data_byte(SOUND_DRIVER_LETTER)), data_word(SOUND_CONFIG),
+                       SOUND_DRIVER_FILE_NAME, data_word(0x2616), data_word(0x2614), data_word(0x2612),
+                       data_word(0x2610), data_word(0x260e), data_word(0x260c));
     if (CF0(opening_menu))
         goto shut_down;
     /* the game */
     set_game_palette();
     set_data_word(DEMONSTRATION_RUNNING, 1);
-    CF0(palette_cycles_load);
+    c_palette_cycles_load();
     c_palette_cycle_reset(!(data_byte(HEADER_FLAGS_HIGH) & 1));
     CF0(palette_cycle_install);
     CF0(game_loop);
 shut_down:
-    CF0(sound_shutdown);
+    c_sound_shutdown();
     c_mouse_pointer_hide();
     set_local_word(OLD_MODE, data_word(VIDEO_MODE));
     c_mouse_initialize(0, 3);

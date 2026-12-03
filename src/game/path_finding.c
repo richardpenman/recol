@@ -276,7 +276,7 @@ static void local_search_body(void)
                 for (int16_t j = 0; j < 16; j++) {
                     uint8_t cost = data_byte((uint16_t)(PATH_COSTS + i * 16 + j));
                     if (cost)
-                        CALLF(map_tile_draw_number, U16(left + i), U16(top + j), cost, 0xf);
+                        c_map_tile_draw_number(left + i, top + j, cost, 0xf);
                 }
             CALLF(crt_sprintf, local_address(TEXT), PATH_DEBUG_LOCAL_FORMAT, U16(target_x()), U16(target_y()), U16(start_x),
                   U16(start_y), local_word(LIMIT), U16(best));
@@ -519,7 +519,7 @@ static void coarse_search_body(void)
                     for (int16_t i = 0; i < 0xf; i++) {
                         uint8_t value = data_byte((uint16_t)(PATH_CELL_STEPS + i * 0x12 + j));
                         if (value)
-                            CALLF(map_tile_draw_number, U16(i * 4 + 1), U16(j * 4 + 1), value, 0xf);
+                            c_map_tile_draw_number(i * 4 + 1, j * 4 + 1, value, 0xf);
                     }
                 int d = local_int(BEST_DIRECTION);
                 CALLF(crt_sprintf, local_address(TEXT), PATH_DEBUG_COARSE_FORMAT, U16(d), U16(direction_dx(d)), U16(direction_dy(d)),

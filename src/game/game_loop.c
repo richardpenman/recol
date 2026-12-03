@@ -54,10 +54,7 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
         set_data_word(PALETTE_CYCLING, 0);
         call_far_function(screen_fade_out, 0);
         surface_clear(SCREEN_SURFACE, 0);
-        AX = 0;
-        DX = 0;
-        BX = 0;
-        call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+        c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
         if (c_sound_driver_linked()) {
             for (;;) {
                 if (!c_sound_driver_command(SOUND_PLAYING))
@@ -76,7 +73,7 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
          * (docs/RTLINK.md, section 4). */
         call_far_function(crt_execv, 2, local_word(ARGUMENTS), local_address(ARGUMENTS));
         call_far_function(crt_printf, 1, CHAIN_FAILED_TEXT);
-        call_far_function(crt_exit, 1, 3);
+        c_crt_exit(3);
     }
     SI = POP();
     DI = POP();
@@ -156,10 +153,7 @@ static void hand_over_to_next_player(int16_t nation)
 {
     enum { COLONY = 0x16 };
     surface_clear(SCREEN_SURFACE, 0);
-    AX = 0;
-    DX = 0;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+    c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
     c_message_set_table_string(0, c_nation_original_adjective(nation));
     c_message_show_with_advisor(MULTINEXT_SECTION, 2);
     show_nation(nation);
@@ -266,7 +260,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     }
     int done = 0;
     if (data_word(INDEPENDENCE_WON_PENDING)) {
-        CALLF0(keyboard_flush);
+        c_keyboard_flush();
         c_music_change_mood(3);
         CALLF0(game_end_show_score);
         CALLF0(screen_redraw_all);

@@ -88,12 +88,11 @@ static void draw_tile(int16_t tile, int16_t x, int16_t y)
     c_terrain_tile_draw(sheet, tile, SCREEN_SURFACE, x, y);
 }
 
-LIFTED_FAR_UNCHECKED(pedia_show_terrain) /* void (int terrain) */
+NATIVE_FAR_UNCHECKED void pedia_show_terrain_native(int16_t terrain)
 {
     pedia_frame_enter(0xa8);
     PUSH(DI);
     PUSH(SI);
-    int16_t terrain = (int16_t)RW(SS, (uint16_t)(BP + 6));
     uint16_t text = (uint16_t)(BP - 0x7c), name = (uint16_t)(BP - 0x2c);
     int16_t y = pedia_draw_title();
     text_clear(text);

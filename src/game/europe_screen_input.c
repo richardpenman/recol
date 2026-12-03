@@ -19,7 +19,7 @@ static int tradable(int16_t cargo)
 {
     return !boycotted(cargo) || call_far_function(europe_offer_lift_boycott, 1, (uint16_t)cargo) != 0;
 }
-static uint16_t shift_state(void) { return call_far_function(keyboard_shift_state, 0); }
+static uint16_t shift_state(void) { return c_keyboard_shift_state(); }
 /* A ship that cannot leave: under repair (damaged artillery can, if one were here). */
 static int under_repair(int16_t unit)
 {
@@ -36,7 +36,7 @@ static uint8_t market_cargo(void) { return data_byte(EUROPE_SCREEN_SELECTED_GOOD
 static void free_message(FarPointer message)
 {
     if (message.segment | message.offset)
-        call_far_function_popping(memory_free, 2, message.offset, message.segment);
+        c_memory_free(message);
 }
 static void add_icon(FarPointer message, uint16_t icon)
 {
@@ -119,11 +119,13 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
     FarPointer message = load_game_message(EUROPE_SHIP_CLICK_SECTION);
     if (message.segment | message.offset) {
         set_far_byte(message, 0xa, (uint8_t)(far_byte(message, 0xa) | 3));
-        uint16_t failed = call_far_function(text_file_open_section, 2, GAME_TEXT_FILE, EUROPE_SHIP_OPTIONS_SECTION);
+        uint16_t failed = c_text_file_open_section(GAME_TEXT_FILE, EUROPE_SHIP_OPTIONS_SECTION);
         if (!failed) {
             add_icon(message, (uint16_t)ship);
             for (int16_t line = 1; line <= 4; line++) {
-                uint16_t read = call_far_function(text_file_read_line, 1, text);
+                PUSH(text);   /* (the original pushes a word the function does not read) */
+                uint16_t read = c_text_file_read_line();
+                SP = (uint16_t)(SP + 2);
                 call_far_function(message_expand_text, 2, read, text);
                 int shown = 1;
                 if (line == 2)
@@ -134,7 +136,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
                     call_far_function(message_add_element, 5, message.offset, message.segment, text, SS, (uint16_t)line);
             }
             int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
-            call_far_function_popping(memory_free, 2, message.offset, message.segment);
+            c_memory_free(message);
             message = far_pointer(0, 0);
             if (choice == 1) {
                 call_far_function(unit_bring_to_front, 1, (uint16_t)ship);
@@ -416,15 +418,14 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
 LIFTED_FAR(europe_screen_describe_dock_unit) /* void (void) */
 {
     int16_t unit = nth_dock_unit((int16_t)data_word(EUROPE_DOCK_SCROLL));
-    call_far_function(status_hide, 1, 1);
-    call_far_function(status_append_table_string, 1, data_word((uint16_t)(NATIONALITY_NAMES + 2 * europe_nation())));
-    call_far_function(status_append_table_string, 1,
-                      data_word((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+    c_status_hide(1);
+    c_status_append_table_string(data_word((uint16_t)(NATIONALITY_NAMES + 2 * europe_nation())));
+    c_status_append_table_string(data_word((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
     if ((int16_t)call_far_function(unit_job, 1, (uint16_t)unit) >= 0 && unit_byte(unit, UNIT_SPECIALTY) != NO_SPECIALTY) {
-        call_far_function(status_append, 2, EUROPE_ARM_OPEN_PARENTHESIS, DS);
+        c_status_append(far_pointer(DS, EUROPE_ARM_OPEN_PARENTHESIS));
         int8_t specialty = (int8_t)unit_byte(unit, UNIT_SPECIALTY);
-        call_far_function(status_append_table_string, 1, data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_NAME)));
-        call_far_function(status_append, 2, EUROPE_ARM_CLOSE_PARENTHESIS, DS);
+        c_status_append_table_string(data_word((uint16_t)(JOBS + specialty * JOB_SIZE + JOB_NAME)));
+        c_status_append(far_pointer(DS, EUROPE_ARM_CLOSE_PARENTHESIS));
     }
     call_far_function(status_show_and_draw, 3, 1, data_word(MOUSE_PREVIOUS_BUTTONS) ? 0 : 0x78, 0);
     return_nothing();
@@ -478,10 +479,12 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
         type = unit_byte(unit, UNIT_TYPE);
         set_message_int16(2, type == SCOUT || type == DRAGOON ? sell_horses : buy_horses);
         set_far_byte(message, 0xa, (uint8_t)(far_byte(message, 0xa) | 3));
-        if (call_far_function(text_file_open_section, 2, GAME_TEXT_FILE, ARM_OPTIONS_SECTION) == 0) {
+        if (c_text_file_open_section(GAME_TEXT_FILE, ARM_OPTIONS_SECTION) == 0) {
             add_icon(message, (uint16_t)unit);
             for (int16_t line = 1; line <= 12; line++) {
-                uint16_t read = call_far_function(text_file_read_line, 1, text);
+                PUSH(text);   /* (the original pushes a word the function does not read) */
+                uint16_t read = c_text_file_read_line();
+                SP = (uint16_t)(SP + 2);
                 call_far_function(message_expand_text, 2, read, text);
                 int16_t price = 0;
                 int shown = 0, goods = -1;
@@ -524,7 +527,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
                 }
             }
             int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
-            call_far_function_popping(memory_free, 2, message.offset, message.segment);
+            c_memory_free(message);
             message = far_pointer(0, 0);
             switch (choice) {
             case ARM_DONT_BOARD: set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE); break;
@@ -932,24 +935,22 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
 {
     call_far_function(map_view_save_for_nation, 0);
     call_far_function(european_nation_select, 1, arg_far(0));
-    call_far_function(status_hide, 1, 0);
-    call_far_function(status_set_area, 4, 0, 0, 0x140, 7);
+    c_status_hide(0);
+    c_status_set_area(0, 0, 0x140, 7);
     set_data_word(EUROPE_SCREEN_OPEN, 1);
     call_far_function(europe_load_picture, 0);
     call_far_function(europe_screen_draw, 0);
     set_data_long(EUROPE_SCREEN_BLINK_TIME, clock_now() + 20);
-    call_far_function(mouse_reset_events, 0);
+    c_mouse_reset_events();
     set_data_word(EUROPE_SCREEN_RUNNING, 1);
     int16_t unit = (int16_t)arg_far(1);
     if (unit >= 0) {
         set_arg_far(0, (uint16_t)unit);
-        call_far_function(status_hide, 1, 0);
-        call_far_function(status_append_table_string, 1,
-                          data_word((uint16_t)(NATIONALITY_NAMES + 2 * (unit_byte(unit, UNIT_NATION) & 0xf))));
-        call_far_function(status_append_table_string, 1,
-                          data_word((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
-        call_far_function(status_append_table_string, 1, data_word(LABEL_IN));
-        call_far_function(status_append_table_string, 1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
+        c_status_hide(0);
+        c_status_append_table_string(data_word((uint16_t)(NATIONALITY_NAMES + 2 * (unit_byte(unit, UNIT_NATION) & 0xf))));
+        c_status_append_table_string(data_word((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+        c_status_append_table_string(data_word(LABEL_IN));
+        c_status_append_table_string(data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
         call_far_function(status_show_and_draw, 3, 1, 0x78, 0);
     }
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_TUTORIAL) && !(data_byte(HEADER_TUTORIAL_SHOWN) & TUTORIAL_EUROPE)) {
@@ -964,16 +965,15 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
         do {
             call_far_function(music_update, 0);
             AX = 0;
-            call_far_function(mouse_poll, 0);
+            c_mouse_poll();
             if (data_word(MOUSE_RELEASED) || c_key_available()) {
-                call_far_function(keyboard_flush, 0);
+                c_keyboard_flush();
                 call_far_function(game_save_slot, 1, 5);
                 set_data_word(EUROPE_SCREEN_RUNNING, 0);
                 set_data_word(DEMONSTRATION_RUNNING, 0);
             }
             AX = 0;
-            DX = data_word(EUROPE_SCREEN_RUNNING);
-            call_far_function(wait_for_next_tick, 0);
+            c_wait_for_next_tick(data_word(EUROPE_SCREEN_RUNNING));
             if (clock_now() - start >= 600)
                 set_data_word(EUROPE_SCREEN_RUNNING, 0);
         } while (data_word(EUROPE_SCREEN_RUNNING));
@@ -981,7 +981,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
         do {
             call_far_function(music_update, 0);
             AX = 0;
-            call_far_function(mouse_poll, 0);
+            c_mouse_poll();
             int32_t now = clock_now();
             if (data_word(MOUSE_PRESSED))
                 set_data_long(EUROPE_SCREEN_DRAG_TIME, now + 8);
@@ -998,18 +998,17 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
             if (data_word(EUROPE_SCREEN_DRAGGING) && !data_word(MOUSE_PREVIOUS_BUTTONS))
                 call_far_function(europe_screen_end_drag, 0);
             if (data_word(MOUSE_PRESSED)) {
-                call_far_function(status_hide, 1, 0);
+                c_status_hide(0);
                 call_near_function(europe_screen_show_title, 1, 1);
             }
-            if (call_far_function(status_expire, 0))
+            if (c_status_expire())
                 call_near_function(europe_screen_show_title, 1, 1);
             call_near_function(europe_screen_update, 0);
             AX = 0;
-            DX = data_word(EUROPE_SCREEN_RUNNING);
-            call_far_function(wait_for_next_tick, 0);
+            c_wait_for_next_tick(data_word(EUROPE_SCREEN_RUNNING));
         } while (data_word(EUROPE_SCREEN_RUNNING));
     }
-    call_far_function(status_hide, 1, 0);
+    c_status_hide(0);
     call_far_function(map_view_restore_for_nation, 0);
     set_data_word(EUROPE_SCREEN_OPEN, 0);
     call_far_function(screen_redraw_all, 0);

@@ -83,17 +83,16 @@ static int load_choice_picture(uint16_t name, uint16_t palette)
 static void show_choice_picture(uint16_t palette)
 {
     AX = 0;
-    CF0(screen_clear);
+    c_screen_clear();
     c_palette_set(far_pointer(SS, local_address(palette)));
     copy_from_picture(0, 0, 0x140, 0xc8);
-    AX = DX = BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+    c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
 }
 
 /* The end of each: the screen cleared, the palette back to the standard one (A000:FC00). */
 static void leave_choice_screen(void)
 {
-    CF0(screen_clear);
+    c_screen_clear();
     c_palette_set(far_pointer(0xa000, 0xfc00));
 }
 
@@ -104,8 +103,7 @@ static int mouse_busy(void) { return data_word(MOUSE_CHANGED) && data_word(MOUSE
 static void next_round(uint16_t going)
 {
     AX = 0;
-    DX = going;
-    CF0(wait_for_next_tick);
+    c_wait_for_next_tick(going);
 }
 
 /* ---- CUSTOMIZE NEW WORLD ---- */
@@ -160,10 +158,7 @@ LIFTED_FAR(world_options_draw_title) /* void (void) */
     c_large_text_draw_centered(far_pointer(SS, text), 0, 0x140, 4, 0xfe, 0xfd);
     show_rectangle(0, 0, 0x140, 0x10);
     draw_click_when_finished(text, 0, 0x140, 0xbe);
-    AX = 0;
-    DX = 0xb7;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0x10, 0x140, 0xb7);
+    c_screen_show_rectangle(0, 0xb7, 0, 0x10, 0x140, 0xb7);
     for (set_local_word(OPTION, 0); local_int(OPTION) < 4; local_word_add(OPTION, 1))
         for (set_local_word(CHOICE, 0); local_int(CHOICE) < 3; local_word_add(CHOICE, 1))
             CF(world_options_draw_choice, local_word(OPTION), local_word(CHOICE));
@@ -184,11 +179,11 @@ LIFTED_FAR_UNCHECKED(world_options_choose) /* int (void) */
         goto done;
     show_choice_picture(PALETTE);
     CF0(world_options_draw_title);
-    CF0(mouse_reset_events);
+    c_mouse_reset_events();
     set_local_word(GOING, 1);
     do {
         AX = 0;
-        CF0(mouse_poll);
+        c_mouse_poll();
         set_local_word(PREVIOUS, choice_cursor());
         if (c_key_available()) {
             set_local_word(KEY, c_key_read());
@@ -218,7 +213,7 @@ LIFTED_FAR_UNCHECKED(world_options_choose) /* int (void) */
                 for (set_local_word(CHOICE, 0); local_int(CHOICE) < 3; local_word_add(CHOICE, 1)) {
                     int16_t option = local_int(OPTION), choice = local_int(CHOICE);
                     box_position(world_options_box_position, option, choice, 1, X, Y);
-                    if (!CF(mouse_in_rectangle, local_word(X), local_word(Y), 0x48, 0x30) || world_option(option) == choice)
+                    if (!c_mouse_in_rectangle(local_word(X), local_word(Y), 0x48, 0x30) || world_option(option) == choice)
                         continue;
                     set_local_word(PREVIOUS, world_option(option));
                     set_local_word(PREVIOUS_CURSOR, choice_cursor());
@@ -315,11 +310,11 @@ LIFTED_FAR_UNCHECKED(difficulty_choose) /* int (void) */
     }
     show_choice_picture(PALETTE);
     CF0(difficulty_draw_title);
-    CF0(mouse_reset_events);
+    c_mouse_reset_events();
     set_local_word(GOING, 1);
     do {
         AX = 0;
-        CF0(mouse_poll);
+        c_mouse_poll();
         set_local_word(PREVIOUS, choice_cursor());     /* (not used) */
         if (c_key_available()) {
             set_local_word(KEY, c_key_read());
@@ -340,7 +335,7 @@ LIFTED_FAR_UNCHECKED(difficulty_choose) /* int (void) */
         if (mouse_busy()) {
             for (set_local_word(LEVEL, 0); local_int(LEVEL) < 5; local_word_add(LEVEL, 1)) {
                 box_position(difficulty_box_position, local_int(LEVEL), 0, 0, X, Y);
-                if (!CF(mouse_in_rectangle, local_word(X), local_word(Y), 0x44, 0x5a))
+                if (!c_mouse_in_rectangle(local_word(X), local_word(Y), 0x44, 0x5a))
                     continue;
                 set_local_word(PREVIOUS, data_byte(DIFFICULTY));
                 set_data_byte(DIFFICULTY, local_byte(LEVEL));
@@ -437,11 +432,11 @@ LIFTED_FAR_UNCHECKED(player_nation_choose) /* int (void) */
     }
     show_choice_picture(PALETTE);
     CF0(player_nation_draw_title);
-    CF0(mouse_reset_events);
+    c_mouse_reset_events();
     set_local_word(GOING, 1);
     do {
         AX = 0;
-        CF0(mouse_poll);
+        c_mouse_poll();
         set_local_word(PREVIOUS, choice_cursor());     /* (not used) */
         if (c_key_available()) {
             set_local_word(KEY, c_key_read());
@@ -465,7 +460,7 @@ LIFTED_FAR_UNCHECKED(player_nation_choose) /* int (void) */
             int16_t boxes = data_word(MULTI_ENVIRONMENT) ? 5 : 4;
             for (set_local_word(NATION, 0); local_int(NATION) < boxes; local_word_add(NATION, 1)) {
                 box_position(player_nation_box_position, local_int(NATION), 0, 0, X, Y);
-                if (!CF(mouse_in_rectangle, local_word(X), local_word(Y), 0x58, 0x52))
+                if (!c_mouse_in_rectangle(local_word(X), local_word(Y), 0x58, 0x52))
                     continue;
                 set_local_word(PREVIOUS, data_word(PLAYER_NATION));
                 set_data_word(PLAYER_NATION, local_byte(NATION));

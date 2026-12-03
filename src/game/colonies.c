@@ -1197,11 +1197,10 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
     uint16_t claim_address = (uint16_t)(SELECTED_COLONY_NATIVE_CLAIMS + dx * 5 + dy);
     int16_t claim = (int8_t)data_byte(claim_address);
     if (claim >= 0) {
-        call_far_function(village_find_nearest, 4, (uint16_t)x, (uint16_t)y, 0xffff, region);
+        c_village_find_nearest(x, y, 0xffff, region);
         int16_t price = 0;
         if (!is_human_european(selected_nation())) {
-            price = (int16_t)call_far_function(village_land_price, 4, data_word(SELECTED_VILLAGE), selected_nation(),
-                                               (uint16_t)x, (uint16_t)y);
+            price = (int16_t)c_village_land_price(data_word(SELECTED_VILLAGE), selected_nation(), x, y);
             int32_t gold = c_nation_gold(selected_nation());
             if (gold - price >= (int32_t)(int16_t)(price >> 1)) {
                 uint16_t sales = (uint16_t)(data_word(SELECTED_TRIBE_RECORD) + TRIBE_LAND_SALES);
@@ -1225,8 +1224,7 @@ LIFTED_FAR(selected_colony_set_tile_worker) /* void (int dx_plus_2, int dy_plus_
                 alarm = (int16_t)(alarm + step);
             if ((int16_t)c_map_special_resource(x, y) != -1)
                 alarm = (int16_t)(alarm << 1);
-            call_far_function(tribe_change_alarm, 4, (uint16_t)(claim - EUROPEAN_NATION_COUNT), selected_nation(),
-                              (uint16_t)alarm, 0);
+            c_tribe_change_alarm((uint16_t)(claim - EUROPEAN_NATION_COUNT), selected_nation(), alarm, 0);
         }
         set_data_byte(claim_address, 0xff);
     }
@@ -1246,7 +1244,7 @@ LIFTED_FAR(selected_colony_compute_native_claims) /* void (void) */
             int16_t claim = -1;
             int16_t x = (int16_t)(selected_colony_byte(COLONY_X) + dx - 2), y = (int16_t)(selected_colony_byte(COLONY_Y) + dy - 2);
             if (c_map_is_inner_tile(x, y) &&
-                (int16_t)call_far_function(village_find_nearest, 4, (uint16_t)x, (uint16_t)y, 0xffff, region) >= 0 &&
+                (int16_t)c_village_find_nearest(x, y, 0xffff, region) >= 0 &&
                 (int16_t)data_word(NEAREST_DISTANCE) <=
                     (int16_t)c_tribe_settlement_class(data_word(SELECTED_TRIBE)))
                 claim = data_byte((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_NATION));

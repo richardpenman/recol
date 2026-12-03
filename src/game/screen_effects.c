@@ -12,9 +12,7 @@ LIFTED_FAR(memory_allocate_pages) /* void far *(int pages) */
 {
     frame_enter(8);
     int32_t size = (int32_t)(int16_t)frame_arg(0) * 256;
-    AX = (uint16_t)size;
-    DX = (uint16_t)((uint32_t)size >> 16);
-    call_far_function(memory_allocate, 0);
+    c_memory_allocate(size, (uint16_t)((uint32_t)size >> 16));
     frame_leave();
     lift_result_byte = 0;
     lift_result_void = 0;
@@ -47,7 +45,7 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
         c_crt_strcat(local_address(NAME), VOYAGE_PICTURE_ZERO);
     c_text_append_number(far_pointer(SS, local_address(NAME)), frame);
     if (frame == 1)
-        call_far_function(screen_clear, 0);
+        c_screen_clear();
     if (!call_far_function(picture_load, 8, local_address(NAME), SURFACE_WORDS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
         c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, BACKGROUND_SURFACE), surface_record(DS, SCREEN_SURFACE));
         uint16_t nation = data_word(PLAYER_NATION);
@@ -63,7 +61,7 @@ LIFTED_FAR_UNCHECKED(voyage_show_frame) /* void (int frame) */
             WB(SS, local_address(NAME), 0);
             c_text_append_country_name(nation, 0, local_address(NAME));
             c_message_set_string(0, far_pointer(SS, local_address(NAME)));
-            call_far_function(text_file_read_section_line, 3, GAME_TEXT_FILE, MY_LEADER_SECTION, data_word(PLAYER_NATION));
+            c_text_file_read_section_line(GAME_TEXT_FILE, MY_LEADER_SECTION, data_word(PLAYER_NATION));
             c_message_set_string(1, far_pointer(DS, TEXT_FILE_LINE));
             break;
         }

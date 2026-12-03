@@ -911,7 +911,7 @@ static void intervention_declare_war_body(void)
     c_music_change_mood(3);
     c_message_set_country_name(0, 1, data_word(INTERVENTION_NATION));
     c_message_set_country_name(1, 0, data_word(PLAYER_NATION));
-    CALLF(text_file_read_section_line, GAME_TEXT_FILE, FRIEND_SECTION, data_word(INTERVENTION_NATION));
+    c_text_file_read_section_line(GAME_TEXT_FILE, FRIEND_SECTION, data_word(INTERVENTION_NATION));
     c_message_set_string(2, far_pointer(DS, TEXT_FILE_LINE));
     c_message_set_string(3, far_pointer(DS, (uint16_t)(COLONIES + local_int(BEST) * COLONY_SIZE + COLONY_NAME)));
     set_table_string(4, c_nation_adjective(data_word(INTERVENTION_NATION)));
@@ -946,14 +946,11 @@ static void declaration_show_body(void)
     };
     if (CALLF(picture_load, DECLARATION_PICTURE_NAME, SURFACE_ARGS(BACKGROUND_SURFACE), 0, local_address(PALETTE), SS))
         return;
-    CALLF0(screen_clear);
+    c_screen_clear();
     set_data_word(PALETTE_CYCLING, 0);
     c_palette_set(far_pointer(SS, local_address(PALETTE)));
     c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
-    AX = 0;
-    DX = 0;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+    c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
     CALLF0(sprite_arena_reset);
     /* the leader's name, its words capitalized; the letters it uses */
     c_crt_strcpy(local_address(NAME), player_record(player_nation()) + PLAYER_LEADER_NAME);
@@ -1046,14 +1043,11 @@ static void declaration_show_body(void)
         }
         set_local_word(KEY, 0);
         if (local_word(SHEET_SEGMENT) | local_word(SHEET)) {
-            CALLF0(mouse_reset_events);
+            c_mouse_reset_events();
             set_local_word(STEP_X, far_word(far_pointer(local_word(SHEET_SEGMENT), local_word(SHEET)), 0x4a));
             for (set_local_word(LETTER, 0); local_int(FRAMES) > local_int(LETTER); local_word_add(LETTER, 1)) {
                 c_sprite_draw((uint16_t)(local_word(LETTER) + 2), local_word(X), SCREEN_SURFACE, local_word(Y), far_pointer(local_word(SHEET_SEGMENT), local_word(SHEET)));
-                AX = 0;
-                DX = 0;
-                BX = 0;
-                call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+                c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
                 set_data_word(TIMER_TICKS + 2, 0);
                 set_data_word(TIMER_TICKS, 0);
                 uint32_t start = c_timer_ticks();
@@ -1061,16 +1055,15 @@ static void declaration_show_body(void)
                 set_local_word(START_HIGH, (uint16_t)(start >> 16));
                 do {
                     AX = 0;
-                    CALLF0(mouse_poll);
+                    c_mouse_poll();
                     if (data_word(MOUSE_RELEASED))
                         set_local_word(KEY, 1);
                     if (c_key_available()) {
                         c_key_read();
                         set_local_word(KEY, 1);
                     }
-                    DX = local_word(KEY) ? 0 : 1;
-                    AX = 0;
-                    CALLF0(wait_for_next_tick);
+                    AX = 0;     /* (as the original's call has it) */
+                    c_wait_for_next_tick(local_word(KEY) ? 0 : 1);
                     uint32_t now = c_timer_ticks();
                     set_local_word(NOW, (uint16_t)now);
                     set_local_word(NOW_HIGH, (uint16_t)(now >> 16));
@@ -1086,8 +1079,8 @@ static void declaration_show_body(void)
     }
 finish:
     CALLF0(sprite_arena_reload);
-    CALLF0(wait_for_key_or_click);
-    CALLF0(screen_clear);
+    c_wait_for_key_or_click();
+    c_screen_clear();
     c_palette_set(far_pointer(0xa000, 0xfc00));
     set_data_word(PALETTE_CYCLING, !(data_byte(HEADER_FLAGS_HIGH) & 1));
     CALLF0(screen_redraw_all);

@@ -43,7 +43,7 @@ static void init_layer_surfaces(void)
     DX = data_word(MAP_VISIBILITY_LAYER + 2);
 }
 
-LIFTED_NEAR(map_layers_init_surfaces) /* void (void) */
+NATIVE_NEAR void map_layers_init_surfaces_native(void)
 {
     init_layer_surfaces();
 }
@@ -51,9 +51,8 @@ LIFTED_NEAR(map_layers_init_surfaces) /* void (void) */
 /* Allocates the four layers: MAP_TILE_COUNT bytes each (the low word of the width times the
  * height), MAP_LARGE_LAYER_BYTES when the map is large, MAP_SMALL_LAYER_BYTES when AX is set; and
  * sets the view's area on the screen (240 x 192 pixels). Stops at the first that cannot be had. */
-LIFTED_FAR(map_allocate_layers) /* int (int small in AX) */
+NATIVE_FAR_REGISTERS(AX) uint16_t map_allocate_layers_native(uint16_t small)
 {
-    uint16_t small = AX;
     uint32_t bytes;
     if (data_word(MAP_LARGE))
         bytes = MAP_LARGE_LAYER_BYTES;
@@ -67,28 +66,24 @@ LIFTED_FAR(map_allocate_layers) /* int (int small in AX) */
     set_data_word(VIEW_PIXEL_HEIGHT, 0xc0);
     static const uint16_t layers[] = {MAP_TERRAIN_LAYER, MAP_FLAGS_LAYER, MAP_OCCUPATION_LAYER, MAP_VISIBILITY_LAYER};
     for (int i = 0; i < 4; i++) {
-        AX = (uint16_t)bytes;
-        DX = (uint16_t)(bytes >> 16);
-        call_far_function(memory_allocate, 0);
-        set_data_word(layers[i], AX);
-        set_data_word(U(layers[i] + 2), DX);
-        if (!(AX | DX)) {
-            AX = 1;
-            return;
-        }
+        FarPointer layer = c_memory_allocate((uint16_t)bytes, (uint16_t)(bytes >> 16));
+        set_data_word(layers[i], layer.offset);
+        set_data_word(U(layers[i] + 2), layer.segment);
+        if (far_pointer_is_null(layer))
+            return 1;
     }
     init_layer_surfaces();
-    AX = 0;
+    return 0;
 }
 
 /* MAP_LARGE: more tiles than MAP_LARGE_TILES (then MAP_ERROR says so and the result is 1). */
-LIFTED_FAR(map_update_large_flag) /* int (void) */
+NATIVE_FAR uint16_t map_update_large_flag_native(void)
 {
     int large = (int32_t)map_tile_count() > MAP_LARGE_TILES;
     set_data_word(MAP_LARGE, (uint16_t)large);
     if (large)
         set_data_word(MAP_ERROR, MAP_ERROR_TOO_LARGE);
-    AX = (uint16_t)large;
+    return (uint16_t)large;
 }
 
 /* ---- the map file ---- */
@@ -112,7 +107,7 @@ static int transfer_layer(uint32_t (*transfer)(uint16_t, uint16_t, uint16_t, uin
 /* Reads the map file: its size, its version (4, or any while MAP_VERSION is negative), then
  * (unless the map is too large) the terrain, flags and occupation layers into the layers
  * allocated before. */
-LIFTED_FAR(map_load) /* int (void) */
+NATIVE_FAR uint16_t map_load_native(void)
 {
     frame_enter(6);
     set_local_word(RESULT, 1);
@@ -131,7 +126,7 @@ LIFTED_FAR(map_load) /* int (void) */
     }
     set_data_word(MAP_VERSION, local_word(VERSION));
     count_map_tiles();
-    if (call_far_function(map_update_large_flag, 0))
+    if (c_map_update_large_flag())
         goto close;
     if (!data_word(MAP_LARGE)) {
         static const uint16_t layers[] = {MAP_TERRAIN_LAYER, MAP_FLAGS_LAYER, MAP_OCCUPATION_LAYER};
@@ -148,14 +143,15 @@ LIFTED_FAR(map_load) /* int (void) */
 close:
     if (local_word(OPEN_FILE))
         c_crt_fclose(local_word(OPEN_FILE));
-    AX = local_word(RESULT);
+    uint16_t result = local_word(RESULT);
     frame_leave();
+    return result;
 }
 
 /* Writes the map file (as map_load reads it); a large map's layers are not written. A third
  * layer that cannot be written is reported as the second's (MAP_ERROR_FLAGS), as the original
  * does. */
-LIFTED_FAR(map_save) /* int (void) */
+NATIVE_FAR uint16_t map_save_native(void)
 {
     frame_enter(6);
     set_local_word(RESULT, 1);
@@ -188,19 +184,20 @@ LIFTED_FAR(map_save) /* int (void) */
 close:
     if (local_word(OPEN_FILE))
         c_crt_fclose(local_word(OPEN_FILE));
-    AX = local_word(RESULT);
+    uint16_t result = local_word(RESULT);
     frame_leave();
+    return result;
 }
 
 /* An empty map of the size given: the terrain layer filled with MAP_EMPTY_TERRAIN, the flags and
  * occupation layers with 0 (as many bytes as the low word of the tile count). */
-LIFTED_FAR(map_create_empty) /* int (int width, int height) */
+NATIVE_FAR uint16_t map_create_empty_native(uint16_t width, uint16_t height)
 {
     uint16_t result = 1;
-    set_data_word(MAP_WIDTH, arg_far(0));
-    set_data_word(MAP_HEIGHT, arg_far(1));
+    set_data_word(MAP_WIDTH, width);
+    set_data_word(MAP_HEIGHT, height);
     count_map_tiles();
-    if (!call_far_function(map_update_large_flag, 0)) {
+    if (!c_map_update_large_flag()) {
         if (!data_word(MAP_LARGE)) {
             uint16_t bytes = data_word(MAP_TILE_COUNT);
             c_crt_far_memset(data_far_pointer(MAP_TERRAIN_LAYER), MAP_EMPTY_TERRAIN, bytes);
@@ -211,16 +208,16 @@ LIFTED_FAR(map_create_empty) /* int (int width, int height) */
         set_data_word(MAP_ERROR, 0);
         set_data_word(MAP_VERSION, MAP_FILE_VERSION);
     }
-    AX = result;
+    return result;
 }
 
 /* The map's size from the map file (MAP_DEFAULT_WIDTH x MAP_DEFAULT_HEIGHT if it cannot be read;
  * kept as it is when MAP_GENERATED), then the layers allocated for it (AX: as map_allocate_layers'). */
-LIFTED_FAR(map_load_size_and_allocate) /* int (int small in AX) */
+NATIVE_FAR_REGISTERS(AX) uint16_t map_load_size_and_allocate_native(uint16_t small)
 {
     enum { SIZE_FILE = 4, SMALL = 6 };
     frame_enter(4);
-    PUSH(AX);   /* (the argument, at BP - 6) */
+    PUSH(small);    /* (at BP - 6) */
     set_local_word(RESULT, 1);
     set_local_word(SIZE_FILE, 0);
     if (!data_word(MAP_GENERATED)) {
@@ -231,16 +228,16 @@ LIFTED_FAR(map_load_size_and_allocate) /* int (int small in AX) */
         if (local_word(SIZE_FILE) && c_crt_fread(MAP_WIDTH, 4, 1, local_word(SIZE_FILE)))
             count_map_tiles();
     }
-    if (!call_far_function(map_update_large_flag, 0)) {
-        AX = local_word(SMALL);
-        if (call_far_function(map_allocate_layers, 0))
+    if (!c_map_update_large_flag()) {
+        if (c_map_allocate_layers(local_word(SMALL)))
             set_data_word(MAP_ERROR, MAP_ERROR_NO_MEMORY);
         else
             set_local_word(RESULT, 0);
     }
     if (local_word(SIZE_FILE))
         c_crt_fclose(local_word(SIZE_FILE));
-    AX = local_word(RESULT);
+    uint16_t result = local_word(RESULT);
     frame_leave();
+    return result;
 }
 

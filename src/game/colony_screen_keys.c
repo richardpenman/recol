@@ -38,14 +38,14 @@ static void show_pedia(void)
             int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + x - 2);
             int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + y - 2);
             uint16_t type = c_map_terrain_type(map_x, map_y);
-            call_far_function(pedia_show_terrain, 1, type);
+            c_pedia_show_terrain(type);
         }
         break;
     }
     case FOCUS_POPULATION: {
         int16_t specialty = (int16_t)call_far_function(selected_colony_colonist_specialty, 1,
                                                        data_word(COLONY_SCREEN_SELECTED_COLONIST));
-        call_far_function(pedia_show_job, 1, (uint16_t)(specialty == NO_SPECIALTY ? FREE_COLONIST : specialty));
+        c_pedia_show_job((uint16_t)(specialty == NO_SPECIALTY ? FREE_COLONIST : specialty));
         break;
     }
     case FOCUS_PORT:

@@ -63,16 +63,15 @@ void woodcut_show_body(void)
     if (far_pointer_is_null(plate))
         goto cleanup;
     if (no_wait) {
-        call_far_function_popping(palette_read_vga, 2, palette, SS);
-        AX = 1;
-        call_far_function_popping(palette_fade_out, 2, palette, SS);
+        c_palette_read_vga(far_pointer(SS, palette));
+        c_palette_fade_out(1, far_pointer(SS, palette));
     }
     set_data_word(SPRITE_PALETTE_DESTINATION, palette);
     set_data_word(SPRITE_PALETTE_DESTINATION + 2, SS);
     FarPointer picture = load_sheet_into_arena(name);
     if (far_pointer_is_null(picture))
         goto cleanup;
-    call_far_function(screen_clear, 0);
+    c_screen_clear();
     if (!no_wait)
         set_data_word(PALETTE_CYCLING, 0);
     c_palette_set(far_pointer(SS, palette));
@@ -83,11 +82,11 @@ void woodcut_show_body(void)
         WW(SS, event_arg, 0);
 
     /* the event's line: line `event` of WOODCUT.TXT's section */
-    call_far_function(text_file_open_section, 2, WOODCUT_TEXT_FILE, WOODCUT_TEXT_SECTION);
+    c_text_file_open_section(WOODCUT_TEXT_FILE, WOODCUT_TEXT_SECTION);
     uint16_t line = 0;
     for (int16_t i = 0; (int16_t)RW(SS, event_arg) >= i; i++)
-        line = call_far_function(text_file_read_line, 0);
-    call_far_function(text_file_close, 0);
+        line = c_text_file_read_line();
+    c_text_file_close();
     c_crt_strcpy(name, line);
     text_clear(text);
     c_crt_itoa(data_word(YEAR), text, 10);
@@ -118,8 +117,8 @@ void woodcut_show_body(void)
     call_far_function(screen_show_bytes, 1, 8);
     if (!no_wait) {
         c_keys_discard();
-        call_far_function(wait_for_key_or_click, 0);
-        call_far_function(screen_clear, 0);
+        c_wait_for_key_or_click();
+        c_screen_clear();
     }
     WW(SS, (uint16_t)(BP - W_RESULT), 0);
 
@@ -131,7 +130,7 @@ cleanup:
     set_data_word(SPRITE_PALETTE_DESTINATION + 2, 0);
     set_data_word(SPRITE_PALETTE_DESTINATION, 0);
     if (!far_pointer_is_null(font))
-        call_far_function_popping(memory_free, 2, font.offset, font.segment);
+        c_memory_free(font);
     call_far_function(sprite_arena_reload, 0);
     if (!no_wait)
         call_far_function(screen_redraw_all, 0);

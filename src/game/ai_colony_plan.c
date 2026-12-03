@@ -180,7 +180,7 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     set_local_word(F_TORIES, (int16_t)((int16_t)((int16_t)(100 - local_int(F_LIBERTY)) * selected_colony_population()) + 50) / 100);
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
         set_local_word(F_TORIES, 0);
-    set_local_word(F_VILLAGE, CALLF(village_find_nearest, local_word(F_TX), local_word(F_TY), 0xffff, local_word(F_REGION)));
+    set_local_word(F_VILLAGE, c_village_find_nearest(local_word(F_TX), local_word(F_TY), 0xffff, local_word(F_REGION)));
     set_local_word(F_VILLAGE_DISTANCE, data_word(NEAREST_DISTANCE));
     if (local_int(F_VILLAGE) >= 0)
         set_local_word(F_ALARM, c_tribe_alarm(data_word(SELECTED_TRIBE), local_word(F_NATION)));

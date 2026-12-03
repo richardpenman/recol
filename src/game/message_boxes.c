@@ -257,9 +257,7 @@ LIFTED_FAR(message_next_without_box) /* void (void) */
 /* The portrait's sprite sheet name (at BX) copied into the message's arena. */
 static void set_portrait_name(FarPointer message, uint16_t name)
 {
-    AX = (uint16_t)(far_string_length(data_pointer(name)) + 1);
-    DX = 0;
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    c_arena_allocate((uint16_t)(far_string_length(data_pointer(name)) + 1), 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     set_far_word(message, MESSAGE_PORTRAIT_NAME, AX);
     set_far_word(message, MESSAGE_PORTRAIT_NAME + 2, DX);
     c_crt_far_strcpy(far_pointer(DX, AX), far_pointer(DS, name));
@@ -401,7 +399,7 @@ LIFTED_NEAR_POPPING(message_load_portrait, 4) /* int (Message far *message) */
         if (king && far_pointer_is_null(far_pointer_at(animation, PICTURE_SHEET))) {
             if (data_word(MESSAGE_PORTRAIT_IN_ARENA) != 1) {
                 FarPointer portrait_sheet = far_pointer_at(portrait, PICTURE_SHEET);
-                call_far_function_popping(memory_free, 2, portrait_sheet.offset, portrait_sheet.segment);
+                c_memory_free(portrait_sheet);
             }
             set_far_long(message, MESSAGE_PORTRAIT, 0);
         }
@@ -539,9 +537,7 @@ LIFTED_FAR(message_add_line) /* Line far *(Message far *message, char far *text)
     for (FarPointer line = far_pointer_at(message, MESSAGE_FIRST_LINE); !far_pointer_is_null(line);
          line = far_pointer_at(line, LINE_NEXT))
         last = line;
-    AX = LINE_SIZE;
-    DX = 0;
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    c_arena_allocate(LINE_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     FarPointer line = far_pointer_result();
     set_far_pointer_at(far_pointer_is_null(last) ? message : last,
                        far_pointer_is_null(last) ? MESSAGE_FIRST_LINE : LINE_NEXT, line);
@@ -558,9 +554,7 @@ LIFTED_FAR(message_add_line) /* Line far *(Message far *message, char far *text)
         }
     }
     FarPointer text = arg_far_pointer(2);
-    AX = (uint16_t)(far_string_length(text) + 1);
-    DX = 0;
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    c_arena_allocate((uint16_t)(far_string_length(text) + 1), 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     FarPointer copy = far_pointer_result();
     set_far_pointer_at(line, LINE_TEXT, copy);
     far_string_copy(copy, text);
@@ -608,18 +602,13 @@ LIFTED_FAR(message_create) /* Message far *(int size, Font far *font) */
     FarPointer font = arg_far_pointer(1);
     set_data_word(MESSAGE_KING_SHOWN, 0);
     set_data_word(MESSAGE_PORTRAIT_IN_ARENA, 0);
-    AX = (uint16_t)(size + MESSAGE_SIZE);
-    DX = 0;
-    call_far_function(memory_allocate, 0);
+    c_memory_allocate((uint16_t)(size + MESSAGE_SIZE), 0);
     FarPointer message = far_pointer_result();
     if (far_pointer_is_null(message)) {
         return_far(message);
         return;
     }
-    AX = MESSAGE_ARENA_ID;
-    call_far_function_popping(arena_init, 6, size, (uint16_t)((int16_t)size >> 15),
-                              (uint16_t)(message.offset + MESSAGE_SIZE), message.segment,
-                              (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    c_arena_init(MESSAGE_ARENA_ID, (uint32_t)(int32_t)(int16_t)size, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_SIZE)), far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     uint16_t colors[5];
     for (int i = 0; i < 5; i++)
         colors[i] = data_word((uint16_t)(MESSAGE_TEXT_COLORS + 2 * i));
@@ -667,9 +656,7 @@ LIFTED_FAR(message_add_element) /* Element far *(Message far *message, char far 
     for (FarPointer element = far_pointer_at(message, MESSAGE_FIRST_ELEMENT); !far_pointer_is_null(element);
          element = far_pointer_at(element, ELEMENT_NEXT))
         last = element;
-    AX = ELEMENT_SIZE;
-    DX = 0;
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    c_arena_allocate(ELEMENT_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     FarPointer element = far_pointer_result();
     if (!far_pointer_is_null(last)) {
         set_far_pointer_at(last, ELEMENT_NEXT, element);
@@ -691,9 +678,7 @@ LIFTED_FAR(message_add_element) /* Element far *(Message far *message, char far 
     set_far_long(element, ELEMENT_NEXT, 0);
     set_far_word(element, ELEMENT_FLAGS, 0);
     set_far_word(element, ELEMENT_VALUE, 0);
-    AX = (uint16_t)(far_string_length(text) + prefix_length + 1);
-    DX = 0;
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    c_arena_allocate((uint16_t)(far_string_length(text) + prefix_length + 1), 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     FarPointer copy = far_pointer_result();
     set_far_pointer_at(element, ELEMENT_TEXT, copy);
     far_string_copy(copy, far_pointer(SS, prefix));
@@ -732,9 +717,7 @@ LIFTED_FAR(message_add_checkbox) /* Element far *(Message far *message, char far
 
 static FarPointer arena_piece(FarPointer message, uint16_t size)
 {
-    AX = size;
-    DX = 0;
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    c_arena_allocate(size, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     return far_pointer_result();
 }
 
@@ -762,9 +745,7 @@ LIFTED_FAR(message_add_text_field) /* TextField far *(Message far *message, char
     set_far_word(field, FIELD_LABEL_WIDTH, text_width(text, style));
     set_far_word(field, FIELD_LENGTH, length);
     int32_t value_size = (int16_t)(length + 1);
-    AX = (uint16_t)value_size;
-    DX = (uint16_t)((uint32_t)value_size >> 16);
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    c_arena_allocate(value_size, (uint16_t)((uint32_t)value_size >> 16), far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     FarPointer value = far_pointer_result();
     set_far_pointer_at(field, FIELD_VALUE, value);
     set_far_word(field, FIELD_WIDTH,
@@ -848,9 +829,7 @@ LIFTED_FAR(message_add_icon) /* Icon far *(Message far *message, SpriteSheet far
 LIFTED_FAR(message_set_picture) /* Picture far *(Message far *message, SpriteSheet far *sheet, int x) */
 {
     FarPointer message = arg_far_pointer(0);
-    AX = PICTURE_SIZE;
-    DX = 0;
-    call_far_function_popping(arena_allocate, 2, (uint16_t)(message.offset + MESSAGE_ARENA), message.segment);
+    c_arena_allocate(PICTURE_SIZE, 0, far_pointer(message.segment, (uint16_t)(message.offset + MESSAGE_ARENA)));
     FarPointer picture = far_pointer_result();
     set_far_pointer_at(message, MESSAGE_PICTURE, picture);
     set_far_pointer_at(picture, PICTURE_SHEET, arg_far_pointer(2));
@@ -884,11 +863,9 @@ LIFTED_NEAR_POPPING(message_show_on_screen, 4) /* void (Message far *message) */
     FarPointer message = near_far_argument(0);
     if (data_word(MESSAGE_SHOW_LATER) && (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_LATER))
         return;
-    AX = far_word(message, MESSAGE_SCREEN_X);
-    BX = AX;
-    DX = far_word(message, MESSAGE_SCREEN_Y);
-    call_far_function_popping(screen_show_rectangle, 3, far_word(message, MESSAGE_SCREEN_HEIGHT),
-                              far_word(message, MESSAGE_SCREEN_WIDTH), far_word(message, MESSAGE_SCREEN_Y));
+    c_screen_show_rectangle(far_word(message, MESSAGE_SCREEN_X), far_word(message, MESSAGE_SCREEN_Y),
+                            far_word(message, MESSAGE_SCREEN_X), far_word(message, MESSAGE_SCREEN_HEIGHT),
+                            far_word(message, MESSAGE_SCREEN_WIDTH), far_word(message, MESSAGE_SCREEN_Y));
 }
 
 /* The portrait (and the king's animation over it). */
@@ -956,7 +933,7 @@ LIFTED_FAR(message_load_colors) /* void (void) */
             set_data_word((uint16_t)(MESSAGE_COLORS + colors[i]), RB(SS, pixel));
         }
         c_palette_set(far_pointer(0xa000, 0xfc00));
-        call_far_function_popping(memory_free, 2, sheet.offset, sheet.segment);
+        c_memory_free(sheet);
     }
     SP = entry;
     return_nothing();
@@ -1441,10 +1418,7 @@ static uint16_t message_layout_body(FarPointer m)
         ADD(0x12, 0xc8 - bottom);
     if (W(0x10) < 0 || W(0x12) < 0) {
         int16_t x = W(0x10), y = W(0x12);
-        AX = 0xffaf;
-        DX = 2;
-        BX = 0x29;
-        call_far_function_popping(error_report, 4, (uint16_t)(y), (uint16_t)(y >> 15), (uint16_t)(x), (uint16_t)(x >> 15));
+        c_error_report(0xffaf, 2, 0x29, y, x);
     }
     SET(0x18, W(0x10));
     SET(0x1a, W(0x12));
@@ -1583,7 +1557,7 @@ static void message_load_body(void)
     int checkbox = 0;
     FarPointer message = far_pointer(0, 0);
     c_crt_strcpy(MESSAGE_SECTION_LOADED, section);
-    if (call_far_function(text_file_open_section, 2, file, section) == 0) {
+    if (c_text_file_open_section(file, section) == 0) {
         call_far_function(message_create, 3, data_word(MESSAGE_ARENA_SIZE), data_word(MESSAGE_FONT),
                           data_word(MESSAGE_FONT + 2));
         message = far_pointer_result();
@@ -1593,7 +1567,7 @@ static void message_load_body(void)
         if (data_word(MESSAGE_INPUT_MODE) && data_word(MESSAGE_INPUT_DEFAULT))
             c_crt_strcpy(default_text, data_word(MESSAGE_INPUT_DEFAULT));
         do {
-            uint16_t text = call_far_function(text_file_read_line, 0);
+            uint16_t text = c_text_file_read_line();
             if (c_crt_strlen(text) == 0) {
                 part++;
                 continue;
@@ -1975,7 +1949,7 @@ void message_run_body(void)
     set_data_word(MESSAGE_HELP_REQUESTED, 0);
     set_data_word(MESSAGE_TRANSPARENT, (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_NO_BOX) ? 1 : 0);
     set_data_word(MESSAGE_HIGHLIGHT, 0);
-    call_far_function(text_file_close, 0);
+    c_text_file_close();
     while (c_key_available())
         c_key_read();
     if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_CHECK_BOXES)
@@ -2007,18 +1981,16 @@ void message_run_body(void)
         c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, BACKGROUND_SURFACE), surface_record(DS, SCREEN_SURFACE));
     }
     if (!(far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_UNSAVED)) {
-        AX = 0xfff8;
-        DX = 0xffff;
-        BX = SCREEN_SURFACE;
+        DX = 0xffff;    /* (as the original's call has it) */
         set_local_word(RUN_SAVED_AREA,
-                      call_far_function_popping(surface_save_area, 4, far_word(message, MESSAGE_SCREEN_HEIGHT),
-                                                far_word(message, MESSAGE_SCREEN_WIDTH),
-                                                far_word(message, MESSAGE_SCREEN_Y),
-                                                far_word(message, MESSAGE_SCREEN_X)));
+                       c_surface_save_area(-8, SCREEN_SURFACE, (int16_t)far_word(message, MESSAGE_SCREEN_HEIGHT),
+                                           (int16_t)far_word(message, MESSAGE_SCREEN_WIDTH),
+                                           (int16_t)far_word(message, MESSAGE_SCREEN_Y),
+                                           (int16_t)far_word(message, MESSAGE_SCREEN_X)));
     }
     int running = 1;
     uint32_t start = clock_now();
-    call_far_function(mouse_reset_events, 0);
+    c_mouse_reset_events();
     if (data_word(MESSAGE_GAME_STYLE)) {
         uint16_t cycling = data_word(PALETTE_CYCLING);
         set_data_word(PALETTE_CYCLING, 0);
@@ -2032,7 +2004,7 @@ void message_run_body(void)
     do {
         call_far_function(music_update, 0);
         AX = 0;
-        call_far_function(mouse_poll, 0);
+        c_mouse_poll();
         int off_choices = 0;
         if (data_word(MOUSE_ACTIVE) && data_word(MOUSE_CHANGED))
             off_choices = run_mouse_over(message, line_height, &changed);
@@ -2090,8 +2062,7 @@ void message_run_body(void)
             data_word(MOUSE_RIGHT_PRESS))
             set_data_word(MESSAGE_HELP_REQUESTED, 1);
         AX = 0;
-        DX = (uint16_t)(running && data_word(MOUSE_PREVIOUS_BUTTONS));
-        call_far_function(wait_for_next_tick, 0);
+        c_wait_for_next_tick((uint16_t)(running && data_word(MOUSE_PREVIOUS_BUTTONS)));
         if (data_word(WAIT_TIMES_OUT) && (int32_t)clock_now() >= (int32_t)(start + RUN_TIME_OUT_TICKS))
             running = 0;
     } while (running);
@@ -2108,22 +2079,21 @@ void message_run_body(void)
             set_far_word(message, MESSAGE_RESULT, far_word(icon, ICON_VALUE));
     }
     if (!(far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_UNSAVED)) {
-        AX = local_word(RUN_SAVED_AREA);
-        DX = 0xffff;
-        BX = SCREEN_SURFACE;
-        call_far_function_popping(surface_restore_area, 4, far_word(message, MESSAGE_SCREEN_HEIGHT),
-                                  far_word(message, MESSAGE_SCREEN_WIDTH), far_word(message, MESSAGE_SCREEN_Y),
-                                  far_word(message, MESSAGE_SCREEN_X));
+        DX = 0xffff;    /* (as the original's call has it) */
+        c_surface_restore_area((int16_t)local_word(RUN_SAVED_AREA), SCREEN_SURFACE,
+                               (int16_t)far_word(message, MESSAGE_SCREEN_HEIGHT),
+                               (int16_t)far_word(message, MESSAGE_SCREEN_WIDTH),
+                               (int16_t)far_word(message, MESSAGE_SCREEN_Y), (int16_t)far_word(message, MESSAGE_SCREEN_X));
     }
     portrait = far_pointer_at(message, MESSAGE_PORTRAIT);
     if (!far_pointer_is_null(portrait)) {
         if (data_word(MESSAGE_PORTRAIT_IN_ARENA) != 1) {
             FarPointer sheet = far_pointer_at(portrait, PICTURE_SHEET);
-            call_far_function_popping(memory_free, 2, sheet.offset, sheet.segment);
+            c_memory_free(sheet);
         }
         if (king && !data_word(MESSAGE_PORTRAIT_IN_ARENA)) {
             FarPointer sheet = far_pointer_at(far_pointer_at(portrait, PICTURE_NEXT), PICTURE_SHEET);
-            call_far_function_popping(memory_free, 2, sheet.offset, sheet.segment);
+            c_memory_free(sheet);
         }
     }
     call_near_function_popping(message_show_on_screen, 2, message.offset, message.segment);
@@ -2139,7 +2109,7 @@ end:
             if (call_far_function(message_element_value, 3, message.offset, message.segment, (uint16_t)(i + 1)))
                 set_data_word(MESSAGE_FLAGS, (uint16_t)(data_word(MESSAGE_FLAGS) | (uint16_t)(1u << (i & 0x1f))));
     }
-    call_far_function(mouse_reset_events, 0);
+    c_mouse_reset_events();
     if (data_word(MESSAGE_PORTRAIT_IN_ARENA))
         call_far_function(sprite_arena_reload, 0);
     AX = far_word(message, MESSAGE_RESULT);

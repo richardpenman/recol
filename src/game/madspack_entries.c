@@ -10,21 +10,18 @@ static int far_pointer_stored(uint16_t at) { return (data_word(at) | data_word((
 
 static void report_error(uint16_t code, uint16_t a, uint16_t b)
 {
-    AX = code;
-    DX = 3;
-    BX = 0x18;
-    call_far_function_popping(error_report, 4, a, (uint16_t)((int16_t)a >> 15), b, (uint16_t)((int16_t)b >> 15));
+    c_error_report(code, 3, 0x18, (int16_t)a, (int16_t)b);
 }
 
 /* The offset of a far pointer (a FILE's near pointer passed as one, madspack_transfer's). */
-LIFTED_FAR(madspack_stream_handle) /* int (void far *stream) */
+NATIVE_FAR uint16_t madspack_stream_handle_native(FarPointer stream)
 {
-    PUSH(BP);
+    PUSH(BP);   /* (the original's frame) */
     BP = SP;
-    ES = frame_arg(1);
-    BX = frame_arg(0);
-    AX = BX;
+    ES = stream.segment;    /* (as the original leaves them) */
+    BX = stream.offset;
     BP = POP();
+    return stream.offset;
 }
 
 /* ---- opening ---- */
@@ -32,11 +29,9 @@ LIFTED_FAR(madspack_stream_handle) /* int (void far *stream) */
 /* Opens a MADSPACK file (its name kept at MADSPACK_LAST_NAME): for reading ("r" in the mode), its
  * header read (the signature checked, the entries' records) and the entries' total size; for
  * writing, a new header with the compression written. 0 when open, 1 when it failed (closed). */
-static void madspack_open_body(void)
+static uint16_t madspack_open_body(FarPointer name, FarPointer file)
 {
     enum { MODE = 0x12, COMPRESSION = 0x10, NAME_COPY = 0xe, POSITION = 0xa };
-    FarPointer name = far_pointer(frame_arg(1), frame_arg(0));
-    FarPointer file = far_pointer(frame_arg(3), frame_arg(2));
     uint16_t failed = 1;
     c_crt_far_strncpy(far_pointer(DS, MADSPACK_LAST_NAME), name, 0xd);
     set_far_word(file, MADSPACK_OPEN, 0);
@@ -94,24 +89,24 @@ static void madspack_open_body(void)
     }
     if (failed && far_word(file, MADSPACK_FILE))
         c_crt_fclose(far_word(file, MADSPACK_FILE));
-    AX = failed;
+    return failed;
 }
 
-LIFTED_FAR_POPPING(madspack_open, 8) /* int (int compression in AX, char *mode in BX; char far *name,
-                                       MadspackFile far *file) */
+NATIVE_FAR_POPPING(AX, BX) uint16_t madspack_open_native(uint16_t compression, uint16_t mode, FarPointer name, FarPointer file)
 {
     PUSH(BP);
     BP = SP;
     SP = (uint16_t)(SP - 0xe);
-    PUSH(AX);
-    PUSH(BX);
+    PUSH(compression);
+    PUSH(mode);
     PUSH(DI);
     PUSH(SI);
-    madspack_open_body();
+    uint16_t failed = madspack_open_body(name, file);
     SI = POP();
     DI = POP();
     SP = BP;
     BP = POP();
+    return failed;
 }
 
 /* ---- moving an entry ---- */
@@ -119,8 +114,10 @@ LIFTED_FAR_POPPING(madspack_open, 8) /* int (int compression in AX, char *mode i
 /* Moves `limit` bytes of an entry from the input to the output (a far buffer, or a FILE passed as
  * a far pointer: `from_file`, `to_file`, 2: the output already set) with the coder for its
  * compression (AX: 0 compressing, 1 decompressing, above: a stored copy), through a work buffer
- * (MADSPACK_WORK_BUFFER, or one allocated). The bytes moved, 0 when it failed (error_report). */
-static void madspack_transfer_body(void)
+ * (MADSPACK_WORK_BUFFER, or one allocated). The bytes moved, 0 when it failed (error_report).
+ * (A decompression from memory to memory, or to a buffer through the work buffer, counts the
+ * limit down in place, in the call's frame, and returns it from there, as the original.) */
+static uint32_t madspack_transfer_body(FarPointer output, FarPointer input, uint32_t limit)
 {
     enum { TO_FILE = 8, FROM_FILE = 0xa, METHOD = 0xc };
     int16_t method = (int16_t)local_word(METHOD);
@@ -129,28 +126,27 @@ static void madspack_transfer_body(void)
     if (from_file == 0) {
         set_data_word(MADSPACK_READ_PROC, MADSPACK_READ_MEMORY_PROC);
         set_data_word(MADSPACK_READ_PROC + 2, MADSPACK_PROC_SEGMENT);
-        set_data_word(MADSPACK_INPUT_POINTER, frame_arg(2));
-        set_data_word(MADSPACK_INPUT_POINTER + 2, frame_arg(3));
+        set_data_word(MADSPACK_INPUT_POINTER, input.offset);
+        set_data_word(MADSPACK_INPUT_POINTER + 2, input.segment);
     } else {
         set_data_word(MADSPACK_READ_PROC, MADSPACK_READ_FILE_PROC);
         set_data_word(MADSPACK_READ_PROC + 2, MADSPACK_PROC_SEGMENT);
-        set_data_word(MADSPACK_INPUT_FILE, call_far_function(madspack_stream_handle, 2, frame_arg(2), frame_arg(3)));
+        set_data_word(MADSPACK_INPUT_FILE, c_madspack_stream_handle(input));
     }
     if (to_file != 2) {
         if (to_file == 0) {
             set_data_word(MADSPACK_WRITE_PROC, MADSPACK_WRITE_MEMORY_PROC);
             set_data_word(MADSPACK_WRITE_PROC + 2, MADSPACK_PROC_SEGMENT);
-            set_data_word(MADSPACK_OUTPUT_POINTER, frame_arg(0));
-            set_data_word(MADSPACK_OUTPUT_POINTER + 2, frame_arg(1));
+            set_data_word(MADSPACK_OUTPUT_POINTER, output.offset);
+            set_data_word(MADSPACK_OUTPUT_POINTER + 2, output.segment);
         } else {
             set_data_word(MADSPACK_WRITE_PROC, MADSPACK_WRITE_FILE_PROC);
             set_data_word(MADSPACK_WRITE_PROC + 2, MADSPACK_PROC_SEGMENT);
-            set_data_word(MADSPACK_OUTPUT_FILE, call_far_function(madspack_stream_handle, 2, frame_arg(0), frame_arg(1)));
+            set_data_word(MADSPACK_OUTPUT_FILE, c_madspack_stream_handle(output));
         }
     }
     set_data_long(MADSPACK_OUTPUT_COUNT, 0);
     set_data_long(MADSPACK_INPUT_COUNT, 0);
-    uint32_t limit = frame_arg(4) | (uint32_t)frame_arg(5) << 16;
     uint16_t limit_left, result;    /* the longs counted down, and returned */
     int fab = data_word(MADSPACK_COMPRESSION) == 1;
     if (method == 0) {
@@ -198,11 +194,9 @@ static void madspack_transfer_body(void)
     set_data_long(MADSPACK_BUFFER, 0);
     int moved = 1;
     if (!far_pointer_stored(MADSPACK_WORK_BUFFER)) {
-        AX = data_word(MADSPACK_BUFFER_SIZE);
-        DX = 0;
-        call_far_function_popping(memory_allocate_named, 2, MADSPACK_BUFFER_NAME, DS);
-        set_data_word(MADSPACK_BUFFER, AX);
-        set_data_word(MADSPACK_BUFFER + 2, DX);
+        FarPointer buffer = c_memory_allocate_named(data_word(MADSPACK_BUFFER_SIZE), 0, far_pointer(DS, MADSPACK_BUFFER_NAME));
+        set_data_word(MADSPACK_BUFFER, buffer.offset);
+        set_data_word(MADSPACK_BUFFER + 2, buffer.segment);
         if (!far_pointer_stored(MADSPACK_BUFFER)) {
             set_data_long(result, 0);
             moved = 0;
@@ -228,33 +222,28 @@ static void madspack_transfer_body(void)
     }
     if (!far_pointer_stored(MADSPACK_WORK_BUFFER)) {
         if (far_pointer_stored(MADSPACK_BUFFER))
-            call_far_function_popping(memory_free, 2, data_word(MADSPACK_BUFFER),
-                                      data_word(MADSPACK_BUFFER + 2));
+            c_memory_free(data_far_pointer(MADSPACK_BUFFER));
     } else
         c_madspack_release_work_buffer();
-    AX = data_word(result);
-    DX = data_word((uint16_t)(result + 2));
+    return data_unsigned_long(result);
 }
 
-LIFTED_FAR_POPPING(madspack_transfer, 0xc) /* long (int method in AX, int from_file in DX, int to_file in BX;
-                                             void far *output, void far *input, long limit) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint32_t madspack_transfer_native(uint16_t method, uint16_t from_file, uint16_t to_file, FarPointer output, FarPointer input, uint32_t limit)
 {
     PUSH(BP);
     BP = SP;
     SP = (uint16_t)(SP - 6);
-    PUSH(BX);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH(to_file);
+    PUSH(from_file);
+    PUSH(method);
     PUSH(DI);
     PUSH(SI);
-    madspack_transfer_body();
-    lift_result_long = 1;
-    lift_result_byte = 0;
-    lift_result_void = 0;
+    uint32_t moved = madspack_transfer_body(output, input, limit);
     SI = POP();
     DI = POP();
     SP = BP;
     BP = POP();
+    return moved;
 }
 
 /* ---- reading an entry ---- */
@@ -262,20 +251,14 @@ LIFTED_FAR_POPPING(madspack_transfer, 0xc) /* long (int method in AX, int from_f
 /* The next entry read into the buffer, decompressed: `count` items of `size` bytes (DX:AX). The
  * packed data is read whole when memory for it can be had, otherwise the coder reads it from the
  * file (then left after the entry). The items read. */
-static void madspack_read_body(void)
+static uint32_t madspack_read_body(uint32_t size, FarPointer file, uint32_t count, FarPointer buffer)
 {
-    enum { SIZE = 0x24, POSITION = 0x1c, FILE_COPY = 0x20 };
-    uint32_t size = local_word(SIZE) | (uint32_t)local_word(SIZE - 2) << 16;
-    FarPointer file = far_pointer(frame_arg(1), frame_arg(0));
-    uint32_t count = frame_arg(2) | (uint32_t)frame_arg(3) << 16;
+    enum { POSITION = 0x1c, FILE_COPY = 0x20 };
     uint32_t read = 0;
     FarPointer packed = far_pointer(0, 0);
     int done = 0;
-    if (size == 0) {
-        AX = 0;
-        DX = 0;
-        return;
-    }
+    if (size == 0)
+        return 0;
     uint32_t total;
     if (count == 1)
         total = size;
@@ -291,20 +274,12 @@ static void madspack_read_body(void)
         uint32_t packed_size = far_long(file, (uint16_t)(record + MADSPACK_ENTRY_PACKED_SIZE));
         uint16_t method = data_word(MADSPACK_COMPRESSION) == 0 ? 2 : 1;
         if (method == 1) {
-            AX = (uint16_t)packed_size;
-            DX = (uint16_t)(packed_size >> 16);
-            call_far_function(memory_allocate, 0);
-            packed = far_pointer_result();
+            packed = c_memory_allocate((uint16_t)packed_size, (uint16_t)(packed_size >> 16));
             if (!far_pointer_is_null(packed)) {
                 if (!c_file_read_far_block((uint16_t)packed_size, (uint16_t)(packed_size >> 16), far_word(file, MADSPACK_FILE), 1,
                                            packed))
                     goto finish;
-                AX = method;
-                DX = 0;
-                BX = 0;
-                call_far_function_popping(madspack_transfer, 6, frame_arg(4), frame_arg(5), packed.offset, packed.segment,
-                                          (uint16_t)total, (uint16_t)(total >> 16));
-                read = AX | (uint32_t)DX << 16;
+                read = c_madspack_transfer(method, 0, 0, buffer, packed, total);
                 done = 1;
             }
         }
@@ -313,45 +288,34 @@ static void madspack_read_body(void)
             WW(SS, (uint16_t)(BP - FILE_COPY), file.offset);
             WW(SS, (uint16_t)(BP - FILE_COPY + 2), file.segment);
             c_crt_fgetpos(far_word(file, MADSPACK_FILE), position);
-            AX = method;
-            DX = 1;
-            BX = 0;
-            call_far_function_popping(madspack_transfer, 6, frame_arg(4), frame_arg(5), far_word(file, MADSPACK_FILE),
-                                      DS, (uint16_t)total, (uint16_t)(total >> 16));
-            read = AX | (uint32_t)DX << 16;
+            read = c_madspack_transfer(method, 1, 0, buffer, far_pointer(DS, far_word(file, MADSPACK_FILE)), total);
             if (method == 1) {
                 uint32_t after = packed_size + (RW(SS, position) | (uint32_t)RW(SS, (uint16_t)(position + 2)) << 16);
-                c_crt_fseek(far_word(file, MADSPACK_FILE), ((uint32_t)(uint16_t)((uint16_t)(after >> 16)) << 16 | (uint16_t)((uint16_t)after)), 0);
+                c_crt_fseek(far_word(file, MADSPACK_FILE), after, 0);
             }
         }
     }
 finish:
     if (!far_pointer_is_null(packed))
-        call_far_function_popping(memory_free, 2, packed.offset, packed.segment);
-    if (read == size) {
-        AX = 1;
-        DX = 0;
-        return;
-    }
-    c_crt_long_divide((int32_t)read, (int32_t)size);
+        c_memory_free(packed);
+    if (read == size)
+        return 1;
+    return (uint32_t)c_crt_long_divide((int32_t)read, (int32_t)size);
 }
 
-LIFTED_FAR_POPPING(madspack_read, 0xc) /* long (long size in DX:AX; MadspackFile far *file, long count,
-                                         void far *buffer) */
+NATIVE_FAR_POPPING(AX, DX) uint32_t madspack_read_native(uint16_t size_low, uint16_t size_high, FarPointer file, uint32_t count, FarPointer buffer)
 {
     PUSH(BP);
     BP = SP;
     SP = (uint16_t)(SP - 0x20);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH(size_high);
+    PUSH(size_low);
     PUSH(DI);
     PUSH(SI);
-    madspack_read_body();
-    lift_result_long = 1;
-    lift_result_byte = 0;
-    lift_result_void = 0;
+    uint32_t items = madspack_read_body((uint32_t)size_high << 16 | size_low, file, count, buffer);
     SI = POP();
     DI = POP();
     SP = BP;
     BP = POP();
+    return items;
 }

@@ -58,13 +58,13 @@ LIFTED_FAR(menu_bar_create) /* int (void) */
     FarPointer hotkey_option = far_pointer(0, 0);
     for (unsigned m = 0; m < sizeof MENUS / sizeof MENUS[0]; m++) {
         uint16_t item = U(m + 1);
-        uint16_t opened = CF(text_file_open_section, m ? 0 : MENU_TEXT_FILE, MENUS[m].section);
+        uint16_t opened = c_text_file_open_section(m ? 0 : MENU_TEXT_FILE, MENUS[m].section);
         if (opened)
             goto end;
-        uint16_t title = CF0(text_file_read_line);
+        uint16_t title = c_text_file_read_line();
         CF(form_add_item, menu_form().offset, menu_form().segment, title, DS, item, MENUS[m].right ? 1 : opened);
         for (const MenuEntry *entry = MENUS[m].entries; entry->id || entry->separator; entry++) {
-            uint16_t text = entry->separator ? entry->separator : CF0(text_file_read_line);
+            uint16_t text = entry->separator ? entry->separator : c_text_file_read_line();
             CF(form_add_option, menu_form().offset, menu_form().segment, item, text, DS, entry->id);
             if (item == MENU_CHEATS && entry->id == MENU_CHEAT_HOTKEY_OPTION) {
                 hotkey_option = far_pointer_result();
@@ -79,7 +79,7 @@ LIFTED_FAR(menu_bar_create) /* int (void) */
     }
     failed = 0;
 end:
-    CF0(text_file_close);
+    c_text_file_close();
     restore_si_di();
     frame_leave();
     result_word(failed);

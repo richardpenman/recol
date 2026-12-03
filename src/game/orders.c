@@ -183,13 +183,12 @@ static int natives_would_ask(int16_t x, int16_t y, int plow)
     int16_t terrain = S16(c_map_terrain_type(x, y));
     int16_t village;
     if (S16(c_map_colony_nation(x, y)) < 0 &&
-        (village = S16(CALLF(village_find_nearest, U16(x), U16(y), 0xffff, U16(region)))) >= 0 &&
+        (village = S16(c_village_find_nearest(x, y, 0xffff, region))) >= 0 &&
         S16(c_tribe_settlement_class(data_word(SELECTED_TRIBE))) >= S16(data_word(NEAREST_DISTANCE)) &&
         (c_nation_relation(data_word(SELECTED_TRIBE_NATION), data_word(PLAYING_NATION)) & RELATION_PEACE) &&
         !(c_map_flags(x, y) & TILE_WORKED) &&
         (!plow || (terrain >= TERRAIN_FIRST_FORESTED && terrain < TERRAIN_ARCTIC)))
-        asks = S16(CALLF(village_land_price, plow ? data_word(SELECTED_VILLAGE) : U16(village), data_word(PLAYING_NATION),
-                         U16(x), U16(y))) > 0;
+        asks = S16(c_village_land_price(plow ? data_word(SELECTED_VILLAGE) : U16(village), data_word(PLAYING_NATION), x, y)) > 0;
     for (unsigned i = 0; i < sizeof kept / sizeof *kept; i++)
         set_data_word(kept[i], saved[i]);
     return asks;
@@ -217,7 +216,7 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
 {
     if (S16(c_map_colony_nation(x, y)) >= 0)
         return 1;
-    int16_t village = S16(CALLF(village_find_nearest, U16(x), U16(y), 0xffff, U16(region)));
+    int16_t village = S16(c_village_find_nearest(x, y, 0xffff, region));
     if (village < 0)
         return 1;
     if (S16(c_tribe_settlement_class(data_word(SELECTED_TRIBE))) < S16(data_word(NEAREST_DISTANCE)))
@@ -230,8 +229,7 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
         return 1;
     c_message_set_table_string(0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
     /* (plowing asks the price of the village selected, a road that of the village found: the same) */
-    int16_t price = S16(CALLF(village_land_price, plow ? data_word(SELECTED_VILLAGE) : U16(village),
-                              data_word(PLAYING_NATION), U16(x), U16(y)));
+    int16_t price = S16(c_village_land_price(plow ? data_word(SELECTED_VILLAGE) : U16(village), data_word(PLAYING_NATION), x, y));
     if (price <= 0)
         return 1;
     c_message_set_number(1, U16(price));
@@ -246,7 +244,7 @@ static int natives_claim_settled(int16_t unit, int16_t x, int16_t y, int16_t reg
     set_data_word(MESSAGE_TRIBE, data_word(SELECTED_TRIBE));
     int16_t answer = S16(call_far_function_popping(message_run, 2, message.offset, message.segment));
     set_local_word(2, U16(answer));
-    call_far_function_popping(memory_free, 2, message.offset, message.segment);
+    c_memory_free(message);
     if (answer == 1) {
         set_unit_orders(unit, ORDERS_NONE);
         CALLF(unit_use_up_moves, U16(unit));

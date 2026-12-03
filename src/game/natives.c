@@ -608,7 +608,7 @@ static void native_unit_choose_direction_body(void)
         if (score < 0)
             score = 0;
         if (shown)
-            CALLF(map_tile_draw_number, U16(x), U16(y), U16(score), 15);
+            c_map_tile_draw_number(x, y, score, 15);
         if (score > best_score) {
             best_score = score;
             best_direction = d;
@@ -814,7 +814,7 @@ static void village_process_turn_body(void)
         }
     }
     uint16_t threat = local_address(4);
-    int16_t threatening = (int16_t)CALLF(village_most_threatening_nation, data_word(SELECTED_VILLAGE), threat);
+    int16_t threatening = (int16_t)c_village_most_threatening_nation(data_word(SELECTED_VILLAGE), threat);
     int16_t mission = (int8_t)selected_village_byte(VILLAGE_MISSION);
     if (mission >= 0)
         mission &= 0x0f;
@@ -843,18 +843,18 @@ static void village_process_turn_body(void)
         if (mission >= 0)
             while (tension(mission) >= 8) {
                 add_tension(mission, -8);
-                CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(mission), U16(-1), 3);
+                c_tribe_change_alarm(data_word(SELECTED_TRIBE), mission, -1, 3);
             }
         if (threatening >= 0)
             while (tension(threatening) <= -8) {
                 add_tension(threatening, 8);
-                CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(threatening), 1, 5);
+                c_tribe_change_alarm(data_word(SELECTED_TRIBE), threatening, 1, 5);
             }
     }
     for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++)
         while (tension(nation) >= 8) {
             add_tension(nation, -8);
-            CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(nation), U16(-1), 0);
+            c_tribe_change_alarm(data_word(SELECTED_TRIBE), nation, -1, 0);
         }
     result_none();
 }
@@ -889,9 +889,9 @@ static void tribe_process_turn_body(void)
             c_message_set_table_string(0, c_nation_adjective(data_word(SELECTED_TRIBE_NATION)));
             c_message_set_table_string(1, c_nation_people_name(data_word(SELECTED_TRIBE_NATION)));
             c_message_show_game_text(TORY_TRIBE_SECTION);
-            CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), data_word(PLAYER_NATION), 100, 0);
-            CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), data_word(TORY_NATION), U16(-100), 0);
-            CALLF(tribe_burn_missions, data_word(SELECTED_TRIBE), data_word(PLAYER_NATION));
+            c_tribe_change_alarm(data_word(SELECTED_TRIBE), data_word(PLAYER_NATION), 100, 0);
+            c_tribe_change_alarm(data_word(SELECTED_TRIBE), data_word(TORY_NATION), -100, 0);
+            c_tribe_burn_missions(data_word(SELECTED_TRIBE), data_word(PLAYER_NATION));
             int8_t villages = (int8_t)data_byte((uint16_t)(TRIBE_VILLAGE_COUNTS + data_word(SELECTED_TRIBE)));
             int8_t muskets = (int8_t)selected_tribe_byte(TRIBE_MUSKETS);
             set_selected_tribe_byte(TRIBE_MUSKETS, (uint8_t)((villages <= muskets ? villages : muskets) << 2));

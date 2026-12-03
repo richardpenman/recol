@@ -239,8 +239,7 @@ LIFTED_FAR(game_load_file) /* int (char *name) */
     } else {
         /* no map yet: one of the file's size */
         c_crt_memcpy(MAP_WIDTH, local_address(SIZE), 4);
-        AX = 0;
-        if (CF0(map_allocate_layers)) {
+        if (c_map_allocate_layers(0)) {
             set_local_word(STATUS, LOAD_FAILED);
             goto end;
         }

@@ -461,7 +461,7 @@ LIFTED_FAR_UNCHECKED(crt_dos_exec) /* int (int com, char *path, int path_size, c
             goto no_memory;
         available = (uint16_t)(available - 0x281);
     }
-    uint16_t messages = call_far_function_popping(crt_runtime_message_text, 1, SPAWN_EXEC_ERROR_TEXT);
+    uint16_t messages = c_crt_runtime_message_text(SPAWN_EXEC_ERROR_TEXT);
     set_data_word(SPAWN_MESSAGES, messages);
     uint16_t end = messages;
     for (int i = 0; i < 3; i++) {
@@ -566,7 +566,7 @@ LIFTED_FAR_UNCHECKED(crt_dos_exec) /* int (int com, char *path, int path_size, c
         cpu_int(0x21);
         DS = ds;
     }
-    call_near_function(crt_restore_vectors, 0);
+    c_crt_restore_vectors();
     uint16_t version = data_word(SPAWN_DOS_VERSION);
     if ((uint16_t)(version << 8 | version >> 8) >= 0x31e) {
         BX = 0x14;

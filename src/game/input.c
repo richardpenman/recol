@@ -4,15 +4,15 @@
 #include "native.h"
 
 /* The BIOS keyboard flags' shift keys (bit 0: right, bit 1: left). */
-LIFTED_FAR(keyboard_shift_state) /* int (void) */
+NATIVE_FAR uint16_t keyboard_shift_state_native(void)
 {
-    AX = RB(0x40, 0x17) & 3;
+    return RB(0x40, 0x17) & 3;
 }
 
 static int key_waiting(void) { return c_key_available() != 0; }
 
 /* Waits for a key, keeping the music going; returns it (as key_read does). */
-LIFTED_FAR_UNCHECKED(wait_for_key) /* int (void) */
+NATIVE_FAR_UNCHECKED uint16_t wait_for_key_native(void)
 {
     uint16_t key = 0;
     while (key == 0) {
@@ -21,44 +21,38 @@ LIFTED_FAR_UNCHECKED(wait_for_key) /* int (void) */
         if (key_waiting())
             key = c_key_read();
     }
-    AX = key;
+    return key;
 }
 
 /* Throws away the keys typed ahead (not checked: keys reach the BIOS buffer through interrupts
  * while it runs, so the original and the replacement could see different keys). */
-LIFTED_FAR_UNCHECKED(keyboard_flush) /* void (void) */
+NATIVE_FAR_UNCHECKED void keyboard_flush_native(void)
 {
     while (key_waiting())
         c_key_read();
-    return_nothing();
 }
 
-LIFTED_FAR(mouse_in_rectangle) /* int (int x, int y, int width, int height) */
+NATIVE_FAR uint16_t mouse_in_rectangle_native(int16_t x, int16_t y, int16_t width, int16_t height)
 {
-    int16_t x = (int16_t)arg_far(0), y = (int16_t)arg_far(1);
-    int16_t width = (int16_t)arg_far(2), height = (int16_t)arg_far(3);
     int16_t mouse_x = (int16_t)data_word(MOUSE_X), mouse_y = (int16_t)data_word(MOUSE_Y);
-    AX = x <= mouse_x && (int16_t)(x + width - 1) >= mouse_x && y <= mouse_y && (int16_t)(y + height - 1) >= mouse_y;
+    return x <= mouse_x && (int16_t)(x + width - 1) >= mouse_x && y <= mouse_y && (int16_t)(y + height - 1) >= mouse_y;
 }
 
 /* An index moved past either end of 0..count-1 comes back at the other. */
-LIFTED_FAR(wrap_index) /* int (int index, int count) */
+NATIVE_FAR int16_t wrap_index_native(int16_t index, int16_t count)
 {
-    int16_t index = (int16_t)arg_far(0), count = (int16_t)arg_far(1);
     if (index < 0)
         index = (int16_t)(count - 1);
     if (count <= index)
         index = 0;
-    AX = (uint16_t)index;
+    return index;
 }
 
 /* Clears the screen surface and shows it. */
-LIFTED_FAR(screen_clear) /* void (void) */
+NATIVE_FAR void screen_clear_native(void)
 {
     c_surface_fill(0, surface_record(DS, SCREEN_SURFACE));
-    AX = DX = BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 200, 320, 0);
-    return_nothing();
+    c_screen_show_rectangle(0, 0, 0, 200, 320, 0);
 }
 
 static uint16_t read_mouse(void)
@@ -69,7 +63,8 @@ static uint16_t read_mouse(void)
 }
 
 /* Starts following the mouse afresh: no previous position, no press. */
-LIFTED_FAR(mouse_reset_events) /* void (void) */
+/* (Leaves AX 0, as the original.) */
+NATIVE_FAR void mouse_reset_events_native(void)
 {
     set_data_word(MOUSE_PREVIOUS_X, 0xffff);
     set_data_word(MOUSE_PREVIOUS_Y, 0xffff);
@@ -80,7 +75,7 @@ LIFTED_FAR(mouse_reset_events) /* void (void) */
 }
 
 /* Reads the mouse and works out what happened since the last poll. */
-LIFTED_FAR(mouse_poll) /* void (void) */
+NATIVE_FAR void mouse_poll_native(void)
 {
     zoom_mouse_restore();   /* (zoom.c: given as at an original zoom level to map_view_handle_click) */
     set_data_word(MOUSE_PREVIOUS_X, data_word(MOUSE_X));
@@ -103,49 +98,46 @@ LIFTED_FAR(mouse_poll) /* void (void) */
         set_data_word(MOUSE_RIGHT_PRESS, !(buttons & 1));
     }
     set_data_word(MOUSE_ACTIVE, (uint16_t)(buttons || released));
-    return_nothing();
 }
 
-/* With DX set, waits until the clock has moved on from the last mouse poll (not checked: the
- * check holds the timer interrupt, so the clock would never move). */
-LIFTED_FAR_UNCHECKED(wait_for_next_tick) /* void (int wait in DX) */
+/* With `wait` (in DX) set, waits until the clock has moved on from the last mouse poll (not
+ * checked: the check holds the timer interrupt, so the clock would never move). */
+NATIVE_FAR_UNCHECKED_REGISTERS(DX) void wait_for_next_tick_native(uint16_t wait)
 {
-    if (DX)
+    if (wait)
         for (;;) {
             IRQ_POLL();     /* let the timer interrupt run, as the recompiled loops do */
             uint32_t now = c_clock_ticks();
             if ((uint16_t)now != data_word(MOUSE_POLL_TIME) || (uint16_t)(now >> 16) != data_word(MOUSE_POLL_TIME + 2))
                 break;
         }
-    return_nothing();
 }
 
 /* Waits for a key or a click (a button released), or for WAIT_TICKS when WAIT_TIMES_OUT is
  * set, keeping the music going. Returns the key, or 0. */
-LIFTED_FAR_UNCHECKED(wait_for_key_or_click) /* int (void) */
+NATIVE_FAR_UNCHECKED uint16_t wait_for_key_or_click_native(void)
 {
     int waiting = 1;
     uint16_t key = 0;
     uint32_t start = c_clock_ticks();
-    call_far_function(mouse_reset_events, 0);
+    c_mouse_reset_events();
     while (waiting) {
         IRQ_POLL();
         call_far_function(music_update, 0);
-        AX = 0;
-        call_far_function(mouse_poll, 0);
+        AX = 0;     /* (as the original's call has it) */
+        c_mouse_poll();
         if (c_key_available()) {
             key = c_key_read();
             waiting = 0;
         }
         if (data_word(MOUSE_RELEASED))
             waiting = 0;
-        AX = 0;
-        DX = (uint16_t)waiting;
-        call_far_function(wait_for_next_tick, 0);
+        AX = 0;     /* (as the original's call has it) */
+        c_wait_for_next_tick((uint16_t)waiting);
         if (data_word(WAIT_TIMES_OUT)) {
             if ((int32_t)c_clock_ticks() >= (int32_t)(start + WAIT_TICKS))
                 waiting = 0;
         }
     }
-    AX = key;
+    return key;
 }

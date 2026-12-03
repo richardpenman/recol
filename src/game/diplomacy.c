@@ -99,11 +99,11 @@ LIFTED_FAR(message_set_great_text) /* void (int slot, char *suffix, int line) */
     c_crt_strcpy(name, GREAT_SECTION);
     c_crt_strcat(name, arg_far_at(saved, 1));
     uint16_t text = name;
-    if (!CALLF(text_file_open_section, GAME_TEXT_FILE, name))
+    if (!c_text_file_open_section(GAME_TEXT_FILE, name))
         for (int16_t i = 0; i <= S16(arg_far_at(saved, 2)); i++)
-            text = CALLF0(text_file_read_line);
+            text = c_text_file_read_line();
     c_message_set_string(arg_far_at(saved, 0), far_pointer(DS, text));
-    CALLF0(text_file_close);
+    c_text_file_close();
     SP = saved;
     return_nothing();
 }
@@ -115,13 +115,13 @@ LIFTED_FAR(message_set_meekness_text) /* void (int slot, int meek) */
     uint16_t bp = (uint16_t)(SP - 2), text = (uint16_t)(bp - 0x50);
     uint16_t saved = SP;
     SP = (uint16_t)(bp - 0x56);
-    if (!CALLF(text_file_open_section, GAME_TEXT_FILE, MEEKNESS_SECTION)) {
+    if (!c_text_file_open_section(GAME_TEXT_FILE, MEEKNESS_SECTION)) {
         int16_t lines = arg_far_at(saved, 1) == 0 ? 2 : 1;
         for (int16_t i = 0; lines > i; i++)
-            text = CALLF0(text_file_read_line);
+            text = c_text_file_read_line();
     }
     c_message_set_string(arg_far_at(saved, 0), far_pointer(DS, text));
-    CALLF0(text_file_close);
+    c_text_file_close();
     SP = saved;
     return_nothing();
 }
@@ -609,7 +609,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, !is_human_european(S16(unit_nati
         FarPointer string_entry = c_string_table_entry_far(data_word(LABEL_NOTHING));
         CALLF(message_add_element, menu.offset, menu.segment, string_entry.offset, string_entry.segment, 0x63);
         int16_t choice = S16(CALLF(message_run, menu.offset, menu.segment));
-        call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
+        c_memory_free(menu);
         if (choice == 0 || choice == 0x63) {
             SP = saved;
             AX = 1;

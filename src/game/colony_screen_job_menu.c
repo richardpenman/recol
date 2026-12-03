@@ -269,7 +269,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
             }
             set_data_word(MESSAGE_HELP_AVAILABLE, 1);
             choice = (int16_t)call_far_function(message_run, 2, menu.offset, menu.segment);
-            call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
+            c_memory_free(menu);
             menu = far_pointer(0, 0);
             if (choice == JOB_MENU_OTHER_PAGE)
                 page = (int16_t)(1 - page);
@@ -280,7 +280,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_colonist_job_menu) /* void (int outside): the
             set_data_word(MESSAGE_HELP_REQUESTED, 0);
             if (choice > 0) {
                 add_to_goods(equipment_stock, -1);
-                call_far_function(pedia_show_job, 1, (uint16_t)(choice - 1));
+                c_pedia_show_job((uint16_t)(choice - 1));
                 call_far_function(colony_screen_reload, 0);
                 continue;
             }

@@ -98,8 +98,7 @@ NATIVE_FAR uint16_t text_append_times_native(uint16_t buffer)
  * Returns what the original leaves in AX (arena_create's result). */
 NATIVE_FAR uint16_t string_table_create_native(FarPointer block)
 {
-    AX = 9;
-    uint16_t failed = call_far_function_popping(arena_create, 6, 0x42, DS, block.offset, block.segment, STRING_TABLE_ARENA, DS);
+    uint16_t failed = c_arena_create(9, far_pointer(DS, 0x42), (uint32_t)block.segment << 16 | block.offset, far_pointer(DS, STRING_TABLE_ARENA));
     set_data_word(STRING_TABLE_USED, 0);
     return failed;
 }
@@ -109,9 +108,7 @@ NATIVE_FAR uint16_t string_table_add_native(FarPointer string)
 {
     uint16_t offset = string.offset, segment = string.segment;
     uint16_t size = (uint16_t)(c_crt_far_strlen(far_pointer(segment, offset)) + 1);
-    AX = size;
-    DX = (int16_t)size < 0 ? 0xffff : 0;
-    call_far_function_popping(arena_allocate, 2, STRING_TABLE_ARENA, DS);
+    c_arena_allocate(size, (int16_t)size < 0 ? 0xffff : 0, far_pointer(DS, STRING_TABLE_ARENA));
     c_crt_far_strcpy(far_pointer(DX, AX), far_pointer(segment, offset));
     uint16_t index = data_word(STRING_TABLE_USED);
     set_data_word(STRING_TABLE_USED, (uint16_t)(index + 1));

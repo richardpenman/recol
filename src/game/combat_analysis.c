@@ -284,11 +284,8 @@ static void analysis_body(void)
             side_lines(&a, (int16_t)(side ? frame_arg(1) : frame_arg(0)));
         }
     }
-    AX = 0;
-    DX = 0;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
-    call_far_function(wait_for_key_or_click, 0);
+    c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
+    c_wait_for_key_or_click();
     call_far_function(screen_redraw_all, 0);
 }
 

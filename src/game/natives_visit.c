@@ -348,7 +348,7 @@ static void unit_denounce_heresy_body(void)
         if (selected_village_byte(VILLAGE_NATION) != (uint8_t)tribe_nation)
             continue;
         int16_t weight = 0;
-        int16_t threatening = (int16_t)CALLF(village_most_threatening_nation, U16(index), threat);
+        int16_t threatening = (int16_t)c_village_most_threatening_nation(index, threat);
         if (threatening == other)
             theirs = (int16_t)(theirs + (int16_t)RW(SS, threat));
         else if (nation == threatening)
@@ -675,7 +675,7 @@ static void unit_enter_village_body(void)
     int16_t unit = (int16_t)frame_arg(0);
     int16_t result = 1, armed = 0, choice = 0;
     int16_t units = (int16_t)data_word(UNIT_COUNT);
-    int16_t village = (int16_t)CALLF(village_at, frame_arg(1), frame_arg(2));
+    int16_t village = (int16_t)c_village_at(frame_arg(1), frame_arg(2));
     CALLF(village_select, U16(village));
     int16_t nation = (int16_t)unit_nation_of(unit);
     int16_t tribe_nation = selected_village_byte(VILLAGE_NATION);
@@ -791,7 +791,7 @@ static void unit_enter_village_body(void)
             add_label_line(menu, 8, 9);
         add_label_line(menu, 9, 10);
         choice = (int16_t)CALLF(message_run, menu.offset, menu.segment);
-        call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
+        c_memory_free(menu);
     }
     switch (choice) {
     case 1:

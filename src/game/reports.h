@@ -40,11 +40,8 @@ static inline void draw_table_string_centred(uint16_t index, uint16_t left, uint
 static inline void report_finish(void)
 {
     CF(report_draw_ok_button, 0xfffe, 0xffff);
-    AX = 0;
-    DX = 0;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
-    CF0(wait_for_key_or_click);
+    c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
+    c_wait_for_key_or_click();
 }
 
 #endif

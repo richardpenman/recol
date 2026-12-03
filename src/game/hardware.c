@@ -27,14 +27,13 @@ static void wait_retrace_start(void)
 
 /* `count` colours from `first` written to the DAC from the palette (3 bytes a colour), the
  * interrupts off; the PIT ticks it took. */
-LIFTED_FAR_POPPING(palette_write_timed, 4) /* int (int first in AX, int count in DX; char far *palette) */
+NATIVE_FAR_POPPING(AX, DX) uint16_t palette_write_timed_native(uint16_t first, uint16_t count, FarPointer colours)
 {
-    uint16_t first = AX, count = DX;
     frame_enter(4);
-    PUSH(DX);
-    PUSH(AX);
+    PUSH(count);
+    PUSH(first);
     PUSH(SI);
-    FarPointer palette = far_pointer_add(far_pointer(frame_arg(1), frame_arg(0)), (uint16_t)(first * 3));
+    FarPointer palette = far_pointer_add(colours, (uint16_t)(first * 3));
     uint16_t bytes = (uint16_t)(count * 3);
     cpu.iflag = 0;
     timer_latch();
@@ -47,7 +46,7 @@ LIFTED_FAR_POPPING(palette_write_timed, 4) /* int (int first in AX, int count in
     cpu.iflag = 1;
     SI = POP();
     frame_leave();
-    result_word((uint16_t)(start - end));
+    return (uint16_t)(start - end);
 }
 
 /* The vertical retrace timed (32 of them), then how many colours can be written in one, by
@@ -70,12 +69,10 @@ static void measure_speed_body(void)
         total = (uint16_t)(total + (uint16_t)(start - end));
     }
     set_data_word(RETRACE_TICKS, (uint16_t)(total >> 5));
-    call_far_function_popping(palette_read_vga, 2, local_address(PALETTE), SS);
+    c_palette_read_vga(far_pointer(SS, local_address(PALETTE)));
     int16_t step = 0x40, count = 0x80, fits = 0;
     for (int16_t tries = 0; (step > 2 || fits == 0) && tries < 0x40; tries++) {
-        AX = 0;
-        DX = U16(count);
-        uint16_t ticks = call_far_function_popping(palette_write_timed, 2, local_address(PALETTE), SS);
+        uint16_t ticks = c_palette_write_timed(0, U16(count), far_pointer(SS, local_address(PALETTE)));
         if (data_word(RETRACE_TICKS) >= ticks) {
             count = (int16_t)(count + step > 0x100 ? 0x100 : count + step);
             fits = 1;
@@ -91,22 +88,20 @@ static void measure_speed_body(void)
     set_data_word(PALETTE_SPEED_MEASURED, 1);
 }
 
-LIFTED_FAR(palette_measure_speed) /* void (void) */
+NATIVE_FAR void palette_measure_speed_native(void)
 {
     frame_enter(0x30a);
     PUSH(DI);
     measure_speed_body();
     DI = POP();
     frame_leave();
-    result_none();
 }
 
 /* The DAC's 256 colours read into the palette, 64 at a time, each after a retrace starts. */
-LIFTED_FAR_POPPING(palette_read_vga, 4) /* void (char far *palette) */
+NATIVE_FAR_POPPING() void palette_read_vga_native(FarPointer palette)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame) */
     BP = SP;
-    FarPointer palette = far_pointer(frame_arg(1), frame_arg(0));
     set_data_word(PALETTE_READING, 1);
     uint16_t left = 0x300, done = 0;
     port_out8(0x3c7, 0);
@@ -123,15 +118,12 @@ LIFTED_FAR_POPPING(palette_read_vga, 4) /* void (char far *palette) */
     ES = palette.segment;
     set_data_word(PALETTE_READING, 0);
     frame_leave();
-    result_none();
 }
 
 /* A number drawn on a tile in view, near its centre (TINY_FONT; on a black box at zoom 0). */
-static void draw_number_body(void)
+static void draw_number_body(int16_t x, int16_t y, uint16_t number, uint16_t colour)
 {
     enum { TEXT = 0x50, PIXEL_X = 0x52, PIXEL_Y = 0x54 };
-    int16_t x = frame_int(0), y = frame_int(1);
-    uint16_t number = frame_arg(2), colour = frame_arg(3);
     if (!c_map_tile_in_view(x, y))
         return;
     int16_t px = (int16_t)(((int16_t)data_word(VIEW_MARGIN_X) - (int16_t)data_word(VIEW_LEFT) + x) *
@@ -151,42 +143,39 @@ static void draw_number_body(void)
     c_font_draw_text(px, py, MAP_NUMBER_SURFACE, 0, far_pointer(SS, local_address(TEXT)), data_far_pointer(TINY_FONT));
 }
 
-LIFTED_FAR(map_tile_draw_number) /* void (int x, int y, int number, int colour) */
+NATIVE_FAR void map_tile_draw_number_native(int16_t x, int16_t y, uint16_t number, uint16_t colour)
 {
     frame_enter(0x56);
-    draw_number_body();
+    draw_number_body(x, y, number, colour);
     frame_leave();
-    result_none();
 }
 
 /* A palette file (0x300 bytes) read into the palette: 0 when read, 1 otherwise. */
-LIFTED_FAR_POPPING(palette_load, 4) /* int (char *name in BX; char far *palette) */
+NATIVE_FAR_POPPING(BX) uint16_t palette_load_native(uint16_t name, FarPointer palette)
 {
     enum { BUFFER = 0x302 };
-    uint16_t name = BX;
     frame_enter(0x302);
-    PUSH(BX);
+    PUSH(name);
     PUSH(SI);
     int16_t failed = 1;
     uint16_t file = c_game_file_open(READ_BINARY_MODE, far_pointer(DS, name));
     if (file && c_crt_fread(local_address(BUFFER), 0x300, 1, file)) {
-        c_crt_far_memcpy(far_pointer(frame_arg(1), frame_arg(0)), far_pointer(SS, local_address(BUFFER)), 0x300);
+        c_crt_far_memcpy(palette, far_pointer(SS, local_address(BUFFER)), 0x300);
         failed = 0;
     }
     if (file)
         c_crt_fclose(file);
     SI = POP();
     frame_leave();
-    result_word(U16(failed));
+    return U16(failed);
 }
 
 /* The palette's 768 bytes shifted right (rounded, at least 1) into another: the steps of a fade. */
-LIFTED_FAR(palette_scale_down) /* void (char far *from, char far *to, int shift) */
+NATIVE_FAR void palette_scale_down_native(FarPointer from, FarPointer to, uint16_t shift_word)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame) */
     BP = SP;
-    FarPointer from = far_pointer(frame_arg(1), frame_arg(0)), to = far_pointer(frame_arg(3), frame_arg(2));
-    uint16_t shift = frame_arg(4) & 0xff;
+    uint16_t shift = shift_word & 0xff;
     for (uint16_t i = 0; i < 0x300; i++) {
         uint8_t value = far_byte(from, i);
         uint8_t carry = shift && shift <= 8 ? (uint8_t)(value >> (shift - 1) & 1) : 0;
@@ -197,18 +186,16 @@ LIFTED_FAR(palette_scale_down) /* void (char far *from, char far *to, int shift)
     }
     ES = to.segment;
     frame_leave();
-    result_none();
 }
 
 /* The palette faded to black: an eighth of each colour (palette_scale_down) taken off each step,
  * a step every `ticks` (the clock), until all are 0. */
-static void fade_out_body(void)
+static void fade_out_body(FarPointer palette)
 {
     enum { TICKS = 0x314, STEP = 0x30a };
-    FarPointer palette = far_pointer(frame_arg(1), frame_arg(0));
     set_data_word(TIMER_TICKS + 2, 0);
     set_data_word(TIMER_TICKS, 0);
-    CALLF(palette_scale_down, palette.offset, palette.segment, local_address(STEP), SS, 3);
+    c_palette_scale_down(palette, far_pointer(SS, local_address(STEP)), 3);
     int changed;
     do {
         changed = 0;
@@ -230,20 +217,20 @@ static void fade_out_body(void)
     } while (changed);
 }
 
-LIFTED_FAR_UNCHECKED_POPPING(palette_fade_out, 4) /* void (int ticks in AX; char far *palette) */
+NATIVE_FAR_UNCHECKED_POPPING(AX) void palette_fade_out_native(uint16_t ticks, FarPointer palette)
 {
     frame_enter(0x312);
-    PUSH(AX);
+    PUSH(ticks);    /* (the local TICKS) */
     PUSH(DI);
     PUSH(SI);
-    fade_out_body();
+    fade_out_body(palette);
     SI = POP();
     DI = POP();
     frame_leave();
 }
 
 /* CYCLE.DAT read into PALETTE_CYCLES (none: the count 0). */
-LIFTED_FAR(palette_cycles_load) /* void (void) */
+NATIVE_FAR void palette_cycles_load_native(void)
 {
     frame_enter(2);
     set_data_word(PALETTE_CYCLES, 0);
@@ -253,11 +240,10 @@ LIFTED_FAR(palette_cycles_load) /* void (void) */
     if (file)
         c_crt_fclose(file);
     frame_leave();
-    result_none();
 }
 
 /* The sound driver stopped and unloaded. */
-LIFTED_FAR(sound_shutdown) /* void (void) */
+NATIVE_FAR void sound_shutdown_native(void)
 {
     if (data_word(SOUND_DRIVER_SEGMENT)) {
         c_sound_driver_command(0);
@@ -267,12 +253,11 @@ LIFTED_FAR(sound_shutdown) /* void (void) */
         c_sound_driver_unlink();
     }
     set_data_word(SOUND_DRIVER_SEGMENT, 0);
-    result_none();
 }
 
 /* The sound driver's file (its name's '#' replaced by the letter) loaded, linked and initialised
  * with the card's settings (tried again while it fails); the timer told. Its segment, or 0. */
-static void sound_initialize_body(uint16_t letter, uint16_t settings, uint16_t name)
+static void sound_initialize_body(uint16_t letter, uint16_t settings, uint16_t name, const uint16_t card[6])
 {
     enum { NAME = 0x50, PATH = 0xa0, SETTINGS = 0xa2 };
     c_crt_strcpy(local_address(NAME), name);
@@ -285,54 +270,53 @@ static void sound_initialize_body(uint16_t letter, uint16_t settings, uint16_t n
         c_crt_strcpy(local_address(PATH), local_address(NAME));
     else
         c_game_file_path(far_pointer(SS, local_address(PATH)), far_pointer(SS, local_address(NAME)));
-    CALLF0(sound_shutdown);
+    c_sound_shutdown();
     uint16_t driver = c_sound_driver_load(far_pointer(SS, local_address(PATH)));
     set_data_word(SOUND_DRIVER_SEGMENT, driver);
     if (driver) {
-        SI = frame_arg(0);      /* (the registers as the original has them: the driver sees them) */
+        SI = card[0];      /* (the registers as the original has them: the driver sees them) */
         c_sound_driver_link(driver);
-        if (c_sound_driver_init(settings, frame_arg(5), frame_arg(4), frame_arg(3), frame_arg(2), frame_arg(1), frame_arg(0))) {
+        if (c_sound_driver_init(settings, card[5], card[4], card[3], card[2], card[1], card[0])) {
             set_local_word(SETTINGS, settings);
-            DI = frame_arg(1);
-            while (c_sound_driver_init(local_word(SETTINGS), frame_arg(5), frame_arg(4), frame_arg(3), frame_arg(2), frame_arg(1), frame_arg(0)))
+            DI = card[1];
+            while (c_sound_driver_init(local_word(SETTINGS), card[5], card[4], card[3], card[2], card[1], card[0]))
                 ;
         }
     } else
         c_sound_driver_unlink();
     c_timer_set_sound_driver(data_word(SOUND_DRIVER_SEGMENT));
-    result_word(data_word(SOUND_DRIVER_SEGMENT));
 }
 
-LIFTED_FAR_UNCHECKED_POPPING(sound_initialize, 0xc) /* int (char letter in AX, int settings in DX, char *name in BX;
-                                            6 words: the card's settings) */
+/* (card_0 ... card_5: the card's settings, as the sound driver's init takes them.) */
+NATIVE_FAR_UNCHECKED_POPPING(AX, DX, BX) uint16_t sound_initialize_native(uint16_t letter, uint16_t settings, uint16_t name, uint16_t card_0, uint16_t card_1, uint16_t card_2, uint16_t card_3, uint16_t card_4, uint16_t card_5)
 {
-    uint16_t letter = AX, settings = DX, name = BX;
+    const uint16_t card[6] = {card_0, card_1, card_2, card_3, card_4, card_5};
     frame_enter(0xa0);
-    PUSH(DX);
-    PUSH(AX);
-    PUSH(BX);
+    PUSH(settings);
+    PUSH(letter);
+    PUSH(name);
     PUSH(DI);
     PUSH(SI);
     DI = settings;      /* (as the original: the DOS calls made under it see these) */
     CX = name;
-    sound_initialize_body(letter, settings, name);
+    sound_initialize_body(letter, settings, name, card);
     SI = POP();
     DI = POP();
     frame_leave();
+    return data_word(SOUND_DRIVER_SEGMENT);
 }
 
 /* A line added to VICEROY.LOG (made anew by the first): three numbers and a string. */
-LIFTED_FAR(debug_log) /* void (int a, int b, int c, char *text) */
+NATIVE_FAR void debug_log_native(uint16_t a, uint16_t b, uint16_t c, uint16_t text)
 {
     frame_enter(2);
     uint16_t file = data_byte(DEBUG_LOG_OPENED) == 0 ? c_crt_fopen(DEBUG_LOG_NAME, DEBUG_LOG_CREATE_MODE)
                                                      : c_crt_fopen(DEBUG_LOG_NAME_AGAIN, DEBUG_LOG_APPEND_MODE);
     if (file) {
         set_data_byte(DEBUG_LOG_OPENED, 1);
-        CALLF(crt_fprintf, file, DEBUG_LOG_FORMAT, frame_arg(0), frame_arg(1), frame_arg(2), frame_arg(3));
+        CALLF(crt_fprintf, file, DEBUG_LOG_FORMAT, a, b, c, text);
     }
     if (file)
         c_crt_fclose(file);
     frame_leave();
-    result_none();
 }

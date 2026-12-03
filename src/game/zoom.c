@@ -521,10 +521,7 @@ void zoom_cursor_blink(void)
         Surface screen = surface_record(DS, SCREEN_SURFACE);
         draw_reduced(&screen, pixel_x, (int16_t)(pixel_y + VIEW_SCREEN_TOP), draw_cursor_full_size, NULL);
     }
-    AX = BX = (uint16_t)pixel_x;
-    DX = (uint16_t)(pixel_y + VIEW_SCREEN_TOP);
-    call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY),
-                              (uint16_t)(pixel_y + VIEW_SCREEN_TOP));
+    c_screen_show_rectangle(pixel_x, (uint16_t)(pixel_y + VIEW_SCREEN_TOP), pixel_x, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY), (uint16_t)(pixel_y + VIEW_SCREEN_TOP));
 }
 
 /* ---- a unit's slide ---- */
@@ -588,9 +585,7 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
     for (int16_t step = 0; step < steps; step++) {
         surface_blit_records(0, 0, UNIT_SLIDE_SAVE_SURFACE, pixel_x, pixel_y, SCREEN_SURFACE, width, height);
         draw_unit_at(unit, flags, unit_x, unit_y);
-        AX = BX = (uint16_t)pixel_x;
-        DX = (uint16_t)pixel_y;
-        call_far_function_popping(screen_show_rectangle, 3, (uint16_t)height, (uint16_t)width, (uint16_t)pixel_y);
+        c_screen_show_rectangle(pixel_x, pixel_y, pixel_x, height, width, pixel_y);
         unit_x = (int16_t)(unit_x + step_x);
         unit_y = (int16_t)(unit_y + step_y);
         if (steps - 1 > step) {
@@ -612,9 +607,7 @@ static void slide_unit(uint16_t unit, uint16_t flags, int16_t other, int16_t fro
     call_far_function(map_view_copy_background_area, 4, (uint16_t)from_x, (uint16_t)from_y, 1, 1);
     draw_unit_at(unit, flags, (int16_t)((data_int(VIEW_MARGIN_X) - data_int(VIEW_LEFT) + from_x) * tile_width),
                  (int16_t)((from_y - data_int(VIEW_TOP) + data_int(VIEW_MARGIN_Y)) * tile_height + VIEW_SCREEN_TOP));
-    AX = BX = (uint16_t)pixel_x;
-    DX = (uint16_t)pixel_y;
-    call_far_function_popping(screen_show_rectangle, 3, (uint16_t)height, (uint16_t)width, (uint16_t)pixel_y);
+    c_screen_show_rectangle(pixel_x, pixel_y, pixel_x, height, width, pixel_y);
 }
 
 /* (not checked: it waits for the clock) */

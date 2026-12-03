@@ -464,10 +464,7 @@ static void minimap_redraw_tiles(TileArea *area, int show, int16_t nation, int h
     minimap_draw_view_outline();
     if (show) {
         int16_t y = (int16_t)(top - data_int(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
-        AX = BX = (uint16_t)(left - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
-        DX = (uint16_t)y;
-        call_far_function_popping(screen_show_rectangle, 3, (uint16_t)area->height, (uint16_t)area->width,
-                                  (uint16_t)y);
+        c_screen_show_rectangle((uint16_t)(left - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW), y, (uint16_t)(left - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW), (uint16_t)area->height, (uint16_t)area->width, y);
     }
 }
 
@@ -491,10 +488,7 @@ static void minimap_redraw_all(int show, int16_t nation)
     minimap_draw_all(nation);
     minimap_draw_view_outline();
     if (show) {
-        AX = BX = MINIMAP_PANEL_X_NOW;
-        DX = MINIMAP_PANEL_Y;
-        call_far_function_popping(screen_show_rectangle, 3, MINIMAP_PANEL_HEIGHT, MINIMAP_PANEL_WIDTH,
-                                  MINIMAP_PANEL_Y);
+        c_screen_show_rectangle(MINIMAP_PANEL_X_NOW, MINIMAP_PANEL_Y, MINIMAP_PANEL_X_NOW, MINIMAP_PANEL_HEIGHT, MINIMAP_PANEL_WIDTH, MINIMAP_PANEL_Y);
     }
 }
 
@@ -825,10 +819,7 @@ LIFTED_FAR_CHECKED_WHEN(map_view_dissolve, dissolve_quick()) /* void (void) */
         uint16_t row = (uint16_t)(tile / width), column = (uint16_t)(tile % width);
         uint16_t x = (uint16_t)((int16_t)(column + data_word(VIEW_MARGIN_X)) * (int16_t)data_word(VIEW_TILE_PIXELS_COPY));
         uint16_t y = (uint16_t)((int16_t)(row + data_word(VIEW_MARGIN_Y)) * (int16_t)data_word(VIEW_TILE_PIXELS) + 8);
-        AX = x;
-        BX = x;
-        DX = y;
-        call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY), y);
+        c_screen_show_rectangle(x, y, x, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY), y);
         if (area > 0xb4)
             continue;
         if (last != 0) {

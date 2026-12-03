@@ -67,7 +67,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, disband_refused()) /* void (void)
         }
         goto done;
     }
-    int16_t village = S16(CALLF(village_at, U16(cursor_x), U16(cursor_y)));
+    int16_t village = S16(c_village_at(cursor_x, cursor_y));
     if (village >= 0) {
         CALLF(village_delete, U16(village));
         redraw_map_view();
@@ -261,7 +261,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_
     result = 0;
 done:
     if (!far_pointer_is_null(message))
-        call_far_function_popping(memory_free, 2, message.offset, message.segment);
+        c_memory_free(message);
     frame_leave();
     result_word_keeping_void(result);
 }

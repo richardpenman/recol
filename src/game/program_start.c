@@ -128,7 +128,7 @@ LIFTED_FAR_UNCHECKED(program_main) /* void (int argc, char **argv) */
     set_local_word(THREE, 3);  /* (never read) */
     set_data_word(XMS_DISABLED, 1);
     c_stack_clear_unused();
-    CF0(madspack_init_methods);
+    c_madspack_init_methods();
     set_local_word(ZERO, 0);
     set_data_word(UNKNOWN_081C, 0);
     set_local_word(CURSOR, c_crt_getenv(ENVIRONMENT_NAME));

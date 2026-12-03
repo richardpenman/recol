@@ -37,7 +37,7 @@ static void calm_tribe(int16_t nation, int16_t change)
 {
     while (S16(S16(c_tribe_alarm(selected_tribe(), nation)) + change) > 70)
         change = S16(change - 5);
-    CALLF(tribe_change_alarm, U16(selected_tribe()), U16(nation), U16(change), 0);
+    c_tribe_change_alarm(selected_tribe(), nation, change, 0);
 }
 
 /* A European nation's unit and a tribe's unit next to each other (unit: the one that moved, d:
@@ -90,7 +90,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
         if (choice != 2)
             CALLF(tribe_first_contact, U16(nation), U16(tribe));
         else {
-            CALLF(tribe_change_alarm, U16(selected_tribe()), U16(nation), 100, 0);
+            c_tribe_change_alarm(selected_tribe(), nation, 100, 0);
             c_message_set_table_string(0, c_nation_people_name(tribe));
             show_leader(INDIAN_SHUN_SECTION);
         }
@@ -203,8 +203,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
                         /* (the original raises the tribe's alarm toward itself: a write past the
                          * alarm table into the next tribe's record, which turns the Arawaks into
                          * Aztecs or Incas and the Tupi's into colony 0's name: FIX_TRIBE_ALARM) */
-                        CALLF(tribe_change_alarm, U16(selected_tribe()),
-                              U16(fix_enabled(FIX_TRIBE_ALARM) ? nation : tribe), U16(change), 0);
+                        c_tribe_change_alarm(selected_tribe(), fix_enabled(FIX_TRIBE_ALARM) ? nation : tribe, change, 0);
                         if (data_word(mood_field) == 2)
                             set_data_word(mood_field, 0);
                         if (angry)
@@ -391,7 +390,7 @@ again:
     if (choice == 1) {
         int16_t worth = S16(data_byte((uint16_t)(EUROPEAN_SELL_PRICES + nation * 16 + cargo)) * amount);
         set_data_word(village_alarm_field, 0);
-        CALLF(tribe_change_alarm, U16(selected_tribe()), U16(nation), U16(S16(S16(worth << 2) / -100)), 0);
+        c_tribe_change_alarm(selected_tribe(), nation, S16(S16(worth << 2) / -100), 0);
         CALLF(unit_unload_hold, U16(wagon), 0);
         goto happened;
     }

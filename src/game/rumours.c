@@ -129,8 +129,7 @@ static void explore_body(void)
                 continue;
             unit = (int16_t)frame_arg(0);
             /* (the village's index, not its distance, is compared) */
-            int16_t village = (int16_t)CALLF(village_find_nearest, unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y),
-                                             0xffff, 0xffff);
+            int16_t village = (int16_t)c_village_find_nearest(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), 0xffff, 0xffff);
             if (village > 2)
                 result = RUMOUR_NOTHING;
             else {
@@ -193,11 +192,11 @@ static void explore_body(void)
         answer = (int16_t)c_message_show(text, GAME_TEXT_FILE, 0);
     }
     if (alarm && tribe >= 0)
-        CALLF(tribe_change_alarm, U16(tribe), U16(unit_nation((int16_t)frame_arg(0))), U16(alarm), 0);
+        c_tribe_change_alarm(tribe, unit_nation((int16_t)frame_arg(0)), alarm, 0);
     if (result == RUMOUR_BURIAL_MOUNDS && answer == 1) {
         /* the mounds dug: the natives' when a village is near (the nearer, the likelier) */
         tribe = -1;
-        if ((int16_t)CALLF(village_find_nearest, x, y, 0xffff, 0xffff) >= 0 &&
+        if ((int16_t)c_village_find_nearest(x, y, 0xffff, 0xffff) >= 0 &&
             random_number(1, (int16_t)((data_word(NEAREST_DISTANCE) + 5) << (scout & 0xff))) <= 3)
             tribe = (int16_t)(data_byte((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_NATION)) - 4);
         if (!met_selected_tribe())
@@ -230,7 +229,7 @@ static void explore_body(void)
             c_message_set_table_string(0, c_nation_adjective(tribe + 4));
             if (human)
                 c_message_show_with_advisor(SCREWED_SECTION, 3);
-            CALLF(tribe_change_alarm, U16(tribe), U16(nation), 100, 0);
+            c_tribe_change_alarm(tribe, nation, 100, 0);
         }
     }
     switch (result) {

@@ -127,7 +127,7 @@ static uint16_t load_and_run(void)
     FarPointer message = far_pointer_result();
     if (!far_pointer_is_null(message)) {
         answer = call_far_function(message_run, 2, message.offset, message.segment);
-        call_far_function_popping(memory_free, 2, message.offset, message.segment);
+        c_memory_free(message);
     }
     SP = entry;
     return answer;

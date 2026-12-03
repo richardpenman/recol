@@ -102,10 +102,7 @@ LIFTED_FAR(europe_count_units) /* void (void) */
 LIFTED_FAR(europe_load_picture) /* void (void): EUROPE.PIK into the background */
 {
     if (call_far_function(picture_load_into_surface, 6, EUROPE_PICTURE_NAME, SURFACE_ARGS(BACKGROUND_SURFACE), 0)) {
-        AX = 0xffad;
-        DX = 2;
-        BX = 0x2b;
-        call_far_function_popping(error_report, 4, 0, 0, 0, 0);
+        c_error_report(0xffad, 2, 0x2b, 0, 0);
     }
     return_nothing();
 }
@@ -169,7 +166,7 @@ LIFTED_NEAR(europe_screen_show_title) /* void (int kind) */
     c_text_append_table_string(text, data_word(LABEL_TREASURY));
     c_text_append_space(text);
     c_text_append_nation_gold(nation, text);
-    call_far_function(status_draw, 3, kind, text, SS);
+    c_status_draw(kind, far_pointer(SS, text));
     SP = saved;
 }
 
@@ -682,16 +679,16 @@ LIFTED_FAR(europe_screen_redraw) /* void (void) */
 /* "Buying <goods> for <amount * price> Gold (<treasury>)" or "Selling ...". */
 LIFTED_FAR(europe_screen_status_trade) /* void (int cargo, int amount, int buying, int price) */
 {
-    call_far_function(status_hide, 1, 1);
+    c_status_hide(1);
     call_far_function(status_append_message_label, 1, arg_far(2) ? LABEL_TRADE_BUYING : LABEL_TRADE_SELLING);
-    call_far_function(status_append_table_string, 1, data_word((uint16_t)(CARGO_NAMES + 2 * arg_far(0))));
+    c_status_append_table_string(data_word((uint16_t)(CARGO_NAMES + 2 * arg_far(0))));
     call_far_function(status_append_message_label, 1, LABEL_TRADE_FOR);
-    call_far_function(status_append_number, 1, (uint16_t)(arg_far(3) * arg_far(1)));
-    call_far_function(status_append_table_string, 1, data_word(LABEL_TREASURY));
-    call_far_function(status_append, 2, EUROPE_STATUS_TEXT_BEFORE_GOLD, DS);
+    c_status_append_number((uint16_t)(arg_far(3) * arg_far(1)));
+    c_status_append_table_string(data_word(LABEL_TREASURY));
+    c_status_append(far_pointer(DS, EUROPE_STATUS_TEXT_BEFORE_GOLD));
     c_status_append_nation_gold(europe_nation());
-    call_far_function(status_remove_last_character, 0);
-    call_far_function(status_append, 2, EUROPE_STATUS_TEXT_AFTER_GOLD, DS);
+    c_status_remove_last_character();
+    c_status_append(far_pointer(DS, EUROPE_STATUS_TEXT_AFTER_GOLD));
     call_far_function(status_show_and_draw, 3, 1, 0, 0);
 }
 
@@ -700,15 +697,15 @@ LIFTED_FAR(europe_screen_status_trade) /* void (int cargo, int amount, int buyin
 LIFTED_FAR(europe_screen_status_ship) /* void (int unit, int label) */
 {
     uint16_t label = arg_far(1);
-    call_far_function(status_hide, 1, 1);
-    call_far_function(status_append_table_string, 1, c_nation_adjective(europe_nation()));
+    c_status_hide(1);
+    c_status_append_table_string(c_nation_adjective(europe_nation()));
     int type = unit_byte((int16_t)arg_far(0), UNIT_TYPE);
-    call_far_function(status_append_table_string, 1, data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
-    call_far_function(status_append_table_string, 1, data_word((uint16_t)(LABEL_WORDS + 2 * label)));
+    c_status_append_table_string(data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+    c_status_append_table_string(data_word((uint16_t)(LABEL_WORDS + 2 * label)));
     if (label == 10)
-        call_far_function(status_append, 2, (uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_COUNTRY_NAME), DS);
+        c_status_append(far_pointer(DS, (uint16_t)(PLAYERS + europe_nation() * PLAYER_SIZE + PLAYER_COUNTRY_NAME)));
     else if (label == 26)
-        call_far_function(status_append_table_string, 1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
+        c_status_append_table_string(data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
     call_far_function(status_show_and_draw, 3, 1, 0, 0);
 }
 

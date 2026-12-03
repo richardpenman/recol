@@ -12,10 +12,7 @@ LIFTED_FAR(aux_surface_plot) /* void (int x, int y, int colour) */
 
 static void show_turn_indicator(void)
 {
-    AX = TURN_INDICATOR_X;
-    DX = TURN_INDICATOR_Y;
-    BX = AX;
-    call_far_function_popping(screen_show_rectangle, 3, 3, 5, TURN_INDICATOR_Y);
+    c_screen_show_rectangle(TURN_INDICATOR_X, TURN_INDICATOR_Y, TURN_INDICATOR_X, 3, 5, TURN_INDICATOR_Y);
 }
 
 /* One of the turn indicator's five columns in the colour. */
@@ -118,15 +115,15 @@ LIFTED_FAR(map_cursor_move) /* void (int direction) */
 LIFTED_FAR_CHECKED_WHEN(status_show_and_draw, !data_byte(STATUS_VISIBLE) || data_word(MOUSE_PREVIOUS_BUTTONS))
 /* void (int kind, long duration) */
 {
-    call_far_function(status_show, 3, arg_far(0), arg_far(1), arg_far(2));
-    call_far_function(status_draw, 3, 1, 0, 0);
+    c_status_show(arg_far(0), (int32_t)arg_long(1));
+    c_status_draw(1, far_pointer(0, 0));
     result_none();
 }
 
 /* Appends LABELS.TXT's word. */
 LIFTED_FAR(status_append_label) /* char far *(int label) */
 {
-    call_far_function(status_append_table_string, 1, data_word((uint16_t)(LABEL_WORDS + 2 * arg_far(0))));
+    c_status_append_table_string(data_word((uint16_t)(LABEL_WORDS + 2 * arg_far(0))));
     return_long((uint32_t)DX << 16 | AX);
 }
 
@@ -134,7 +131,7 @@ LIFTED_FAR(status_append_label) /* char far *(int label) */
  * waits for the one shown). */
 LIFTED_FAR_CHECKED_WHEN(status_show_label, !data_byte(STATUS_VISIBLE)) /* void (int label, int kind) */
 {
-    call_far_function(status_hide, 1, 1);
+    c_status_hide(1);
     call_far_function(status_append_label, 1, arg_far(0));
     call_far_function(status_show_and_draw, 3, arg_far(1), 0x78, 0);
     result_none();
@@ -145,16 +142,13 @@ LIFTED_FAR_CHECKED_WHEN(status_show_label, !data_byte(STATUS_VISIBLE)) /* void (
 LIFTED_FAR(top_line_redraw) /* void (int show) */
 {
     if (status_visible()) {
-        call_far_function(status_draw, 3, 0, 0, 0);
+        c_status_draw(0, far_pointer(0, 0));
     } else {
         surface_outline(SCREEN_SURFACE, -1, -1, 0x140, 7, 0);
         call_far_function(form_draw_bar, 5, data_word(CURRENT_FORM), data_word(CURRENT_FORM + 2), 0, 0, 0);
     }
     if (arg_far(0)) {
-        AX = 0;
-        DX = 0;
-        BX = 0;
-        call_far_function_popping(screen_show_rectangle, 3, 7, 0x140, 0);
+        c_screen_show_rectangle(0, 0, 0, 7, 0x140, 0);
     }
     result_none();
 }
@@ -163,16 +157,13 @@ LIFTED_FAR(top_line_redraw) /* void (int show) */
  * home port of the nation playing; for 120 ticks; the top line redrawn. */
 static void status_show_unit(uint16_t unit, uint16_t label)
 {
-    call_far_function(status_hide, 1, 1);
+    c_status_hide(1);
     uint16_t record = (uint16_t)(UNITS + unit * UNIT_SIZE);
-    call_far_function(status_append_table_string, 1,
-                      data_word((uint16_t)(NATIONALITY_NAMES + 2 * (data_byte((uint16_t)(record + UNIT_NATION)) & 0xf))));
-    call_far_function(status_append_table_string, 1,
-                      data_word((uint16_t)(UNIT_TYPES + data_byte((uint16_t)(record + UNIT_TYPE)) * UNIT_TYPE_SIZE +
+    c_status_append_table_string(data_word((uint16_t)(NATIONALITY_NAMES + 2 * (data_byte((uint16_t)(record + UNIT_NATION)) & 0xf))));
+    c_status_append_table_string(data_word((uint16_t)(UNIT_TYPES + data_byte((uint16_t)(record + UNIT_TYPE)) * UNIT_TYPE_SIZE +
                                            UNIT_TYPE_NAME)));
     call_far_function(status_append_label, 1, label);
-    call_far_function(status_append_table_string, 1,
-                      data_word((uint16_t)(HOME_PORT_NAMES + 2 * data_word(PLAYING_NATION))));
+    c_status_append_table_string(data_word((uint16_t)(HOME_PORT_NAMES + 2 * data_word(PLAYING_NATION))));
     call_far_function(status_show_and_draw, 3, 1, 0x78, 0);
     call_far_function(top_line_redraw, 1, 1);
     result_none();
@@ -200,14 +191,11 @@ LIFTED_FAR_CHECKED_WHEN(status_show_unit_inbound, !data_byte(STATUS_VISIBLE)) /*
  * map view, the status panel, all shown. */
 void screen_redraw_all_body(void)
 {
-    call_far_function(status_set_area, 4, 0, 0, 0x140, 7);
+    c_status_set_area(0, 0, 0x140, 7);
     call_far_function(top_line_redraw, 1, 0);
     call_far_function(map_view_redraw, 1, 0);
     call_far_function(status_panel_draw, 2, 0, 0);
-    AX = 0;
-    DX = 0;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+    c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
 }
 
 /* The cursor blinks: CURSOR_SHOWN turns over. Outside view mode the cursor follows the unit
@@ -243,8 +231,5 @@ void map_cursor_blink_body(void)
     if (data_word(VIEW_MODE) && data_word(CURSOR_SHOWN)) {
         c_sprite_draw((uint16_t)(data_word(VIEW_ZOOM) + CURSOR_SPRITE), pixel_x, SCREEN_SURFACE, pixel_y + VIEW_SCREEN_TOP, data_far_pointer(ICON_SPRITES));
     }
-    AX = BX = U16(pixel_x);
-    DX = U16(pixel_y + VIEW_SCREEN_TOP);
-    call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY),
-                              U16(pixel_y + VIEW_SCREEN_TOP));
+    c_screen_show_rectangle(pixel_x, pixel_y + VIEW_SCREEN_TOP, pixel_x, data_word(VIEW_TILE_PIXELS), data_word(VIEW_TILE_PIXELS_COPY), pixel_y + VIEW_SCREEN_TOP);
 }

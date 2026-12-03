@@ -237,6 +237,5 @@ NATIVE_FAR FarPointer text_append_nation_gold_native(int16_t nation, uint16_t te
 NATIVE_FAR FarPointer status_append_nation_gold_native(int16_t nation)
 {
     uint32_t amount = (uint32_t)c_nation_gold(nation);
-    call_far_function(status_append_gold, 2, (uint16_t)amount, (uint16_t)(amount >> 16));
-    return far_pointer_result();
+    return c_status_append_gold((int32_t)amount);
 }

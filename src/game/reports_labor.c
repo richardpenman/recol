@@ -217,7 +217,7 @@ LIFTED_FAR_UNCHECKED(report_labor_advisor) /* void (int nation) */
         set_local_word(SHOWN, 0xffff);
         if ((int16_t)data_word(MOUSE_X) < 0x11e || (int16_t)data_word(MOUSE_Y) < 0xb8)
             for (set_local_word(J, 0); local_int(J) < 0x1d; local_word_add(J, 1))
-                if (CF(mouse_in_rectangle, array_word(LEFTS, local_word(J)), array_word(TOPS, local_word(J)), local_word(WIDTH), local_word(HEIGHT)))
+                if (c_mouse_in_rectangle(array_word(LEFTS, local_word(J)), array_word(TOPS, local_word(J)), local_word(WIDTH), local_word(HEIGHT)))
                     set_local_word(SHOWN, local_word(J));
         if (local_int(SHOWN) < 0)
             break;

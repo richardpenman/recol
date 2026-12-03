@@ -133,7 +133,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
             c_nations_add_relation_flags(local_word(NATION), local_word(DEFENDER_NATION), RELATION_AGGRESSION_ACCEPTED);
         }
         SET(ALARM_RAISE, data_byte(DIFFICULTY) + 5);
-        int16_t village = (int16_t)CALLF(village_at, XY);
+        int16_t village = c_village_at(TX, TY);
         if (village >= 0) {
             CALLF(village_select, U16(village));
             SET(ALARM_RAISE, L(ALARM_RAISE) << 1);
@@ -143,7 +143,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
             if (data_byte((uint16_t)(record + VILLAGE_FLAGS)) & VILLAGE_FLAGS_CAPITAL)
                 SET(ALARM_RAISE, (int16_t)(uint16_t)(3 * L(ALARM_RAISE)));
         }
-        CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(unit_nation_byte(UNIT)), local_word(ALARM_RAISE), 0);
+        c_tribe_change_alarm(data_word(SELECTED_TRIBE), unit_nation_byte(UNIT), local_word(ALARM_RAISE), 0);
         goto move;
     }
     /* Europeans: privateers fight without declaring anything (the original tests only the first
@@ -294,12 +294,12 @@ move:
             }
             WW(SS, (uint16_t)(BP + 6), local_word(NEW_FIRST));
             if (unit_nation_byte(UNIT) == data_byte(VIEWING_NATION)) {
-                CALLF(status_hide, 1);
+                c_status_hide(1);
                 uint8_t type = data_byte(unit_field(UNIT, UNIT_TYPE));
-                CALLF(status_append_table_string, data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
-                CALLF(status_append_table_string, data_word(type == WAGON_TRAIN ? LABEL_WAGON_TRAIN_IN : LABEL_SHIP_IN));
-                CALLF(status_append, (uint16_t)(COLONIES + L(ARRIVED_COLONY) * COLONY_SIZE + COLONY_NAME), DS);
-                CALLF(status_show_now, 1, 0x78, 0);
+                c_status_append_table_string(data_word((uint16_t)(UNIT_TYPES + type * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
+                c_status_append_table_string(data_word(type == WAGON_TRAIN ? LABEL_WAGON_TRAIN_IN : LABEL_SHIP_IN));
+                c_status_append(far_pointer(DS, (uint16_t)(COLONIES + L(ARRIVED_COLONY) * COLONY_SIZE + COLONY_NAME)));
+                c_status_show_now(1, U16(0x78));
             }
             uint8_t type = data_byte(unit_field(UNIT, UNIT_TYPE));
             if (is_ship_type(type) && (data_byte(HEADER_FLAGS) & HEADER_FLAG_MULTIPLAYER_SHIPS) &&

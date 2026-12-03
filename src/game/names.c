@@ -9,13 +9,13 @@
 
 /* ---- the text file ---- */
 
-static uint16_t open_section(uint16_t file, uint16_t section) { return CF(text_file_open_section, file, section); }
-static uint16_t read_line(void) { return CF0(text_file_read_line); }
-static uint16_t read_number(void) { return CF0(text_file_read_number); }
-static uint16_t read_field(void) { return CF0(text_file_read_field); }
+static uint16_t open_section(uint16_t file, uint16_t section) { return c_text_file_open_section(file, section); }
+static uint16_t read_line(void) { return c_text_file_read_line(); }
+static uint16_t read_number(void) { return (uint16_t)c_text_file_read_number(); }
+static uint16_t read_field(void) { return c_text_file_read_field(); }
 /* The next field / the whole next line, into the string table: its index. */
-static uint16_t read_field_name(void) { return CF0(text_file_read_field_to_string_table); }
-static uint16_t read_line_name(void) { return CF0(text_file_read_line_to_string_table); }
+static uint16_t read_field_name(void) { return c_text_file_read_field_to_string_table(); }
+static uint16_t read_line_name(void) { return c_text_file_read_line_to_string_table(); }
 
 /* A line's first field into the string table, at the n-th word of a table. */
 static void read_names(uint16_t table, int count)
@@ -53,15 +53,14 @@ static void read_terrain_type(uint16_t type)
         set_data_byte(U(record + TERRAIN_TYPE_YIELDS + i), (uint8_t)read_number());
 }
 
-LIFTED_FAR(names_read_terrain_type) /* void (int type) */
+NATIVE_FAR void names_read_terrain_type_native(uint16_t type)
 {
-    PUSH(BP);
+    PUSH(BP);   /* (the original's frame) */
     BP = SP;
     save_si_di();
-    read_terrain_type(frame_arg(0));
+    read_terrain_type(type);
     restore_si_di();
     frame_leave();
-    result_none();
 }
 
 /* ---- NAMES.TXT ---- */
@@ -79,17 +78,17 @@ static void names_load_body(void)
      * water ones' places), then 5 others (arctic, ocean, sea lane, mountains, hills) */
     open_section(0, NAMES_UNFORESTED_SECTION);
     for (uint16_t i = 0; i < 8; i++)
-        CF(names_read_terrain_type, i);
+        c_names_read_terrain_type(i);
     open_section(0, NAMES_FORESTED_SECTION);
     for (uint16_t i = 0; i < 8; i++) {
-        CF(names_read_terrain_type, U(i + 8));
+        c_names_read_terrain_type(U(i + 8));
         for (uint16_t b = 0; b < TERRAIN_TYPE_SIZE; b++)
             set_data_byte(U(TERRAIN_TYPES + (i + 16) * TERRAIN_TYPE_SIZE + b),
                           data_byte(U(TERRAIN_TYPES + (i + 8) * TERRAIN_TYPE_SIZE + b)));
     }
     open_section(0, NAMES_OTHER_SECTION);
     for (uint16_t i = 0; i < 5; i++)
-        CF(names_read_terrain_type, U(i + TERRAIN_ARCTIC));
+        c_names_read_terrain_type(U(i + TERRAIN_ARCTIC));
     open_section(0, NAMES_OTHER_NAMES_SECTION);
     read_names(OTHER_NAMES, 5);
     /* the special resources: a name and their tiles' worth */
@@ -196,7 +195,7 @@ static void names_load_body(void)
         static const uint8_t fields[] = {UNIT_TYPE_ATTACK, UNIT_TYPE_COMBAT, UNIT_TYPE_CARGO, UNIT_TYPE_TRANSPORT_SIZE,
                                          UNIT_TYPE_COST, UNIT_TYPE_TOOLS, UNIT_TYPE_GUNS, UNIT_TYPE_HULL};
         read_bytes(record, fields, 8);
-        set_data_byte(U(record + UNIT_TYPE_AI_ROLES), (uint8_t)CF0(text_file_read_binary_number));
+        set_data_byte(U(record + UNIT_TYPE_AI_ROLES), (uint8_t)c_text_file_read_binary_number());
     }
     /* the orders: a name and its key (the second field's first letter after the spaces) */
     open_section(NAMES_TEXT_FILE, NAMES_ORDERS_SECTION);
@@ -274,20 +273,17 @@ static void names_load_body(void)
     frame_leave();
 }
 
-LIFTED_FAR(names_load) /* void (void) */
+NATIVE_FAR void names_load_native(void)
 {
     names_load_body();
-    result_none();
 }
 
 /* ---- the buildings and the purchases ---- */
 
-/* A building's levels: the previous (DX) and next (argument) buildings, its family (argument; the
- * family's slot layout is the building's size) and the byte at +2 (BL). */
-static void set_building_levels(void)
+/* A building's levels: the previous and next buildings, its family (the family's slot layout is
+ * the building's size) and the byte at +2 (BL). (Leaves AX, BX, CX and DX as the original.) */
+static void set_building_levels(uint16_t building, uint16_t previous, uint16_t bl, uint16_t family, uint16_t next)
 {
-    uint16_t building = AX, previous = DX, bl = BX & 0xff;
-    uint16_t family = arg_far(0), next = arg_far(1);
     uint16_t record = U(BUILDINGS + building * BUILDING_SIZE);
     set_data_byte(U(record + BUILDING_PREVIOUS_LEVEL), (uint8_t)previous);
     set_data_byte(U(record + BUILDING_UNKNOWN_02), (uint8_t)bl);
@@ -300,31 +296,25 @@ static void set_building_levels(void)
     CX = family;
     DX = building;
 }
-LIFTED_FAR_POPPING(building_set_levels, 4) /* void (int building in AX, int previous in DX, BL, int family, int next) */
+/* (BX: only BL is used.) */
+NATIVE_FAR_POPPING(AX, DX, BX) void building_set_levels_native(uint16_t building, uint16_t previous, uint16_t bx, uint16_t family, uint16_t next)
 {
-    set_building_levels();
-    result_none();
+    set_building_levels(building, previous, bx & 0xff, family, next);
 }
 
-/* What Europe sells: purchase n (argument) is a unit type (DX) at a price (BX), with two bytes
- * (arguments); AL goes into the byte before the record. */
-static void set_purchase(void)
+/* What Europe sells: purchase n is a unit type at a price, with two bytes (a, b); AL goes into
+ * the byte before the record. (Leaves AX, CX and DX as the original.) */
+NATIVE_FAR_POPPING(AX, DX, BX) void cargo_set_attributes_native(uint16_t ax, uint16_t type, uint16_t price, uint16_t n, uint16_t a, uint16_t b)
 {
-    uint16_t n = arg_far(0), type = DX, price = BX;
     uint16_t record = U(PURCHASES + n * PURCHASE_SIZE);
-    set_data_byte(U(record - 1), (uint8_t)AX);
+    set_data_byte(U(record - 1), (uint8_t)ax);
     set_data_byte(U(record + PURCHASE_UNIT_TYPE), (uint8_t)type);
-    set_data_byte(U(record + 1), (uint8_t)arg_far(2));
+    set_data_byte(U(record + 1), (uint8_t)b);
     set_data_word(U(record + PURCHASE_PRICE), price);
-    set_data_byte(U(record + 2), (uint8_t)arg_far(1));
-    AX = (uint16_t)((price & 0xff00) | (arg_far(1) & 0xff));
+    set_data_byte(U(record + 2), (uint8_t)a);
+    AX = (uint16_t)((price & 0xff00) | (a & 0xff));
     CX = type;
     DX = n;
-}
-LIFTED_FAR_POPPING(cargo_set_attributes, 6) /* void (AL, int unit_type in DX, int price in BX, int n, int a, int b) */
-{
-    set_purchase();
-    result_none();
 }
 
 static void init_buildings(void)
@@ -348,10 +338,8 @@ static void init_buildings(void)
         {39, -1, 14, 40}, {40, 39, 14, 41}, {41, 40, 14, -1},
     };
     for (unsigned i = 0; i < sizeof levels / sizeof levels[0]; i++) {
-        AX = (uint16_t)levels[i][0];
-        DX = (uint16_t)(int16_t)levels[i][1];
-        BX = 0xffff;
-        call_far_function_popping(building_set_levels, 2, (uint16_t)levels[i][2], (uint16_t)(int16_t)levels[i][3]);
+        c_building_set_levels((uint16_t)levels[i][0], (uint16_t)(int16_t)levels[i][1], 0xffff, (uint16_t)levels[i][2],
+                              (uint16_t)(int16_t)levels[i][3]);
     }
     /* what Europe sells: {unit type, price, the two bytes} */
     static const uint16_t purchases[][4] = {
@@ -359,15 +347,11 @@ static void init_buildings(void)
         {0x0f, 3000, 0xffff, 6}, {0x10, 2000, 0xffff, 3}, {0x11, 5000, 0xffff, 8},
     };
     for (uint16_t i = 0; i < 6; i++) {
-        AX = 0;
-        DX = purchases[i][0];
-        BX = purchases[i][1];
-        call_far_function_popping(cargo_set_attributes, 3, i, purchases[i][2], purchases[i][3]);
+        c_cargo_set_attributes(0, purchases[i][0], purchases[i][1], i, purchases[i][2], purchases[i][3]);
     }
 }
 
-LIFTED_FAR(buildings_init) /* void (void) */
+NATIVE_FAR void buildings_init_native(void)
 {
     init_buildings();
-    result_none();
 }

@@ -44,7 +44,7 @@ static int16_t choose_cargo(int16_t loser, int16_t winner, uint16_t entry)
                 CALLF(message_add_element, message.offset, message.segment, text, SS, U16(i + 1));
             }
             choice = (int16_t)CALLF(message_run, message.offset, message.segment);
-            call_far_function_popping(memory_free, 2, message.offset, message.segment);
+            c_memory_free(message);
             if (choice == 99)
                 choice = -1;
             else if (choice > 0) {
@@ -442,7 +442,7 @@ static int tribe_resents(int16_t owner)
 static void change_alarm(int16_t tribe, int16_t owner, int16_t change)
 {
     if (tribe_resents(owner))
-        CALLF(tribe_change_alarm, U16(tribe), U16(owner), U16(change), 0);
+        c_tribe_change_alarm(tribe, owner, change, 0);
 }
 
 /* A tribe's braves beat a colony's defender (or its colonists): the colony may lose goods (horses

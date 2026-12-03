@@ -163,23 +163,20 @@ static void congress_show_body(void)
     int16_t nation = frame_int(0), father = frame_int(1);
     set_data_word(PALETTE_CYCLING, 0);
     if (!CALLF(picture_load, CONGRESS_PICTURE_NAME, SURFACE_ARGS(BACKGROUND_SURFACE), 0, local_address(PALETTE), SS)) {
-        CALLF0(screen_clear);
+        c_screen_clear();
         c_palette_set(far_pointer(SS, local_address(PALETTE)));
         c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
         if (father >= 0)
             CALLF(nation_set_founding_father, U16(nation), U16(father), 0);
         CALLF(continental_congress_draw_fathers, U16(nation));
-        AX = 0;
-        DX = 0;
-        BX = 0;
-        call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+        c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
         if (father >= 0) {
             CALLF(nation_set_founding_father, U16(nation), U16(father), 1);
             CALLF(continental_congress_draw_fathers, U16(nation));
             CALLF(screen_show_bytes, 8);
         }
-        CALLF0(wait_for_key_or_click);
-        CALLF0(screen_clear);
+        c_wait_for_key_or_click();
+        c_screen_clear();
         c_palette_set(far_pointer(0xa000, 0xfc00));
     }
     /* (the palette cycles again unless the header's flag 0x100 holds it) */
@@ -260,7 +257,7 @@ static void add_founding_father_body(void)
             CALLF(tribe_select, local_word(I));
             set_local_word(ALARM, -(int16_t)data_word((uint16_t)(data_word(SELECTED_TRIBE_RECORD) + TRIBE_ALARM + nation * 2)));
             if (local_int(ALARM) < 0)
-                CALLF(tribe_change_alarm, local_word(I), U16(nation), local_word(ALARM), 0);
+                c_tribe_change_alarm(local_word(I), nation, local_word(ALARM), 0);
         }
         for (set_local_word(I, 0); (int16_t)data_word(VILLAGE_COUNT) > local_int(I); local_word_add(I, 1)) {
             CALLF(village_select, local_word(I));
@@ -402,7 +399,7 @@ static void choose_next_father_body(void)
             PUSH(local_word(MENU_SEGMENT));
             PUSH(local_word(MENU));
             set_local_word(CHOICE, call_far_function(message_run, 0));
-            call_far_function_popping(memory_free, 2, local_word(MENU), local_word(MENU_SEGMENT));
+            c_memory_free(far_pointer(local_word(MENU_SEGMENT), local_word(MENU)));
             set_local_word(MENU_SEGMENT, 0);
             set_local_word(MENU, 0);
             if (local_int(CHOICE) <= 0)
@@ -419,7 +416,7 @@ static void choose_next_father_body(void)
                   RW(SS, (uint16_t)(local_address(CANDIDATES) + 2 * chosen)));
 done:
     if (local_word(MENU_SEGMENT) | local_word(MENU))
-        call_far_function_popping(memory_free, 2, local_word(MENU), local_word(MENU_SEGMENT));
+        c_memory_free(far_pointer(local_word(MENU_SEGMENT), local_word(MENU)));
 }
 
 LIFTED_FAR_CHECKED_WHEN(nation_choose_next_father, !is_human_european((int16_t)arg_far(0))) /* void (int nation) */

@@ -8,8 +8,8 @@ static void quit_if_requested(void)
 {
     if (!data_byte(QUIT_REQUESTED))
         return;
-    call_far_function(program_shutdown, 0);
-    call_far_function(crt_exit, 1, 3);
+    c_program_shutdown();
+    c_crt_exit(3);
 }
 
 /* One step of the voyage: the next picture when its time has come, then the keyboard and the
@@ -32,7 +32,7 @@ LIFTED_FAR_UNCHECKED(voyage_step) /* int (void) */
     }
     if (c_key_available()) {
         uint16_t key = c_key_read();
-        call_far_function(keyboard_flush, 0);
+        c_keyboard_flush();
         set_data_word(VOYAGE_DONE, 1);
         if (key == KEY_ALT_X || key == KEY_ALT_Q)
             set_data_byte(QUIT_REQUESTED, 1);

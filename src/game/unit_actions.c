@@ -19,11 +19,11 @@ static void next_colony_name_body(void)
     if (nation >= 0 && nation < 4)
         c_crt_strcpy(section, sections[nation]);
     uint16_t used = (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COLONY_NAMES_USED);
-    if (!CALLF(text_file_open_section, COLONY_NAMES_FILE, section)) {
+    if (!c_text_file_open_section(COLONY_NAMES_FILE, section)) {
         int done = 0;
         for (WW(SS, index, 0); !done && (int16_t)RW(SS, index) <= (int16_t)data_word(used); WW(SS, index, (uint16_t)(RW(SS, index) + 1))) {
-            CALLF0(text_file_read_line);
-            c_crt_strcpy(line, CALLF0(text_file_read_field));
+            c_text_file_read_line();
+            c_crt_strcpy(line, c_text_file_read_field());
             if (RB(SS, line) == '@')
                 done = 1;
             else if (RW(SS, index) == 0 || data_word(used) == RW(SS, index))
@@ -34,7 +34,7 @@ static void next_colony_name_body(void)
             set_data_word(used, (uint16_t)(data_word(used) + 1));
         }
     }
-    CALLF0(text_file_close);
+    c_text_file_close();
     result_none();
 }
 
@@ -55,7 +55,7 @@ static void auto_buy_native_land_body(void)
     int16_t x = (int16_t)frame_arg(2), y = (int16_t)frame_arg(3);
     int16_t bought = 0;
     if (!actions_human(nation)) {
-        int16_t price = (int16_t)CALLF(village_land_price, U16(village), U16(nation), U16(x), U16(y));
+        int16_t price = (int16_t)c_village_land_price(village, nation, x, y);
         int32_t gold = c_nation_gold(nation);
         if (gold - price >= (int32_t)(price >> 1)) {
             c_nation_spend_gold(nation, price);
@@ -126,7 +126,7 @@ static void natives_object(int16_t village, int16_t nation, int16_t x, int16_t y
         amount = (int16_t)(alarm * 2);
     if ((int16_t)data_word(NEAREST_DISTANCE) <= 1)
         amount = (int16_t)(amount + alarm);
-    CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(nation), U16(amount), U16(kind));
+    c_tribe_change_alarm(data_word(SELECTED_TRIBE), nation, amount, kind);
 }
 
 static void redraw_tile(int16_t x, int16_t y)
@@ -225,7 +225,7 @@ static void work_plow_body(void)
     CALLF(unit_use_pioneer_tools, U16(unit));
     draw_around(x, y);
     if (!plowing)
-        natives_object((int16_t)CALLF(village_find_nearest, U16(x), U16(y), 0xffff, U16(region)), nation, x, y, 5, 2, 1);
+        natives_object((int16_t)c_village_find_nearest(x, y, 0xffff, region), nation, x, y, 5, 2, 1);
 }
 
 LIFTED_FAR_CHECKED_WHEN(unit_work_plow, work_turn_checked(S16(arg_far(0)), 2)) /* void (int unit) */
@@ -271,7 +271,7 @@ static void work_road_body(void)
     set_far_byte(flags, 0, (uint8_t)(far_byte(flags, 0) | TILE_ROAD));
     CALLF(unit_use_pioneer_tools, U16(unit));
     draw_around(x, y);
-    natives_object((int16_t)CALLF(village_find_nearest, U16(x), U16(y), 0xffff, U16(region)), nation, x, y, 3, 1, 0);
+    natives_object((int16_t)c_village_find_nearest(x, y, 0xffff, region), nation, x, y, 3, 1, 0);
 }
 
 LIFTED_FAR_CHECKED_WHEN(unit_work_road, work_turn_checked(S16(arg_far(0)), 0)) /* void (int unit) */

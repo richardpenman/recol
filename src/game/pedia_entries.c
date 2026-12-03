@@ -22,7 +22,7 @@ LIFTED_FAR(screen_draw_wood_panel) /* void (void) */
 LIFTED_FAR(pedia_append_text) /* char * (char *text, int kind) */
 {
     pedia_frame_enter(0);
-    call_far_function(text_file_read_section_line, 3, PEDIA_TEXT_FILE, PEDIA_TEXT_SECTION, RW(SS, (uint16_t)(BP + 8)));
+    c_text_file_read_section_line(PEDIA_TEXT_FILE, PEDIA_TEXT_SECTION, RW(SS, (uint16_t)(BP + 8)));
     c_crt_strcat(RW(SS, (uint16_t)(BP + 6)), TEXT_FILE_LINE);
     frame_leave();
 }
@@ -75,7 +75,7 @@ void pedia_show_page_text(uint16_t text)
 {
     call_far_function(pedia_show_text, 1, text);
     show_rectangle(0, 0, 0x140, 0xc8);
-    call_far_function(wait_for_key_or_click, 0);
+    c_wait_for_key_or_click();
 }
 
 void pedia_show_page(uint16_t text, uint16_t section, uint16_t number, int16_t y, uint16_t name_index)

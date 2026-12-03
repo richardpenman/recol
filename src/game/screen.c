@@ -6,11 +6,9 @@
 #include "native.h"
 
 /* Copies a rectangle of the screen surface to the VGA (to the same place, or another). */
-LIFTED_FAR_POPPING(screen_show_rectangle, 6) /* void (int x in AX, int y in DX, int to_x in BX,
-                                                int to_y, int width, int height) */
+/* (The stack arguments pushed last to first: to_y, width, height.) */
+NATIVE_FAR_POPPING(AX, DX, BX) void screen_show_rectangle_native(uint16_t x, uint16_t y, uint16_t to_x, uint16_t height, uint16_t width, uint16_t to_y)
 {
-    uint16_t x = AX, y = DX, to_x = BX;
-    uint16_t to_y = arg_far(2), width = arg_far(1), height = arg_far(0);    /* pushed first to last */
     /* the resizable screen's map mode: what is shown to the 320x200 screen's right or bottom
      * edge is shown to the real one's */
     if (wide_map_mode() && x == to_x && y == to_y) {
@@ -25,7 +23,6 @@ LIFTED_FAR_POPPING(screen_show_rectangle, 6) /* void (int x in AX, int y in DX, 
     if (hidden)
         call_far_function(mouse_pointer_show, 0);
     c_mouse_pointer_release();
-    return_nothing();
 }
 
 /* A far pointer with its offset below 16 (segment + offset / 16). */

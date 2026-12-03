@@ -83,7 +83,7 @@ static int16_t plan(void)
         V(0x2a) = (int16_t)c_map_land_region(data_byte(selected_colony()), data_byte((uint16_t)(selected_colony() + 1)));
     else
         V(0x2a) = -2;
-    V(0xaa) = (int16_t)CALLF(village_find_nearest, U16(X), U16(Y), 0xffff, 0xffff);
+    V(0xaa) = (int16_t)c_village_find_nearest(X, Y, 0xffff, 0xffff);
     V(0x9e) = (int16_t)data_word(NEAREST_DISTANCE);
     V(0x9c) = (int16_t)c_map_land_region(data_byte(selected_village()), data_byte((uint16_t)(selected_village() + 1)));
     V(0x52) = (int16_t)c_percent_quarter(c_tribe_alarm(data_word(SELECTED_TRIBE), NATION));
@@ -347,7 +347,7 @@ L_2a5c:
     if (!V(0x8))
         goto L_2a59;
     /* natives near it */
-    CALLF(village_find_nearest, U16(V(0x16)), U16(V(0x1a)), 0xffff, 0xffff);
+    c_village_find_nearest(V(0x16), V(0x1a), -1, -1);
     if ((int16_t)data_word(SELECTED_VILLAGE) >= 0) {
         V(0x5e) = (int16_t)c_map_land_region(data_byte(selected_village()), data_byte((uint16_t)(selected_village() + 1)));
         V(0x30) = (int16_t)data_word(NEAREST_DISTANCE);
@@ -1201,7 +1201,7 @@ L_4393:
             }
             V(0xd6) = (int16_t)(data_byte((uint16_t)(selected_village() + 3)) & 4);
             WW(SS, (uint16_t)(frame_bp - 0x88), (uint16_t)V(0x88));
-            V(0x54) = (int16_t)CALLF(village_most_threatening_nation, U16(V(0x4e)), (uint16_t)(frame_bp - 0x88));
+            V(0x54) = (int16_t)c_village_most_threatening_nation(V(0x4e), (uint16_t)(frame_bp - 0x88));
             V(0x88) = (int16_t)RW(SS, (uint16_t)(frame_bp - 0x88));
             if (V(0x54) >= 0)
                 V(0xce) = (int16_t)(V(0xce) + (V(0x88) << 5));

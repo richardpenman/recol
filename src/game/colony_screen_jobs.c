@@ -219,10 +219,9 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
             uint16_t record = selected_colony();
             int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + tile_y - 2);
             int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + tile_x - 2);
-            call_far_function(village_find_nearest, 4, (uint16_t)map_x, (uint16_t)map_y, 0xffff, 0xffff);
+            c_village_find_nearest(map_x, map_y, 0xffff, 0xffff);
             call_far_function(tribe_select, 1, (uint16_t)(tribe - 4));
-            int16_t price = (int16_t)call_far_function(village_land_price, 4, data_word(SELECTED_VILLAGE),
-                                                       selected_colony_byte(COLONY_NATION), (uint16_t)map_x, (uint16_t)map_y);
+            int16_t price = (int16_t)c_village_land_price(data_word(SELECTED_VILLAGE), selected_colony_byte(COLONY_NATION), map_x, map_y);
             int32_t long_price = price;
             c_message_set_number(1, long_price);
             set_data_word(MESSAGE_TRIBE, data_word(SELECTED_TRIBE));
@@ -236,7 +235,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_approve_job_change) /* int (int colonist, i
                 if (long_price > gold)
                     call_far_function(message_element_set_disabled, 4, message.offset, message.segment, 2, 1);
                 int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
-                call_far_function_popping(memory_free, 2, message.offset, message.segment);
+                c_memory_free(message);
                 if (choice == 1)
                     goto done;      /* (cancelled) */
                 if (choice == 2) {  /* bought */

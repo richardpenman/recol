@@ -196,10 +196,10 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     CALLF0(music_update);
     uint16_t moved;
     do {
-        CALLF0(mouse_reset_events);
+        c_mouse_reset_events();
         CALLF0(music_update);
         AX = 0;
-        CALLF0(mouse_poll);
+        c_mouse_poll();
         if (data_byte(QUIT_REQUESTED) && (data_word(MOUSE_RELEASED) || c_key_available())) {
             uint16_t key = c_key_read();
             key = (uint16_t)c_crt_toupper((int16_t)key);
@@ -270,8 +270,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
             }
         }
         AX = 0;
-        DX = moved;
-        CALLF0(wait_for_next_tick);
+        c_wait_for_next_tick(moved);
     } while (moved);
     CALLF(turn_indicator_mark, 5, indicator);
     return_nothing();

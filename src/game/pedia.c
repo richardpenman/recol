@@ -24,7 +24,7 @@ static void free_if_set(uint16_t pointer)
 {
     FarPointer block = data_far_pointer(pointer);
     if (!far_pointer_is_null(block))
-        call_far_function_popping(memory_free, 2, block.offset, block.segment);
+        c_memory_free(block);
 }
 
 LIFTED_FAR(pedia_free_entries) /* void (void) */
@@ -39,9 +39,7 @@ LIFTED_FAR(pedia_free_entries) /* void (void) */
 
 static uint16_t allocate(uint16_t pointer, uint16_t size)
 {
-    AX = size;
-    DX = 0;
-    call_far_function(memory_allocate, 0);
+    c_memory_allocate(size, 0);
     set_data_word(pointer, AX);
     set_data_word((uint16_t)(pointer + 2), DX);
     return AX | DX;
@@ -148,7 +146,7 @@ LIFTED_FAR(pedia_entry_at_mouse) /* int (void) */
         found = (int16_t)data_word(MOUSE_X) < 0xa0 ? PEDIA_MORE : PEDIA_EXIT;
     for (int16_t i = 0; found < 0 && i < (int16_t)pedia_count(); i++) {
         call_far_function(pedia_entry_position, 3, (uint16_t)i, x, y);
-        if ((int16_t)RW(SS, x) >= 0 && call_far_function(mouse_in_rectangle, 4, RW(SS, x), RW(SS, y), 100, 7))
+        if ((int16_t)RW(SS, x) >= 0 && c_mouse_in_rectangle(RW(SS, x), RW(SS, y), 100, 7))
             found = i;
     }
     AX = (uint16_t)found;
@@ -289,12 +287,12 @@ LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
             c_tiny_text_draw_centered(c_string_table_entry_far(data_word(LABEL_PEDIA_TITLE)), 0, 0x140, 5, 0xf);
             running = 1;
             call_far_function(pedia_draw_index, 2, 0, 1);
-            call_far_function(mouse_reset_events, 0);
+            c_mouse_reset_events();
             open = 1;
             do {
                 redraw = 0;
                 int16_t count = (int16_t)pedia_count();
-                call_far_function(mouse_poll, 0);
+                c_mouse_poll();
                 if (c_key_available()) {
                     switch (c_key_read()) {
                     case '4':
@@ -372,8 +370,7 @@ LIFTED_FAR_UNCHECKED(pedia_browse) /* void (int kind) */
                 if (redraw)
                     call_far_function(pedia_draw_index, 2, (uint16_t)pointed, 1);
                 AX = 0;
-                DX = (uint16_t)running;
-                call_far_function(wait_for_next_tick, 0);
+                c_wait_for_next_tick(running);
             } while (running);
             if (!open)
                 break;

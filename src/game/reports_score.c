@@ -22,10 +22,7 @@ static void append_label(uint16_t text, uint16_t label) { append_table_string(te
 /* The whole screen shown (screen_show_rectangle with AX = DX = BX = 0). */
 static void show_whole_screen(void)
 {
-    AX = 0;
-    DX = 0;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+    c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
 }
 
 /* ---- the score screen ---- */
@@ -359,8 +356,8 @@ static void report_score_body(void)
 show_it:
     if (show) {
         show_whole_screen();
-        CF0(keyboard_flush);
-        CF0(wait_for_key_or_click);
+        c_keyboard_flush();
+        c_wait_for_key_or_click();
     }
     AX = local_word(TOTAL);
     frame_leave();
@@ -434,7 +431,7 @@ static void exploits_body(void)
     if (local_int(RANK) < 9)
         c_crt_strcat(text, EXPLOITS_SPRITE_ZERO);
     append_number(text, local_word(RANK) + 1);
-    CF0(screen_clear);
+    c_screen_clear();
     if (CF(picture_load, EXPLOITS_PICTURE_NAME, SURFACE_ARGS(SCREEN_SURFACE), 0, local_address(PALETTE), SS)) {
         c_surface_fill(0, surface_record(DS, SCREEN_SURFACE));
     } else {
@@ -456,29 +453,29 @@ static void exploits_body(void)
 
     /* EXPLOITS (GAME.TXT): 3 lines with the country's name and the score */
     set_local_word(Y, 5);
-    CF(text_file_open_section, GAME_TEXT_FILE, EXPLOITS_SECTION);
+    c_text_file_open_section(GAME_TEXT_FILE, EXPLOITS_SECTION);
     c_message_set_string(0, far_pointer(DS, U(player_record(data_word(PLAYER_NATION)) + PLAYER_COUNTRY_NAME)));
     int32_t result = local_int(RESULT);
     c_message_set_number(0, ((uint32_t)(uint16_t)(U((uint32_t)result >> 16)) << 16 | (uint16_t)(U(result))));
     for (set_local_word(I, 0); local_int(I) < 3; local_word_add(I, 1)) {
-        CF0(text_file_read_line);
+        c_text_file_read_line();
         CF(message_expand_text, TEXT_FILE_LINE, text);
         c_tiny_text_draw_centered(far_pointer(SS, text), 0, 0x140, local_word(Y), 0xfc);
         local_word_add(Y, tiny_font_height() + 1);
     }
     /* SCORE: the ranks up to the player's, upward from the bottom */
-    CF(text_file_open_section, 0, EXPLOITS_RANKS_SECTION);
+    c_text_file_open_section(0, EXPLOITS_RANKS_SECTION);
     for (set_local_word(I, 0); local_int(I) <= local_int(RANK); local_word_add(I, 1)) {
         set_local_word(Y, U((uint16_t)(0xffff - tiny_font_height()) * (uint16_t)(local_word(I) + 1) + 0xc3));
         set_local_word(COLOUR, 0xfe);
         if (local_word(I) == local_word(RANK))
             set_local_word(COLOUR, 0xfc);
-        CF0(text_file_read_line);
-        c_crt_strcpy(text, CF0(text_file_read_field));
-        c_crt_strcpy(local_address(LINE), CF0(text_file_read_field));
+        c_text_file_read_line();
+        c_crt_strcpy(text, c_text_file_read_field());
+        c_crt_strcpy(local_address(LINE), c_text_file_read_field());
         c_tiny_text_draw_centered(far_pointer(SS, text), 0xa0, 0xa0, local_word(Y), local_byte(COLOUR));
     }
-    CF0(text_file_close);
+    c_text_file_close();
     /* the rank's second field with the player's last name */
     set_local_word(SURNAME, c_crt_strrchr(player_record(data_word(PLAYER_NATION)), 0x20));
     if (!AX) {
@@ -498,9 +495,9 @@ static void exploits_body(void)
     c_sound_command(local_int(RANK) >= 0x17 ? 0x24 : local_int(RANK) > 6 ? 0x25 : 0x21);
     CF(screen_show_bytes, 8);
     CF0(sprite_arena_reload);
-    CF0(keyboard_flush);
-    CF0(wait_for_key_or_click);
-    CF0(screen_clear);
+    c_keyboard_flush();
+    c_wait_for_key_or_click();
+    c_screen_clear();
     c_palette_set(far_pointer(0xa000, 0xfc00));
     set_data_word(PALETTE_CYCLING, local_word(CYCLING));
 done:
@@ -650,7 +647,7 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
         if (RW(SS, FIELD(i, HALL_WON))) {
             append_label(text, LABEL_PRESIDENT);
             c_text_append_comma(text);
-            CF(text_file_read_section_line, NAMES_FILE_NAME, INDEPENDENT_SECTION, RW(SS, FIELD(i, HALL_NATION)));
+            c_text_file_read_section_line(NAMES_FILE_NAME, INDEPENDENT_SECTION, RW(SS, FIELD(i, HALL_NATION)));
             c_crt_strcat(text, TEXT_FILE_LINE);
         } else if (RW(SS, FIELD(i, HALL_DECLARED))) {
             append_label(text, LABEL_GENERAL);
@@ -686,8 +683,8 @@ LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* int (struct record *entry) */
         local_word_add(Y, large_font_height() + 1);
     }
     show_whole_screen();
-    CF0(keyboard_flush);
-    CF0(wait_for_key_or_click);
+    c_keyboard_flush();
+    c_wait_for_key_or_click();
     set_local_word(FILE, c_crt_fopen(HALL_OF_FAME_FILE_2, HALL_OF_FAME_WRITE_MODE));
     if (AX)
         c_crt_fwrite(local_address(RECORDS), 0xd2, 1, AX);

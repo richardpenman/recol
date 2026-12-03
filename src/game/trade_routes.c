@@ -635,10 +635,7 @@ static void editor_draw_body(void)
     set_local_word(X, 0x118);
     FarPointer ok = table_string(data_word(LABEL_OK));
     c_tiny_text_draw_centered(ok, 0x118, 0x1e, local_word(ROW_Y), EDITOR_COLOR);
-    AX = 0;
-    DX = 0;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, 0xc8, 0x140, 0);
+    c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
 }
 
 LIFTED_FAR(trade_route_editor_draw) /* void (void) */
@@ -883,11 +880,11 @@ LIFTED_FAR_UNCHECKED(trade_route_edit) /* void (int route) */
                                                      x, y, data_word(PLAYING_NATION)));
         CALLF0(trade_route_editor_draw);
         set_data_byte(TRADE_ROUTE_EDITOR_RUNNING, 1);
-        CALLF0(mouse_reset_events);
+        c_mouse_reset_events();
         do {
             CALLF0(music_update);
             AX = 0;
-            CALLF0(mouse_poll);
+            c_mouse_poll();
             if (c_key_available()) {
                 uint16_t key = c_key_read();
                 if (key == 0x0d || key == 0x1b)
@@ -895,9 +892,8 @@ LIFTED_FAR_UNCHECKED(trade_route_edit) /* void (int route) */
             }
             if (data_word(MOUSE_RELEASED))
                 CALLF0(trade_route_editor_handle_click);
-            DX = U16((int8_t)data_byte(TRADE_ROUTE_EDITOR_RUNNING));
-            AX = 0;
-            CALLF0(wait_for_next_tick);
+            AX = 0;     /* (as the original's call has it) */
+            c_wait_for_next_tick(U16((int8_t)data_byte(TRADE_ROUTE_EDITOR_RUNNING)));
         } while (data_byte(TRADE_ROUTE_EDITOR_RUNNING));
         CALLF(unit_delete, U16(data_word(UNIT_COUNT) - 1));
         CALLF0(screen_redraw_all);
@@ -935,13 +931,13 @@ static void create_body(void)
     }
     set_local_word(SEA, sea);
     c_crt_far_strcpy(far_pointer(SS, text), far_pointer(DS, colony_field(local_int(COLONY), COLONY_NAME)));
-    if (CALLF(text_file_open_section, GAME_TEXT_FILE, TRADE_NAMES_SECTION) == 0) {
+    if (c_text_file_open_section(GAME_TEXT_FILE, TRADE_NAMES_SECTION) == 0) {
         c_text_append_space(text);
-        set_local_word(2, c_crt_atoi(CALLF0(text_file_read_line)));
+        set_local_word(2, c_crt_atoi(c_text_file_read_line()));
         c_random_reseed(data_word(GAME_RANDOM_SEED));
         set_local_word(ROLL, c_random_between(1, local_word(2)));
         for (set_local_word(I, 0); local_int(I) < local_int(ROLL); local_word_add(I, 1))
-            CALLF0(text_file_read_line);
+            c_text_file_read_line();
         c_crt_far_strcat(far_pointer(SS, text), far_pointer(DS, TEXT_FILE_LINE));
         /* a name taken: " A" after it, then B, C ... */
         set_local_word(SUFFIXED, 0);

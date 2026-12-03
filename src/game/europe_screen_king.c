@@ -122,7 +122,7 @@ LIFTED_FAR_UNCHECKED(europe_train) /* void (void) */
         if (choice == MENU_NEXT_PAGE)
             page++;
         if (data_word(MESSAGE_HELP_REQUESTED) && choice != MENU_PREVIOUS_PAGE && choice != MENU_NEXT_PAGE) {
-            call_far_function(pedia_show_job, 1, (uint16_t)(choice - 2));
+            c_pedia_show_job((uint16_t)(choice - 2));
             call_far_function(europe_screen_reload, 0);
             continue;
         }
@@ -342,7 +342,7 @@ LIFTED_FAR_UNCHECKED(europe_recruit) /* void (int free, int chosen) */
             /* (the message is not freed) */
             if (specialty == NO_SPECIALTY)
                 specialty = FREE_COLONIST;
-            call_far_function(pedia_show_job, 1, (uint16_t)specialty);
+            c_pedia_show_job(specialty);
             call_far_function(europe_screen_reload, 0);
             continue;
         }
@@ -648,7 +648,7 @@ LIFTED_FAR_UNCHECKED(king_raise_tax) /* int (void) */
         far_string_copy(far_pointer(SS, section), data_pointer(KING_STAMP_ACT_SECTION));
     }
     if (name) {
-        call_far_function(text_file_read_section_line, 3, GAME_TEXT_FILE, name, (uint16_t)line);
+        c_text_file_read_section_line(GAME_TEXT_FILE, name, line);
         c_message_set_string(2, far_pointer(DS, TEXT_FILE_LINE));
     }
     set_record_word(EUROPEAN_NATION_TAX_CHANGE, (uint16_t)change);

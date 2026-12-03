@@ -353,7 +353,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
                 c_nations_remove_relation_flags(nation, ally, RELATION_PEACE);
                 or_byte(relations_byte(ally, nation), 2);
             } else
-                CALLF(tribe_change_alarm, U16(ally - 4), U16(nation), 100, 0);
+                c_tribe_change_alarm(ally - 4, nation, 100, 0);
         }
     }
     /* piracy */
@@ -635,11 +635,11 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
             any = 1;
         }
         if (!any) {
-            call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
+            c_memory_free(menu);
             goto end;
         }
         choice = S16(CALLF(message_run, menu.offset, menu.segment));
-        call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
+        c_memory_free(menu);
         if (choice <= 0)
             goto done_talking;
         int16_t enemy = S16(choice - 1);

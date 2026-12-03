@@ -479,11 +479,7 @@ NATIVE_FAR uint16_t map_view_clip_area_native(uint16_t px, uint16_t py, uint16_t
 /* Copies the whole map view from the screen surface to the display. */
 NATIVE_FAR void map_view_show_native(void)
 {
-    AX = 0;
-    DX = VIEW_SCREEN_TOP;
-    BX = 0;
-    call_far_function_popping(screen_show_rectangle, 3, data_word(VIEW_PIXEL_HEIGHT), data_word(VIEW_PIXEL_WIDTH),
-                              VIEW_SCREEN_TOP);
+    c_screen_show_rectangle(0, VIEW_SCREEN_TOP, 0, data_word(VIEW_PIXEL_HEIGHT), data_word(VIEW_PIXEL_WIDTH), VIEW_SCREEN_TOP);
 }
 
 /* Copies a rectangle of the map view (in tiles) to the display. */
@@ -494,9 +490,7 @@ NATIVE_FAR void map_view_show_area_native(int16_t tile_x, int16_t tile_y, int16_
     int16_t y = (int16_t)((data_int(VIEW_MARGIN_Y) - data_int(VIEW_TOP) + tile_y) * tile_height +
                           VIEW_SCREEN_TOP);
     int16_t width = (int16_t)(tiles_wide * tile_width), height = (int16_t)(tiles_high * tile_height);
-    AX = BX = (uint16_t)x;
-    DX = (uint16_t)y;
-    call_far_function_popping(screen_show_rectangle, 3, (uint16_t)height, (uint16_t)width, (uint16_t)y);
+    c_screen_show_rectangle(x, y, x, height, width, y);
 }
 
 enum {
@@ -516,10 +510,7 @@ NATIVE_FAR void map_set_occupant_nation_native(int16_t x, int16_t y, int16_t nat
     if (nation < EUROPEAN_NATION_COUNT && c_map_village_nation(x, y) >= 0) {
         c_debug_warning(ILLEGAL_VILLAGE_ENTRY_TEXT, nation, x, y);
         call_far_function(game_save_slot, 1, BUG_SAVE_SLOT);
-        AX = ILLEGAL_VILLAGE_ENTRY_ERROR;
-        DX = ILLEGAL_VILLAGE_ENTRY_SEVERITY;
-        BX = ILLEGAL_VILLAGE_ENTRY_MODULE;
-        call_far_function_popping(error_report, 4, (uint16_t)y, (uint16_t)(y >> 15), (uint16_t)x, (uint16_t)(x >> 15));
+        c_error_report(ILLEGAL_VILLAGE_ENTRY_ERROR, ILLEGAL_VILLAGE_ENTRY_SEVERITY, ILLEGAL_VILLAGE_ENTRY_MODULE, y, x);
     }
     FarPointer tile = c_map_occupation_pointer(x, y);
     uint8_t value = (uint8_t)((far_byte(tile, 0) & 0x0f) | (uint8_t)(nation << 4));

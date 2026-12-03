@@ -87,7 +87,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
         set_local_word(TILE_X, data_byte(unit_field(unit, UNIT_X)));
         set_local_word(TILE_Y, data_byte(unit_field(unit, UNIT_Y)));
         text_clear(local_address(TEXT));
-        CF(text_append_tile_location, local_address(TEXT), local_word(TILE_X), local_word(TILE_Y), data_byte(unit_field(unit, UNIT_NATION)) & 0xf, 0);
+        c_text_append_tile_location(local_address(TEXT), local_word(TILE_X), local_word(TILE_Y), data_byte(unit_field(unit, UNIT_NATION)) & 0xf, 0);
         c_tiny_text_draw_centered(far_pointer(SS, local_address(TEXT)), (uint16_t)(local_word(X) + 0xa0), 0x50, local_word(TEXT_Y), 0x61);
         /* where it is going */
         set_local_word(COLUMN, local_word(X) + 0xf0);
@@ -97,7 +97,7 @@ LIFTED_FAR_UNCHECKED(report_naval_advisor) /* void (int nation) */
             set_local_word(TILE_X, data_byte(unit_field(unit, UNIT_GOTO_X)));
             set_local_word(TILE_Y, data_byte(unit_field(unit, UNIT_GOTO_Y)));
             text_clear(local_address(TEXT));
-            CF(text_append_tile_location, local_address(TEXT), local_word(TILE_X), local_word(TILE_Y), nation, 1);
+            c_text_append_tile_location(local_address(TEXT), local_word(TILE_X), local_word(TILE_Y), nation, 1);
         } else if (!c_map_is_inner_tile(local_word(TILE_X), local_word(TILE_Y))) {
             text_clear(local_address(TEXT));
             uint8_t place = (uint8_t)(nation - local_byte(TILE_X));

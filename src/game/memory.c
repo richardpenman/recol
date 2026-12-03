@@ -48,7 +48,8 @@ enum {
 /* Surface records (near): +0 the height, +2 the width, +4 the pixels (far). */
 enum { SURFACE_HEIGHT = 0, SURFACE_WIDTH = 2, SURFACE_PIXELS = 4 };
 
-static uint32_t result_long(void) { return AX | (uint32_t)DX << 16; }
+static uint32_t pointer_long(FarPointer pointer) { return (uint32_t)pointer.segment << 16 | pointer.offset; }
+static FarPointer long_pointer(uint32_t value) { return far_pointer((uint16_t)(value >> 16), (uint16_t)value); }
 
 /* A size in paragraphs as the originals work it out: (size >> 4) + 1. */
 static uint16_t paragraphs(uint32_t size) { return (uint16_t)(((int32_t)size >> 4) + 1); }
@@ -94,14 +95,17 @@ static void call_hook(uint16_t offset, uint16_t segment)
     set_data_word(MEMORY_IN_HOOK, 0);
 }
 
-LIFTED_FAR(memory_call_hook) /* void (void (far *hook)(void)) */ { call_hook(arg_far(0), arg_far(1)); }
+NATIVE_FAR void memory_call_hook_native(FarPointer hook)
+{
+    call_hook(hook.offset, hook.segment);
+}
 
 /* A block of `size` bytes (DX:AX; the name is not used): from the upper memory blocks if the
  * largest is big enough, else from DOS. 0 when there is no memory (MEMORY_LAST_FAILED). The DOS
  * calls get the registers the original's have. */
-LIFTED_FAR_POPPING(memory_allocate_named, 4) /* void far *(long size in DX:AX, char far *name) */
+NATIVE_FAR_POPPING(AX, DX) FarPointer memory_allocate_named_native(uint16_t size_low, uint16_t size_high, FarPointer name)
 {
-    uint32_t size = result_long();
+    uint32_t size = (uint32_t)size_high << 16 | size_low;
     uint32_t block = 0;
     CX = 0;
     if ((int32_t)size > 0) {
@@ -146,19 +150,18 @@ LIFTED_FAR_POPPING(memory_allocate_named, 4) /* void far *(long size in DX:AX, c
     }
 done:
     set_data_byte(MEMORY_LAST_FAILED, block == 0);
-    return_long(block);
+    return long_pointer(block);
 }
 
-LIFTED_FAR(memory_allocate) /* void far *(long size in DX:AX) */
+NATIVE_FAR_REGISTERS(AX, DX) FarPointer memory_allocate_native(uint16_t size_low, uint16_t size_high)
 {
-    call_far_function_popping(memory_allocate_named, 2, MEMORY_DEFAULT_NAME, DS);
-    lift_result_long = 1;
+    return c_memory_allocate_named(size_low, size_high, far_pointer(DS, MEMORY_DEFAULT_NAME));
 }
 
 /* Frees a block: 0, or -1 when DOS refuses (the free hook is called either way). */
-LIFTED_FAR_POPPING(memory_free, 4) /* int (void far *block) */
+NATIVE_FAR_POPPING() uint16_t memory_free_native(FarPointer block)
 {
-    uint16_t offset = arg_far(0), segment = arg_far(1);
+    uint16_t offset = block.offset, segment = block.segment;
     uint16_t result;
     if (segment >= UPPER_MEMORY_SEGMENT) {
         result = c_xms_free_upper_block(far_pointer(segment, offset));
@@ -168,54 +171,44 @@ LIFTED_FAR_POPPING(memory_free, 4) /* int (void far *block) */
         cpu_int(0x21);
         result = CF() ? 0xffff : 0;
     }
-    call_far_function(memory_call_hook, 2, data_word(MEMORY_FREE_HOOK), data_word((uint16_t)(MEMORY_FREE_HOOK + 2)));
-    AX = result;
+    c_memory_call_hook(data_far_pointer(MEMORY_FREE_HOOK));
+    return result;
 }
 
 /* Resizes a DOS block: 0, or -1. */
-LIFTED_FAR_POPPING(memory_resize, 4) /* int (long size in DX:AX, void far *block) */
+NATIVE_FAR_POPPING(AX, DX) uint16_t memory_resize_native(uint16_t size_low, uint16_t size_high, FarPointer block)
 {
-    uint32_t shifted = (uint32_t)((int32_t)result_long() >> 4);
+    uint32_t shifted = (uint32_t)((int32_t)((uint32_t)size_high << 16 | size_low) >> 4);
     DX = (uint16_t)(shifted >> 16);     /* (as the original's DOS call has it) */
-    AX = dos_resize(arg_far(1), (uint16_t)(shifted + 1));
+    return dos_resize(block.segment, (uint16_t)(shifted + 1));
 }
 
-LIFTED_FAR(memory_largest_dos_block) /* long (void) */
+NATIVE_FAR uint32_t memory_largest_dos_block_native(void)
 {
-    return_long(largest_dos_block());
+    return largest_dos_block();
 }
 
 /* The largest block memory_allocate_named could give. */
-LIFTED_FAR(memory_largest_free) /* long (void) */
+NATIVE_FAR uint32_t memory_largest_free_native(void)
 {
     uint32_t dos_free = largest_dos_block();
     uint32_t upper_free = largest_upper_block();
-    return_long((int32_t)upper_free >= (int32_t)dos_free ? upper_free : dos_free);
+    return (int32_t)upper_free >= (int32_t)dos_free ? upper_free : dos_free;
 }
 
 /* ---- arenas ---- */
 
 /* A new arena of `size` bytes, its block allocated: 0, or 1 (reported) when there is no memory. */
-LIFTED_FAR_POPPING(arena_create, 12) /* int (char id in AL, char far *name, long size, Arena far *arena) */
+/* (`id` is a char, but all of AX goes to the error report.) */
+NATIVE_FAR_POPPING(AX) uint16_t arena_create_native(uint16_t id, FarPointer name, uint32_t size, FarPointer arena)
 {
-    uint16_t id = AX;   /* (all of AX goes to the error report) */
-    FarPointer arena = arg_far_pointer(4);
-    uint32_t size = arg_long(2);
     uint16_t failed = 1;
     set_far_byte(arena, ARENA_ID, (uint8_t)id);
-    AX = (uint16_t)size;
-    DX = (uint16_t)(size >> 16);
-    call_far_function_popping(memory_allocate_named, 2, arg_far(0), arg_far(1));
-    uint32_t block = result_long();
+    uint32_t block = pointer_long(c_memory_allocate_named((uint16_t)size, (uint16_t)(size >> 16), name));
     set_far_long(arena, ARENA_BLOCK, block);
     if (!block) {
-        call_far_function(memory_largest_free, 0);
-        uint32_t largest = result_long();
-        AX = ERROR_NO_MEMORY_FOR_ARENA;
-        DX = 2;
-        BX = id;
-        call_far_function_popping(error_report, 4, (uint16_t)largest, (uint16_t)(largest >> 16), (uint16_t)size,
-                                  (uint16_t)(size >> 16));
+        uint32_t largest = c_memory_largest_free();
+        c_error_report(ERROR_NO_MEMORY_FOR_ARENA, 2, (int16_t)id, (int32_t)largest, (int32_t)size);
     } else {
         set_far_byte(arena, ARENA_OWNS_BLOCK, 1);
         set_far_long(arena, ARENA_NEXT, block);
@@ -223,48 +216,42 @@ LIFTED_FAR_POPPING(arena_create, 12) /* int (char id in AL, char far *name, long
         set_far_long(arena, ARENA_SIZE, size);
         failed = 0;
     }
-    AX = failed;
+    return failed;
 }
 
 /* An arena over a block the caller has. */
-LIFTED_FAR_POPPING(arena_init, 12) /* void (char id in AL, long size, void far *block, Arena far *arena) */
+/* (Its result: what the original leaves in DX:AX.) */
+NATIVE_FAR_POPPING(AX) uint32_t arena_init_native(uint16_t id, uint32_t size, FarPointer block_pointer, FarPointer arena)
 {
-    FarPointer arena = arg_far_pointer(4);
-    uint32_t size = arg_long(0), block = arg_long(2);
+    uint32_t block = pointer_long(block_pointer);
     set_far_byte(arena, ARENA_OWNS_BLOCK, 0);
-    set_far_byte(arena, ARENA_ID, (uint8_t)AX);
+    set_far_byte(arena, ARENA_ID, (uint8_t)id);
     set_far_long(arena, ARENA_NEXT, block);
     set_far_long(arena, ARENA_BLOCK, block);
     set_far_long(arena, ARENA_FREE, size);
     set_far_long(arena, ARENA_SIZE, size);
-    return_long(size);  /* (what the original leaves in DX:AX) */
+    return size;
 }
 
 /* The next `size` bytes of the arena; 0 (reported) when it has not that much left. */
-LIFTED_FAR_POPPING(arena_allocate, 4) /* void far *(long size in DX:AX, Arena far *arena) */
+NATIVE_FAR_POPPING(AX, DX) FarPointer arena_allocate_native(uint16_t size_low, uint16_t size_high, FarPointer arena)
 {
-    uint32_t size = result_long();
-    FarPointer arena = arg_far_pointer(0);
+    uint32_t size = (uint32_t)size_high << 16 | size_low;
     uint32_t piece = 0;
     uint32_t left = far_long(arena, ARENA_FREE);
     if ((int32_t)left < (int32_t)size) {
-        AX = ERROR_ARENA_FULL;
-        DX = 2;
-        BX = far_byte(arena, ARENA_ID);
-        call_far_function_popping(error_report, 4, (uint16_t)left, (uint16_t)(left >> 16), (uint16_t)size,
-                                  (uint16_t)(size >> 16));
+        c_error_report(ERROR_ARENA_FULL, 2, far_byte(arena, ARENA_ID), (int32_t)left, (int32_t)size);
     } else {
         piece = far_long(arena, ARENA_NEXT);
         set_far_word(arena, ARENA_NEXT, (uint16_t)(piece + size));
         set_far_long(arena, ARENA_FREE, left - size);
     }
-    return_long(piece);
+    return long_pointer(piece);
 }
 
 /* Gives back to DOS what the arena has not used (when it is 16 bytes or more): its size. */
-LIFTED_FAR_POPPING(arena_shrink, 4) /* long (Arena far *arena) */
+NATIVE_FAR_POPPING() uint32_t arena_shrink_native(FarPointer arena)
 {
-    FarPointer arena = arg_far_pointer(0);
     uint32_t left = far_long(arena, ARENA_FREE);
     if ((int32_t)left >= 0x10) {
         uint32_t used = far_long(arena, ARENA_SIZE) - left;
@@ -275,74 +262,69 @@ LIFTED_FAR_POPPING(arena_shrink, 4) /* long (Arena far *arena) */
         set_far_long(arena, ARENA_SIZE, used);
         set_far_long(arena, ARENA_FREE, 0);
     }
-    return_long(far_long(arena, ARENA_SIZE));
+    return far_long(arena, ARENA_SIZE);
 }
 
 /* Frees the arena's block if it allocated it, and empties the record. */
-LIFTED_FAR_POPPING(arena_free, 4) /* void (Arena far *arena) */
+/* (0 in AX, as the original leaves it.) */
+NATIVE_FAR_POPPING() uint16_t arena_free_native(FarPointer arena)
 {
-    FarPointer arena = arg_far_pointer(0);
     if (far_byte(arena, ARENA_OWNS_BLOCK))
-        call_far_function_popping(memory_free, 2, RW(arena.segment, (uint16_t)(arena.offset + ARENA_BLOCK)),
-                                  RW(arena.segment, (uint16_t)(arena.offset + ARENA_BLOCK + 2)));
+        c_memory_free(far_pointer(RW(arena.segment, (uint16_t)(arena.offset + ARENA_BLOCK + 2)),
+                                  RW(arena.segment, (uint16_t)(arena.offset + ARENA_BLOCK))));
     set_far_long(arena, ARENA_BLOCK, 0);
     set_far_long(arena, ARENA_FREE, 0);
     set_far_long(arena, ARENA_SIZE, 0);
-    AX = 0;
+    return 0;
 }
 
 /* ---- surfaces ---- */
 
-/* A surface of width x height pixels (AX, DX) into the record at BX: -1, or 0 when there is no
- * memory (the size then not set). */
-static void surface_allocate_common(int named)
+/* A surface of width x height pixels into the record: -1, or 0 when there is no memory (the size
+ * then not set). (Leaves BX the record when allocated, as the original.) */
+static uint16_t surface_allocate_common(uint16_t width, uint16_t height, uint16_t record, int named, uint16_t name)
 {
-    uint16_t width = AX, height = DX, record = BX;
     uint32_t size = (uint32_t)width * height;
-    AX = (uint16_t)size;
-    DX = (uint16_t)(size >> 16);
-    if (named)
-        call_far_function_popping(memory_allocate_named, 2, arg_far(0), DS);
-    else
-        call_far_function(memory_allocate, 0);
-    set_data_word((uint16_t)(record + SURFACE_PIXELS), AX);
-    set_data_word((uint16_t)(record + SURFACE_PIXELS + 2), DX);
-    if (!(AX | DX)) {
-        AX = 0;
-        return;
-    }
+    FarPointer pixels = named ? c_memory_allocate_named((uint16_t)size, (uint16_t)(size >> 16), far_pointer(DS, name))
+                              : c_memory_allocate((uint16_t)size, (uint16_t)(size >> 16));
+    set_data_word((uint16_t)(record + SURFACE_PIXELS), pixels.offset);
+    set_data_word((uint16_t)(record + SURFACE_PIXELS + 2), pixels.segment);
+    if (far_pointer_is_null(pixels))
+        return 0;
     set_data_word((uint16_t)(record + SURFACE_WIDTH), width);
     set_data_word((uint16_t)(record + SURFACE_HEIGHT), height);
     BX = record;
-    AX = 0xffff;
+    return 0xffff;
 }
-LIFTED_FAR(surface_allocate) /* int (int width in AX, int height in DX, Surface *record in BX) */
+NATIVE_FAR_REGISTERS(AX, DX, BX) uint16_t surface_allocate_native(uint16_t width, uint16_t height, uint16_t record)
 {
-    surface_allocate_common(0);
+    return surface_allocate_common(width, height, record, 0, 0);
 }
-LIFTED_FAR_POPPING(surface_allocate_named, 2) /* int (int width in AX, int height in DX, Surface *record in BX,
-                                                 char *name) */
+NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_allocate_named_native(uint16_t width, uint16_t height, uint16_t record, uint16_t name)
 {
-    surface_allocate_common(1);
+    return surface_allocate_common(width, height, record, 1, name);
 }
 
 /* Frees the surface's pixels (if any) and empties its record: -1 if there were pixels, else 0. */
-LIFTED_FAR(surface_free) /* int (Surface *record in BX) */
+/* (Leaves BX the record, as the original.) */
+NATIVE_FAR_REGISTERS(BX) uint16_t surface_free_native(uint16_t record)
 {
-    uint16_t record = BX, result = 0;
+    uint16_t result = 0;
     uint16_t offset = data_word((uint16_t)(record + SURFACE_PIXELS));
     uint16_t segment = data_word((uint16_t)(record + SURFACE_PIXELS + 2));
     if (offset | segment) {
-        call_far_function_popping(memory_free, 2, offset, segment);
+        c_memory_free(far_pointer(segment, offset));
         result = 0xffff;
     }
     for (int i = 0; i < 8; i += 2)
         set_data_word((uint16_t)(record + i), 0);
     BX = record;
-    AX = result;
+    return result;
 }
 
-/* The stack arguments of surface_save_area and surface_restore_area, clipped in place. */
+/* The stack arguments of surface_save_area and surface_restore_area, clipped in place in the
+ * call's frame (entry_sp: SP at the function's start, its far return address on top), where the
+ * functions read them after the clipping, as the originals do. */
 enum { AREA_HEIGHT, AREA_WIDTH, AREA_Y, AREA_X };
 static uint16_t area_argument_at(uint16_t entry_sp, int n) { return (uint16_t)(entry_sp + 4 + 2 * n); }
 static uint16_t area_argument(uint16_t entry_sp, int n) { return RW(SS, area_argument_at(entry_sp, n)); }
@@ -354,19 +336,15 @@ static uint16_t clip_area(uint16_t entry_sp, uint16_t surface)
 /* Saves a rectangle of the surface at BX (clipped) to be put back by surface_restore_area: with
  * AX -8 in a new PRESERVED_SURFACE (result -1) if there is memory for it, otherwise (unless AX is
  * -2) in a temporary file (result -10 - its number). -3 when nothing was saved. */
-LIFTED_FAR_POPPING(surface_save_area, 8) /* int (int how in AX, Surface *surface in BX, int height, int width,
-                                            int y, int x) */
+NATIVE_FAR_POPPING(AX, BX) uint16_t surface_save_area_native(int16_t how, uint16_t surface, int16_t height, int16_t width, int16_t y, int16_t x)
 {
-    int16_t how = (int16_t)AX;
-    uint16_t surface = BX, entry = SP;
+    uint16_t entry = SP;
     uint16_t result = 0xfffd;
     if (clip_area(entry, surface))
         goto done;
     if (how == -8) {
-        AX = area_argument(entry, AREA_WIDTH);
-        DX = area_argument(entry, AREA_HEIGHT);
-        BX = PRESERVED_SURFACE;
-        call_far_function_popping(surface_allocate_named, 1, PRESERVED_SURFACE_NAME);
+        c_surface_allocate_named(area_argument(entry, AREA_WIDTH), area_argument(entry, AREA_HEIGHT), PRESERVED_SURFACE,
+                                 PRESERVED_SURFACE_NAME);
         if (data_word(PRESERVED_SURFACE + SURFACE_PIXELS) | data_word(PRESERVED_SURFACE + SURFACE_PIXELS + 2)) {
             c_surface_blit(area_argument(entry, AREA_X), area_argument(entry, AREA_Y), 0, area_argument(entry, AREA_HEIGHT), area_argument(entry, AREA_WIDTH), 0, surface_record(DS, PRESERVED_SURFACE), surface_record(DS, surface));
             result = 0xffff;
@@ -381,16 +359,14 @@ LIFTED_FAR_POPPING(surface_save_area, 8) /* int (int how in AX, Surface *surface
     }
 done:
     SP = entry;
-    AX = result;
+    return result;
 }
 
 /* Puts back what surface_save_area saved (AX its result) on the surface at BX, clipped the same
  * way; frees PRESERVED_SURFACE unless PRESERVED_SURFACE_KEPT. */
-LIFTED_FAR_POPPING(surface_restore_area, 8) /* int (int how in AX, Surface *surface in BX, int height,
-                                               int width, int y, int x) */
+NATIVE_FAR_POPPING(AX, BX) uint16_t surface_restore_area_native(int16_t how, uint16_t surface, int16_t height, int16_t width, int16_t y, int16_t x)
 {
-    int16_t how = (int16_t)AX;
-    uint16_t surface = BX, entry = SP;
+    uint16_t entry = SP;
     uint16_t result = clip_area(entry, surface);
     if (result)
         goto done;
@@ -403,11 +379,10 @@ LIFTED_FAR_POPPING(surface_restore_area, 8) /* int (int how in AX, Surface *surf
     } else {
         result = c_surface_blit(0, 0, area_argument(entry, AREA_X), area_argument(entry, AREA_HEIGHT), area_argument(entry, AREA_WIDTH), area_argument(entry, AREA_Y), surface_record(DS, surface), surface_record(DS, PRESERVED_SURFACE));
         if (!data_word(PRESERVED_SURFACE_KEPT)) {
-            BX = PRESERVED_SURFACE;
-            result = call_far_function(surface_free, 0);
+            result = c_surface_free(PRESERVED_SURFACE);
         }
     }
 done:
     SP = entry;
-    AX = result;
+    return result;
 }

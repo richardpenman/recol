@@ -159,7 +159,7 @@ static void cheat_create_unit(void)
         case 10: case 11: case 12: case 13:
             if (!independence_declared()) {
                 /* braves (armed, mounted ...) of the tribe of the village nearest */
-                if ((int16_t)CALLF(village_find_nearest, cursor_x(), cursor_y(), 0xffff, 0xffff) >= 0)
+                if ((int16_t)c_village_find_nearest(cursor_x(), cursor_y(), 0xffff, 0xffff) >= 0)
                     unit = create_unit((uint16_t)(answer + BRAVE - 10), data_word(SELECTED_TRIBE_NATION));
             } else {
                 /* the rebels' (the player's nation) or the Tories' */
@@ -212,13 +212,11 @@ static void cheat_kill_indians(void)
         SP = (uint16_t)(SP + 2);
         CALLF(message_add_element, message.offset, message.segment, text.offset, text.segment, (uint16_t)(tribe + 1));
     }
-    /* (message_run and memory_free remove their arguments themselves: retf 4) */
+    /* (message_run removes its arguments itself: retf 4) */
     PUSH(message.segment);
     PUSH(message.offset);
     int16_t answer = (int16_t)CALLF0(message_run);
-    PUSH(message.segment);
-    PUSH(message.offset);
-    CALLF0(memory_free);
+    c_memory_free(message);
     if (answer > 0)
         CALLF(tribe_delete_villages, (uint16_t)(answer - 1));
     redraw_map_view();
@@ -316,7 +314,7 @@ static void terrain_information(void)
             return;
     }
     uint16_t terrain = c_map_terrain_type(cursor_x(), cursor_y());
-    CALLF(pedia_show_terrain, terrain);
+    c_pedia_show_terrain(terrain);
     redraw_screen();
 }
 

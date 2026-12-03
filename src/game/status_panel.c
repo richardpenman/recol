@@ -103,10 +103,7 @@ void status_panel_draw_background_body(void)
 /* The panel's rectangle copied to the display. */
 void status_panel_show_body(void)
 {
-    AX = PANEL_LEFT;
-    DX = PANEL_TOP;
-    BX = AX;
-    call_far_function_popping(screen_show_rectangle, 3, PANEL_HEIGHT, PANEL_WIDTH, PANEL_TOP);
+    c_screen_show_rectangle(PANEL_LEFT, PANEL_TOP, PANEL_LEFT, PANEL_HEIGHT, PANEL_WIDTH, PANEL_TOP);
     return_nothing();
 }
 
@@ -159,10 +156,7 @@ void status_panel_draw_end_of_turn_body(void)
     if (frame_arg(0)) {
         uint16_t height = tiny_font_height();
         ES = data_word(TINY_FONT + 2);
-        AX = PANEL_LEFT;
-        DX = data_word(END_OF_TURN_Y);
-        BX = AX;
-        call_far_function_popping(screen_show_rectangle, 3, height, PANEL_WIDTH, data_word(END_OF_TURN_Y));
+        c_screen_show_rectangle(PANEL_LEFT, data_word(END_OF_TURN_Y), PANEL_LEFT, height, PANEL_WIDTH, data_word(END_OF_TURN_Y));
     }
     frame_leave();
     return_nothing();
@@ -278,8 +272,7 @@ static int numbers_shown(void) { return (data_byte(HEADER_FLAGS_HIGH) & HEADER_F
 /* Where the unit goes (text_append_tile_location: a colony's name, (x,y), at sea its home port). */
 static void append_unit_destination(int16_t unit)
 {
-    CALLF(text_append_tile_location, text(), unit_byte(unit, UNIT_GOTO_X), unit_byte(unit, UNIT_GOTO_Y),
-          U16(unit_nation_of(unit)), 1);
+    c_text_append_tile_location(text(), unit_byte(unit, UNIT_GOTO_X), unit_byte(unit, UNIT_GOTO_Y), unit_nation_of(unit), 1);
 }
 static void append_unit_trade_route(int16_t unit)
 {
@@ -341,7 +334,7 @@ static void draw_selected_unit(void)
     draw_line();
     if ((int16_t)CALLF(unit_job, U16(unit)) >= 0) {
         clear_text();
-        CALLF(text_append_unit_specialty, text(), U16(unit), 1);
+        c_text_append_unit_specialty(text(), unit, 1);
         draw_detail(panel_x(), panel_y());
         next_line();
     }
@@ -536,7 +529,7 @@ static void draw_village(int16_t village)
         append_label(LABEL_MISSION);
         draw_line();
     }
-    int16_t threat = (int16_t)CALLF(village_most_threatening_nation, U16(village), 0);
+    int16_t threat = (int16_t)c_village_most_threatening_nation(village, 0);
     if (threat >= 0) {
         clear_text();
         append_label(LABEL_ALARMED_BY);
@@ -577,7 +570,7 @@ static void draw_stack(int16_t unit)
             append_label(CARGO_NAMES + 2 * TOOLS);
         } else if ((int16_t)CALLF(unit_job, U16(unit)) >= 0) {
             clear_text();
-            CALLF(text_append_unit_specialty, text(), U16(unit), 0);
+            c_text_append_unit_specialty(text(), unit, 0);
         } else if (unit_type_of(unit) == TREASURE) {
             clear_text();
             append_label(LABEL_TREASURY);
@@ -695,7 +688,7 @@ void status_panel_draw_body(void)
             int16_t colony = (int16_t)CALLF(colony_at, cursor_x(), cursor_y());
             if (colony >= 0 && CALLF(colony_known_to_nation, U16(colony), data_word(VIEWING_NATION)))
                 draw_colony(colony);
-            int16_t village = (int16_t)CALLF(village_at, cursor_x(), cursor_y());
+            int16_t village = (int16_t)c_village_at(cursor_x(), cursor_y());
             if (village >= 0)
                 draw_village(village);
             if (first >= 0) {

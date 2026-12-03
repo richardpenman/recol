@@ -30,10 +30,10 @@ static void set_message_table_string(uint16_t slot, uint16_t index) { c_message_
 static int16_t sell_price(int16_t cargo) { return (int16_t)c_european_market_sell_price(cargo); }
 
 static void label(uint16_t number) { call_far_function(status_append_message_label, 1, number); }
-static void status_text(uint16_t string) { call_far_function(status_append, 2, string, DS); }
-static void status_number(int16_t number) { call_far_function(status_append_number, 1, (uint16_t)number); }
-static void status_name(int16_t cargo) { call_far_function(status_append_table_string, 1, cargo_name(cargo)); }
-static void status_remove_last(void) { call_far_function(status_remove_last_character, 0); }
+static void status_text(uint16_t string) { c_status_append(far_pointer(DS, string)); }
+static void status_number(int16_t number) { c_status_append_number(number); }
+static void status_name(int16_t cargo) { c_status_append_table_string(cargo_name(cargo)); }
+static void status_remove_last(void) { c_status_remove_last_character(); }
 static void status_show_for(uint16_t kind, uint16_t duration) { call_far_function(status_show_and_draw, 3, kind, duration, 0); }
 /* Shown for 0x78 ticks, or until the button is let go if it is held. */
 static uint16_t short_duration(void) { return data_word(MOUSE_PREVIOUS_BUTTONS) ? 0 : 0x78; }
@@ -402,7 +402,7 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
     uint16_t saved = SP;
     int16_t result = 1;
     if (data_word(EUROPE_SCREEN_OPEN) && data_word(EUROPE_SHIP_COUNT) == 0) {
-        call_far_function(status_hide, 1, 1);
+        c_status_hide(1);
         label(5);
         status_name(cargo);
         status_remove_last();
@@ -420,7 +420,7 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
     uint16_t text = stack_reserve(0x50);
     do {
         if (!call_far_function(unit_cargo_room, 3, (uint16_t)ship, (uint16_t)cargo, room_pointer)) {
-            call_far_function(status_hide, 1, 1);
+            c_status_hide(1);
             label(4);
             status_name(cargo);
             status_remove_last();
@@ -443,7 +443,7 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
         int16_t cost = (int16_t)((uint16_t)buy_price(cargo) * (uint16_t)amount);
         int32_t gold = c_nation_gold(europe_nation());
         if (gold < cost) {
-            call_far_function(status_hide, 1, 1);
+            c_status_hide(1);
             status_name(cargo);
             status_text(EUROPE_OPEN_PARENTHESIS);
             status_remove_last();
@@ -463,7 +463,7 @@ LIFTED_FAR_UNCHECKED(europe_buy_goods) /* int (int ship, int cargo, int buy, int
         }
         int16_t paid = (int16_t)call_far_function(european_market_buy, 3, (uint16_t)ship, (uint16_t)cargo, (uint16_t)amount);
         int16_t shown = amount > 100 ? 100 : amount;
-        call_far_function(status_hide, 1, 1);
+        c_status_hide(1);
         status_number(shown);
         status_name(cargo);
         label(0);
@@ -500,7 +500,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         int16_t hold = (int16_t)call_far_function(unit_find_cargo, 2, (uint16_t)ship, (uint16_t)cargo);
         if (hold < 0) {
             if (data_word(EUROPE_SCREEN_OPEN)) {
-                call_far_function(status_hide, 1, 1);
+                c_status_hide(1);
                 label(9);
                 status_name(cargo);
                 label(10);
@@ -526,7 +526,7 @@ LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int (int ship, int cargo, int ask) */
         uint16_t record = selected_nation_record();
         add_data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND), tax);
         add_data_long((uint16_t)(record + EUROPEAN_NATION_TRADE_INCOME), net);
-        call_far_function(status_hide, 1, 1);
+        c_status_hide(1);
         status_number((int16_t)data_word(HOLD_AMOUNT));
         status_name(cargo);
         label(1);
@@ -597,7 +597,7 @@ static void transfer_goods_amount(void)
         if (!call_far_function(unit_cargo_room, 3, (uint16_t)to, (uint16_t)cargo, room_pointer)) {
             /* (the name of what the destination has in that hold, as the original) */
             int16_t shown = (int16_t)call_far_function(unit_cargo_type, 2, (uint16_t)to, (uint16_t)hold);
-            call_far_function(status_hide, 1, 1);
+            c_status_hide(1);
             label(4);
             status_name(shown);
             status_remove_last();
@@ -632,11 +632,11 @@ static void transfer_goods_amount(void)
             moved = amount;
         }
         call_far_function(unit_load_cargo, 3, (uint16_t)to, (uint16_t)cargo, (uint16_t)moved);
-        call_far_function(status_hide, 1, 1);
+        c_status_hide(1);
         status_number((int16_t)data_word(HOLD_AMOUNT));
         status_name(cargo);
         label(2);
-        call_far_function(status_append_table_string, 1, unit_type_name_of(to));
+        c_status_append_table_string(unit_type_name_of(to));
         status_show_for(1, 0x78);
         call_far_function(europe_screen_redraw, 0);
         result = 0;
@@ -828,15 +828,15 @@ static void tax_rate_body(void)
     call_far_function(message_load, 0);
     FarPointer message = far_pointer_result();
     if (!far_pointer_is_null(message)) {
-        call_far_function(text_file_open_section, 2, GAME_TEXT_FILE, TAX_OPTIONS_SECTION);
-        call_far_function(text_file_read_line, 0);
+        c_text_file_open_section(GAME_TEXT_FILE, TAX_OPTIONS_SECTION);
+        c_text_file_read_line();
         call_far_function(message_add_element, 5, message.offset, message.segment, TEXT_FILE_LINE, DS, 1);
-        call_far_function(text_file_read_line, 0);
+        c_text_file_read_line();
         call_far_function(message_expand_text, 2, TEXT_FILE_LINE, text);
         call_far_function(message_add_element, 5, message.offset, message.segment, text, SS, 2);
         c_sound_command(0x3e);
         int16_t choice = (int16_t)call_far_function(message_run, 2, message.offset, message.segment);
-        call_far_function(memory_free, 2, message.offset, message.segment);
+        c_memory_free(message);
         call_far_function(screen_redraw_all, 0);
         if (choice == 2) {
             uint16_t rate = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE);

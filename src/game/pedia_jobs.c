@@ -32,11 +32,10 @@ static int16_t made_cargo(int16_t job)
     return job;
 }
 
-LIFTED_FAR_UNCHECKED(pedia_show_job) /* void (int job) */
+NATIVE_FAR_UNCHECKED void pedia_show_job_native(int16_t job)
 {
     pedia_frame_enter(0x6a);
     PUSH(SI);
-    int16_t job = (int16_t)RW(SS, (uint16_t)(BP + 6));
     uint16_t text = (uint16_t)(BP - 0x54);
     int16_t y = pedia_draw_title();
     pedia_heading_open(text, job_name_index(job));
@@ -98,11 +97,10 @@ LIFTED_FAR_UNCHECKED(pedia_show_job) /* void (int job) */
     frame_leave();
 }
 
-LIFTED_FAR_UNCHECKED(pedia_show_building) /* void (int building) */
+NATIVE_FAR_UNCHECKED void pedia_show_building_native(int16_t building)
 {
     pedia_frame_enter(0x6c);
     PUSH(SI);
-    int16_t building = (int16_t)RW(SS, (uint16_t)(BP + 6));
     uint16_t text = (uint16_t)(BP - 0x54);
     int16_t y = pedia_draw_title();
     pedia_heading_open(text, building_name(building));

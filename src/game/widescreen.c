@@ -498,8 +498,7 @@ LIFTED_FAR(mouse_screen_area) /* int (void) */
         area = 1;
     if (x > 0xfb + shift && y > 8 && x < 0x134 + shift && y < 0x30)
         area = 2;
-    if (call_far_function(mouse_in_rectangle, 4, (uint16_t)(0xf1 + shift), 0x32, 0x4f,
-                          (uint16_t)(W.map_mode ? W.height - 0x32 : 0x96)))
+    if (c_mouse_in_rectangle((uint16_t)(0xf1 + shift), 0x32, 0x4f, (uint16_t)(W.map_mode ? W.height - 0x32 : 0x96)))
         area = 3;
     AX = area;
 }

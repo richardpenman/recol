@@ -661,7 +661,7 @@ void village_draw_body(void) /* void (int village in AX, int x in DX, int y in B
         draw_scaled(VILLAGE_CAPITAL_SPRITE, centre, surface, scale, bottom);
     if (scale == 100) {
         int16_t bar_x = (int16_t)(x + 6);
-        int16_t nation = (int16_t)call_far_function(village_most_threatening_nation, 2, village, local_address(THREAT));
+        int16_t nation = (int16_t)c_village_most_threatening_nation(village, local_address(THREAT));
         int16_t bars = local_int(THREAT);
         if (nation >= 0) {
             uint8_t inside, edge;

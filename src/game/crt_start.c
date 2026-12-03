@@ -76,9 +76,9 @@ static void call_table(uint16_t start, uint16_t end)
 /* ---- the run-time errors ---- */
 
 /* The text of run-time error `number` (its message's number word, then the text), or 0. */
-LIFTED_FAR_POPPING(crt_runtime_message_text, 2) /* char *(int number) */
+NATIVE_FAR_POPPING() uint16_t crt_runtime_message_text_native(uint16_t number)
 {
-    uint16_t number = arg_far(0), at = START_MESSAGES;
+    uint16_t at = START_MESSAGES;
     ES = DS;
     DX = number;
     for (;;) {
@@ -94,18 +94,16 @@ LIFTED_FAR_POPPING(crt_runtime_message_text, 2) /* char *(int number) */
             ;
         CX = 0;
     }
-    AX = at;
+    return at;
 }
 
 /* Run-time error `number`'s text to stderr (the write hook first, if set): DOS's result, or 0
  * without a text. */
-LIFTED_FAR_POPPING(crt_runtime_message_write, 2) /* int (int number) */
+NATIVE_FAR_POPPING() uint16_t crt_runtime_message_write_native(uint16_t number)
 {
-    uint16_t text = call_far_function_popping(crt_runtime_message_text, 1, arg_far(0));
-    if (!text) {
-        AX = 0;
-        return;
-    }
+    uint16_t text = c_crt_runtime_message_text(number);
+    if (!text)
+        return 0;
     uint16_t length = 0;
     while (data_byte((uint16_t)(text + length)))
         length++;
@@ -116,18 +114,19 @@ LIFTED_FAR_POPPING(crt_runtime_message_write, 2) /* int (int number) */
         call_library_near(data_word(START_WRITE_HOOK), 0x14f4);
     AH = 0x40;
     cpu_int(0x21);
+    return AX;
 }
 
 /* The start of a run-time error's message: "\r\n", the hook (if set), "run-time error ". */
-LIFTED_FAR(crt_runtime_error_banner) /* void (void) */
+NATIVE_FAR void crt_runtime_error_banner_native(void)
 {
-    call_far_function_popping(crt_runtime_message_write, 1, BANNER_BEFORE);
+    c_crt_runtime_message_write(BANNER_BEFORE);
     if (data_word((uint16_t)(START_ERROR_HOOK + 2))) {
         PUSH(CRT_SEGMENT);
         PUSH(0x1258);
         cpu_call_far(data_word((uint16_t)(START_ERROR_HOOK + 2)), data_word(START_ERROR_HOOK));
     }
-    call_far_function_popping(crt_runtime_message_write, 1, BANNER_AFTER);
+    c_crt_runtime_message_write(BANNER_AFTER);
 }
 
 /* _amsg_exit (reached by jumps, AX the run-time error): its message, the error hook (if set), then
@@ -136,7 +135,7 @@ LIFTED_FAR_UNCHECKED(crt_fatal_error) /* registers: AX the run-time error */
 {
     uint16_t error = AX;
     PUSH(error);
-    call_far_function(crt_runtime_error_banner, 0);
+    c_crt_runtime_error_banner();
     PUSH(CRT_SEGMENT);
     PUSH(0x022c);
     crt_runtime_message_write();    /* (it takes the error pushed above) */
@@ -154,7 +153,7 @@ LIFTED_FAR_UNCHECKED(crt_fatal_error) /* registers: AX the run-time error */
 
 /* 0 if the data segment's first 0x42 bytes are as at the start (their checksum 0x55), else run-time
  * error R6001's message ("null pointer assignment") and 1. */
-LIFTED_FAR(crt_null_check) /* int (void) */
+NATIVE_FAR uint16_t crt_null_check_native(void)
 {
     uint8_t sum = 0, last = 0;
     for (uint16_t at = 0; at < 0x42; at++) {
@@ -163,18 +162,16 @@ LIFTED_FAR(crt_null_check) /* int (void) */
     }
     cpu.df = 0;
     CX = 0;
-    if (!(sum ^ 0x55)) {
-        AX = last;
-        return;
-    }
-    call_far_function(crt_runtime_error_banner, 0);
-    call_far_function_popping(crt_runtime_message_write, 1, NULL_POINTER_ASSIGNMENT);
-    AX = 1;
+    if (!(sum ^ 0x55))
+        return last;
+    c_crt_runtime_error_banner();
+    c_crt_runtime_message_write(NULL_POINTER_ASSIGNMENT);
+    return 1;
 }
 
 /* The vectors the library took put back: the floating-point emulator's (if any) told, the divide
  * error's, and another one if recorded. */
-LIFTED_NEAR(crt_restore_vectors) /* void (void) */
+NATIVE_NEAR void crt_restore_vectors_native(void)
 {
     if (data_word((uint16_t)(START_FLOAT_HOOK + 2))) {
         BX = 2;
@@ -196,7 +193,6 @@ LIFTED_NEAR(crt_restore_vectors) /* void (void) */
         cpu_int(0x21);
         DS = ds;
     }
-    return_nothing();
 }
 
 /* The four entries of the exit (0d1d:032e), with their flags in CX: CL set, the tables of atexit
@@ -214,9 +210,9 @@ static void exit_common(uint16_t flags)
     }
     call_table(START_LAST_TABLE, START_LAST_TABLE);
     call_table(START_LAST_TABLE, START_LAST_TABLE);
-    if (call_far_function(crt_null_check, 0) && !(flags >> 8) && !RW(SS, (uint16_t)(BP + 6)))
+    if (c_crt_null_check() && !(flags >> 8) && !RW(SS, (uint16_t)(BP + 6)))
         WW(SS, (uint16_t)(BP + 6), 0xff);
-    call_near_function(crt_restore_vectors, 0);
+    c_crt_restore_vectors();
     flags = POP();
     if (!(flags >> 8)) {
         AX = RW(SS, (uint16_t)(BP + 6));
@@ -230,7 +226,8 @@ static void exit_common(uint16_t flags)
 
 /* exit: atexit's procedures, the streams flushed, and the end with the status. Not checked: the
  * program ends. */
-LIFTED_FAR_UNCHECKED(crt_exit) /* void exit(int status) */
+/* (The status is read, and changed, in the call's frame: exit_common.) */
+NATIVE_FAR_UNCHECKED void crt_exit_native(int16_t status)
 {
     PUSH(BP);
     BP = SP;
@@ -239,7 +236,7 @@ LIFTED_FAR_UNCHECKED(crt_exit) /* void exit(int status) */
 }
 
 /* _exit: the end with the status, without atexit's procedures or the flushing. Not checked. */
-LIFTED_FAR_UNCHECKED(crt_exit_quick) /* void _exit(int status) */
+NATIVE_FAR_UNCHECKED void crt_exit_quick_native(int16_t status)
 {
     PUSH(BP);
     BP = SP;
@@ -248,7 +245,7 @@ LIFTED_FAR_UNCHECKED(crt_exit_quick) /* void _exit(int status) */
 }
 
 /* _cexit: what exit does but the end: back to the caller. Nothing in the program calls it. */
-LIFTED_FAR(crt_cexit) /* void _cexit(void) */
+NATIVE_FAR void crt_cexit_native(void)
 {
     PUSH(BP);
     BP = SP;
@@ -256,11 +253,10 @@ LIFTED_FAR(crt_cexit) /* void _cexit(void) */
     PUSH(DI);
     CX = 0x100;
     exit_common(CX);
-    return_nothing();
 }
 
 /* _c_exit: what _exit does but the end. Nothing in the program calls it. */
-LIFTED_FAR(crt_cexit_quick) /* void _c_exit(void) */
+NATIVE_FAR void crt_cexit_quick_native(void)
 {
     PUSH(BP);
     BP = SP;
@@ -268,7 +264,6 @@ LIFTED_FAR(crt_cexit_quick) /* void _c_exit(void) */
     PUSH(DI);
     CX = 0x101;
     exit_common(CX);
-    return_nothing();
 }
 
 /* ---- the start ---- */
@@ -276,7 +271,7 @@ LIFTED_FAR(crt_cexit_quick) /* void _c_exit(void) */
 /* _setenvp: environ, a null-terminated array of copies of the environment's strings (but for
  * _C_FILE_INFO, copied without a pointer to it), both from the heap (crt_malloc_or_exit, run-time
  * error R6009 if there is no room). */
-LIFTED_FAR(crt_setenvp) /* void (void) */
+NATIVE_FAR void crt_setenvp_native(void)
 {
     uint16_t ds = DS;
     uint16_t env = RW(data_word(START_PSP), 0x2c);
@@ -313,7 +308,6 @@ LIFTED_FAR(crt_setenvp) /* void (void) */
     DI = to;
     ES = ds;
     DS = ds;
-    return_nothing();
 }
 
 static int blank(uint8_t c) { return c == ' ' || c == '\t'; }
@@ -494,7 +488,7 @@ LIFTED_FAR_CHECKED_WHEN(crt_setargv, SETARGV_CHECKED) /* void (void) */
  * crt_divide_error_handler); the floating-point emulator started if there is one (run-time error
  * R6002 if it fails); _C_FILE_INFO's handle flags taken; the first five handles' device flags asked
  * of DOS; the initialisers' tables run. */
-LIFTED_FAR(crt_cinit) /* void (void) */
+NATIVE_FAR void crt_cinit_native(void)
 {
     AX = 0x3500;
     cpu_int(0x21);
@@ -575,7 +569,6 @@ LIFTED_FAR(crt_cinit) /* void (void) */
     }
     call_table(START_INIT_TABLE, START_INIT_TABLE);
     call_table(START_INIT_TABLE, START_INIT_TABLE);
-    return_nothing();
 }
 
 /* The stack in the data segment (at most 64 KB), the program's memory block cut to the data
@@ -592,8 +585,8 @@ static void start_memory(void)
     cpu.iflag = 1;
     if (top > 0xffff) {     /* (the stack does not fit: R6000; never, VICEROY.EXE's is fixed) */
         DS = SS;
-        call_far_function(crt_runtime_error_banner, 0);
-        call_far_function_popping(crt_runtime_message_write, 1, STACK_OVERFLOW);
+        c_crt_runtime_error_banner();
+        c_crt_runtime_message_write(STACK_OVERFLOW);
         AX = 0x4cff;
         cpu_int(0x21);
         return;

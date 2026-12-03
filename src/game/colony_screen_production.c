@@ -113,7 +113,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
         set_data_word(MESSAGE_HELP_AVAILABLE, 1);
         int16_t choice = (int16_t)call_far_function(message_run, 2, menu.offset, menu.segment);
         if (menu.segment | menu.offset)
-            call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
+            c_memory_free(menu);
         menu = far_pointer(0, 0);
         if (choice == 0x62) {
             page--;
@@ -125,7 +125,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
                 if (data_word(MESSAGE_HELP_REQUESTED)) {
                     int16_t kind = (int16_t)call_far_function(production_decode, 2, (uint16_t)(choice - 2), index_pointer);
                     if (kind == PRODUCING_BUILDING)
-                        call_far_function(pedia_show_building, 1, data_word(index_pointer));
+                        c_pedia_show_building(data_word(index_pointer));
                     else if (kind == PRODUCING_UNIT)
                         call_far_function(pedia_show_unit, 1, data_word(index_pointer));
                     call_far_function(colony_screen_reload, 0);
@@ -141,7 +141,7 @@ LIFTED_FAR_UNCHECKED(selected_colony_choose_production) /* void (void) */
             break;
     }
     if (menu.segment | menu.offset)
-        call_far_function_popping(memory_free, 2, menu.offset, menu.segment);
+        c_memory_free(menu);
     call_far_function(colony_screen_redraw, 0);
     SP = saved;
     return_nothing();

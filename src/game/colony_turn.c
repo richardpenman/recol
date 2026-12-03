@@ -50,7 +50,7 @@ static void selected_colony_show_message_body(void)
     }
     set_data_word(MESSAGE_ADVISOR, 0xffff);
     if (!far_pointer_is_null(message))
-        call_far_function_popping(memory_free, 2, message.offset, message.segment);
+        c_memory_free(message);
     result_word_keeping_void(0);
     return_byte(zoom);
 }
@@ -707,24 +707,24 @@ static void colony_goods_turn(int16_t nation, int16_t before[16], int16_t spoili
             add_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND), tax);
             add_long((uint16_t)(record + EUROPEAN_NATION_TRADE_INCOME), income);
             if (human) {
-                CALLF(status_hide, 1);
-                CALLF(status_append, U16(selected_colony() + COLONY_NAME), DS);
-                CALLF(status_append_table_string, data_word(LABEL_SELLS));
-                CALLF(status_append_number, U16(amount));
-                CALLF(status_append_table_string, cargo_name(cargo));
-                CALLF(status_append_table_string, data_word(LABEL_FOR));
-                CALLF(status_append_number, U16(price));
-                CALLF0(status_remove_last_character);
-                CALLF(status_append, FULL_STOP_TEXT, DS);
+                c_status_hide(1);
+                c_status_append(far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
+                c_status_append_table_string(data_word(LABEL_SELLS));
+                c_status_append_number(amount);
+                c_status_append_table_string(cargo_name(cargo));
+                c_status_append_table_string(data_word(LABEL_FOR));
+                c_status_append_number(price);
+                c_status_remove_last_character();
+                c_status_append(far_pointer(DS, FULL_STOP_TEXT));
                 if (!independence_declared()) {
                     rate = (int8_t)data_byte((uint16_t)(data_word(SELECTED_EUROPEAN_NATION_RECORD) + EUROPEAN_NATION_TAX_RATE));
-                    CALLF(status_append_number, U16(rate));
-                    CALLF0(status_remove_last_character);
+                    c_status_append_number(rate);
+                    c_status_remove_last_character();
                     CALLF(status_append_message_label, CMESSAGE_TAX);
-                    CALLF(status_append_number, U16(tax));
-                    CALLF0(status_remove_last_character);
+                    c_status_append_number(tax);
+                    c_status_remove_last_character();
                     CALLF(status_append_message_label, CMESSAGE_NET);
-                    CALLF(status_append_number, U16(income));
+                    c_status_append_number(income);
                 }
                 if (player_colony())
                     CALLF(status_show_and_draw, 1, 0x78, 0);
@@ -1315,7 +1315,7 @@ static void other_independence_check(void)
             c_message_set_country_name(0, 0, nation);
             c_message_set_string(1, far_pointer(DS, player_field(nation, PLAYER_COUNTRY_NAME)));
             c_message_set_string(2, far_pointer(DS, player_field(nation, PLAYER_LEADER_NAME)));
-            CALLF(text_file_read_section_line, OTHER_COUNTRY_NAMES_FILE, OTHER_COUNTRY_NAMES_SECTION, U16(nation));
+            c_text_file_read_section_line(OTHER_COUNTRY_NAMES_FILE, OTHER_COUNTRY_NAMES_SECTION, nation);
             c_crt_strcpy(player_field(nation, PLAYER_COUNTRY_NAME), TEXT_FILE_LINE);
             c_message_set_string(3, far_pointer(DS, TEXT_FILE_LINE));
             c_message_show_game_text(OTHER_GRANTED_SECTION);

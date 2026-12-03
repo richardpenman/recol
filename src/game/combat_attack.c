@@ -151,7 +151,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             gun = (int16_t)CALLF(colony_gun_unit_create, U16(icon), U16(x), U16(y), U16(settlement), U16(strength));
             set_unit_byte(gun, UNIT_SPECIALTY, (uint8_t)specialty);
         } else {
-            village = (int16_t)CALLF(village_at, U16(x), U16(y));
+            village = (int16_t)c_village_at(x, y);
             if (village < 0) {
                 code = 2;
                 goto bad_defence;
@@ -627,7 +627,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 }
             }
             if (change && !(c_nation_relation(data_word(SELECTED_TRIBE_NATION), defender_nation) & 2))
-                CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(defender_nation), U16(change), 0);
+                c_tribe_change_alarm(data_word(SELECTED_TRIBE), defender_nation, change, 0);
         }
     }
     if (nation >= EUROPEAN_NATION_COUNT || defender_nation < EUROPEAN_NATION_COUNT || !won)
@@ -723,7 +723,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         /* burning a capital calms the tribe down to 15, and its villages toward the nation */
         int16_t change = (int16_t)(15 - (int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), nation));
         if (change < 0)
-            CALLF(tribe_change_alarm, data_word(SELECTED_TRIBE), U16(nation), U16(change), 0);
+            c_tribe_change_alarm(data_word(SELECTED_TRIBE), nation, change, 0);
         /* (the villages' nation, 4 to 11, compared with the tribe's index, as the original does) */
         for (int16_t v = 0; v < (int16_t)data_word(VILLAGE_COUNT); v++)
             if (data_byte((uint16_t)(VILLAGES + v * VILLAGE_SIZE + VILLAGE_NATION)) == (uint8_t)data_word(SELECTED_TRIBE))
@@ -746,7 +746,7 @@ bad_defence:
         int16_t found = (int16_t)CALLF(colony_at, U16(x), U16(y));
         if (found >= 0)
             CALLF(colony_delete, U16(found));
-        found = (int16_t)CALLF(village_at, U16(x), U16(y));
+        found = (int16_t)c_village_at(x, y);
         if (found >= 0)
             CALLF(village_delete, U16(found));
         c_map_set_flags(x, y, 1, 0);
