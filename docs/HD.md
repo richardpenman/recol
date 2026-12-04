@@ -136,6 +136,20 @@ under the pointer, not the 8-bit ones).
 Plain pixels can be smoothed instead of enlarged as squares: `RECOL_HD_SMOOTH=1` (Scale2x and
 Scale3x steps over the colour numbers, so the palette still applies).
 
+## The videos
+
+The opening's and the ending's videos (docs/ASSETS.md, "The opening and the ending: video": the
+standalone build only) are full colour and are not drawn through the renderer's calls: while one
+plays, the machine presents its frame instead of the VGA's picture (`src/dos/bios.c`'s `present`
+asks `cine_video_present`), and `hd_present_picture` (`src/game/hd.c`) hands it to the platform as
+an HD frame (`plat_present_hd`) of its own N (a 320 x 200 video at 1x, a 640 x 400 one at 2x,
+another size resampled), which the platform fits to the window as any 320 x 200 frame (linear
+filtering). The frame is a copy the HD layer keeps (the screenshots read it: `RECOL_HD_SHOTS`'s
+`NAME.hd.bmp` is the video's frame); the 8-bit frame it stands for is the VGA's, black. After it,
+the next `hd_present` composes the whole frame again (the platform's texture held the video's).
+This is the same at every N, `RECOL_HD=0` included (there the 8-bit picture comes back after the
+video). The test builds never play a video, so the tee's check never meets one.
+
 ## HD art
 
 See docs/ASSETS.md, "HD art": `hd/pictures/NAME.png` and `hd/sprites/NAME/nnn.png` at any size of

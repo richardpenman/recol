@@ -113,5 +113,10 @@ void hd_last_frame(const uint32_t **rgba, const uint8_t **indexed, int *width, i
  * as plat_set_pointer_cover; under NULL: none): hd_present composes the save-under's HD pixels too,
  * for the platform to show the frame without the pointer (plat_set_hd_pointer_cover). */
 void hd_pointer_cover(int x, int y, int w, int h, const uint8_t *under, int stride);
+/* A full-colour picture shown in place of the game's 320 x 200 screen, fitted to the window as it
+ * is (a video's frame, src/game/video.c: width x height colours 0xAARRGGBB, any size; at its own
+ * N when it is 320 N x 200 N, else resampled to the nearest such size); the next hd_present then
+ * composes its frame whole again. At any N, the HD renderer's or not (RECOL_HD=0). */
+void hd_present_picture(const uint32_t *rgba, int width, int height);
 
 #endif

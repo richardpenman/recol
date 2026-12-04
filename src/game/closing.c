@@ -14,7 +14,9 @@
  * COLONY10.SAV, the score shown).
  *
  * play_ending runs it on the emulated PC (src/dos/programs.c) and gives the command it chains to.
- * Not done: -m (the free memory: there is no DOS memory to report). */
+ * Not done: -m (the free memory: there is no DOS memory to report).
+ *
+ * In the standalone build a video (video.h: video/CLOSING.MPG) may take the animation's place. */
 #include <stdio.h>
 #include <string.h>
 
@@ -22,6 +24,7 @@
 #include "dos/cpu.h"
 #include "dos/machine.h"
 #include "programs.h"
+#include "video.h"
 
 enum {
     MAX_ANIMS = 15, SERIES = 7,
@@ -219,11 +222,24 @@ static void flag_parse(const CineOption *option)
     }
 }
 
+/* The video (video.h) in place of the celebration: a key stops it as it stops the animation. */
+static void closing_video(CineVideo *video)
+{
+    int mouse;
+    int key = cine_video_play(video, &mouse);
+    if (key) {
+        c.stop_early = 1;
+        if (key == KEY_ALT_X || key == KEY_ALT_Q)
+            c.to_game = 0;
+    }
+}
+
 static void closing(char *next, size_t size)
 {
     static const char *const names[SERIES] = {"CLOS-HAT", "CLOS-LDY", "CLOS-MAN", "CLOS-MIL",
                                               "CLOS-FWK", "CLOS-ROC", "CLOS-BEL"};
-    if (!load_anims())
+    CineVideo *video = cine_video_open("CLOSING");
+    if (!video && !load_anims())
         goto end;
     cine_timer_install();
     if (!c.from_game) {
@@ -240,7 +256,12 @@ static void closing(char *next, size_t size)
     cine_font_load("FONTINTR", &c.font_inter);
     cine_font_set_colors(0xff, 0xfe, 0xfd, 0);
     cine_sound_load(c.sound_card, &c.sound, c.sound_local);
-    cine_sound_play(MUSIC_CLOSING);
+    if (!cine_video_has_sound(video))   /* (a video with sound of its own: that alone) */
+        cine_sound_play(MUSIC_CLOSING);
+    if (video) {
+        closing_video(video);
+        goto end;
+    }
     if (!cine_buffer_init(&c.scr_orig, 320, 200)) {
         c.exit_value = 1;
         goto end;
@@ -275,6 +296,7 @@ end:
     cine_font_free(&c.font_inter);
     cine_buffer_free(&c.scr_work);
     cine_buffer_free(&c.scr_orig);
+    cine_video_close(video);
     next[0] = 0;
     if (c.to_game)
         snprintf(next, size, "viceroy -ow%s%s%s", c.sound_local ? "l" : "", c.special_path ? " -p:" : "",

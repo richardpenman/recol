@@ -5,7 +5,7 @@
  * Each plays its program with its command line's arguments ("-g", "-gok" ...) on the emulated PC,
  * and gives the command it chains to (the game: "viceroy -o...", "viceroy -ow..."), or "" when it
  * returns to DOS; the result is the exit code. They are the only entries, so that another way of
- * playing them (a video, for a player without the game's files) can take their place. */
+ * playing them can take their place: a video, in the standalone build (video.h), inside them. */
 #ifndef RECOL_PROGRAMS_H
 #define RECOL_PROGRAMS_H
 

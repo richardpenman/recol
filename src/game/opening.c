@@ -23,7 +23,10 @@
  * play_opening runs it on the emulated PC (src/dos/programs.c) and gives the command it chains to.
  * Not done: -m (the free memory: there is no DOS memory to report), the memory check before it
  * starts (there is enough), the exact pace of the original's fade-in from the retrace's timing
- * (cinematics.c: cine_dissolve). */
+ * (cinematics.c: cine_dissolve).
+ *
+ * In the standalone build a video (video.h: video/OPENING.MPG) may take the place of the logo and
+ * the voyage (opening_video). */
 #include <stdio.h>
 #include <string.h>
 
@@ -31,6 +34,7 @@
 #include "dos/cpu.h"
 #include "dos/machine.h"
 #include "programs.h"
+#include "video.h"
 
 enum {
     MAX_PATH_POINTS = 1024, MAX_CREDITS = 45, MAX_ANIMS = 15,
@@ -174,7 +178,7 @@ static void perform_update(void)
 
 static void do_ship(void)
 {
-    if (o.ship_off || o.ship_at < 0 || o.ship_at >= o.ship_path_count)
+    if (o.ship_off || o.ship_at < 0 || o.ship_at >= o.ship_path_count || !o.shipsprite.count)
         return;
     const CineFrame *first = &o.shipsprite.frames[1];
     int y = o.ship_y[o.ship_at] - (first->height >> 1);
@@ -332,15 +336,16 @@ static void anim_loop(void)
     o.anim_clock = o.game_clock;
 }
 
-/* Skipped: straight to the game's logo (faded in), the panorama at its left end. */
-static void jump_to_logo(void)
+/* Skipped: straight to the game's logo (faded in), the panorama at its left end. 0 if there is no
+ * logo to go to (none, or already there). */
+static int jump_to_logo(void)
 {
     int logo = -1;
     for (int i = 0; i < o.anims_count; i++)
         if (o.anim[i].series == SERIES_LOGO)
             logo = i;
     if (logo < 0 || o.anim[logo].frame <= o.anim_frame)
-        return;
+        return 0;
     o.pan_x = 0;
     o.anim_frame = o.credit_frame = (int16_t)(o.anim[logo].frame - 1);
     o.ship_at = (int16_t)(o.ship_path_count - 1);
@@ -352,6 +357,19 @@ static void jump_to_logo(void)
     pan();
     o.update = UPDATE_FADE_IN;
     perform_update();
+    return 1;
+}
+
+/* "Loading Game..." (@MESSAGES) under the logo. */
+static void show_loading(void)
+{
+    char message[80] = "";
+    if (!cine_text_open("OPENING", "MESSAGES") && cine_text_get())
+        snprintf(message, sizeof message, "%s", cine_text_line());
+    cine_text_close();
+    int width = cine_font_string_width(&o.font_inter, message, 0) - 1;
+    cine_font_write(&o.scr_work, &o.font_inter, message, 160 - (width >> 1), 188, 0);
+    cine_screen_update(&o.scr_work, 0, 0, 0, 0, 320, 200);
 }
 
 /* The keys: Enter, Escape, the space bar and the mouse's buttons stop (see the top), + = and - _
@@ -402,13 +420,7 @@ static void get_input(void)
     if (!o.to_game)
         return;
     jump_to_logo();
-    char message[80] = "";
-    if (!cine_text_open("OPENING", "MESSAGES") && cine_text_get())
-        snprintf(message, sizeof message, "%s", cine_text_line());
-    cine_text_close();
-    int width = cine_font_string_width(&o.font_inter, message, 0) - 1;
-    cine_font_write(&o.scr_work, &o.font_inter, message, 160 - (width >> 1), 188, 0);
-    cine_screen_update(&o.scr_work, 0, 0, 0, 0, 320, 200);
+    show_loading();
 }
 
 static void open_loop(void)
@@ -545,6 +557,59 @@ static void open_logo(void)
     } while (o.logo_going);
 }
 
+/* ---- the video (video.h) in place of the logo and the voyage ---- */
+
+static const char *const anim_names[10] = {"OPENWND1", "OPENSUN", "OPENMON1", "OPENWND2", "OPENMON2",
+                                           "OPENMON3", "OPENFISH", "OPENGUY", "OPENLOGO", "OPENBONK"};
+
+/* Played; a key stops it as it stops the voyage (in a demonstration, back to DOS; Alt-Q, Alt-X too).
+ * Then, on to the game, the screen the game keeps under its menu ("viceroy -o") as a skip leaves
+ * it, from what there is of the voyage's files (the pack has the coast, its border and the logo):
+ * the game's logo over the coast's left end, "Loading Game..." under it when a key stopped the
+ * video. Missing files leave their part black (and are not the program's failure). */
+static void opening_video(CineVideo *video)
+{
+    int mouse;
+    int key = cine_video_play(video, &mouse);
+    if (key) {
+        o.stop_early = 1;
+        if ((o.demo && !mouse) || key == KEY_ALT_X || key == KEY_ALT_Q)
+            o.to_game = 0;
+    }
+    if (!o.to_game)
+        return;
+    int exit_value = o.exit_value;
+    load_ship_path();
+    load_credits();
+    load_anims();
+    o.exit_value = exit_value;
+    if (!cine_buffer_init(&o.scr_orig, PANORAMA_WIDTH, MAP_HEIGHT) ||
+        cine_picture_load("OPENING", &o.scr_orig, 0, o.palette))
+        return;
+    cine_buffer_fill(&o.scr_work, 0);
+    cine_buffer_view(&o.scr_map, &o.scr_work, MAP_TOP, 320, MAP_HEIGHT);
+    cine_picture_load("OPENBORD", &o.scr_work, 0, NULL);
+    if (cine_buffer_init(&o.scr_orig2, 320, CREDITS_HEIGHT))
+        cine_rect_copy(&o.scr_orig2, 0, 0, &o.scr_work, 0, CREDITS_TOP, 320, CREDITS_HEIGHT);
+    cine_series_load("OPENSHIP", &o.shipsprite, NULL);
+    for (int i = 0; i < 3; i++) {
+        char name[16];
+        snprintf(name, sizeof name, "OPENCRD%d", i + 1);
+        cine_series_load(name, &o.creditsprite[i], NULL);
+    }
+    for (int i = 0; i < 10; i++)
+        cine_series_load(anim_names[i], &o.animsprite[i], NULL);
+    cine_set_palette(o.palette);
+    if (!jump_to_logo()) {
+        o.pan_x = 0;
+        get_map();
+        o.update = UPDATE_FADE_IN;
+        perform_update();
+    }
+    if (key)
+        show_loading();
+}
+
 /* ---- the program ---- */
 
 static void flag_parse(const CineOption *option)
@@ -596,12 +661,12 @@ static void free_all(void)
     cine_buffer_free(&o.scr_orig2);
 }
 
-/* opening(): the files, the screen, the sound, the logo, the voyage; then the game. */
+/* opening(): the files, the screen, the sound, the logo, the voyage (or the video in their place);
+ * then the game. */
 static void opening(char *next, size_t size)
 {
-    static const char *const anim_names[10] = {"OPENWND1", "OPENSUN", "OPENMON1", "OPENWND2", "OPENMON2",
-                                               "OPENMON3", "OPENFISH", "OPENGUY", "OPENLOGO", "OPENBONK"};
-    if (!load_ship_path() || !load_credits() || !load_anims())
+    CineVideo *video = cine_video_open("OPENING");
+    if (!video && (!load_ship_path() || !load_credits() || !load_anims()))
         goto end;
     cine_timer_install();
     if (!o.from_game) {
@@ -620,7 +685,12 @@ static void opening(char *next, size_t size)
     cine_sound_load(o.sound_card, &o.sound, o.sound_local);
     if (!cine_sound_loaded())
         o.fade_up_start = 1;
-    cine_sound_play(MUSIC_OPENING);
+    if (!cine_video_has_sound(video))   /* (a video with sound of its own: that alone) */
+        cine_sound_play(MUSIC_OPENING);
+    if (video) {
+        opening_video(video);
+        goto end;
+    }
     if (cine_series_load("MPSLOGO", &o.logo, o.palette) || cine_series_load("MPSNAME", &o.logo_name, NULL)) {
         o.exit_value = 0x14d;
         goto end;
@@ -679,6 +749,7 @@ end:
     }
     cine_timer_remove();
     free_all();
+    cine_video_close(video);
     next[0] = 0;
     if (o.to_game)
         snprintf(next, size, "viceroy -o%s%s%s%s", o.demo ? "d" : "", o.sound_local ? "l" : "",

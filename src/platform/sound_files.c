@@ -257,10 +257,13 @@ static float resample(Stream *s, uint32_t rate)
     return out;
 }
 
+static void feed_render(int32_t *buf, int n, int rate);
+
 void plat_streams_render(int32_t *buf, int n, int rate)
 {
     if (rate <= 0)
         return;
+    feed_render(buf, n, rate);
     for (int i = 0; i < PLAT_STREAMS; i++) {
         Stream *s = &streams[i];
         if (!s->active || s->paused)
@@ -279,5 +282,99 @@ void plat_streams_render(int32_t *buf, int n, int rate)
         }
         if (s->ended)
             stream_close(s);
+    }
+}
+
+/* ---- the fed stream (plat_feed_*): a ring of the samples given, resampled to the output as the
+ * files are (averaged when its rate is higher, interpolated when lower); while none waits, silence
+ * (the output does not wait for it) ---- */
+
+enum { FEED_SIZE = 1 << 16 };
+
+static struct {
+    int active, rate, volume;
+    float ring[FEED_SIZE];
+    uint32_t read, write;       /* (counts of samples: their difference is what waits) */
+    uint32_t phase;
+    float a, b;
+    int primed;
+} Feed;
+
+int plat_feed_open(int rate, int volume)
+{
+    memset(&Feed, 0, sizeof Feed);
+    if (rate < 1000 || rate > 192000)
+        return 0;
+    Feed.active = 1;
+    Feed.rate = rate;
+    Feed.volume = volume;
+    return 1;
+}
+
+int plat_feed_samples(const float *mono, int n)
+{
+    if (!Feed.active || n <= 0)
+        return 0;
+    uint32_t room = FEED_SIZE - (Feed.write - Feed.read);
+    if ((uint32_t)n > room)
+        n = (int)room;
+    for (int i = 0; i < n; i++)
+        Feed.ring[Feed.write++ % FEED_SIZE] = mono[i];
+    return n;
+}
+
+int plat_feed_waiting(void) { return Feed.active ? (int)(Feed.write - Feed.read) : 0; }
+
+void plat_feed_close(void) { memset(&Feed, 0, sizeof Feed); }
+
+static int feed_next(float *v)
+{
+    if (Feed.read == Feed.write)
+        return 0;
+    *v = Feed.ring[Feed.read++ % FEED_SIZE];
+    return 1;
+}
+
+static void feed_render(int32_t *buf, int n, int rate)
+{
+    if (!Feed.active)
+        return;
+    float gain = (float)Feed.volume / 256.0f * 32767.0f;
+    for (int k = 0; k < n; k++) {
+        float out = 0;
+        if ((uint32_t)Feed.rate >= (uint32_t)rate) {
+            float sum = 0, v;
+            int count = 0;
+            if (Feed.read == Feed.write)
+                return;     /* (nothing to play yet: silence, and the ring waits for more) */
+            Feed.phase += (uint32_t)Feed.rate;
+            while (Feed.phase >= (uint32_t)rate && feed_next(&v)) {
+                Feed.phase -= (uint32_t)rate;
+                sum += v;
+                count++;
+            }
+            out = count ? sum / (float)count : 0;
+        } else {
+            if (!Feed.primed) {
+                if (Feed.write - Feed.read < 2)
+                    return;
+                feed_next(&Feed.a);
+                feed_next(&Feed.b);
+                Feed.primed = 1;
+                Feed.phase = 0;
+            }
+            out = Feed.a + (Feed.b - Feed.a) * (float)Feed.phase / (float)rate;
+            Feed.phase += (uint32_t)Feed.rate;
+            while (Feed.phase >= (uint32_t)rate) {
+                Feed.phase -= (uint32_t)rate;
+                Feed.a = Feed.b;
+                if (!feed_next(&Feed.b)) {
+                    Feed.primed = 0;
+                    break;
+                }
+            }
+        }
+        float v = out * gain;
+        buf[k] += (int32_t)(v > 0 ? v + 0.5f : v - 0.5f);
     }
 }

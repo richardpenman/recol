@@ -581,6 +581,7 @@ void hd_reduce_sprite_pixel(uint8_t *p, const uint8_t *on_black, const uint8_t *
 /* ---- presenting ---- */
 
 static uint32_t *frame;          /* the HD frame */
+static int picture_shown;        /* a picture was shown in its place (hd_present_picture) */
 static uint8_t *indexed;         /* the colour numbers it stands for */
 static int frame_w, frame_h;
 
@@ -738,7 +739,8 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
     static uint32_t *row_marks;
     static uint32_t last_palette[256];
     static int pointer_top = 0, pointer_bottom = -1;
-    int all = memcmp(last_palette, current_palette, sizeof last_palette) != 0 || S.smooth;
+    int all = memcmp(last_palette, current_palette, sizeof last_palette) != 0 || S.smooth || picture_shown;
+    picture_shown = 0;
     memcpy(last_palette, current_palette, sizeof last_palette);
     if (width != frame_w || height != frame_h) {
         free(frame);
@@ -841,6 +843,57 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
         dirty_bottom = height - 1;
     plat_present_hd(frame, hd_n, indexed, width, height, dirty_top, dirty_bottom);
     return 1;
+}
+
+void hd_present_picture(const uint32_t *rgba, int width, int height)
+{
+    if (width < 1 || height < 1)
+        return;
+    int n = width % 320 == 0 && height == width / 320 * 200 ? width / 320 : (height + 100) / 200;
+    if (n < 1)
+        n = 1;
+    if (n > 8)
+        n = 8;
+    /* the platform keeps the frame's address (the screenshots): a buffer of its own */
+    static uint32_t *picture;
+    static size_t picture_size;
+    static uint8_t black[320 * 200];    /* (the colour numbers it stands for: the VGA's, black) */
+    int w = 320 * n, h = 200 * n;
+    size_t size = (size_t)w * (size_t)h;
+    if (size > picture_size) {
+        free(picture);
+        picture = malloc(size * sizeof *picture);
+        picture_size = picture ? size : 0;
+        if (!picture)
+            return;
+    }
+    if (w == width && h == height) {
+        memcpy(picture, rgba, size * sizeof *picture);
+    } else {
+        /* bilinear, the picture stretched to the frame */
+        for (int y = 0; y < h; y++) {
+            float fy = ((float)y + 0.5f) * (float)height / (float)h - 0.5f;
+            int y0 = fy < 0 ? 0 : (int)fy, y1 = y0 + 1 < height ? y0 + 1 : y0;
+            float ty = fy < 0 ? 0 : fy - (float)y0;
+            for (int x = 0; x < w; x++) {
+                float fx = ((float)x + 0.5f) * (float)width / (float)w - 0.5f;
+                int x0 = fx < 0 ? 0 : (int)fx, x1 = x0 + 1 < width ? x0 + 1 : x0;
+                float tx = fx < 0 ? 0 : fx - (float)x0;
+                uint32_t p[4] = {rgba[(size_t)y0 * width + x0], rgba[(size_t)y0 * width + x1],
+                                 rgba[(size_t)y1 * width + x0], rgba[(size_t)y1 * width + x1]};
+                uint32_t out = 0xff000000u;
+                for (int shift = 0; shift < 24; shift += 8) {
+                    float top = (float)(p[0] >> shift & 255) * (1 - tx) + (float)(p[1] >> shift & 255) * tx;
+                    float bottom = (float)(p[2] >> shift & 255) * (1 - tx) + (float)(p[3] >> shift & 255) * tx;
+                    out |= (uint32_t)(top * (1 - ty) + bottom * ty + 0.5f) << shift;
+                }
+                picture[(size_t)y * w + x] = out;
+            }
+        }
+    }
+    plat_set_hd_pointer_cover(NULL, n, 0, 0, 0, 0);
+    plat_present_hd(picture, n, black, 320, 200, 0, 199);
+    picture_shown = 1;
 }
 
 void hd_last_frame(const uint32_t **rgba, const uint8_t **colours, int *width, int *height, const uint32_t **palette)

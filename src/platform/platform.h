@@ -119,8 +119,18 @@ void plat_stream_stop(int stream, int fade_ms);
 void plat_stream_pause(int stream, int paused);
 /* Whether it plays (a paused stream does; a fading one until it is silent). */
 int plat_stream_playing(int stream);
-/* The streams' next n samples at rate Hz, added to buf (nothing when none plays). */
+/* The streams' next n samples at rate Hz, added to buf (nothing when none plays; the fed stream's
+ * too). */
 void plat_streams_render(int32_t *buf, int n, int rate);
+/* The fed stream: samples the program gives as it goes (a video's sound track: src/game/video.c),
+ * mono at `rate` Hz (-1 to 1), played into the same output after those given before (silence
+ * while none is waiting), at a volume (256: as given). plat_feed_samples takes what fits (about
+ * 1.5 seconds may wait) and returns how many; plat_feed_waiting: those not played yet;
+ * plat_feed_close stops it. 0 from plat_feed_open if the rate is not usable. */
+int plat_feed_open(int rate, int volume);
+int plat_feed_samples(const float *mono, int n);
+int plat_feed_waiting(void);
+void plat_feed_close(void);
 
 /* Milliseconds since start. */
 uint32_t plat_ticks(void);
@@ -131,6 +141,9 @@ void plat_delay(uint32_t ms);
 FILE *plat_open_game_file(const char *name, const char *mode);
 /* The custom folder ($RECOL_CUSTOM, else "custom" in the game's folder): a file's path in it. */
 int plat_find_custom_file(const char *name, char *path, size_t size);
+/* Whether the game's folder (the player's Colonization: not the custom folder, FreeCol's files or
+ * the pack; nothing when RECOL_CLASSIC=0) has the file. */
+int plat_game_folder_has(const char *name);
 /* A custom PNG (e.g. "sidebar/LOADGAME.png") as RGBA pixels (malloc'd), or NULL. */
 uint8_t *plat_load_custom_rgba(const char *name, int *width, int *height);
 /* The full-screen picture the game loaded last (e.g. "LOADGAME" for LOADGAME.PIK): the side art of a

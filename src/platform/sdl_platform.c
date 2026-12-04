@@ -1460,6 +1460,12 @@ int plat_find_custom_file(const char *name, char *path, size_t size)
     return find_file(P.custom_dir, name, path, size);
 }
 
+int plat_game_folder_has(const char *name)
+{
+    char path[2048];
+    return P.game_dir[0] && find_game_file(name, path, sizeof path);
+}
+
 /* The layers under the game's folder: FreeCol's files, then the pack. */
 int plat_find_pack_file(const char *name, char *path, size_t size)
 {

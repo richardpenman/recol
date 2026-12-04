@@ -251,7 +251,8 @@ Pointer and Brian Swetland (CC0, also offered as MIT and CC-BY 3.0; the small te
 King's) and Pinyon Script by Nicole Fally and Eben Sorkin (SIL Open Font License 1.1; the
 Declaration's handwriting). The pack's font sheets and handwriting sprites drawn from them are
 CC0 like the rest of the pack. LodePNG, in `src/third_party`, is under the zlib licence, stb_vorbis (`src/third_party/stb_vorbis.c`) public domain or MIT
-(`src/third_party/LICENSE.stb_vorbis`). *Sid Meier's Colonization* itself, its program and its assets are not part of reCol and
+(`src/third_party/LICENSE.stb_vorbis`), PL_MPEG (`src/third_party/pl_mpeg.h`, the opening's and
+the ending's videos) MIT (`src/third_party/LICENSE.pl_mpeg`). *Sid Meier's Colonization* itself, its program and its assets are not part of reCol and
 are not covered by these licences: the player provides their own copy.
 
 **FreeCol's music and sounds** are not part of reCol either, and never in its repository. They

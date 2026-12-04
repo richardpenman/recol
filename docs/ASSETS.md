@@ -76,7 +76,7 @@ custom sprites fit over the pack.
 | `CYCLE.DAT` (colour cycling) | `palette/CYCLE.DAT.hex` | the colour ranges rotated for water (34 bytes). Optional: without it nothing cycles. |
 | `CONFIG.COL` (sound card) | `data/CONFIG.COL` or `.hex` | optional; without it, and without a sound driver, the game is silent. |
 | music, sound effects | `sound/music/`, `sound/effects/` | Ogg Vorbis or WAV files, played by the files' sound driver: see below |
-| the opening and the ending | `video/OPENING.MPG`, `video/CLOSING.MPG` | see below: not played yet |
+| the opening and the ending | `video/OPENING.MPG`, `video/CLOSING.MPG` | see below: played by the standalone build in place of the animations |
 
 The custom folder takes the same source forms, flat: `NAME.png` for a picture or a font,
 `NAME/nnn.png` for sprites, `NAME.gpl` for the palette, `NAME.EXT.hex` for any file; music and
@@ -249,7 +249,7 @@ and `sound_command`'s callers):
 | 2E-31 | mood 4: war |
 | 33, 35, 36 | moods 5-7: the natives (most tribes and the burial mounds; the Aztecs; the Incas) |
 | 32, 37, 3C, 3E, 3F | events: a burial ground desecrated, the fountain of youth, a lost city, the King's ships, a foreign intervention |
-| 34, 3D | the opening's and the ending's (OPENING.EXE, CLOSING.EXE, not run yet) |
+| 34, 3D | the opening's and the ending's (OPENING.EXE, CLOSING.EXE; over their videos too, unless a video has sound of its own) |
 | 8020-8023 | the European nations' (diplomacy: England, France, Spain, the Netherlands) |
 | 8024-8026 | short pieces: a mission founded, a colonist trained, ... |
 | 40-5D | the sound effects (combat 40-4D, a wagon train 52, a colony founded or a building finished 54, a ship lost 57, ...) |
@@ -398,12 +398,52 @@ sprite animations (the classic animations stay, in C, for the player who gives t
   game's own music plays over them), 320 x 200 at 24 frames a second, its frames already mapped
   to the game's colours; for the wide window optionally `video/OPENING-L.MPG` and
   `video/CLOSING-L.MPG` at 640 x 400.
-- Played (once wired in, after the C rewrite of the two programs) with pl_mpeg (MIT, a single
-  header), each decoded frame mapped to the nearest colour of the palette.
 - Made by `tools/import_art.py video opening CLIP ...` from the shots of docs/ART_SPEC.md (ffmpeg).
+  None is in the pack yet: until there is, the opening and the ending without the install are as
+  before (the programs find none of their animations' files and go on to the game).
+
+**Played** by the standalone build (the normal play: native, Windows, macOS and the browser's;
+`src/game/video.c`, with pl_mpeg, MIT, a single header: `src/third_party/pl_mpeg.h`). The C of
+`OPENING.EXE` and `CLOSING.EXE` (`src/game/opening.c`, `closing.c`) sets up as the original does
+(the screen, the mouse, the sound driver and its music), then plays the video in place of the
+logo and the voyage, or of the celebration:
+
+- **Which file**: the custom folder's `video/NAME.MPG` always; the pack's (or a FreeCol layer's)
+  when the game's folder lacks the classic animation (`MPSLOGO.SS`, `CLOS-BKG.PIK`): with the
+  player's Colonization the classic animation plays. `RECOL_VIDEO=0` plays no video, `RECOL_VIDEO=1`
+  the pack's even with the install. `NAME-L.MPG` is taken before `NAME.MPG` when the HD renderer
+  draws at 2x or more (`RECOL_HD`, 4 by default; at `RECOL_HD=0` the 320 x 200 one). A file that
+  is not an MPEG-1 video pl_mpeg can read is reported and the animation plays instead.
+- **The picture**: each decoded frame in full colour (not mapped to the palette), shown in place
+  of the screen through the HD renderer's frame (`hd_present_picture`): a 320 x 200 or 640 x 400
+  video at its own scale (others resampled), fitted to the window as the game's 320 x 200
+  screens are (4:3, with their sides). The machine presents the video's frame instead of the
+  VGA's picture while it plays (`src/dos/bios.c`); afterwards the game's frame is composed whole
+  again.
+- **The sound**: the MP2 track is decoded with the picture, mixed to mono and fed into the game's
+  own output (`plat_feed_*`, `src/platform/sound_files.c`: resampled to it, mixed with the sound
+  card's and the files' music, recorded by `RECOL_WAV`). A track that is silent throughout (what
+  `import_art.py video` writes) leaves the program's music (34, 3D) to play over the video, as over
+  the animation; a track with sound plays alone (the music is not started).
+- **The clock**: the PC's (the virtual one with `RECOL_VCLOCK`), as the animations'.
+- **Skipping**: Enter, Escape, the space bar or a mouse button stop it, as they stop the original's
+  animation (Alt-Q and Alt-X too: back to DOS; in a demonstration a key goes back to DOS, a click
+  to the game). The opening then leaves the screen a skip leaves (the game keeps it under its menu,
+  `viceroy -o`): the game's logo over the coast's left end (the pack's `OPENING`, `OPENBORD` and
+  `OPENLOGO`), dissolved in, with "Loading Game..." when a key stopped the video; played to its
+  end, the same without the message. The ending goes on to `viceroy -ow`.
+
+The builds that run the original's code (the call-by-call checks against the original, the test
+builds) never play a video: the player in `src/game/video.c` is only compiled into the standalone
+builds (the others find none), and their animations stay those `tests/verify_opening.py` compares
+with the originals. `tests/video_test.py` makes short clips at run time (`tools/mpeg1_clip.py`, an
+MPEG-1 + MP2 writer in plain Python: blocks of one colour, a tone or silence; and one of ffmpeg's
+encoders when ffmpeg is installed; neither kept nor committed) and checks the choice of file, the frames decoded and shown
+in full colour, the sound in the output, the end, the skip by a key and by a click, the ending, and
+(with the player's Colonization) that the classic animation stays and the test build plays none.
 
 `make_placeholders.py --video-frames` also writes placeholder frames for the original animations'
-sprite sets, should the C programs need them in the pack before the videos are played.
+sprite sets, should the C programs need them in the pack.
 
 ## The messages (`GAME.TXT`)
 
@@ -477,6 +517,7 @@ table back from them.
 | `tools/art_spec.py` | `assets/art_spec.json` and `.csv` (docs/ART_SPEC.md) |
 | `tools/generate_art.py` | optional: the spec's images and videos with the Gemini API |
 | `tools/import_art.py` | generated images and clips into the pack |
+| `tools/mpeg1_clip.py` | a test clip in the videos' format (MPEG-1 + MP2), in plain Python: no ffmpeg needed |
 | `tools/fetch_freecol.py` | FreeCol's music and sounds into `build/freecol` (`make freecol-assets`) |
 | `tools/make_sounds.py` | the pack's sound effects and two short pieces, synthesized (`assets/sound/`); `check`, `list` |
 | `tools/freecol_web.py` | FreeCol's files for the browser: the music converted and served apart (`make web-freecol`) |
@@ -488,6 +529,7 @@ table back from them.
 | `tests/pack_formats_test.py`, `tests/import_art_test.py` | the conversions and the importer |
 | `tests/game_text_test.py` | the built-in `GAME.TXT`: its limits, how it is served, against the original |
 | `tests/pack_texts_test.py` | the other built-in texts: what the game reads of them, how they are served, against the original |
+| `tests/video_test.py` | the opening's and the ending's videos: chosen, decoded, shown in full colour, heard, skipped (`GAME_DIR`: also the classic animation kept with the install, none in the test build) |
 
 ## What is still missing
 
@@ -497,4 +539,4 @@ table back from them.
   `MODULES.DB` (only read on errors); `TRIBE.TXT` for a map of the pack's own.
 - The pack's own music (FreeCol's plays when it is there; without it the game has only the
   pack's two short pieces and its synthesized effects), recorded effects in place of the
-  synthesized ones, the opening and ending videos and their playback.
+  synthesized ones, the opening and ending videos (their playback is in: above).

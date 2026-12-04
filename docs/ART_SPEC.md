@@ -260,7 +260,9 @@ cheering) become two short videos. Each shot is at most 8 seconds (Veo's lengths
    `import_art.py video ending build/art/video/end-*.mp4` (`CLOSING.MPG`). Needs ffmpeg.
 
 The credits are reCol's own; the game draws them over the scroll shots (`open-04`, `open-08`).
-Playback is not wired in yet (docs/ASSETS.md).
+The standalone build plays them in place of the animations (docs/ASSETS.md, "The opening and
+the ending: video"): full colour through the HD renderer, so the mapping to the palette is a matter
+of style, not a need; `tools/mpeg1_clip.py` makes a test clip without ffmpeg.
 
 ## Cost
 

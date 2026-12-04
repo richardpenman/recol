@@ -17,6 +17,7 @@
 #endif
 #include "sound.h"
 #include "game/render_display.h"
+#include "game/video.h"
 
 #define BDA 0x0040
 
@@ -103,6 +104,8 @@ void video_present(void)
 /* (the pointer, in the map mode, at pointer_x, pointer_y: the driver's coordinates) */
 static void present(int pointer_x, int pointer_y)
 {
+    if (cine_video_present())   /* (a video playing: its frame instead, src/game/video.c) */
+        return;
     uint8_t *screen = plat_screen();
     if (video_mode == 0x13) {
         memcpy(screen, render_pixels_of(mem + 0xA0000), SCREEN_W * SCREEN_H);   /* (the renderer's picture) */

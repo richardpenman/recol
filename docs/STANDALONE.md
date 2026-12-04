@@ -124,8 +124,9 @@ their pictures and sprites in the host's memory, the screen in the VGA's, the cl
 timer's interrupt counted from its time: the music ticks 61 times a second as with the original),
 the sound driver the configured `*SOUND.COL` loaded into the emulated memory and called through its
 entries as the game calls it (its C, `src/game/sound_drivers.c`). `play_opening` and `play_ending`
-(`src/game/programs.h`) are their only entries, so that another way of playing them (videos, for
-a player without the game's files) can take their place.
+(`src/game/programs.h`) are their only entries. In the standalone build a video takes the
+animation's place when the custom folder has one, or the pack has one and the game's folder lacks
+the animation (`src/game/video.c`: docs/ASSETS.md, "The opening and the ending: video").
 
 The sequence: `opening -g` at the start (the logo, the voyage; a key or a click skips each) chains
 to `viceroy -o` (the game keeps the opening's last screen under its menu); the game won,
@@ -191,7 +192,8 @@ against its original:
 
 ## What it does not do
 
-- **Without Colonization: FreeCol's music, synthesized effects, no opening or ending.** The pack
+- **Without Colonization: FreeCol's music, synthesized effects, no opening or ending** (but for
+  videos in the pack or the custom folder: docs/ASSETS.md; the pack has none yet). The pack
   has no music of its own but for two short pieces (a mission, a colonist trained): the files'
   driver plays FreeCol's when they are next to the program (the downloads have them), and
   without them the game has no music (docs/ASSETS.md). The effects are the pack's own,
