@@ -419,13 +419,18 @@ logo and the voyage, or of the celebration:
   video at its own scale (others resampled), fitted to the window as the game's 320 x 200
   screens are (4:3, with their sides). The machine presents the video's frame instead of the
   VGA's picture while it plays (`src/dos/bios.c`); afterwards the game's frame is composed whole
-  again.
+  again. The game's pointer is not over it: with the mouse beside the picture nothing is put
+  where the pointer was (`plat_present_hd_picture`).
 - **The sound**: the MP2 track is decoded with the picture, mixed to mono and fed into the game's
   own output (`plat_feed_*`, `src/platform/sound_files.c`: resampled to it, mixed with the sound
   card's and the files' music, recorded by `RECOL_WAV`). A track that is silent throughout (what
   `import_art.py video` writes) leaves the program's music (34, 3D) to play over the video, as over
-  the animation; a track with sound plays alone (the music is not started).
+  the animation; a track with sound plays alone (the music is not started). The output is mixed
+  ahead of the clock (83 ms), so the sound's lead is fed before the first frame and the picture
+  held as long: the two start together.
 - **The clock**: the PC's (the virtual one with `RECOL_VCLOCK`), as the animations'.
+- **In the browser** the same: the custom folder is the chosen folder's `custom/` (copied into
+  the page's files as `/game/custom`), so `custom/video/OPENING.MPG` there plays.
 - **Skipping**: Enter, Escape, the space bar or a mouse button stop it, as they stop the original's
   animation (Alt-Q and Alt-X too: back to DOS; in a demonstration a key goes back to DOS, a click
   to the game). The opening then leaves the screen a skip leaves (the game keeps it under its menu,
@@ -439,8 +444,11 @@ builds (the others find none), and their animations stay those `tests/verify_ope
 with the originals. `tests/video_test.py` makes short clips at run time (`tools/mpeg1_clip.py`, an
 MPEG-1 + MP2 writer in plain Python: blocks of one colour, a tone or silence; and one of ffmpeg's
 encoders when ffmpeg is installed; neither kept nor committed) and checks the choice of file, the frames decoded and shown
-in full colour, the sound in the output, the end, the skip by a key and by a click, the ending, and
-(with the player's Colonization) that the classic animation stays and the test build plays none.
+in full colour, the sound in the output, the end, the skip by a key and by a click, no pointer
+patch over the frames with the mouse beside them, the ending, and (with the player's Colonization)
+that the classic animation stays and the test build plays none. `tests/web_pack_smoke.py` plays
+one in the browser's build (Chromium): its frames on the canvas, its sound fed without a sample
+dropped, the skip, then the game's menu.
 
 `make_placeholders.py --video-frames` also writes placeholder frames for the original animations'
 sprite sets, should the C programs need them in the pack.

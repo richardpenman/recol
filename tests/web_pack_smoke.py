@@ -10,11 +10,19 @@ piece (freecol/sound/music/, tools/freecol_web.py): the page's start must fetch 
 new game is under way a piece must be fetched (all of it, its size as sound/music/remote.txt says)
 and played by the files' driver. The start-up's download is printed. The page runs recol-jspi.js
 where Chromium has JSPI; RECOL_WEB_ASYNCIFY=1 makes it run recol.js (the ASYNCIFY build).
+A video (docs/ASSETS.md) is played in a page of its own (a browser context of its own): a
+ten-second clip made for the run (tools/mpeg1_clip.py: red, with a tone; never kept) put where
+the page's files have the custom folder (/game/custom/video/OPENING.MPG), the page started; its
+frames must be shown on the canvas (red there), its sound fed to the output without a sample
+dropped, Escape must stop it, and the game must go on to its menu (the screen lit).
 Usage: web_pack_smoke.py OUT_PREFIX [GAME_DIR] (Playwright's Chromium)."""
+import base64
 import functools
 import http.server
 import os
+import re
 import sys
+import tempfile
 import threading
 
 from playwright.sync_api import sync_playwright
@@ -33,6 +41,71 @@ httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quie
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 url = 'http://127.0.0.1:%d/index.html' % httpd.server_address[1]
 failures = []
+
+
+def video(browser):
+    """The opening's video in the browser (the custom folder's): its frames, its sound, the skip,
+    then the game."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
+    import mpeg1_clip
+    with tempfile.TemporaryDirectory(prefix='recol-web-video-') as work:
+        clip = os.path.join(work, 'OPENING.MPG')
+        mpeg1_clip.make(clip, 320, 200, 24, 10.0, (0xff0000,), 'tone')
+        data = base64.b64encode(open(clip, 'rb').read()).decode('ascii')
+    ctx = browser.new_context(viewport={'width': 960, 'height': 600})
+    if os.environ.get('RECOL_WEB_ASYNCIFY'):
+        ctx.add_init_script('delete WebAssembly.Suspending;')
+    page = ctx.new_page()
+    errors, console = [], []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: console.append(m.text))
+    page.goto(url + '?RECOL_TRACE_VIDEO=1&RECOL_TRACE_PROGRAMS=1')
+    page.wait_for_selector('#play-free', state='visible', timeout=60000)
+    page.evaluate("""(data) => {
+        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        FS.mkdirTree('/game/custom/video');
+        FS.writeFile('/game/custom/video/OPENING.MPG', bytes);
+    }""", data)
+    page.click('#play-free')
+    page.wait_for_selector('#canvas', state='visible', timeout=10000)
+    page.wait_for_timeout(3000)               # three seconds of the video
+    page.locator('#canvas').screenshot(path='%s-video.png' % out)
+    page.locator('#canvas').focus()
+    page.keyboard.press('Escape')             # stopped
+    traced = []
+    for _ in range(40):
+        traced = [t for t in console if t.startswith('recol: video ')]
+        if traced:
+            break
+        page.wait_for_timeout(250)
+    page.wait_for_timeout(12000)              # the game: its title, its menu
+    page.locator('#canvas').screenshot(path='%s-video-menu.png' % out)
+    ctx.close()
+    from PIL import Image
+    shot = Image.open('%s-video.png' % out).convert('RGB')
+    r, g, b = shot.getpixel((shot.width // 2, shot.height // 2))
+    menu = Image.open('%s-video-menu.png' % out).convert('RGB')
+    pixels = menu.tobytes()
+    lit = sum(1 for i in range(0, len(pixels), 3) if pixels[i:i + 3] != b'\0\0\0') / float(menu.width * menu.height)
+    line = traced[0] if traced else ''
+    print('video: %s' % (line or 'not played'))
+    numbers = dict((word, int(n)) for n, word in re.findall(r'(\d+) (frames decoded|shown|samples fed|dropped)', line))
+    print('video: the canvas %02x%02x%02x 3 s in; the menu after it %.0f%% lit; %s' %
+          (r, g, b, lit * 100, ', '.join(t for t in console if t.startswith('recol: running ')) or 'no program'))
+    wanted = [
+        ('played, with its sound, stopped by Escape', 'its sound' in line and 'stopped by a key' in line),
+        ('frames shown (%s)' % numbers.get('shown'), numbers.get('shown', 0) >= 24),
+        ('its sound fed (%s samples, %s dropped)' % (numbers.get('samples fed'), numbers.get('dropped')),
+         numbers.get('samples fed', 0) > 44100 and numbers.get('dropped', 1) == 0),
+        ('its frame on the canvas (red)', r > 200 and g < 50 and b < 50),
+        ('on to the game ("viceroy -o")', any(t.startswith('recol: running viceroy -o') for t in console)),
+        ('the game\'s menu shown after it', lit > 0.3),
+        ('no page errors (%s)' % '; '.join(errors), not errors),
+    ]
+    for what, good in wanted:
+        print('video: %s %s' % ('ok  ' if good else 'FAIL', what))
+        if not good:
+            failures.append('video: ' + what)
 
 
 def play(page, name, button):
@@ -154,6 +227,7 @@ with sync_playwright() as p:
         page.wait_for_selector('#classic-note', state='visible', timeout=30000)
         if not page.is_hidden('#classic-have'):
             failures.append("the folder's files are still offered after removing them")
+    video(b)
     b.close()
 if errors:
     failures.append('page errors: %s' % '; '.join(errors))
