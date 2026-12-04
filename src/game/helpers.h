@@ -77,25 +77,6 @@ static inline void result_word(uint16_t value)
     lift_result_byte = 0;
     lift_result_void = 0;
 }
-static inline void result_word_keeping_void(uint16_t value)
-{
-    AX = value;
-    lift_result_long = 0;
-    lift_result_byte = 0;
-}
-/* Some functions show a message only in some cases: those calls that cannot are checked against
- * the original (when RECOL_VERIFY asks for the function), the others not. Returns 1 when the call
- * was made (and checked): the caller (a LIFTED_FAR_UNCHECKED body) returns at once. */
-static inline int check_unless_asking(const char *name, int *verify, RecompFn original, RecompFn replacement, int asks)
-{
-    if (*verify < 0)
-        *verify = lift_verifying(name);
-    if (!*verify || asks)
-        return 0;
-    lift_verify_call(name, original, replacement, 1);
-    SP = (uint16_t)(SP - 4);    /* (the replacement returned: the macro returns again) */
-    return 1;
-}
 
 /* ---- The data segment ---- */
 

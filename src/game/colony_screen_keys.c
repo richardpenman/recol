@@ -145,7 +145,7 @@ static void cheat_key(uint16_t key)
         c_colony_screen_draw(1);
         break;
     case ' ':
-        call_far_function(colony_process_turn, 1, data_word(SELECTED_COLONY));
+        c_colony_process_turn(data_word(SELECTED_COLONY));
         c_colony_screen_draw(1);
         break;
     }
@@ -249,9 +249,8 @@ static void panel_key(uint16_t key)
     }
 }
 
-LIFTED_FAR_UNCHECKED(colony_screen_handle_key) /* void (int key) */
+NATIVE_FAR_UNCHECKED void colony_screen_handle_key_native(uint16_t key)
 {
-    uint16_t key = arg_far(0);
     uint8_t entry_dl = (uint8_t)DX;     /* (the original's '1'-'3' with the focus on the
                                            information panel compares DL, left from the caller) */
     int redraw = 1;
@@ -273,7 +272,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_handle_key) /* void (int key) */
     }
     case 'l': case 'L':
         if (data_word(SELECTED_COLONY_CARRIER_COUNT)) {
-            call_far_function(unit_load_colony_goods, 1, selected_ship_unit());
+            c_unit_load_colony_goods(selected_ship_unit());
             c_colony_screen_redraw();
         }
         break;
@@ -297,7 +296,7 @@ LIFTED_FAR_UNCHECKED(colony_screen_handle_key) /* void (int key) */
         break;
     case 'u': case 'U':
         if (data_word(SELECTED_COLONY_CARRIER_COUNT)) {
-            call_far_function(unit_unload_all_cargo, 2, selected_ship_unit(), 0);
+            c_unit_unload_all_cargo(selected_ship_unit(), 0);
             c_colony_screen_redraw();
         }
         break;
@@ -341,5 +340,4 @@ LIFTED_FAR_UNCHECKED(colony_screen_handle_key) /* void (int key) */
     if (redraw)
         c_colony_screen_redraw();
     panel_key(key);
-    return_nothing();
 }

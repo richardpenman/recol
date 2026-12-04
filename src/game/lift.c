@@ -157,6 +157,8 @@ uint16_t call_near_function_popping(RecompFn function, int count, ...)
 }
 
 int lift_result_long, lift_result_byte, lift_result_void, lift_result_carry;
+/* Set by native_no_result() (NATIVE_RESULT_SOMETIMES), cleared by the entry or c_NAME. */
+int native_result_omitted;
 
 #ifdef RECOL_STANDALONE
 void lift_verify_call(const char *name, RecompFn original, RecompFn replacement, int far)

@@ -165,8 +165,7 @@ NATIVE_FAR_UNCHECKED void king_demand_tax_increase_native(void)
         return;
     }
     set_record_gold(record_gold() + amount);
-    call_far_function(nation_change_tax_rate, 2, KING_TAX_SECTION,
-                      (uint16_t)(record_byte(EUROPEAN_NATION_TAX_DEMANDS) + (difficulty() >> 1) + 5));
+    c_nation_change_tax_rate(KING_TAX_SECTION, (uint16_t)(record_byte(EUROPEAN_NATION_TAX_DEMANDS) + (difficulty() >> 1) + 5));
     set_record_byte(EUROPEAN_NATION_TAX_DEMANDS, (uint8_t)(record_byte(EUROPEAN_NATION_TAX_DEMANDS) + 1));
     if (human)
         c_europe_screen_redraw();
@@ -186,12 +185,12 @@ NATIVE_FAR_UNCHECKED void king_answer_tax_petition_native(void)
                 return;
             }
             int16_t lower = (int16_t)-random_number(1, (int16_t)(5 - difficulty()));
-            call_far_function(nation_change_tax_rate, 2, KING_LOWER_SECTION, (uint16_t)lower);
+            c_nation_change_tax_rate(KING_LOWER_SECTION, lower);
             return;
         }
     }
     int16_t raise = (int16_t)(random_number(1, difficulty()) * 2);
-    call_far_function(nation_change_tax_rate, 2, KING_RAISE_SECTION, (uint16_t)raise);
+    c_nation_change_tax_rate(KING_RAISE_SECTION, raise);
 }
 
 /* ---- immigrants ---- */
@@ -628,7 +627,7 @@ NATIVE_FAR_UNCHECKED uint16_t king_raise_tax_native(void)
         c_message_set_string(2, far_pointer(DS, TEXT_FILE_LINE));
     }
     set_record_word(EUROPEAN_NATION_TAX_CHANGE, (uint16_t)change);
-    call_far_function(nation_change_tax_rate, 2, section, (uint16_t)change);
+    c_nation_change_tax_rate(section, change);
     SP = saved;
     return 1;
 }
@@ -644,7 +643,7 @@ NATIVE_FAR_UNCHECKED void nation_europe_turn_native(int16_t nation)
     c_european_nation_select(nation);
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     set_record_byte(EUROPEAN_NATION_FLAGS, (uint8_t)(record_byte(EUROPEAN_NATION_FLAGS) & ~EUROPEAN_NATION_FLAG_20));
-    call_far_function(european_market_adjust_prices, 2, 0, 0xffff);
+    c_european_market_adjust_prices(0, 0xffff);
     uint16_t saved = SP;
     uint16_t change = stack_reserve(2);
     int16_t needed = (int16_t)c_nation_crosses_needed(europe_nation(), change);
@@ -775,6 +774,6 @@ NATIVE_FAR void european_nations_init_native(void)
     }
     for (int16_t nation = 0; nation < EUROPEAN_NATION_COUNT; nation++) {
         c_european_nation_select(nation);
-        call_far_function(european_market_adjust_prices, 2, 1, 0xffff);
+        c_european_market_adjust_prices(1, 0xffff);
     }
 }

@@ -278,8 +278,8 @@ NATIVE_FAR uint16_t game_load_file_native(uint16_t name)
     }
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE)
-        CF0(tory_nation_set_color);
-    CF0(nation_colors_reset);
+        c_tory_nation_set_color();
+    c_nation_colors_reset();
     /* the cheats' menu shown in cheat mode */
     if (data_word(CURRENT_FORM) | data_word(CURRENT_FORM + 2))
         c_form_item_set_hidden(data_far_pointer(CURRENT_FORM), 6, !(data_byte(HEADER_FLAGS_HIGH) & HEADER_FLAG_CHEAT_MODE));

@@ -451,9 +451,9 @@ static void check_contacts(int16_t unit, int16_t x, int16_t y)
             theirs = swap;
         }
         if (theirs >= 4)
-            met[other] = S16(CALLF(unit_meet_tribe, U16(mine), U16(theirs), U16(unit), U16(d)));
+            met[other] = S16(c_unit_meet_tribe(mine, theirs, unit, d));
         else if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE))
-            met[other] = S16(CALLF(nations_negotiate, U16(mine), U16(theirs), U16(unit), U16(d), 0));
+            met[other] = S16(c_nations_negotiate(mine, theirs, unit, d, 0));
         if (met[other])
             c_nations_add_relation_flags(nation, other, RELATION_MET);
     }
@@ -496,7 +496,7 @@ static int16_t scout_colony(int16_t unit)
         else {
             colony = data_word(SELECTED_COLONY_RECORD);
             uint16_t direction = c_direction_from_delta(data_byte(colony + COLONY_X) - unit_byte(unit, UNIT_X), data_byte((uint16_t)(colony + COLONY_Y)) - unit_byte(unit, UNIT_Y));
-            CALLF(nations_negotiate, U16(nation), U16(colony_nation), U16(unit), direction, 1);
+            c_nations_negotiate(nation, colony_nation, unit, direction, 1);
         }
         return chose;
     }

@@ -120,7 +120,9 @@ static void explore_body(void)
                     goto end;
                 show = redraw = 1;
                 set_data_byte(LOST_CITIES_FOUND, (uint8_t)(data_byte(LOST_CITIES_FOUND) + 1));
-                CALLF(empty_function, U16(unit_nation((int16_t)frame_arg(0))));
+                PUSH(U16(unit_nation((int16_t)frame_arg(0))));     /* (pushed by the original, not read) */
+                c_empty_function();
+                SP = (uint16_t)(SP + 2);
             }
         }
         if (result == RUMOUR_NATIVE_BURIAL_GROUND) {
@@ -215,7 +217,9 @@ static void explore_body(void)
                 goto end;
             if (human && tribe < 0)
                 c_music_play_track(0x24);
-            CALLF(empty_function, U16(unit_nation((int16_t)frame_arg(0))));
+            PUSH(U16(unit_nation((int16_t)frame_arg(0))));     /* (pushed by the original, not read) */
+            c_empty_function();
+            SP = (uint16_t)(SP + 2);
             show = redraw = 1;
         }
         set_numbers(gold, treasure);

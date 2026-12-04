@@ -101,7 +101,7 @@ NATIVE_FAR_UNCHECKED void report_indian_advisor_native(uint16_t nation)
     set_local_word(LEFT, 10);
     set_local_word(TOP, 0x19);
     for (set_local_word(TRIBE, 0); local_int(TRIBE) < 8; local_word_add(TRIBE, 1)) {
-        CF(tribe_select, local_word(TRIBE));
+        c_tribe_select(local_word(TRIBE));
         set_local_word(NATION, data_word(SELECTED_TRIBE_NATION));
         if (!(c_nation_relation(nation, local_word(NATION)) & RELATION_MET) && !(tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_EXTINCT))
             continue;
@@ -152,7 +152,7 @@ NATIVE_FAR_UNCHECKED void report_indian_advisor_native(uint16_t nation)
             AX = local_word(I);
             if (data_byte((uint16_t)(VILLAGES + local_int(I) * VILLAGE_SIZE + VILLAGE_NATION)) != local_byte(NATION))
                 continue;
-            CF(village_select, local_word(I));
+            c_village_select(local_word(I));
             local_word_add(SETTLEMENTS, 1);
             if ((data_byte((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_MISSION)) & 0xf) == (uint8_t)nation)
                 local_word_add(MISSIONS, 1);
@@ -278,7 +278,7 @@ NATIVE_FAR_UNCHECKED void report_continental_congress_native(uint16_t nation)
         append_table_string(local_address(TEXT), data_word(LABEL_INTERVENTION));
         append_colon(local_address(TEXT));
     }
-    set_local_word(NEEDED, CF(nation_liberty_bells_needed, nation));
+    set_local_word(NEEDED, c_nation_liberty_bells_needed(nation));
     record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     int16_t bells = (int16_t)data_word((uint16_t)(record + EUROPEAN_NATION_BELLS_TOWARD_FATHER));
     if (data_byte(HEADER_FLAGS) & HEADER_FLAG_INTERVENTION)
@@ -394,7 +394,7 @@ NATIVE_FAR_UNCHECKED void report_continental_congress_native(uint16_t nation)
     }
     report_finish();
     if (!data_word(COLONY_SCREEN_RUNNING) && !data_word(EUROPE_SCREEN_RUNNING))
-        CF(continental_congress_show, nation, 0xffff);
+        c_continental_congress_show(nation, 0xffff);
     SI = POP();
     frame_leave();
 }

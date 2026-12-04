@@ -322,14 +322,13 @@ NATIVE_FAR uint16_t map_seen_by_mask_native(int16_t x, int16_t y, int16_t nation
 /* Whether an offset is within a radius: 1 the 4 nearest tiles, 2 the 3x3 square, 3 adds the
  * tiles 2 away in a line, more the 5x5 square without its corners. (The absolute values are left
  * in the arguments.) */
-LIFTED_FAR(map_offset_within_radius) /* int (int dx, int dy, int radius) */
+NATIVE_FAR uint16_t map_offset_within_radius_native(int16_t dx, int16_t dy, int16_t radius)
 {
-    int16_t dx = (int16_t)arg_far(0), dy = (int16_t)arg_far(1), radius = (int16_t)arg_far(2);
     if (dx <= 0)
         dx = (int16_t)-dx;
     if (dy <= 0)
         dy = (int16_t)-dy;
-    set_arg_far(0, (uint16_t)dx);
+    set_arg_far(0, (uint16_t)dx);       /* (in the call's frame, as the original) */
     set_arg_far(1, (uint16_t)dy);
     int within = dx + dy <= 1;
     if (radius != 1) {
@@ -340,7 +339,7 @@ LIFTED_FAR(map_offset_within_radius) /* int (int dx, int dy, int radius) */
                 within |= dx < 2 || dy < 2;
         }
     }
-    AX = (uint16_t)within;
+    return (uint16_t)within;
 }
 
 /* Works out the map view: its size in tiles (15 x 12 at zoom 0, the size doubling per zoom level,
@@ -548,13 +547,13 @@ NATIVE_FAR int16_t map_special_resource_native(int16_t x, int16_t y)
  * map_view_show_hidden_terrain steps (VIEW_HIDDEN_TERRAIN): at step 2 the forests as forest types
  * 8 to 15, at step 3 without them. The argument becomes the type (and AH what the original's
  * switch left in it). */
-LIFTED_FAR(terrain_type_shown) /* char (int terrain) */
+NATIVE_FAR uint16_t terrain_type_shown_native(uint16_t terrain)
 {
-    uint16_t type = arg_far(0) & TERRAIN_TYPE_MASK, step = data_word(VIEW_HIDDEN_TERRAIN);
+    uint16_t type = terrain & TERRAIN_TYPE_MASK, step = data_word(VIEW_HIDDEN_TERRAIN);
     if (step == 2 && type >= TERRAIN_FIRST_FORESTED && type < TERRAIN_ARCTIC)
         type = (type & 7) | TERRAIN_FIRST_FORESTED;
     else if (step == 3 && type < TERRAIN_ARCTIC)
         type &= 7;
-    set_arg_far(0, type);
-    AX = (uint16_t)((step == 2 || step == 3 ? 0 : (uint16_t)(step - 3) & 0xff00) | type);
+    set_arg_far(0, type);       /* (in the call's frame, as the original) */
+    return (uint16_t)((step == 2 || step == 3 ? 0 : (uint16_t)(step - 3) & 0xff00) | type);
 }

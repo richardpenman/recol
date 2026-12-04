@@ -452,7 +452,7 @@ static uint16_t exploits_body(uint16_t show, uint16_t rank)
     c_message_set_number(0, ((uint32_t)(uint16_t)(U((uint32_t)result >> 16)) << 16 | (uint16_t)(U(result))));
     for (set_local_word(I, 0); local_int(I) < 3; local_word_add(I, 1)) {
         c_text_file_read_line();
-        CF(message_expand_text, TEXT_FILE_LINE, text);
+        c_message_expand_text(TEXT_FILE_LINE, text);
         c_tiny_text_draw_centered(far_pointer(SS, text), 0, 0x140, local_word(Y), 0xfc);
         local_word_add(Y, tiny_font_height() + 1);
     }
@@ -476,7 +476,7 @@ static uint16_t exploits_body(uint16_t show, uint16_t rank)
         set_local_word(SURNAME, AX);
     }
     c_message_set_string(0, far_pointer(DS, AX));
-    CF(message_expand_text, local_address(LINE), text);
+    c_message_expand_text(local_address(LINE), text);
     set_local_word(Y, 0x8e);
     c_tiny_text_draw_centered(far_pointer(SS, text), 0x22, 0x8c, 0x8e, 0xfc);
     show_whole_screen();

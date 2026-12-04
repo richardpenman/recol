@@ -48,7 +48,7 @@ static int unit_nation_byte(int16_t unit) { return data_byte(unit_field(unit, UN
 /* The unit tries to move onto the tile next to it. Not checked: it asks the player and shows
  * the move. Returns UNIT_COUNT as it was (unless a computer player's unit gave up after 20 tries:
  * unit_use_up_moves's result). */
-LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
+NATIVE_FAR_UNCHECKED int16_t unit_try_move_to_native(int16_t unit, int16_t x, int16_t y)
 {
     enum {
         DEFENDER_NATION = 2, ARRIVED_COLONY = 4, DEFENDER = 6, SHOW_MOVE = 8, OPEN_COLONY = 0xa,
@@ -65,7 +65,6 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
 #define UNIT frame_int(0)
 #define TX frame_int(1)
 #define TY frame_int(2)
-#define XY U16(TX), U16(TY)
     SET(OPEN_COLONY, -1);
     SET(DONE, 0);
     SET(UNIT_COUNT_BEFORE, data_word(UNIT_COUNT));
@@ -87,7 +86,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
     if (L(DEFENDER) >= 0)
         SET(DEFENDER_NATION, data_byte(unit_field(L(DEFENDER), UNIT_NATION)) & 0xf);
     SET(HOSTILE, L(DEFENDER_NATION) >= 0 && L(DEFENDER_NATION) != L(NATION));
-    if (L(NATION) < 4 && (int16_t)c_map_village_nation(TX, TY) >= 0 && CALLF(unit_enter_village, U16(UNIT), XY))
+    if (L(NATION) < 4 && (int16_t)c_map_village_nation(TX, TY) >= 0 && c_unit_enter_village(UNIT, TX, TY))
         goto finish;
     if (L(HOSTILE) && L(NATION) < 4 && L(DEFENDER_NATION) < 4) {
         int16_t colony = (int16_t)c_colony_at(TX, TY);
@@ -122,7 +121,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
         goto finish;
     if (L(DEFENDER_NATION) >= 4) {
         /* the natives: the player is asked first (unless they are angry already); the tribe's alarm rises */
-        CALLF(tribe_select, U16(L(DEFENDER_NATION) - 4));
+        c_tribe_select(L(DEFENDER_NATION) - 4);
         if ((int16_t)c_tribe_alarm(data_word(SELECTED_TRIBE), unit_nation_byte(UNIT)) < ALARM_ANGRY &&
             human(L(NATION)) && !(c_nation_relation(local_word(NATION), local_word(DEFENDER_NATION)) & RELATION_AGGRESSION_ACCEPTED)) {
             c_message_set_table_string(0, c_nation_people_name(local_word(DEFENDER_NATION)));
@@ -133,7 +132,7 @@ LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int (int unit, int x, int y) */
         SET(ALARM_RAISE, data_byte(DIFFICULTY) + 5);
         int16_t village = c_village_at(TX, TY);
         if (village >= 0) {
-            CALLF(village_select, U16(village));
+            c_village_select(village);
             SET(ALARM_RAISE, L(ALARM_RAISE) << 1);
             uint16_t record = data_word(SELECTED_VILLAGE_RECORD);
             uint16_t alarm = (uint16_t)(record + COMBAT_VILLAGE_ALARM + 1 + 2 * unit_nation_byte(UNIT));
@@ -217,7 +216,7 @@ move:
         int16_t tribe = (int16_t)(L(DEFENDER_NATION) - 4);
         int16_t alarm = (int16_t)c_tribe_alarm(tribe, local_word(NATION));
         if (L(DEFENDER_NATION) >= 4 && alarm < ALARM_ANGRY)
-            CALLF(tribe_select, U16(tribe));
+            c_tribe_select(tribe);
     }
     SET(SEEN, data_word(REVEAL_MAP));
     if (unit_nation_byte(UNIT) != data_byte(VIEWING_NATION)) {
@@ -238,7 +237,7 @@ move:
     if (L(HOSTILE)) {
         if (human(L(NATION)) || human(L(DEFENDER_NATION)))
             SET(SEEN, 1);
-        CALLF(unit_attack, U16(UNIT), XY, local_word(SEEN), 1);
+        c_unit_attack(UNIT, TX, TY, local_word(SEEN), 1);
         goto finish;
     }
     if (L(SEEN))
@@ -340,7 +339,7 @@ done:
 give_up:
     c_unit_use_up_moves(UNIT);
 finish:
-    AX = local_word(UNIT_COUNT_BEFORE);
+    uint16_t result = local_word(UNIT_COUNT_BEFORE);    /* (what the original leaves in AX) */
     if (data_word(UNIT_COUNT) == local_word(UNIT_COUNT_BEFORE) && !L(DONE)) {
         /* (the unit stays: a computer player's gives up after 20 tries) */
         set_data_byte(unit_field(UNIT, UNIT_ORDERS), 0);
@@ -349,19 +348,17 @@ finish:
             set_data_byte(tries, (uint8_t)(data_byte(tries) + 1));
             if (data_byte(tries) >= 0x14) {
                 set_data_byte(tries, 0);
-                AX = c_unit_use_up_moves(UNIT);
+                result = c_unit_use_up_moves(UNIT);
             }
         }
     }
-    uint16_t result = AX;
     SI = POP();
     DI = POP();
     frame_leave();
-    result_word(result);
+    return (int16_t)result;
 #undef L
 #undef SET
 #undef UNIT
 #undef TX
 #undef TY
-#undef XY
 }

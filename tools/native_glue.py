@@ -21,7 +21,9 @@ A function that takes its first arguments in registers is marked with them, in o
 (_POPPING: it also removes its stack arguments itself, retf n, the entry LIFTED_FAR_POPPING; the
 registers AX, BX, CX, DX (a uint8_t one: only its low byte, AL...), SI, DI; the other arguments
 on the stack.)
-A far pointer result left in ES:DI is marked after the kind, NATIVE_RESULT(ES, DI); a function
+A far pointer result left in ES:DI is marked after the kind, NATIVE_RESULT(ES, DI); a result
+given on some paths only (the others return native_no_result(AX): AX as it was, and the check
+compares no result), NATIVE_RESULT_SOMETIMES (the entry then says void for those calls); a function
 checked only on some calls names the function giving the condition, int when(void), defined in its
 file: NATIVE_FAR_CHECKED_WHEN(when) (the entry LIFTED_FAR_CHECKED_WHEN(NAME, when())); its
 registers, if any, after it: NATIVE_FAR_CHECKED_WHEN(when, AX, DX, BX), and
@@ -57,7 +59,7 @@ ADAPTERS = os.path.join(GAME, 'native_adapters.c')
 GENERATED = {'native.h', 'native_adapters.c'}
 
 DEFINITION = re.compile(r'^NATIVE_(FAR|NEAR)(_UNCHECKED)?(?:_(REGISTERS|POPPING|CHECKED_WHEN_POPPING|CHECKED_WHEN)\(([\w ,]*)\))?'
-                        r'(?:\s+NATIVE_RESULT\((\w+), (\w+)\))?\s+([\w ]+?)\s*\b(\w+)_native'
+                        r'(?:\s+NATIVE_RESULT\((\w+), (\w+)\))?(\s+NATIVE_RESULT_SOMETIMES)?\s+([\w ]+?)\s*\b(\w+)_native'
                         r'\s*\(([^)]*)\)\s*(?:/\*.*\*/)?\s*$', re.M)
 WORDS = {'int16_t': 1, 'uint16_t': 1, 'int32_t': 2, 'uint32_t': 2, 'FarPointer': 2, 'Surface': 4}
 REGISTERS = {'AX': 'AL', 'BX': 'BL', 'CX': 'CL', 'DX': 'DL', 'SI': None, 'DI': None}
@@ -65,8 +67,8 @@ RESULTS = {'void', 'int16_t', 'uint16_t', 'int8_t', 'uint8_t', 'int32_t', 'uint3
 
 
 class Function:
-    def __init__(self, kind, unchecked, registers_kind, registers, result_segment, result_offset, result, name, params,
-                 where):
+    def __init__(self, kind, unchecked, registers_kind, registers, result_segment, result_offset, sometimes, result, name,
+                 params, where):
         self.far = kind == 'FAR'
         self.unchecked = bool(unchecked)
         self.popping = registers_kind in ('POPPING', 'CHECKED_WHEN_POPPING')
@@ -84,6 +86,10 @@ class Function:
         # NATIVE_RESULT(ES, DI): a FarPointer result in those registers, not in DX:AX
         self.result_registers = (result_segment, result_offset) if result_segment else None
         self.result, self.name, self.where = result.strip(), name, where
+        # NATIVE_RESULT_SOMETIMES: no result on the paths that return native_no_result(AX)
+        self.sometimes = bool(sometimes)
+        if self.sometimes and (self.result not in ('int16_t', 'uint16_t') or result_segment):
+            sys.exit('native_glue: %s: %s_native: NATIVE_RESULT_SOMETIMES with a 16-bit result only' % (where, name))
         self.params = []
         params = params.strip()
         if params and params != 'void':
@@ -246,6 +252,8 @@ def header(functions):
             out.append('    } else {')
             out.append('        LIFT_POLL();')
             out.append('        result = %s_native(%s);' % (f.name, args))
+            if f.sometimes:
+                out.append('        native_result_omitted = 0;')
             out.append('        %s' % to_registers(f.result, 'result', f.result_registers))
             out.append('    }')
             out.append('    SP = sp;')
@@ -277,7 +285,15 @@ def adapters(functions):
         out.append('%s(%s%s%s) /* %s%s */' % (f.macro(), f.name, popped, when, f.signature(f.name + '_native', True),
                                               result_in))
         out.append('{')
-        out.append('    ' + adapter_result(f.result, call, f.result_registers))
+        if f.sometimes:
+            out.append('    %s result = %s;' % (f.result, call))
+            out.append('    if (native_result_omitted) {   /* (no result on this path) */')
+            out.append('        native_result_omitted = 0;')
+            out.append('        native_result_void();')
+            out.append('    } else')
+            out.append('        ' + adapter_result(f.result, 'result'))
+        else:
+            out.append('    ' + adapter_result(f.result, call, f.result_registers))
         out.append('}')
         out.append('')
     return '\n'.join(out)

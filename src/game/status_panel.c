@@ -668,7 +668,7 @@ void status_panel_draw_body(void)
         }
         if (visible) {
             int16_t colony = (int16_t)c_colony_at(cursor_x(), cursor_y());
-            if (colony >= 0 && CALLF(colony_known_to_nation, U16(colony), data_word(VIEWING_NATION)))
+            if (colony >= 0 && c_colony_known_to_nation(colony, data_word(VIEWING_NATION)))
                 draw_colony(colony);
             int16_t village = (int16_t)c_village_at(cursor_x(), cursor_y());
             if (village >= 0)
@@ -684,7 +684,7 @@ void status_panel_draw_body(void)
         /* (debugging) the tribes' alarm at the viewer */
         if (data_byte(DEBUG_FLAGS) & DEBUG_FLAG_TRIBE_ALARM)
             for (int16_t tribe = 0; tribe < TRIBE_COUNT; tribe++) {
-                CALLF(tribe_select, U16(tribe));
+                c_tribe_select(tribe);
                 if (data_byte((uint16_t)(TRIBES + tribe * TRIBE_SIZE + TRIBE_FLAGS)) & TRIBE_FLAGS_EXTINCT)
                     continue;
                 clear_text();

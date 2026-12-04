@@ -216,7 +216,7 @@ static int16_t lose_battle(int16_t loser, int16_t winner, int16_t show, int16_t 
             if (hold < 0)
                 break;
             int16_t cargo = (int16_t)c_unit_unload_hold(loser, hold);
-            CALLF(unit_load_cargo, U16(winner), U16(cargo), data_word(HOLD_AMOUNT));
+            c_unit_load_cargo(winner, cargo, data_word(HOLD_AMOUNT));
             if (show && data_word(COMBAT_CARGO_REPORTED)) {
                 set_message_number(0, (int16_t)data_word(HOLD_AMOUNT));
                 set_table_string(0, adjective(loser_nation));
@@ -454,7 +454,7 @@ NATIVE_FAR_UNCHECKED void tribe_raid_colony_native(int16_t nation, int16_t colon
     int16_t tribe = (int16_t)(nation - EUROPEAN_NATION_COUNT);
     int16_t goods = 0, building = 0, ship = 0, outcome;
     int32_t gold = 0;
-    CALLF(tribe_select, U16(tribe));
+    c_tribe_select(tribe);
     c_colony_select(colony);
     int16_t owner = data_byte((uint16_t)(selected_colony() + COLONY_NATION));
     set_table_string(0, people_name(nation));

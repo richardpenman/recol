@@ -62,9 +62,8 @@ static int16_t difficulty_discount(int16_t price)
     return (int16_t)(tenths / -100);
 }
 
-LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
+NATIVE_FAR void ai_nation_buy_in_europe_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
     int16_t europe = (int16_t)(nation - 20);
     /* locals the original may read before setting: what its frame held */
     int16_t bought = (int16_t)RW(SS, (uint16_t)(SP - 2 - 0x3c));
@@ -72,7 +71,6 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
     int16_t settle = 0, landsmen = 0, armed = 0, college = 0, artillery = 0, holds_short = 0, sail_first = 0;
     int16_t no_recruits = 0;
     int16_t unit, first, price18 = 0, picked = 0;
-    return_nothing();
     c_european_nation_select(nation);
 
     /* the king's subsidy */
@@ -156,23 +154,23 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
         (int16_t)((nation_statistic(NATION_PEOPLE, nation) >> 1) + nation_statistic(NATION_COLONY_COUNTS, nation)) >= nation_statistic(NATION_SHIP_HOLDS, nation)) {
         bought = 0;
         if (frigate)
-            bought = (int16_t)CALLF(ai_buy_unit, 5, 100);
+            bought = (int16_t)c_ai_buy_unit(5, 100);
         if (!bought && frigate)
             return;
         if (privateer)
-            bought = (int16_t)CALLF(ai_buy_unit, 4, 100);
+            bought = (int16_t)c_ai_buy_unit(4, 100);
         if (!bought && privateer)
             return;
         if (!bought && nation_statistic(NATION_WARSHIPS, nation) < 8 && random_up_to(1) && warship_wanted)
-            bought = (int16_t)CALLF(ai_buy_unit, 5, 0x23);
+            bought = (int16_t)c_ai_buy_unit(5, 0x23);
         if (!bought && random_up_to(3))
-            bought = (int16_t)CALLF(ai_buy_unit, 3, 50);
+            bought = (int16_t)c_ai_buy_unit(3, 50);
         if (!bought && !random_up_to(1) && nation_statistic(NATION_SHIP_HOLDS, nation) < 12)
-            bought = (int16_t)CALLF(ai_buy_unit, 2, 20);
+            bought = (int16_t)c_ai_buy_unit(2, 20);
         if (!bought && nation_statistic(NATION_SHIP_HOLDS, nation) <= 2)
-            bought = (int16_t)CALLF(ai_buy_unit, 1, 20);
+            bought = (int16_t)c_ai_buy_unit(1, 20);
         if (!bought && nation_statistic(NATION_WARSHIPS, nation) < 4 && !random_up_to(3) && warship_wanted && !holds_short)
-            bought = (int16_t)CALLF(ai_buy_unit, 4, 30);
+            bought = (int16_t)c_ai_buy_unit(4, 30);
     }
     if (!bought && no_ships)
         return;
@@ -182,7 +180,7 @@ LIFTED_FAR(ai_nation_buy_in_europe) /* void (int nation) */
     artillery = (int16_t)c_unit_stack_total(first, STACK_ARTILLERY);
     if (!artillery && !independence_declared() && (int8_t)data_byte(AI_CARGO_NEEDS + MUSKETS) > 0 && !random_up_to(3) &&
         !holds_short && nation_statistic(NATION_SHIP_HOLDS, nation) > 4) {
-        CALLF(ai_buy_unit, 0, 0x14);
+        c_ai_buy_unit(0, 0x14);
         first = stack_at(europe, europe);
         artillery = (int16_t)c_unit_stack_total(first, STACK_ARTILLERY);
     }

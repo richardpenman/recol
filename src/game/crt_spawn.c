@@ -63,25 +63,25 @@ static uint16_t copy_to_end(uint16_t to, uint16_t from)
 }
 
 /* execv(path, argv): spawned with the environment. -1 if it fails. */
-LIFTED_FAR_UNCHECKED(crt_execv) /* int execv(const char *path, char **argv) */
+NATIVE_FAR_UNCHECKED int16_t crt_execv_native(uint16_t path, uint16_t argv)
 {
     enter_checked(0, 0x0e36);
-    AX = CALLF(crt_spawn_search_path, frame_arg(0), frame_arg(1), data_word(CRT_ENVIRON));
+    int16_t result = c_crt_spawn_search_path(path, argv, data_word(CRT_ENVIRON));
     frame_leave();
+    return result;
 }
 
 /* The file spawned as named, or, when it is not found and its name has no directory or drive, in
  * each directory of PATH in turn (a \\ added if needed; a network path's tried too). -1 if
  * it fails. */
-LIFTED_FAR_UNCHECKED(crt_spawn_search_path) /* int (char *path, char **argv, char **envp) */
+NATIVE_FAR_UNCHECKED int16_t crt_spawn_search_path_native(uint16_t path, uint16_t argv, uint16_t envp)
 {
     enum { BUFFER = 4, LAST = 2, LENGTH = 6, BUFFER_SIZE = 0x104 };
     frame_enter(6);
     PUSH(DI);
     PUSH(SI);
-    uint16_t path = frame_arg(0), argv = frame_arg(1), envp = frame_arg(2);
     set_local_word(BUFFER, 0);
-    CALLF(crt_spawn_try_extensions, path, argv, envp);
+    c_crt_spawn_try_extensions(path, argv, envp);
     if (spawn_errno() == ENOENT && !c_crt_strchr(path, '\\') && !c_crt_strchr(path, '/') &&
         !(data_byte(path) && data_byte((uint16_t)(path + 1)) == ':')) {
         uint16_t from = c_crt_getenv(SPAWN_PATH_NAME);
@@ -101,7 +101,7 @@ LIFTED_FAR_UNCHECKED(crt_spawn_search_path) /* int (char *path, char **argv, cha
                     if ((uint16_t)(c_crt_strlen(path) + local_word(LENGTH)) >= BUFFER_SIZE)
                         break;
                     c_crt_strcat(to, path);
-                    CALLF(crt_spawn_try_extensions, to, argv, envp);
+                    c_crt_spawn_try_extensions(to, argv, envp);
                     if (spawn_errno() != ENOENT &&
                         !(is_slash(data_byte(to)) && is_slash(data_byte((uint16_t)(to + 1)))))
                         break;
@@ -115,21 +115,21 @@ LIFTED_FAR_UNCHECKED(crt_spawn_search_path) /* int (char *path, char **argv, cha
     }
     if (local_word(BUFFER))
         c_crt_nfree(local_word(BUFFER));
-    AX = 0xffff;
     SI = POP();
     DI = POP();
     frame_leave();
+    return -1;
 }
 
 /* The file spawned with the extension of its name (after its last \\ or /); without one, the
  * first of name.com, name.exe and name.bat that exists. -1 if it fails. */
-LIFTED_FAR_UNCHECKED(crt_spawn_try_extensions) /* int (char *path, char **argv, char **envp) */
+NATIVE_FAR_UNCHECKED int16_t crt_spawn_try_extensions_native(uint16_t path, uint16_t argv, uint16_t envp)
 {
     enum { END = 2, RESULT = 6, INDEX = 8 };
+    uint16_t result;
     enter_checked(8, 0x2b3d);
     PUSH(DI);
     PUSH(SI);
-    uint16_t path = frame_arg(0), argv = frame_arg(1), envp = frame_arg(2);
     uint16_t name = c_crt_strrchr(path, '\\');
     uint16_t slash = c_crt_strrchr(path, '/');
     if (!slash) {
@@ -142,12 +142,12 @@ LIFTED_FAR_UNCHECKED(crt_spawn_try_extensions) /* int (char *path, char **argv, 
     set_local_word(END, dot);
     if (dot) {
         uint16_t kind = c_crt_stricmp(dot, data_word(SPAWN_EXTENSIONS));
-        set_local_word(RESULT, CALLF(crt_spawn_file, path, argv, envp, kind));
-        AX = local_word(RESULT);
+        set_local_word(RESULT, (uint16_t)c_crt_spawn_file(path, argv, envp, kind));
+        result = local_word(RESULT);
     } else {
         uint16_t copy = c_crt_nmalloc((uint16_t)(c_crt_strlen(path) + 5));
         if (!copy) {
-            AX = 0xffff;
+            result = 0xffff;
         } else {
             c_crt_strcpy(copy, path);
             set_local_word(END, (uint16_t)(c_crt_strlen(path) + copy));
@@ -155,23 +155,24 @@ LIFTED_FAR_UNCHECKED(crt_spawn_try_extensions) /* int (char *path, char **argv, 
             for (set_local_word(INDEX, 2); local_int(INDEX) >= 0; set_local_word(INDEX, local_int(INDEX) - 1)) {
                 c_crt_strcpy(local_word(END), data_word((uint16_t)(SPAWN_EXTENSIONS + 2 * local_word(INDEX))));
                 if (c_crt_access(copy, 0) != 0xffff) {
-                    set_local_word(RESULT, CALLF(crt_spawn_file, copy, argv, envp, local_word(INDEX)));
+                    set_local_word(RESULT, (uint16_t)c_crt_spawn_file(copy, argv, envp, local_word(INDEX)));
                     break;
                 }
             }
             c_crt_nfree(copy);
-            AX = local_word(RESULT);
+            result = local_word(RESULT);
         }
     }
     SI = POP();
     DI = POP();
     frame_leave();
+    return (int16_t)result;
 }
 
 /* The file executed: a batch file (kind 0) through COMSPEC /c; the file's header read (an EXE's
  * "MZ"), its size taken; the command tail and the environment block built; DOS's exec. -1 if it
  * fails (it does not come back otherwise). */
-LIFTED_FAR_UNCHECKED(crt_spawn_file) /* int (char *path, char **argv, char **envp, int kind) */
+NATIVE_FAR_UNCHECKED int16_t crt_spawn_file_native(uint16_t path, uint16_t argv, uint16_t envp, uint16_t kind)
 {
     enum {
         TAIL = 0xae, ALLOCATED = 0x2e, PARAGRAPHS = 0x2c, IS_COM = 0x28, HANDLE = 0x26, PATH = 0x24,
@@ -179,7 +180,7 @@ LIFTED_FAR_UNCHECKED(crt_spawn_file) /* int (char *path, char **argv, char **env
     };
     enter_checked(0xae, 0x29a9);
     PUSH(SI);
-    uint16_t file = frame_arg(0), argv = frame_arg(1), envp = frame_arg(2), kind = frame_arg(3);
+    uint16_t file = path;
     set_local_word(IS_COM, 1);
     set_local_word(ALLOCATED, 0);
     if (!kind) {
@@ -189,8 +190,8 @@ LIFTED_FAR_UNCHECKED(crt_spawn_file) /* int (char *path, char **argv, char **env
             set_data_word(CRT_ERRNO, ENOEXEC);
             goto fail;
         }
-        set_local_word(BLOCKS_SIZE, CALLF(crt_spawn_build_blocks, argv, envp, local_address(ALLOCATED), local_address(ENVIRONMENT), local_address(TAIL), file,
-                               local_word(PATH)));
+        set_local_word(BLOCKS_SIZE, (uint16_t)c_crt_spawn_build_blocks(argv, envp, local_address(ALLOCATED), local_address(ENVIRONMENT),
+                                                                      local_address(TAIL), file, local_word(PATH)));
         if (local_word(BLOCKS_SIZE) == 0xffff)
             goto fail;
     }
@@ -212,7 +213,8 @@ LIFTED_FAR_UNCHECKED(crt_spawn_file) /* int (char *path, char **argv, char **env
     if (local_word(HEADER) == 0x4d5a || local_word(HEADER) == 0x5a4d)
         set_local_word(IS_COM, local_int(IS_COM) - 1);
     if (kind) {
-        set_local_word(BLOCKS_SIZE, CALLF(crt_spawn_build_blocks, argv, envp, local_address(ALLOCATED), local_address(ENVIRONMENT), local_address(TAIL), file, 0));
+        set_local_word(BLOCKS_SIZE, (uint16_t)c_crt_spawn_build_blocks(argv, envp, local_address(ALLOCATED), local_address(ENVIRONMENT),
+                                                                      local_address(TAIL), file, 0));
         if (local_word(BLOCKS_SIZE) == 0xffff)
             goto fail;
     }
@@ -227,9 +229,9 @@ free_fail:
     if (local_word(ALLOCATED))
         c_crt_nfree(local_word(ALLOCATED));
 fail:
-    AX = 0xffff;
     SI = POP();
     frame_leave();
+    return -1;
 }
 
 /* The environment block (envp's strings, or environ's; then _C_FILE_INFO= with the handles' flags
@@ -238,15 +240,14 @@ fail:
  * length byte, " /c " and the batch file's name without its extension if there is one, the
  * arguments after argv[0] separated by spaces, a CR). The environment's size, or -1 (E2BIG, or
  * ENOMEM). */
-LIFTED_FAR(crt_spawn_build_blocks) /* int (char **argv, char **envp, char **allocated, char **environment, char *tail,
-                                         char *program, char *batch) */
+/* (envp is read in the call's frame, where a null one becomes environ, as the original.) */
+NATIVE_FAR int16_t crt_spawn_build_blocks_native(uint16_t argv, uint16_t envp_argument, uint16_t allocated, uint16_t environment, uint16_t tail, uint16_t program, uint16_t batch)
 {
+    uint16_t result;
     enum { HANDLES = 2, AT = 6, SIZE = 8, LENGTH = 0xa };
     frame_enter(0xc);
     PUSH(DI);
     PUSH(SI);
-    uint16_t argv = frame_arg(0), allocated = frame_arg(2), environment = frame_arg(3), tail = frame_arg(4);
-    uint16_t program = frame_arg(5), batch = frame_arg(6);
     uint16_t size = 0, to;
     if (!frame_arg(1))
         WW(SS, (uint16_t)(BP + 8), data_word(CRT_ENVIRON));
@@ -274,7 +275,7 @@ LIFTED_FAR(crt_spawn_build_blocks) /* int (char **argv, char **envp, char **allo
     set_local_word(SIZE, size);
     if (size > 0x7fff) {
         spawn_fail(E2BIG, 0xa);
-        AX = 0xffff;
+        result = 0xffff;
         goto out;
     }
     {
@@ -284,7 +285,7 @@ LIFTED_FAR(crt_spawn_build_blocks) /* int (char **argv, char **envp, char **allo
         if (!block) {
             spawn_fail(ENOMEM, 8);
             set_data_word(SPAWN_BLOCK_SIZE, growth);
-            AX = 0xffff;
+            result = 0xffff;
             goto out;
         }
         set_data_word(SPAWN_BLOCK_SIZE, growth);
@@ -333,7 +334,7 @@ LIFTED_FAR(crt_spawn_build_blocks) /* int (char **argv, char **envp, char **allo
             if ((uint16_t)(local_word(LENGTH) + length) > 0x7d) {
                 spawn_fail(E2BIG, 0xa);
                 c_crt_nfree(data_word(allocated));
-                AX = 0xffff;
+                result = 0xffff;
                 goto out;
             }
             length = (uint16_t)(length + local_word(LENGTH));
@@ -348,11 +349,12 @@ LIFTED_FAR(crt_spawn_build_blocks) /* int (char **argv, char **envp, char **allo
     }
     set_data_byte(to, '\r');
     set_data_byte(tail, (uint8_t)length);
-    AX = local_word(SIZE);
+    result = local_word(SIZE);
 out:
     SI = POP();
     DI = POP();
     frame_leave();
+    return (int16_t)result;
 }
 
 /* ---- _doexec ---- */

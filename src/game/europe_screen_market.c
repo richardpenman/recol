@@ -2,9 +2,10 @@
  * Europe (with the receipt drawn over the sky), goods moved between ships in port, the boycotts
  * and the King's tax rate.
  *
- * Functions that can ask the player something are LIFTED_FAR_UNCHECKED; some of them are checked
+ * Functions that can ask the player something are NATIVE_FAR_UNCHECKED; some of them are checked
  * against the original on the calls that cannot (a computer player's turn, prices that do not move
- * for the human player, no amount asked): check_unless_asking. */
+ * for the human player, no amount asked): NATIVE_FAR_CHECKED_WHEN, whose condition may simulate
+ * the call at the entry and put the data back. */
 #include "europe_screen.h"
 #include "helpers.h"
 
@@ -160,9 +161,8 @@ NATIVE_FAR int32_t european_market_record_sale_native(int16_t cargo, int16_t amo
  * the pressure, the pressure moves the prices (the human player hears of it: PRICEUP, PRICEDOWN),
  * the computer players' tools, muskets and horses stay cheap, and the selling prices are noted.
  * With `simulate` nothing is shown; returns the messages shown (or that would be). */
-static int adjust_prices(int simulate)
+static int adjust_prices(int16_t set, int16_t only, int simulate)
 {
-    int16_t set = (int16_t)arg_far(0), only = (int16_t)arg_far(1);
     int16_t nation = europe_nation();
     int human = europe_nation_is_human(), messages = 0;
     int32_t total[16];
@@ -293,15 +293,8 @@ static int adjust_prices(int simulate)
     return messages;
 }
 
-static void adjust_prices_checked(void)
-{
-    adjust_prices(0);
-    return_nothing();
-    RET_FAR(0);
-}
-
 /* Whether the call would show a message: run on the data, then the data put back. */
-static int adjust_prices_asks(void)
+static int adjust_prices_asks(int16_t set, int16_t only)
 {
     uint16_t record = selected_nation_record();
     uint8_t saved[0x30], foreign[0x20], selling[16];
@@ -312,7 +305,7 @@ static int adjust_prices_asks(void)
         foreign[i] = data_byte((uint16_t)(MARKET_FOREIGN_VOLUME + i));
     for (int i = 0; i < 16; i++)
         selling[i] = data_byte((uint16_t)(selling_address + i));
-    int messages = adjust_prices(1);
+    int messages = adjust_prices(set, only, 1);
     for (int i = 0; i < 0x30; i++)
         set_data_byte((uint16_t)(record + EUROPEAN_NATION_PRICES + i), saved[i]);
     for (int i = 0; i < 0x20; i++)
@@ -322,16 +315,16 @@ static int adjust_prices_asks(void)
     return messages != 0;
 }
 
-LIFTED_FAR_UNCHECKED(european_market_adjust_prices) /* void (int set, int cargo) */
+/* (Checked on the calls that show nothing: the call is first simulated, at the entry, on the
+ * arguments there, and the data put back.) */
+int european_market_adjust_prices_checked(void)
 {
-    static const char name[] = "european_market_adjust_prices";
-    static int verify = -1;
-    if (verify < 0)
-        verify = lift_verifying(name);
-    if (verify && check_unless_asking(name, &verify, orig_european_market_adjust_prices, adjust_prices_checked,
-                                      adjust_prices_asks()))
-        return;
-    adjust_prices(0);
+    return !adjust_prices_asks((int16_t)arg_far(0), (int16_t)arg_far(1));
+}
+
+NATIVE_FAR_CHECKED_WHEN(european_market_adjust_prices_checked) void european_market_adjust_prices_native(int16_t set, int16_t cargo)
+{
+    adjust_prices(set, cargo, 0);
 }
 
 /* ---- buying and selling ---- */
@@ -345,7 +338,7 @@ NATIVE_FAR int16_t european_market_buy_native(int16_t ship, int16_t cargo, int16
     int16_t cost = (int16_t)((uint16_t)price * (uint16_t)amount);
     c_nation_spend_gold(europe_nation(), cost);
     c_european_market_record_purchase(cargo, amount);
-    call_far_function(unit_load_cargo, 3, (uint16_t)ship, (uint16_t)cargo, (uint16_t)amount);
+    c_unit_load_cargo(ship, cargo, amount);
     return (uint16_t)cost;
 }
 
@@ -358,7 +351,7 @@ NATIVE_FAR uint16_t european_market_sell_native(int16_t unit, uint16_t hold, int
     if (cargo < 0)
         return unset;
     if ((int16_t)data_word(HOLD_AMOUNT) > amount) {
-        call_far_function(unit_load_cargo, 3, (uint16_t)unit, (uint16_t)cargo, (uint16_t)(data_word(HOLD_AMOUNT) - amount));
+        c_unit_load_cargo(unit, cargo, (uint16_t)(data_word(HOLD_AMOUNT) - amount));
         set_data_word(HOLD_AMOUNT, (uint16_t)amount);
     }
     int16_t earned = (int16_t)((uint16_t)sell_price(cargo) * data_word(HOLD_AMOUNT));
@@ -471,7 +464,7 @@ NATIVE_FAR_UNCHECKED int16_t europe_buy_goods_native(int16_t ship, int16_t cargo
         c_europe_screen_receipt_show();
         if (data_word(EUROPE_SCREEN_OPEN))
             c_europe_screen_redraw();
-        call_far_function(european_market_adjust_prices, 2, 0, (uint16_t)cargo);
+        c_european_market_adjust_prices(0, cargo);
         result = 0;
     } while (0);
     SP = saved;
@@ -565,7 +558,7 @@ NATIVE_FAR_UNCHECKED int16_t europe_sell_goods_native(int16_t ship, int16_t carg
         c_europe_screen_receipt_show();
         if (data_word(EUROPE_SCREEN_OPEN))
             c_europe_screen_redraw();
-        call_far_function(european_market_adjust_prices, 2, 0, (uint16_t)cargo);
+        c_european_market_adjust_prices(0, cargo);
         result = 0;
     } while (0);
     SP = saved;
@@ -574,10 +567,14 @@ NATIVE_FAR_UNCHECKED int16_t europe_sell_goods_native(int16_t ship, int16_t carg
 
 /* Moves the goods of a hold of one ship in port to another, 100 or what fits (`ask`: as much as
  * the player says): 0 when moved, 1 when not. */
-static void transfer_goods_amount(void)
+/* (Checked on the calls that ask nothing.) */
+int europe_screen_transfer_goods_amount_checked(void)
 {
-    int16_t from = (int16_t)arg_far(0), to = (int16_t)arg_far(1), hold = (int16_t)arg_far(2);
-    uint16_t ask = arg_far(3);
+    return arg_far(3) == 0;
+}
+
+NATIVE_FAR_CHECKED_WHEN(europe_screen_transfer_goods_amount_checked) int16_t europe_screen_transfer_goods_amount_native(int16_t from, int16_t to, int16_t hold, uint16_t ask)
+{
     uint16_t saved = SP;
     uint16_t room_pointer = stack_reserve(2);
     int16_t result = 1;
@@ -616,11 +613,11 @@ static void transfer_goods_amount(void)
         }
         int16_t moved = (int16_t)data_word(HOLD_AMOUNT);
         if (amount < moved) {
-            call_far_function(unit_load_cargo, 3, (uint16_t)from, (uint16_t)cargo, (uint16_t)(moved - amount));
+            c_unit_load_cargo(from, cargo, (uint16_t)(moved - amount));
             set_data_word(HOLD_AMOUNT, (uint16_t)amount);
             moved = amount;
         }
-        call_far_function(unit_load_cargo, 3, (uint16_t)to, (uint16_t)cargo, (uint16_t)moved);
+        c_unit_load_cargo(to, cargo, moved);
         c_status_hide(1);
         status_number((int16_t)data_word(HOLD_AMOUNT));
         status_name(cargo);
@@ -631,36 +628,24 @@ static void transfer_goods_amount(void)
         result = 0;
     } while (0);
     SP = saved;
-    AX = (uint16_t)result;
-}
-
-static void transfer_goods_amount_checked(void)
-{
-    transfer_goods_amount();
-    RET_FAR(0);
-}
-
-LIFTED_FAR_UNCHECKED(europe_screen_transfer_goods_amount) /* int (int from, int to, int hold, int ask) */
-{
-    static const char name[] = "europe_screen_transfer_goods_amount";
-    static int verify = -1;
-    if (check_unless_asking(name, &verify, orig_europe_screen_transfer_goods_amount, transfer_goods_amount_checked,
-                            arg_far(3) != 0))
-        return;
-    transfer_goods_amount();
+    return result;
 }
 
 /* ---- boycotts and the tax rate ---- */
 
 /* The boycott of the goods lifted: a computer player's at once (1); the human player is asked to
  * pay 500 times the buying price in arrears (KISSUP, KISSSORRY when short of gold): 0. */
-static void offer_lift_boycott(void)
+/* (Checked for the computer players, who are not asked.) */
+int europe_offer_lift_boycott_checked(void)
 {
-    int16_t cargo = (int16_t)arg_far(0);
+    return !europe_nation_is_human();
+}
+
+NATIVE_FAR_CHECKED_WHEN(europe_offer_lift_boycott_checked) int16_t europe_offer_lift_boycott_native(int16_t cargo)
+{
     if (!europe_nation_is_human()) {
         set_data_word((uint16_t)(selected_nation_record() + EUROPEAN_NATION_BOYCOTTS), 0);
-        AX = 1;
-        return;
+        return 1;
     }
     set_message_table_string(0, cargo_name(cargo));
     set_message_table_string(1, data_word((uint16_t)(HOME_PORT_NAMES + 2 * europe_nation())));
@@ -672,39 +657,22 @@ static void offer_lift_boycott(void)
         if (gold < cost) {
             set_message_number(0, gold);
             c_message_show_with_advisor(LIFT_BOYCOTT_UNAFFORDABLE_SECTION, 2);
-            AX = 0;
-            return;
+            return 0;
         }
         add_data_long((uint16_t)(record + EUROPEAN_NATION_GOLD), -(int32_t)cost);
         add_data_long((uint16_t)(record + EUROPEAN_NATION_ROYAL_FUND), cost);
         uint16_t boycotts = (uint16_t)(record + EUROPEAN_NATION_BOYCOTTS);
         set_data_word(boycotts, (uint16_t)(data_word(boycotts) & ~(1u << (cargo & 31))));
     }
-    AX = 0;
-}
-
-static void offer_lift_boycott_checked(void)
-{
-    offer_lift_boycott();
-    RET_FAR(0);
-}
-
-LIFTED_FAR_UNCHECKED(europe_offer_lift_boycott) /* int (int cargo) */
-{
-    static const char name[] = "europe_offer_lift_boycott";
-    static int verify = -1;
-    if (check_unless_asking(name, &verify, orig_europe_offer_lift_boycott, offer_lift_boycott_checked, europe_nation_is_human()))
-        return;
-    offer_lift_boycott();
+    return 0;
 }
 
 /* The tax rate changed by `change` (not below 0, at most 75), and what the human player hears:
  * the section's message, or for a rise the offer to refuse it by throwing the colony with the most
  * of some goods' cargo into the harbour (TAXOPTIONS, TEAPARTY: the goods boycotted, the colony's
  * liberty up). */
-static void change_tax_rate(int16_t *changed)
+static void change_tax_rate(int16_t change, int16_t *changed)
 {
-    int16_t change = (int16_t)arg_far(1);
     uint16_t rate = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE);
     if (change < 0) {
         uint8_t decrease = (uint8_t)-(uint8_t)change;
@@ -728,21 +696,25 @@ static int16_t tax_rate_change(void)
     uint8_t saved = data_byte(rate);
     uint16_t argument = arg_far(1);
     int16_t change;
-    change_tax_rate(&change);
+    change_tax_rate((int16_t)argument, &change);
     set_data_byte(rate, saved);
     set_arg_far(1, argument);
     return change;
 }
 
-static void tax_rate_body(void)
+/* (Checked on the calls that show nothing: the change is first worked out, at the entry, on the
+ * arguments there, then the rate and the argument put back.) */
+int nation_change_tax_rate_checked(void)
 {
-    uint16_t section = arg_far(0);
+    return !(tax_rate_change() != 0 && europe_nation_is_human());
+}
+
+NATIVE_FAR_CHECKED_WHEN(nation_change_tax_rate_checked) void nation_change_tax_rate_native(uint16_t section, int16_t change_asked)
+{
     int16_t change;
-    change_tax_rate(&change);
-    if (change == 0 || !europe_nation_is_human()) {
-        return_nothing();
+    change_tax_rate(change_asked, &change);
+    if (change == 0 || !europe_nation_is_human())
         return;
-    }
     int16_t nation = europe_nation();
     uint16_t record = selected_nation_record();
     int16_t best_colony[16], best_amount[16], volume[16];
@@ -799,7 +771,6 @@ static void tax_rate_body(void)
         }
         set_data_word(MESSAGE_TRIBE, MESSAGE_KING);
         c_message_show_game_text(section);
-        return_nothing();
         return;
     }
     uint16_t saved = SP;
@@ -818,7 +789,7 @@ static void tax_rate_body(void)
         c_text_file_read_line();
         c_message_add_element(message, far_pointer(DS, TEXT_FILE_LINE), 1);
         c_text_file_read_line();
-        call_far_function(message_expand_text, 2, TEXT_FILE_LINE, text);
+        c_message_expand_text(TEXT_FILE_LINE, text);
         c_message_add_element(message, far_pointer(SS, text), 2);
         c_sound_command(0x3e);
         int16_t choice = (int16_t)c_message_run(message);
@@ -844,23 +815,4 @@ static void tax_rate_body(void)
         }
     }
     SP = saved;
-    return_nothing();
-}
-
-static void tax_rate_checked(void)
-{
-    tax_rate_body();
-    RET_FAR(0);
-}
-
-LIFTED_FAR_UNCHECKED(nation_change_tax_rate) /* void (char *section, int change) */
-{
-    static const char name[] = "nation_change_tax_rate";
-    static int verify = -1;
-    if (verify < 0)
-        verify = lift_verifying(name);
-    if (verify && check_unless_asking(name, &verify, orig_nation_change_tax_rate, tax_rate_checked,
-                                      tax_rate_change() != 0 && europe_nation_is_human()))
-        return;
-    tax_rate_body();
 }

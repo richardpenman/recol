@@ -17,7 +17,7 @@ static int boycotted(int16_t cargo) { return c_european_market_boycotted(cargo) 
 /* Boycotted goods: the offer to pay the arrears; whether the goods may be traded now. */
 static int tradable(int16_t cargo)
 {
-    return !boycotted(cargo) || call_far_function(europe_offer_lift_boycott, 1, (uint16_t)cargo) != 0;
+    return !boycotted(cargo) || c_europe_offer_lift_boycott(cargo) != 0;
 }
 static uint16_t shift_state(void) { return c_keyboard_shift_state(); }
 /* A ship that cannot leave: under repair (damaged artillery can, if one were here). */
@@ -61,9 +61,9 @@ static int mouse_in_slot(uint16_t rect)
 /* The n-th ship in port asked whether to sail (SAILAWAY, with its passengers' and cargo's icons):
  * yes, it sails for the New World (the focus leaves a panel left empty; the screen closes when no
  * other ship that can sail is left). */
-LIFTED_FAR_UNCHECKED(europe_ship_set_sail) /* void (int n) */
+NATIVE_FAR_UNCHECKED void europe_ship_set_sail_native(int16_t n)
 {
-    int16_t ship = nth_ship((int16_t)arg_far(0));
+    int16_t ship = nth_ship(n);
     uint8_t orders = unit_byte(ship, UNIT_ORDERS);
     set_unit_byte(ship, UNIT_ORDERS, ORDERS_NONE);
     c_ship_lift_with_passengers(ship);
@@ -98,16 +98,13 @@ LIFTED_FAR_UNCHECKED(europe_ship_set_sail) /* void (int n) */
     set_unit_byte(ship, UNIT_ORDERS, orders);
     free_message(message);
     c_europe_screen_draw();
-    return_nothing();
 }
 
 /* A ship in port's menu (EUROPESHIPCLICK, its options EUROPESHIPOPTIONS): to the front, sail for
  * the New World (not under repair, not when `no_sailing`), unload (sell) all its cargo (the
  * boycotted goods stay: SOMEBOYCOTT says so), no changes. */
-LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_sailing) */
+NATIVE_FAR_UNCHECKED void europe_screen_ship_options_native(int16_t ship, uint16_t no_sailing)
 {
-    int16_t ship = (int16_t)arg_far(0);
-    uint16_t no_sailing = arg_far(1);
     uint16_t saved = SP;
     uint16_t text = stack_reserve(0x50);
     c_message_set_table_string(0, data_word((uint16_t)(UNIT_TYPES + unit_byte(ship, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
@@ -123,7 +120,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
                 PUSH(text);   /* (the original pushes a word the function does not read) */
                 uint16_t read = c_text_file_read_line();
                 SP = (uint16_t)(SP + 2);
-                call_far_function(message_expand_text, 2, read, text);
+                c_message_expand_text(read, text);
                 int shown = 1;
                 if (line == 2)
                     shown = !no_sailing && !(unit_byte(ship, UNIT_STATUS) & UNIT_STATUS_DAMAGED);
@@ -140,7 +137,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
                 set_data_word(EUROPE_SCREEN_SHIP_CURSOR, 0);
                 set_data_word(EUROPE_SCREEN_SELECTED_SHIP, 0);
             } else if (choice == 2) {
-                call_far_function(europe_ship_set_sail, 1, data_word(EUROPE_SCREEN_SELECTED_SHIP));
+                c_europe_ship_set_sail(data_word(EUROPE_SCREEN_SELECTED_SHIP));
             } else if (choice == 3) {
                 /* from the last hold: each sold, unless boycotted (the last one looked at decides
                  * the message) */
@@ -163,7 +160,6 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
     redraw();
     free_message(message);
     SP = saved;
-    return_nothing();
 }
 
 /* ---- the clicks ---- */
@@ -171,7 +167,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void (int ship, int no_saili
 /* The ships in port: goods dropped on one (from another ship's hold: moved, a part with Shift;
  * from the market: bought); a click opens its menu (the right button: the Colonizopedia); a press
  * selects it and, held, picks it up (not one under repair). */
-LIFTED_FAR_UNCHECKED(europe_screen_click_ship) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_screen_click_ship_native(void)
 {
     uint16_t saved = SP;
     uint16_t rect = stack_reserve(10);
@@ -188,8 +184,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship) /* void (void) */
                 int16_t from = selected_ship();
                 int16_t to = nth_ship(found);
                 uint16_t shift = shift_state();
-                call_far_function(europe_screen_transfer_goods_amount, 4, (uint16_t)from, (uint16_t)to,
-                                  data_word(EUROPE_DRAGGED_HOLD), shift);
+                c_europe_screen_transfer_goods_amount(from, to, data_word(EUROPE_DRAGGED_HOLD), shift);
             } else {
                 int16_t to = nth_ship(found);
                 if (tradable((int16_t)data_word(EUROPE_DRAGGED_CARGO))) {
@@ -199,7 +194,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship) /* void (void) */
             }
         }
     } else if (data_word(MOUSE_RELEASED) && !data_word(MOUSE_RIGHT_PRESS)) {
-        call_far_function(europe_screen_ship_options, 2, (uint16_t)nth_ship(found), 0);
+        c_europe_screen_ship_options(nth_ship(found), 0);
     } else if (data_word(MOUSE_RELEASED) && data_word(EUROPE_SHIP_COUNT)) {
         show_unit_in_pedia(nth_ship(found));
     } else if (data_word(EUROPE_SCREEN_MOUSE_AREA) != EUROPE_AREA_DRAGGED_SHIP && data_word(MOUSE_ACTIVE)) {
@@ -215,15 +210,13 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship) /* void (void) */
             c_europe_screen_drag_ship(selected_ship(), 0x1a);
     }
     SP = saved;
-    return_nothing();
 }
 
 /* The selected ship's holds: goods from the market dropped there are bought (a part with Shift);
  * a press picks up the goods of the hold under the mouse (the right button: the Colonizopedia). */
-LIFTED_FAR_UNCHECKED(europe_screen_click_ship_cargo) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_screen_click_ship_cargo_native(void)
 {
     if (data_word(EUROPE_SHIP_COUNT) == 0) {
-        return_nothing();
         return;
     }
     int16_t hold = (int16_t)((int16_t)c_clamp((uint16_t)(data_word(MOUSE_X) - 0x93), 0, 0x47) / 12);
@@ -250,35 +243,31 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ship_cargo) /* void (void) */
         c_europe_screen_status_trade(cargo, price, 0, amount);
         c_europe_screen_drag_goods(cargo, data_word(EUROPE_DRAGGED_AMOUNT));
     }
-    return_nothing();
 }
 
 /* The port: the holds (at the press: under the mouse) or the ships. */
-LIFTED_FAR_UNCHECKED(europe_screen_click_port) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_screen_click_port_native(void)
 {
     uint8_t on_holds = mouse_in(0x93, 0xa5, 0x48, 0xc) ? 1 : 0;
     if (data_word(MOUSE_PRESSED) || data_word(EUROPE_SCREEN_MOUSE_AREA) == EUROPE_AREA_DRAGGED_GOODS)
         set_data_word(EUROPE_PORT_PRESS, on_holds);
     if (data_word(EUROPE_PORT_PRESS) == 0)
-        call_far_function(europe_screen_click_ship, 0);
+        c_europe_screen_click_ship();
     else if (data_word(EUROPE_PORT_PRESS) == 1 && on_holds == data_word(EUROPE_PORT_PRESS))
-        call_far_function(europe_screen_click_ship_cargo, 0);
-    return_nothing();
+        c_europe_screen_click_ship_cargo();
 }
 
 /* The ships at sea (`area`: the box bound for the New World or the expected one). A ship of the
  * port dropped there sails; a ship at sea dragged to the other box turns back (with the units of
  * the docks it has room for, up to the next ship of its place); a press on a ship at sea picks it
  * up (the right button: the Colonizopedia). */
-LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void (int area) */
+NATIVE_FAR_UNCHECKED void europe_screen_click_ships_at_sea_native(int16_t area)
 {
-    int16_t area = (int16_t)arg_far(0);
     int16_t nation = europe_nation();
     uint16_t mouse_area = data_word(EUROPE_SCREEN_MOUSE_AREA);
     if (mouse_area == EUROPE_AREA_DRAGGED_SHIP) {
         if (data_word(MOUSE_RELEASED))
-            call_far_function(europe_ship_set_sail, 1, data_word(EUROPE_SCREEN_SELECTED_SHIP));
-        return_nothing();
+            c_europe_ship_set_sail(data_word(EUROPE_SCREEN_SELECTED_SHIP));
         return;
     }
     if (mouse_area == EUROPE_AREA_DRAGGED_SHIP_AT_SEA && data_word(MOUSE_RELEASED)) {
@@ -307,7 +296,6 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void (int area) */
             c_unit_stack_move_to(data_word(EUROPE_SCREEN_DRAGGED_UNIT), place, place);
         }
         c_europe_screen_draw();
-        return_nothing();
         return;
     }
     /* the two places of the box's ships (x = y = nation + these) and where it is drawn */
@@ -317,7 +305,6 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void (int area) */
     } else if (mouse_area == EUROPE_AREA_INBOUND) {
         places[0] = -0x10, places[1] = -0xc, x = 2, drag = 9;
     } else {
-        return_nothing();
         return;
     }
     int16_t count = 0;
@@ -329,7 +316,6 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void (int area) */
         count = 0x19;
     if (count == 0) {
         set_data_word(EUROPE_SCREEN_MOUSE_AREA, EUROPE_AREA_NONE);
-        return_nothing();
         return;
     }
     uint16_t saved = SP;
@@ -355,13 +341,12 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void (int area) */
         set_data_word(EUROPE_SCREEN_DRAGGED_UNIT, (uint16_t)found);
         c_europe_screen_drag_ship_at_sea(found, drag);
     }
-    return_nothing();
 }
 
 /* The market: goods dragged from a hold are sold there (a part with Shift); the goods under the
  * mouse are described while it hovers; a press selects them and picks up 100 (bought when
  * dropped; boycotted goods: the offer to pay the arrears); the right button: the Colonizopedia. */
-LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_screen_click_market_native(void)
 {
     if (data_word(EUROPE_SCREEN_MOUSE_AREA) == EUROPE_AREA_DRAGGED_GOODS) {
         if (data_word(MOUSE_RELEASED) && data_word(EUROPE_DRAG_FROM_MARKET) == 0 &&
@@ -370,7 +355,6 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
             uint16_t shift = shift_state();
             c_europe_sell_goods(ship, data_word(EUROPE_DRAGGED_CARGO), shift);
         }
-        return_nothing();
         return;
     }
     int16_t cargo = (int16_t)((int16_t)c_clamp(data_word(MOUSE_X), 0, 0x131) / 0x13);
@@ -395,7 +379,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
                 c_europe_screen_reload();
             }
         } else if (data_word(MOUSE_RELEASED) && boycotted(cargo)) {
-            call_far_function(europe_offer_lift_boycott, 1, (uint16_t)cargo);
+            c_europe_offer_lift_boycott(cargo);
         } else if (!boycotted(cargo) &&
                    c_europe_buy_goods(selected_ship(), cargo, 0, 0) == 0) {
             set_data_word(EUROPE_DRAG_FROM_MARKET, 1);
@@ -406,11 +390,10 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void (void) */
             c_europe_screen_drag_goods(cargo, data_word(EUROPE_DRAGGED_AMOUNT));
         }
     }
-    return_nothing();
 }
 
 /* The status line: the selected unit on the docks ("English Expert Farmer (Farmer)"). */
-LIFTED_FAR(europe_screen_describe_dock_unit) /* void (void) */
+NATIVE_FAR void europe_screen_describe_dock_unit_native(void)
 {
     int16_t unit = nth_dock_unit((int16_t)data_word(EUROPE_DOCK_SCROLL));
     c_status_hide(1);
@@ -423,7 +406,6 @@ LIFTED_FAR(europe_screen_describe_dock_unit) /* void (void) */
         c_status_append(far_pointer(DS, EUROPE_ARM_CLOSE_PARENTHESIS));
     }
     c_status_show_and_draw(1, U16(data_word(MOUSE_PREVIOUS_BUTTONS) ? 0 : 0x78));
-    return_nothing();
 }
 
 /* The menu of the unit selected on the docks (EUROPEARM, its options ARMOPTIONS, the prices of 50
@@ -449,12 +431,11 @@ static void set_nation_gold_value(int32_t gold)
     set_data_word((uint16_t)(record + EUROPEAN_NATION_GOLD + 2), (uint16_t)((uint32_t)gold >> 16));
 }
 
-LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_screen_dock_unit_options_native(void)
 {
     FarPointer message = far_pointer(0, 0);
     int16_t unit = nth_dock_unit((int16_t)data_word(EUROPE_DOCK_SCROLL));
     if (unit < 0) {
-        return_nothing();
         return;
     }
     int16_t buy_muskets = (int16_t)(c_european_market_buy_price(MUSKETS) * 50);
@@ -480,7 +461,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
                 PUSH(text);   /* (the original pushes a word the function does not read) */
                 uint16_t read = c_text_file_read_line();
                 SP = (uint16_t)(SP + 2);
-                call_far_function(message_expand_text, 2, read, text);
+                c_message_expand_text(read, text);
                 int16_t price = 0;
                 int shown = 0, goods = -1;
                 uint8_t orders = unit_byte(unit, UNIT_ORDERS), specialty = unit_byte(unit, UNIT_SPECIALTY);
@@ -573,13 +554,12 @@ LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void (void) */
     }
     free_message(message);
     SP = saved;
-    return_nothing();
 }
 
 /* The units on the docks: goods dragged from a hold are sold (a part with Shift); a press selects
  * the unit under the mouse (described on the status line); released on the docks, its menu (the
  * right button: the Colonizopedia). */
-LIFTED_FAR_UNCHECKED(europe_screen_click_dock_units) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_screen_click_dock_units_native(void)
 {
     if (data_word(EUROPE_SCREEN_MOUSE_AREA) == EUROPE_AREA_DRAGGED_GOODS) {
         if (data_word(MOUSE_RELEASED) && data_word(EUROPE_DRAG_FROM_MARKET) == 0 &&
@@ -588,7 +568,6 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_dock_units) /* void (void) */
             uint16_t shift = shift_state();
             c_europe_sell_goods(ship, data_word(EUROPE_DRAGGED_CARGO), shift);
         }
-        return_nothing();
         return;
     }
     uint16_t saved = SP;
@@ -604,20 +583,19 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_dock_units) /* void (void) */
         set_data_word(EUROPE_SCREEN_FOCUS, EUROPE_FOCUS_DOCK_UNITS);
         set_data_word(EUROPE_DOCK_SCROLL, (uint16_t)found);
         if (data_word(MOUSE_PRESSED))
-            call_far_function(europe_screen_describe_dock_unit, 0);
+            c_europe_screen_describe_dock_unit();
         if (data_word(MOUSE_RELEASED) && mouse_in(0xe0, 0x78, 0x60, 0x3b)) {
             if (!data_word(MOUSE_RIGHT_PRESS))
-                call_far_function(europe_screen_dock_unit_options, 0);
+                c_europe_screen_dock_unit_options();
             else if (data_word(EUROPE_DOCK_UNIT_COUNT))
                 show_unit_in_pedia(nth_dock_unit((int16_t)data_word(EUROPE_DOCK_SCROLL)));
         }
         redraw();
     }
-    return_nothing();
 }
 
 /* The buttons Recruit, Purchase and Train: the one under the mouse highlighted; a click on it. */
-LIFTED_FAR_UNCHECKED(europe_screen_click_buttons) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_screen_click_buttons_native(void)
 {
     uint16_t button = (uint16_t)((int16_t)c_clamp((uint16_t)(data_word(MOUSE_Y) - 0x59), 0, 0x20) / 0xb);
     if (data_word(MOUSE_ACTIVE)) {
@@ -633,22 +611,20 @@ LIFTED_FAR_UNCHECKED(europe_screen_click_buttons) /* void (void) */
             }
         }
     }
-    return_nothing();
 }
 
 /* The exit: released on it, the screen closes. */
-LIFTED_FAR(europe_screen_click_exit) /* void (void) */
+NATIVE_FAR void europe_screen_click_exit_native(void)
 {
     if (data_word(EUROPE_SCREEN_MOUSE_AREA) == EUROPE_AREA_EXIT && data_word(MOUSE_RELEASED))
         set_data_word(EUROPE_SCREEN_RUNNING, 0);
-    return_nothing();
 }
 
 /* The mouse: the area under it at a press (kept while the button is held); while something is
  * dragged, the area it is over if it may be dropped there (goods: the market, the port; a ship in
  * port: the port, the boxes at sea; a ship at sea: the boxes). Without a button, only hovering
  * over the market does something (unless COLONY_REPORT_OPTIONS' first bit is set). */
-LIFTED_FAR_UNCHECKED(europe_screen_handle_mouse) /* void (void) */
+NATIVE_FAR_UNCHECKED void europe_screen_handle_mouse_native(void)
 {
     if (data_word(MOUSE_PRESSED) || !data_word(MOUSE_ACTIVE)) {
         uint16_t found = c_europe_screen_area_at_mouse();
@@ -674,19 +650,17 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_mouse) /* void (void) */
             area = EUROPE_AREA_NONE;
     }
     if (!data_word(MOUSE_ACTIVE) && (area != EUROPE_AREA_MARKET || (data_byte(COLONY_REPORT_OPTIONS) & 1))) {
-        return_nothing();
         return;
     }
     switch ((uint16_t)area) {
-    case EUROPE_AREA_MARKET: call_far_function(europe_screen_click_market, 0); break;
-    case EUROPE_AREA_PORT: call_far_function(europe_screen_click_port, 0); break;
+    case EUROPE_AREA_MARKET: c_europe_screen_click_market(); break;
+    case EUROPE_AREA_PORT: c_europe_screen_click_port(); break;
     case EUROPE_AREA_OUTBOUND:
-    case EUROPE_AREA_INBOUND: call_far_function(europe_screen_click_ships_at_sea, 1, (uint16_t)area); break;
-    case EUROPE_AREA_DOCK_UNITS: call_far_function(europe_screen_click_dock_units, 0); break;
-    case EUROPE_AREA_BUTTONS: call_far_function(europe_screen_click_buttons, 0); break;
-    case EUROPE_AREA_EXIT: call_far_function(europe_screen_click_exit, 0); break;
+    case EUROPE_AREA_INBOUND: c_europe_screen_click_ships_at_sea(area); break;
+    case EUROPE_AREA_DOCK_UNITS: c_europe_screen_click_dock_units(); break;
+    case EUROPE_AREA_BUTTONS: c_europe_screen_click_buttons(); break;
+    case EUROPE_AREA_EXIT: c_europe_screen_click_exit(); break;
     }
-    return_nothing();
 }
 
 /* Goods bought or sold with the keys: the market's selected goods, to or from the selected ship. */
@@ -713,9 +687,8 @@ enum { KEY_F1 = 0x13b, KEY_F2 = 0x13c, KEY_F10 = 0x144, KEY_UP = 0x148, KEY_LEFT
  * Colonizopedia, F2-F10 the reports; in cheat mode ] and [ change the tax, $ adds 1000 gold. Then
  * the panel with the focus: the arrows move in it; Return, space (and S) the market's boycott
  * offer, the selected ship's menu, the dock unit's menu. */
-LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
+NATIVE_FAR_UNCHECKED void europe_screen_handle_key_native(uint16_t key)
 {
-    uint16_t key = arg_far(0);
     int nation = europe_nation();
     int redraw_after = 1;
     switch (key) {
@@ -743,19 +716,17 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
         break;
     case 'U': case 'u':
         if (data_word(EUROPE_SHIP_COUNT)) {
-            call_far_function(unit_unload_all_cargo, 2, (uint16_t)selected_ship(), 1);
+            c_unit_unload_all_cargo(selected_ship(), 1);
             redraw();
         }
         break;
     case '-': case '_':
         if (!trade_key(0, key)) {
-            return_nothing();
             return;
         }
         break;
     case '+': case '=': case 'L': case 'l':
         if (!trade_key(1, key)) {
-            return_nothing();
             return;
         }
         break;
@@ -823,7 +794,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
             set_data_byte(EUROPE_SCREEN_SELECTED_GOODS, (uint8_t)wrap((int16_t)(market_cargo() + step), CARGO_COUNT));
             redraw();
         } else if ((key == '\r' || key == ' ') && boycotted(market_cargo())) {
-            call_far_function(europe_offer_lift_boycott, 1, market_cargo());
+            c_europe_offer_lift_boycott(market_cargo());
         }
         break;
     case EUROPE_FOCUS_DOCKS: {
@@ -863,7 +834,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
                 redraw();
             }
             if (open && !under_repair(selected_ship()))
-                call_far_function(europe_screen_ship_options, 2, (uint16_t)selected_ship(), 0);
+                c_europe_screen_ship_options(selected_ship(), 0);
         }
         break;
     }
@@ -890,7 +861,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
         } else {
             moved = 0;
             if (select)
-                call_far_function(europe_screen_dock_unit_options, 0);
+                c_europe_screen_dock_unit_options();
         }
         if (moved) {
             set_data_word(EUROPE_DOCK_SCROLL, (uint16_t)scroll);
@@ -900,21 +871,19 @@ LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void (int key) */
         break;
     }
     }
-    return_nothing();
 }
 
 /* Once per frame: the mouse handled; the market drawn again once the mouse stops hovering over
  * it (and its description forgotten). */
-LIFTED_NEAR_UNCHECKED(europe_screen_update) /* void (void) */
+NATIVE_NEAR_UNCHECKED void europe_screen_update_native(void)
 {
     uint8_t hovered = data_byte(EUROPE_MARKET_HOVERED);
     set_data_byte(EUROPE_MARKET_HOVERED, 0);
-    call_far_function(europe_screen_handle_mouse, 0);
+    c_europe_screen_handle_mouse();
     if (!data_byte(EUROPE_MARKET_HOVERED) && hovered)
         c_europe_screen_draw_market(1);
     if (!data_byte(EUROPE_MARKET_HOVERED))
         set_data_byte(EUROPE_MARKET_DESCRIBED, 0xfe);
-    return_nothing();
 }
 
 /* The Europe screen of a nation, until it is left (Escape, E, the exit, the last ship that can
@@ -922,10 +891,10 @@ LIFTED_NEAR_UNCHECKED(europe_screen_update) /* void (void) */
  * in London"). The first time (with the tutorial's hints), TUTORIAL17. In the demonstration mode
  * (QUIT_REQUESTED's byte) it is shown ten seconds or until a key or click, then the game saved.
  * The panel with the focus blinks every 20 ticks. */
-LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
+NATIVE_FAR_UNCHECKED void europe_screen_run_native(int16_t nation, int16_t unit)
 {
     c_map_view_save_for_nation();
-    c_european_nation_select(arg_far(0));
+    c_european_nation_select(nation);
     c_status_hide(0);
     c_status_set_area(0, 0, 0x140, 7);
     set_data_word(EUROPE_SCREEN_OPEN, 1);
@@ -934,9 +903,8 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
     set_data_long(EUROPE_SCREEN_BLINK_TIME, clock_now() + 20);
     c_mouse_reset_events();
     set_data_word(EUROPE_SCREEN_RUNNING, 1);
-    int16_t unit = (int16_t)arg_far(1);
     if (unit >= 0) {
-        set_arg_far(0, (uint16_t)unit);
+        set_arg_far(0, (uint16_t)unit);     /* (in the call's frame, as the original) */
         c_status_hide(0);
         c_status_append_table_string(data_word((uint16_t)(NATIONALITY_NAMES + 2 * (unit_byte(unit, UNIT_NATION) & 0xf))));
         c_status_append_table_string(data_word((uint16_t)(UNIT_TYPES + unit_byte(unit, UNIT_TYPE) * UNIT_TYPE_SIZE + UNIT_TYPE_NAME)));
@@ -984,7 +952,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
                 uint16_t key = c_key_read();
                 if (data_word(EUROPE_SCREEN_BLINK))
                     c_europe_screen_blink();
-                call_far_function(europe_screen_handle_key, 1, key);
+                c_europe_screen_handle_key(key);
             }
             if (data_word(EUROPE_SCREEN_DRAGGING) && !data_word(MOUSE_PREVIOUS_BUTTONS))
                 c_europe_screen_end_drag();
@@ -994,7 +962,7 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
             }
             if (c_status_expire())
                 c_europe_screen_show_title(1);
-            call_near_function(europe_screen_update, 0);
+            c_europe_screen_update();
             AX = 0;
             c_wait_for_next_tick(data_word(EUROPE_SCREEN_RUNNING));
         } while (data_word(EUROPE_SCREEN_RUNNING));
@@ -1003,5 +971,4 @@ LIFTED_FAR_UNCHECKED(europe_screen_run) /* void (int nation, int unit) */
     c_map_view_restore_for_nation();
     set_data_word(EUROPE_SCREEN_OPEN, 0);
     c_screen_redraw_all();
-    return_nothing();
 }

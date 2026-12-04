@@ -138,7 +138,7 @@ NATIVE_FAR_UNCHECKED void program_main_native(uint16_t argc, uint16_t argv)
             c_command_line_option(local_address(CURSOR), data_word(argv));
     }
     c_crt_strcpy(MAP_FILE_NAME, PROGRAM_MAP_NAME);
-    CF0(program_run);
+    c_program_run();
     if (data_word(STARTUP_ERROR))
         CF(crt_printf, EXIT_VALUE_FORMAT, data_word(STARTUP_ERROR));
     frame_leave();

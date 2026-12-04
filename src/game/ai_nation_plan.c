@@ -408,7 +408,7 @@ static void mark_units(int16_t nation)
 static void village_goals(int16_t nation)
 {
     for (SET(0x3c, 0); L(0x3c) < (int16_t)data_word(VILLAGE_COUNT); INC(0x3c)) {
-        CALLF(village_select, U16(L(0x3c)));
+        c_village_select(L(0x3c));
         uint16_t village = data_word(SELECTED_VILLAGE_RECORD);
         SET(0x12, c_map_land_region(data_byte(village), data_byte((uint16_t)(village + 1))));
         int16_t region = L(0x12);
@@ -484,7 +484,7 @@ static void rate_regions(int16_t nation)
                 INC(0x36);
         }
         for (SET(0x48, 4); L(0x48) < 12; INC(0x48)) {
-            CALLF(tribe_select, U16(L(0x48) - 4));
+            c_tribe_select(L(0x48) - 4);
             int16_t index = (int16_t)(data_word(SELECTED_TRIBE) * 16 + region);
             int16_t villagers = (int16_t)RW(SS, WORDS_14C(index));
             SET(0x154, L(0x154) + (int16_t)(villagers << 1));
@@ -612,9 +612,8 @@ static void assign_goals(int16_t nation)
     }
 }
 
-LIFTED_FAR(ai_nation_plan) /* void (int nation) */
+NATIVE_FAR void ai_nation_plan_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
     PUSH(BP);
     BP = SP;
     SP = (uint16_t)(SP - 0x1e4);
@@ -644,5 +643,4 @@ LIFTED_FAR(ai_nation_plan) /* void (int nation) */
     SI = POP();
     SP = BP;
     BP = POP();
-    return_nothing();
 }

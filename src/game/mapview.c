@@ -175,7 +175,7 @@ static void draw_colonies(TileRect *rect)
         int16_t x = data_byte((uint16_t)(colony + COLONY_X)), y = data_byte((uint16_t)(colony + COLONY_Y));
         if (!contains(rect, x, y))
             continue;
-        if (!call_far_function(colony_known_to_nation, 2, (uint16_t)i, data_word(VIEWING_NATION)))
+        if (!c_colony_known_to_nation(i, data_word(VIEWING_NATION)))
             continue;
         if (!(visibility_at(x, y) & seen) && !data_int(REVEAL_MAP))
             continue;

@@ -378,7 +378,7 @@ L_2a5c:
             V(0x26) = (int16_t)(V(0x26) - V(0xd2));
         }
     }
-    CALLF(village_select, U16(V(0xaa)));
+    c_village_select(V(0xaa));
     if (V(0x68) && V(0x4a) >= 4) {
         if (data_byte((uint16_t)(REGION_COLONY_COUNTS + NATION * 16 + V(0x36))) == 0)
             V(0x26) = (int16_t)(V(0x26) + (V(0x26) >> 1));
@@ -449,7 +449,7 @@ L_2e70:
             uint16_t record = selected_colony();
             if (unit_byte(UNIT, UNIT_X) == data_byte(record) && unit_byte(UNIT, UNIT_Y) == data_byte((uint16_t)(record + 1))) {
                 c_unit_use_up_moves(UNIT);
-                CALLF(colony_unit_join_unchecked, U16(V(0x22)), U16(UNIT));
+                c_colony_unit_join_unchecked(V(0x22), UNIT);
                 return 1;
             }
             set_goto(UNIT, '3', data_byte(record), data_byte((uint16_t)(record + 1)));
@@ -603,7 +603,7 @@ L_330c:
         r = (int16_t)data_word(goods);
         V(0x34) = r > 100 ? 100 : r;
         set_data_word(goods, (uint16_t)(data_word(goods) - V(0x34)));
-        CALLF(unit_load_cargo, U16(UNIT), U16(V(0x22)), U16(V(0x34)));
+        c_unit_load_cargo(UNIT, V(0x22), V(0x34));
         V(0xd0)--;
         if (V(0x32))
             set_unit_byte(UNIT, UNIT_HOME_VILLAGE, (uint8_t)V(0x60));
@@ -648,7 +648,7 @@ L_3558:
         goto_debug(0x1764, 0, 0, 0);     /* "b" */
     V(0x64) = (int16_t)c_ai_goal_priority(NATION, X, Y, 7);
     V(0xea) = (int16_t)c_ai_goal_priority(NATION, X, Y, 1);
-    V(0x66) = (int16_t)CALLF(unit_stack_find_settler, U16(UNIT));
+    V(0x66) = (int16_t)c_unit_stack_find_settler(UNIT);
     if (V(0x66) >= 0) {
         r = (int16_t)c_ai_unit_colony_founding_modifier(NATION, V(0x66), 0xffff);
         r = (int16_t)(r + c_ai_nation_expansion_score(NATION));
@@ -1097,7 +1097,7 @@ L_4393:
             V(0x22) = -1;
             V(0xe0) = 9999;
             for (V(0x4e) = 0; V(0x4e) < (int16_t)data_word(VILLAGE_COUNT); V(0x4e)++) {
-                CALLF(village_select, U16(V(0x4e)));
+                c_village_select(V(0x4e));
                 if ((int16_t)c_map_land_region(data_byte(selected_village()), data_byte((uint16_t)(selected_village() + 1))) !=
                     V(0x36))
                     continue;
@@ -1114,7 +1114,7 @@ L_4393:
             }
             if (V(0x22) < 0)
                 goto L_47b9;
-            CALLF(village_select, U16(V(0x22)));
+            c_village_select(V(0x22));
             set_goto(UNIT, '4', data_byte(selected_village()), data_byte((uint16_t)(selected_village() + 1)));
             goto L_5a78;
         }
@@ -1174,7 +1174,7 @@ L_4393:
         V(0x22) = -1;
         V(0xe0) = -999;
         for (V(0x4e) = 0; V(0x4e) < (int16_t)data_word(VILLAGE_COUNT); V(0x4e)++) {
-            CALLF(village_select, U16(V(0x4e)));
+            c_village_select(V(0x4e));
             if ((int16_t)c_map_land_region(data_byte(selected_village()), data_byte((uint16_t)(selected_village() + 1))) !=
                 V(0x36))
                 continue;
@@ -1209,7 +1209,7 @@ L_4393:
             }
         }
         if (V(0x22) >= 0) {
-            CALLF(village_select, U16(V(0x22)));
+            c_village_select(V(0x22));
             set_goto(UNIT, 'J', data_byte(selected_village()), data_byte((uint16_t)(selected_village() + 1)));
             goto L_5a78;
         }
@@ -1279,7 +1279,7 @@ L_4393:
     if (unit_type_of(UNIT) == PIONEER && V(0x68) == 0) {
         V(0x8) = 1;
         if (V(0xaa) >= 0) {
-            CALLF(village_select, U16(V(0xaa)));
+            c_village_select(V(0xaa));
             V(0x7a) = (int16_t)c_tribe_settlement_class(data_word(SELECTED_TRIBE));
             if (V(0x7a) >= V(0x9e) && V(0x52) < 3)
                 V(0x8) = 0;
@@ -1435,7 +1435,7 @@ L_4d2e:
             continue;
         V(0x7c) = 1;
         V(0xe8) = 1;
-        V(0xe6) = (int16_t)CALLF(unit_attack, U16(UNIT), U16(V(0x16)), U16(V(0x1a)), 0, 0);
+        V(0xe6) = (int16_t)c_unit_attack(UNIT, V(0x16), V(0x1a), 0, 0);
         r = (int16_t)c_unit_stack_total(V(0x5a), STACK_UNITS);
         V(0xee) = r < 1 ? 1 : (int16_t)c_unit_stack_total(V(0x5a), STACK_UNITS);
         r = (int16_t)(U16(c_unit_stack_total(V(0x5a), STACK_VALUE)) + 1);
@@ -1661,7 +1661,12 @@ L_5a78:
 
 /* (checked while a human player plays: in the automated game the news of what the unit does is
  * shown and times out on the clock) */
-LIFTED_FAR_CHECKED_WHEN(ai_unit_plan, any_human_player()) /* int (int unit) */
+int ai_unit_plan_checked(void)
+{
+    return any_human_player();
+}
+
+NATIVE_FAR_CHECKED_WHEN(ai_unit_plan_checked) int16_t ai_unit_plan_native(int16_t unit)
 {
     uint16_t entry_sp = SP;
     /* (kept for a call within a call: the original's locals are on its stack) */
@@ -1683,5 +1688,5 @@ LIFTED_FAR_CHECKED_WHEN(ai_unit_plan, any_human_player()) /* int (int unit) */
     arg_unit = saved_unit;
     arg_address = saved_address;
     frame_bp = saved_bp;
-    AX = (uint16_t)result;
+    return (uint16_t)result;
 }

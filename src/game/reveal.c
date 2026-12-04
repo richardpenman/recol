@@ -25,7 +25,7 @@ NATIVE_NEAR_POPPING(AX, DX, BX) void map_reveal_tile_native(int16_t x, int16_t y
         c_unit_stack_set_seen_by(stack, nation);
     int16_t colony = (int16_t)c_colony_at(x, y);
     if (colony >= 0)
-        CALLF(colony_update_seen_by_nation, U16(colony), nation);
+        c_colony_update_seen_by_nation(colony, nation);
     SP = BP;
     BP = POP();
 }

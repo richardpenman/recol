@@ -44,10 +44,9 @@ static void draw_colony_area(void)
 /* ---- the rebels ---- */
 
 /* The nation's rebels in percent: its colonies' liberty, weighted by their colonists. */
-static void rebel_percent_body(void)
+static int16_t rebel_percent_body(int16_t nation)
 {
     enum { POPULATION = 0xa, SUM = 4 };
-    int16_t nation = frame_int(0);
     int32_t population = 0, sum = 0;
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
         c_colony_select(colony);
@@ -64,22 +63,22 @@ static void rebel_percent_body(void)
     set_local_word(SUM - 2, (uint16_t)((uint32_t)sum >> 16));
     if (population)
         c_crt_long_divide_assign(local_address(SUM), population);
-    result_word(local_word(SUM));
+    return local_int(SUM);
 }
 
-LIFTED_FAR(nation_rebel_percent) /* int (int nation) */
+NATIVE_FAR int16_t nation_rebel_percent_native(int16_t nation)
 {
     frame_enter(0xa + 4);
-    rebel_percent_body();
+    int16_t percent = rebel_percent_body(nation);
     frame_leave();
+    return percent;
 }
 
 /* The unit type of a kind of force for the nation: the King's regulars, cavalry, men-of-war and
  * artillery; the human player's soldiers... as the original computes them (dragoons before the
  * declaration, Continental Army and cavalry after). */
-LIFTED_FAR(war_unit_type) /* int (int kind, int nation) */
+NATIVE_FAR int16_t war_unit_type_native(int16_t kind, int16_t nation)
 {
-    int16_t kind = (int16_t)arg_far(0), nation = (int16_t)arg_far(1);
     /* (the original's arithmetic on the independence flag: 0 after the declaration, -1 before,
        its low byte masked, then added to) */
     uint16_t before = header_flag(HEADER_FLAG_INDEPENDENCE) ? 0 : 0xffff;
@@ -98,17 +97,16 @@ LIFTED_FAR(war_unit_type) /* int (int kind, int nation) */
         type = is_human_european(nation) ? (uint16_t)(((before & 0xff00) | (before & 0xfb)) + 9) : REGULAR;
         break;
     }
-    result_word(type);
+    return type;
 }
 
 /* ---- the war of succession ---- */
 
 /* The nation leaves the New World: at peace with the player and the Tories, its units gone, its
  * player withdrawn (control 2). */
-LIFTED_FAR(nation_withdraw) /* void (int nation) */
+NATIVE_FAR void nation_withdraw_native(int16_t nation)
 {
     frame_enter(2);
-    int16_t nation = frame_int(0);
     c_nations_remove_relation_flags(nation, player_nation(), 0x0b);
     c_nations_remove_relation_flags(nation, tory_nation(), 0x0b);
     c_nations_add_relation_flags(nation, player_nation(), RELATION_MET | RELATION_PEACE);
@@ -118,7 +116,6 @@ LIFTED_FAR(nation_withdraw) /* void (int nation) */
             c_unit_delete(unit);
     set_player_control(nation, 2);
     frame_leave();
-    result_none();
 }
 
 /* The King seizes the nation's units off the map (in Europe and sailing to or from it); each
@@ -133,10 +130,14 @@ static int seizure_told(int16_t nation)
     return 0;
 }
 
-LIFTED_FAR_CHECKED_WHEN(nation_seize_units_in_europe, !seizure_told((int16_t)arg_far(0))) /* void (int nation) */
+int nation_seize_units_in_europe_checked(void)
+{
+    return !seizure_told((int16_t)arg_far(0));
+}
+
+NATIVE_FAR_CHECKED_WHEN(nation_seize_units_in_europe_checked) void nation_seize_units_in_europe_native(int16_t nation)
 {
     frame_enter(2 + 2);
-    int16_t nation = frame_int(0);
     for (int16_t unit = (int16_t)(data_word(UNIT_COUNT) - 1); unit >= 0; unit--) {
         if ((unit_byte(unit, UNIT_NATION) & 0x0f) != (uint8_t)nation ||
             c_map_is_inner_tile(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y)))
@@ -148,23 +149,20 @@ LIFTED_FAR_CHECKED_WHEN(nation_seize_units_in_europe, !seizure_told((int16_t)arg
         c_unit_delete(unit);
     }
     frame_leave();
-    result_none();
 }
 
 /* The nation of the Tories (the King's loyalists) in the minimap's colour 15. */
-LIFTED_FAR(tory_nation_set_color) /* void (void) */
+NATIVE_FAR void tory_nation_set_color_native(void)
 {
     set_data_byte((uint16_t)(NATION_COLORS + tory_nation()), 15);
-    result_none();
 }
 
-LIFTED_FAR(nation_colors_reset) /* void (void) */
+NATIVE_FAR void nation_colors_reset_native(void)
 {
     set_data_byte(NATION_COLORS + 0, 12);
     set_data_byte(NATION_COLORS + 1, 9);
     set_data_byte(NATION_COLORS + 2, 14);
     set_data_byte(NATION_COLORS + 3, 13);
-    result_none();
 }
 
 /* When independence draws near, the two strongest computer players (ships 3, colonies 2, people
@@ -259,7 +257,7 @@ static void war_of_succession_body(void)
         c_map_set_occupant_nation(data_byte((uint16_t)(colony + COLONY_X)), data_byte((uint16_t)(colony + COLONY_Y)), winner);
     }
     for (set_local_word(I, 0); (int16_t)data_word(VILLAGE_COUNT) > local_int(I); local_word_add(I, 1)) {
-        CALLF(village_select, local_word(I));
+        c_village_select(local_word(I));
         uint16_t mission = (uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_MISSION);
         if ((data_byte(mission) & 0x0f) == loser)
             set_data_byte(mission, (uint8_t)((data_byte(mission) & 0xf0) | (uint8_t)winner));
@@ -271,21 +269,24 @@ static void war_of_succession_body(void)
     c_map_view_redraw(1);
 }
 
-LIFTED_FAR_CHECKED_WHEN(war_of_succession, data_byte(MULTIPLAYER_FLAGS) & 0x80) /* void (void) */
+int war_of_succession_checked(void)
+{
+    return data_byte(MULTIPLAYER_FLAGS) & 0x80;
+}
+
+NATIVE_FAR_CHECKED_WHEN(war_of_succession_checked) void war_of_succession_native(void)
 {
     frame_enter(0x24 + 2);
     war_of_succession_body();
     frame_leave();
-    result_none();
 }
 
 /* ---- the King's landings ---- */
 
 /* The units of other nations than the Tories on the tile are captured: a human player's lose them
  * with a message (SEIZURELAND; SEIZURESEA for a ship at sea), the others' are just gone. */
-static void capture_rebel_units_body(void)
+static void capture_rebel_units_body(int16_t x, int16_t y)
 {
-    int16_t x = frame_int(0), y = frame_int(1);
     for (int16_t unit = (int16_t)(data_word(UNIT_COUNT) - 1); unit >= 0; unit--) {
         if (unit_byte(unit, UNIT_X) != (uint8_t)x || unit_byte(unit, UNIT_Y) != (uint8_t)y)
             continue;
@@ -316,18 +317,21 @@ static int capture_told(int16_t x, int16_t y)
     return 0;
 }
 
-LIFTED_FAR_CHECKED_WHEN(tile_capture_rebel_units, !capture_told((int16_t)arg_far(0), (int16_t)arg_far(1)))
-/* void (int x, int y) */
+int tile_capture_rebel_units_checked(void)
+{
+    return !capture_told((int16_t)arg_far(0), (int16_t)arg_far(1));
+}
+
+NATIVE_FAR_CHECKED_WHEN(tile_capture_rebel_units_checked) void tile_capture_rebel_units_native(int16_t x, int16_t y)
 {
     frame_enter(2 + 4);
-    capture_rebel_units_body();
+    capture_rebel_units_body(x, y);
     frame_leave();
-    result_none();
 }
 
 /* The selected colony's defence against a landing: its muskets (in hundreds) plus 1, its land
  * units' strengths in 16ths; doubled with a fortress, half again with a fort; at least 1. */
-static void colony_defence_strength_body(void)
+static int16_t colony_defence_strength_body(void)
 {
     enum { UNIT = 2 };
     uint16_t colony = selected_colony();
@@ -340,14 +344,15 @@ static void colony_defence_strength_body(void)
         strength = (int16_t)(strength << 1);
     else if (c_current_colony_has_building(FORT))
         strength = (int16_t)((int16_t)(strength * 3) >> 1);
-    result_word((uint16_t)(strength < 1 ? 1 : strength));
+    return strength < 1 ? 1 : strength;
 }
 
-LIFTED_FAR(selected_colony_defence_strength) /* int (void) */
+NATIVE_FAR int16_t selected_colony_defence_strength_native(void)
 {
     frame_enter(4);
-    colony_defence_strength_body();
+    int16_t strength = colony_defence_strength_body();
     frame_leave();
+    return strength;
 }
 
 /* ---- the Tory uprisings ---- */
@@ -357,13 +362,12 @@ LIFTED_FAR(selected_colony_defence_strength) /* int (void) */
  * none next to Tory units or with no free land around. As many Tory soldiers as the last colony
  * weighed gave (as the original counts them) appear on the free tiles around it, some veterans,
  * some dragoons (TORYUPRISING). A colony rises once (COLONY_FLAG_TORY_UPRISING). */
-static void tory_uprising_body(void)
+static void tory_uprising_body(int16_t nation)
 {
     enum {
         FREE_TILES = 2, BEST_COLONY = 4, TORIES = 6, CREATED = 8, D = 0xa, PLACED = 0xc, X = 0xe, Y = 0x10,
         UNIT = 0x12, BEST_SCORE = 0x14, SCORE = 0x16, COLONY = 0x18,
     };
-    int16_t nation = frame_int(0);
     set_local_word(BEST_COLONY, -1);
     uint16_t odds = (uint16_t)(data_byte(DIFFICULTY) + 1);
     set_local_word(BEST_SCORE, 0);
@@ -454,13 +458,16 @@ static int has_colony_with(int16_t nation, uint8_t flags, uint8_t without)
     return 0;
 }
 
-LIFTED_FAR_CHECKED_WHEN(tory_uprising, !has_colony_with((int16_t)arg_far(0), 0, COLONY_FLAG_TORY_UPRISING))
-/* void (int nation) */
+int tory_uprising_checked(void)
+{
+    return !has_colony_with((int16_t)arg_far(0), 0, COLONY_FLAG_TORY_UPRISING);
+}
+
+NATIVE_FAR_CHECKED_WHEN(tory_uprising_checked) void tory_uprising_native(int16_t nation)
 {
     frame_enter(0x18 + 2);
-    tory_uprising_body();
+    tory_uprising_body(nation);
     frame_leave();
-    result_none();
 }
 
 /* ---- the King's landings ---- */
@@ -472,7 +479,7 @@ LIFTED_FAR_CHECKED_WHEN(tory_uprising, !has_colony_with((int16_t)arg_far(0), 0, 
  * (captured: found in a first pass, taken in a second) or the free tiles. Without men-of-war the
  * King gets one when he has none at sea; with only ships left (or 4 units at most) the force is
  * gone afterwards. */
-static void ref_land_invasion_body(void)
+static void ref_land_invasion_body(int16_t nation)
 {
     enum {
         TOTAL = 2, X2 = 4, CLEAR = 6, TYPE = 8, CAVALRY_LANDED = 0xa, LAND_X = 0xc, Y2 = 0xe, X = 0x10,
@@ -483,7 +490,6 @@ static void ref_land_invasion_body(void)
         SCORES = 0x5e, STACK_TOTAL = 0x60, KIND = 0x62, LIMIT = 0x64, BEST_ADJACENT = 0x66, COLONY = 0x68,
         DEFENCES = 0x7c, SIZE = 0x7e, DISTANCE_Y = 0x80, DISTANCE_X = 0x82,
     };
-    int16_t nation = frame_int(0);
     set_local_word(CLEAR, 0);
     if (!force_count(REF_UNIT_COUNTS, FORCE_MEN_OF_WAR)) {
         if (!nation_unit_type_count(tory_nation(), MAN_O_WAR))
@@ -506,11 +512,8 @@ static void ref_land_invasion_body(void)
             continue;
         set_local_word(TORY_PERCENT, 100 - (int16_t)c_selected_colony_liberty_percent());
         set_local_word(SCORE, selected_colony_population() * (local_int(TORY_PERCENT) + 25));
-        PUSH(10);   /* (unit_stack_total's second argument, pushed first) */
         set_local_word(UNIT, stack_at(selected_colony_byte(COLONY_X), selected_colony_byte(COLONY_Y)));
-        PUSH(local_word(UNIT));
-        int16_t defenders = (int16_t)call_far_function(unit_stack_total, 0);
-        SP = (uint16_t)(SP + 4);
+        int16_t defenders = c_unit_stack_total(local_int(UNIT), 10);
         local_word_add(SCORE, defenders * -75);
         if (local_int(SCORE) < local_int(TORY_PERCENT))
             set_local_word(SCORE, local_word(TORY_PERCENT));
@@ -527,7 +530,7 @@ static void ref_land_invasion_body(void)
         set_local_word(COLONY, RB(SS, (uint16_t)(local_address(ORDER) + local_word(J))));
         c_colony_select(local_word(COLONY));
         uint16_t defence = (uint16_t)(local_address(DEFENCES) + 2 * local_word(J));
-        WW(SS, defence, CALLF0(selected_colony_defence_strength));
+        WW(SS, defence, (uint16_t)c_selected_colony_defence_strength());
         for (set_local_word(D, 0); local_int(D) < DIRECTION_COUNT; local_word_add(D, 1)) {
             set_local_word(AROUND_Y, colony_neighbour_y(local_int(D)));
             set_local_word(AROUND_X, colony_neighbour_x(local_int(D)));
@@ -617,7 +620,7 @@ static void ref_land_invasion_body(void)
         goto end;
 
     /* the man-of-war arrives */
-    CALLF(tile_capture_rebel_units, local_word(LAND_X), local_word(LAND_Y));
+    c_tile_capture_rebel_units(local_word(LAND_X), local_word(LAND_Y));
     force_add(REF_UNIT_COUNTS, FORCE_MEN_OF_WAR, -1);
     set_local_word(UNIT, c_unit_create(MAN_O_WAR, data_word(TORY_NATION), local_word(LAND_X), local_word(LAND_Y)));
     if (local_int(UNIT) < 0)
@@ -670,11 +673,8 @@ static void ref_land_invasion_body(void)
             set_local_word(KIND, FORCE_REGULARS);
             set_local_word(CAPTURE, 0);
             if ((uint8_t)c_map_occupant_nation(local_word(X), local_word(Y)) != data_byte(TORY_NATION)) {
-                PUSH(2);    /* (unit_stack_total's second argument, pushed first) */
                 set_local_word(UNIT, stack_at(local_int(X), local_int(Y)));
-                PUSH(local_word(UNIT));
-                set_local_word(STACK_TOTAL, call_far_function(unit_stack_total, 0));
-                SP = (uint16_t)(SP + 4);
+                set_local_word(STACK_TOTAL, (uint16_t)c_unit_stack_total(local_int(UNIT), 2));
                 if (!local_word(ATTACKING)) {
                     if (local_int(STACK_TOTAL) < local_int(WEAKEST)) {
                         set_local_word(FOUND, 1);
@@ -694,7 +694,7 @@ static void ref_land_invasion_body(void)
             }
             if (force_count(REF_UNIT_COUNTS, local_int(KIND)) <= 0)
                 continue;
-            set_local_word(TYPE, CALLF(war_unit_type, local_word(KIND), data_word(TORY_NATION)));
+            set_local_word(TYPE, c_war_unit_type(local_word(KIND), data_word(TORY_NATION)));
             set_local_word(UNIT, c_unit_create(local_word(TYPE), data_word(TORY_NATION), ASIDE_LIFTED, ASIDE_LIFTED));
             if (local_int(UNIT) < 0) {
                 set_local_word(SIZE, 0);
@@ -704,7 +704,7 @@ static void ref_land_invasion_body(void)
             c_unit_set_seen_by(local_word(UNIT), nation);
             c_unit_animate_move(local_word(UNIT), 0xc0, 0xffff, local_word(LAND_X), local_word(LAND_Y), local_word(X), local_word(Y));
             if (local_word(CAPTURE)) {
-                CALLF(tile_capture_rebel_units, local_word(X), local_word(Y));
+                c_tile_capture_rebel_units(local_word(X), local_word(Y));
                 set_local_word(UNIT, stack_at(ASIDE_LIFTED, ASIDE_LIFTED));
             }
             c_unit_stack_move_to(local_word(UNIT), local_word(X), local_word(Y));
@@ -739,12 +739,16 @@ static int landing_quiet(int16_t nation)
     return !men_of_war || total == men_of_war || !has_colony_with(nation, COLONY_FLAG_COASTAL, 0);
 }
 
-LIFTED_FAR_CHECKED_WHEN(ref_land_invasion, landing_quiet((int16_t)arg_far(0))) /* void (int nation) */
+int ref_land_invasion_checked(void)
+{
+    return landing_quiet((int16_t)arg_far(0));
+}
+
+NATIVE_FAR_CHECKED_WHEN(ref_land_invasion_checked) void ref_land_invasion_native(int16_t nation)
 {
     frame_enter(0x82 + 2);
-    ref_land_invasion_body();
+    ref_land_invasion_body(nation);
     frame_leave();
-    result_none();
 }
 
 /* ---- the foreign intervention and the mercenaries ---- */
@@ -754,7 +758,7 @@ LIFTED_FAR_CHECKED_WHEN(ref_land_invasion, landing_quiet((int16_t)arg_far(0))) /
  * ocean tile next to it with the most free land of its region around, not next to the King's
  * men-of-war. A man-of-war arrives (INTERVENE, MERCS), then up to 6 veterans (regulars, at most 2
  * cavalry and 2 artillery) move into the colony; the mercenaries' ship leaves again. */
-static void foreign_force_arrive_body(void)
+static void foreign_force_arrive_body(int mercenaries)
 {
     enum {
         UNIT_NATION = 2, X2 = 4, COUNT_OF_KIND = 6, TYPE = 8, LAND_X = 0xa, Y2 = 0xc, X = 0xe, SCORE = 0x10,
@@ -763,7 +767,6 @@ static void foreign_force_arrive_body(void)
         LANDING = 0x4e,     /* a word per kind of force (the men-of-war's unused) */
         KIND = 0x50, BEST = 0x52, COLONY = 0x54, NATION = 0x56,
     };
-    int mercenaries = frame_arg(0) != 0;
     set_local_word(NATION, player_nation());
     set_local_word(COUNT, 0);
     set_local_word(TOTAL, 0);
@@ -860,7 +863,7 @@ static void foreign_force_arrive_body(void)
         int16_t count = (int16_t)RW(SS, force_word(landing, local_int(KIND)));
         int16_t left = force_count(INTERVENTION_UNIT_COUNTS, local_int(KIND));
         set_local_word(COUNT_OF_KIND, count > left ? left : count);
-        set_local_word(TYPE, CALLF(war_unit_type, local_word(KIND), local_word(NATION)));
+        set_local_word(TYPE, c_war_unit_type(local_word(KIND), local_word(NATION)));
         if (mercenaries)
             set_local_word(COUNT_OF_KIND, force_count(MERCENARY_FORCE, local_int(KIND)));
         for (set_local_word(I, 0); local_int(I) < local_int(COUNT_OF_KIND); local_word_add(I, 1)) {
@@ -883,13 +886,16 @@ static void foreign_force_arrive_body(void)
         c_unit_delete(local_word(SHIP));
 }
 
-LIFTED_FAR_CHECKED_WHEN(foreign_force_arrive, !has_colony_with((int16_t)data_word(PLAYER_NATION), COLONY_FLAG_COASTAL, 0))
-/* void (int mercenaries) */
+int foreign_force_arrive_checked(void)
+{
+    return !has_colony_with((int16_t)data_word(PLAYER_NATION), COLONY_FLAG_COASTAL, 0);
+}
+
+NATIVE_FAR_CHECKED_WHEN(foreign_force_arrive_checked) void foreign_force_arrive_native(int16_t mercenaries)
 {
     frame_enter(0x56 + 2);
-    foreign_force_arrive_body();
+    foreign_force_arrive_body(mercenaries != 0);
     frame_leave();
-    result_none();
 }
 
 /* The intervening nation declares war on the King (INTERVENTION, with its FRIEND line and the
@@ -919,7 +925,7 @@ static void intervention_declare_war_body(void)
     set_data_word(HEADER_FLAGS, data_word(HEADER_FLAGS) | HEADER_FLAG_INTERVENTION);
 }
 
-LIFTED_FAR_UNCHECKED(intervention_declare_war) /* void (void) */
+NATIVE_FAR_UNCHECKED void intervention_declare_war_native(void)
 {
     frame_enter(6);
     intervention_declare_war_body();
@@ -1080,7 +1086,7 @@ finish:
     c_screen_redraw_all();
 }
 
-LIFTED_FAR_UNCHECKED(declaration_of_independence_show) /* void (void) */
+NATIVE_FAR_UNCHECKED void declaration_of_independence_show_native(void)
 {
     frame_enter(0x51e + 2);
     declaration_show_body();
@@ -1107,9 +1113,9 @@ static void declare_independence_body(void)
     set_local_word(ZERO, 0);
     set_data_word(selected_nation_field(EUROPEAN_NATION_BELLS_TOWARD_FATHER), 0);
     if (tory_nation() < 0)
-        CALLF0(war_of_succession);
+        c_war_of_succession();
     c_music_change_mood(3);
-    CALLF0(declaration_of_independence_show);
+    c_declaration_of_independence_show();
     /* the other nations by strength (ships 3, colonies 2, people 1) */
     for (set_local_word(I, 0); local_int(I) < EUROPEAN_NATION_COUNT; local_word_add(I, 1)) {
         int16_t nation = local_int(I);
@@ -1153,9 +1159,9 @@ static void declare_independence_body(void)
     /* the others withdraw; the King seizes the units in Europe */
     for (set_local_word(I, 0); local_int(I) < EUROPEAN_NATION_COUNT; local_word_add(I, 1))
         if (local_int(I) != player_nation() && local_int(I) != tory_nation())
-            CALLF(nation_withdraw, local_word(I));
-    CALLF(nation_seize_units_in_europe, data_word(PLAYER_NATION));
-    CALLF0(tory_nation_set_color);
+            c_nation_withdraw(local_word(I));
+    c_nation_seize_units_in_europe(data_word(PLAYER_NATION));
+    c_tory_nation_set_color();
     set_data_word(HEADER_FLAGS, data_word(HEADER_FLAGS) | HEADER_FLAG_INDEPENDENCE);
     /* the Tories see what the rebels saw (each tile's visibility byte first loses the bits of
        the Tories' nation number, as the original masks it) */
@@ -1191,7 +1197,7 @@ static void declare_independence_body(void)
     set_data_byte(bits, (uint8_t)(data_byte(bits) & ~(1 << (HERNAN_CORTES & 7))));
 }
 
-LIFTED_FAR_UNCHECKED(nation_declare_independence) /* void (void) */
+NATIVE_FAR_UNCHECKED void nation_declare_independence_native(void)
 {
     frame_enter(0x324 + 4);
     declare_independence_body();
@@ -1217,10 +1223,9 @@ static int16_t royal_fund_increase(void)
     return increase;
 }
 
-static void king_expand_ref_body(void)
+static void king_expand_ref_body(int16_t nation)
 {
     enum { TYPE = 2, INCREASE = 4, KIND = 8 };
-    int16_t nation = frame_int(0);
     c_european_nation_select(nation);
     if (header_flag(HEADER_FLAG_INDEPENDENCE))
         return;
@@ -1240,7 +1245,7 @@ static void king_expand_ref_body(void)
     if ((regulars + force_count(REF_UNIT_COUNTS, FORCE_CAVALRY) + force_count(REF_UNIT_COUNTS, FORCE_ARTILLERY) + 5) / 10 >
         force_count(REF_UNIT_COUNTS, FORCE_MEN_OF_WAR))
         set_local_word(KIND, FORCE_MEN_OF_WAR);
-    set_local_word(TYPE, CALLF(war_unit_type, local_word(KIND), data_word(TORY_NATION)));
+    set_local_word(TYPE, c_war_unit_type(local_word(KIND), data_word(TORY_NATION)));
     force_add(REF_UNIT_COUNTS, local_int(KIND), 1);
     if (!header_flag(HEADER_FLAG_INDEPENDENCE)) {
         set_table_string(0, unit_type_name((uint8_t)local_word(TYPE)));
@@ -1272,21 +1277,24 @@ static int royal_fund_quiet(int16_t nation)
     return total < 1800;
 }
 
-LIFTED_FAR_CHECKED_WHEN(nation_king_expand_ref, royal_fund_quiet((int16_t)arg_far(0))) /* void (int nation) */
+int nation_king_expand_ref_checked(void)
+{
+    return royal_fund_quiet((int16_t)arg_far(0));
+}
+
+NATIVE_FAR_CHECKED_WHEN(nation_king_expand_ref_checked) void nation_king_expand_ref_native(int16_t nation)
 {
     frame_enter(8 + 2);
-    king_expand_ref_body();
+    king_expand_ref_body(nation);
     frame_leave();
-    result_none();
 }
 
 /* After the declaration, the colonies of half liberty or more call veteran soldiers and dragoons
  * to the Continental Army (Continental Army, Continental cavalry): the more liberty, the more of
  * their colonists' half (MOBILIZE, MOBILIZE2). */
-static void mobilize_continental_army_body(void)
+static void mobilize_continental_army_body(int16_t nation)
 {
     enum { LEFT = 2, LIBERTY = 6, CONVERTED = 8, UNIT = 0xa, COLONY = 0xc };
-    int16_t nation = frame_int(0);
     c_music_change_mood(3);
     for (set_local_word(COLONY, 0); local_int(COLONY) < (int16_t)data_word(COLONY_COUNT); local_word_add(COLONY, 1)) {
         c_colony_select(local_word(COLONY));
@@ -1326,10 +1334,10 @@ static void mobilize_continental_army_body(void)
     }
 }
 
-LIFTED_FAR_UNCHECKED(nation_mobilize_continental_army) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void nation_mobilize_continental_army_native(int16_t nation)
 {
     frame_enter(0xc + 2);
-    mobilize_continental_army_body();
+    mobilize_continental_army_body(nation);
     frame_leave();
 }
 
@@ -1350,7 +1358,7 @@ static void offer_mercenaries(uint16_t text, int32_t price, uint16_t section)
     treasury = (int32_t)((uint32_t)data_word((uint16_t)(gold + 2)) << 16 | data_word(gold)) - price;
     set_data_word(gold, (uint16_t)treasury);
     set_data_word((uint16_t)(gold + 2), (uint16_t)((uint32_t)treasury >> 16));
-    CALLF(foreign_force_arrive, 1);
+    c_foreign_force_arrive(1);
 }
 
 /* A turn of the war: the Tories' (the King's force lands, or the Tories rise when none is left;
@@ -1358,33 +1366,32 @@ static void offer_mercenaries(uint16_t text, int32_t price, uint16_t section)
  * rebels' (the Continental Army mobilized once; then the intervention's landings, or now and then
  * mercenaries offered: 2 or more regulars and cavalry or artillery, 100 x (difficulty + 3) x 2 +
  * 0 to 600 each, artillery and cavalry counting double; MERCENARIES). */
-static void war_of_independence_turn_body(void)
+static void war_of_independence_turn_body(int16_t nation)
 {
     enum { TEXT = 0x50, PRICE = 0x54, I = 0x56, FORCE = 0x58, ARTILLERY_LEFT = 0x5a };
-    int16_t nation = frame_int(0);
     c_european_nation_select(nation);
     if (tory_nation() == nation) {
         uint16_t bits = (uint16_t)(nation_field(player_nation(), EUROPEAN_NATION_FATHERS) + (GEORGE_WASHINGTON >> 3));
         if (data_byte(bits) & (1 << (GEORGE_WASHINGTON & 7)))
-            CALLF(nation_king_expand_ref, U16(nation));
+            c_nation_king_expand_ref(nation);
         set_local_word(ARTILLERY_LEFT, force_count(REF_UNIT_COUNTS, FORCE_ARTILLERY) > 0);
         set_local_word(FORCE, (force_count(REF_UNIT_COUNTS, FORCE_CAVALRY) > 0) + local_int(ARTILLERY_LEFT) +
                        force_count(REF_UNIT_COUNTS, FORCE_REGULARS));
         if (local_word(FORCE))
-            CALLF(ref_land_invasion, data_word(PLAYER_NATION));
+            c_ref_land_invasion(data_word(PLAYER_NATION));
         else
-            CALLF(tory_uprising, data_word(PLAYER_NATION));
+            c_tory_uprising(data_word(PLAYER_NATION));
         return;
     }
     uint16_t flags = selected_nation_field(EUROPEAN_NATION_FLAGS);
     if (!(data_byte(flags) & EUROPEAN_NATION_FLAG_ARMY_MOBILIZED)) {
-        CALLF(nation_mobilize_continental_army, U16(nation));
+        c_nation_mobilize_continental_army(nation);
         flags = selected_nation_field(EUROPEAN_NATION_FLAGS);
         set_data_byte(flags, (uint8_t)(data_byte(flags) | EUROPEAN_NATION_FLAG_ARMY_MOBILIZED));
         return;
     }
     if (header_flag(HEADER_FLAG_INTERVENTION) && force_count(INTERVENTION_UNIT_COUNTS, FORCE_MEN_OF_WAR)) {
-        CALLF(foreign_force_arrive, 0);
+        c_foreign_force_arrive(0);
         return;
     }
     if (c_random_between(0, 2))
@@ -1415,10 +1422,10 @@ static void war_of_independence_turn_body(void)
     offer_mercenaries(local_address(TEXT), local_int(PRICE), MERCENARIES_SECTION);
 }
 
-LIFTED_FAR_UNCHECKED(war_of_independence_turn) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void war_of_independence_turn_native(int16_t nation)
 {
     frame_enter(0x5a + 4);
-    war_of_independence_turn_body();
+    war_of_independence_turn_body(nation);
     frame_leave();
 }
 
@@ -1466,12 +1473,16 @@ static void mercenaries_offer_body(void)
     offer_mercenaries(local_address(TEXT), local_int(PRICE), MERCENARIES_SECTION_2);
 }
 
-LIFTED_FAR_CHECKED_WHEN(mercenaries_offer, header_flag(HEADER_FLAG_INDEPENDENCE)) /* void (void) */
+int mercenaries_offer_checked(void)
+{
+    return header_flag(HEADER_FLAG_INDEPENDENCE);
+}
+
+NATIVE_FAR_CHECKED_WHEN(mercenaries_offer_checked) void mercenaries_offer_native(void)
 {
     frame_enter(0x56 + 4);
     mercenaries_offer_body();
     frame_leave();
-    result_none();
 }
 
 /* ---- the rebels' sentiment ---- */
@@ -1486,25 +1497,24 @@ static int independence_involved(int16_t nation)
  * percent (EUROPEAN_NATION_REBEL_PERCENT); for the player's nation the King's force grows, half
  * rebels bring the war of succession, and with 4 people or more each tens of percent gained or
  * lost is told (REBELUP, REBELUP50, REBELDOWN). */
-static void update_rebel_sentiment_body(void)
+static void update_rebel_sentiment_body(int16_t nation)
 {
     enum { INVOLVED = 2, PERCENT = 0xe };
-    int16_t nation = frame_int(0);
     set_local_word(INVOLVED, independence_involved(nation));
     if (header_flag(HEADER_FLAG_INDEPENDENCE)) {
         if (local_word(INVOLVED))
-            CALLF(war_of_independence_turn, U16(nation));
+            c_war_of_independence_turn(nation);
         return;
     }
     if (local_word(INVOLVED))
-        CALLF(nation_king_expand_ref, U16(nation));
-    set_local_word(PERCENT, CALLF(nation_rebel_percent, U16(nation)));
+        c_nation_king_expand_ref(nation);
+    set_local_word(PERCENT, c_nation_rebel_percent(nation));
     set_data_byte(nation_field(nation, EUROPEAN_NATION_REBEL_PERCENT), (uint8_t)local_word(PERCENT));
     if (!local_word(INVOLVED))
         return;
     set_data_word(REBEL_PERCENT, local_word(PERCENT));
     if (local_int(PERCENT) >= 50 && tory_nation() < 0)
-        CALLF0(war_of_succession);
+        c_war_of_succession();
     if (nation_statistic(NATION_PEOPLE, nation) < 4)
         return;
     int16_t percent = (int16_t)data_word(REBEL_PERCENT);
@@ -1524,13 +1534,16 @@ static void update_rebel_sentiment_body(void)
     set_data_word(REBEL_PERCENT_ANNOUNCED, U16((int16_t)data_word(REBEL_PERCENT) / 10));
 }
 
-LIFTED_FAR_CHECKED_WHEN(nation_update_rebel_sentiment, !independence_involved((int16_t)arg_far(0)))
-/* void (int nation) */
+int nation_update_rebel_sentiment_checked(void)
+{
+    return !independence_involved((int16_t)arg_far(0));
+}
+
+NATIVE_FAR_CHECKED_WHEN(nation_update_rebel_sentiment_checked) void nation_update_rebel_sentiment_native(int16_t nation)
 {
     frame_enter(0x12);
-    update_rebel_sentiment_body();
+    update_rebel_sentiment_body(nation);
     frame_leave();
-    result_none();
 }
 
 /* The menu's DECLARE INDEPENDENCE: refused after the declaration (ALREADYREVOLUTION) or below
@@ -1555,10 +1568,10 @@ static void menu_declare_independence_body(void)
     }
     c_message_set_country_name(0, 0, data_word(PLAYER_NATION));
     if (show_advisor(DECLARE_SECTION, 1) == 2)
-        CALLF0(nation_declare_independence);
+        c_nation_declare_independence();
 }
 
-LIFTED_FAR_UNCHECKED(menu_declare_independence) /* void (void) */
+NATIVE_FAR_UNCHECKED void menu_declare_independence_native(void)
 {
     frame_enter(2);
     menu_declare_independence_body();

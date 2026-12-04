@@ -37,7 +37,7 @@ static int inside_land_bounds(int16_t x, int16_t y)
  * first 16 land labels go to REGION_TILE_COUNTS. */
 static uint16_t label_offset(uint16_t base, int16_t index) { return (uint16_t)(base + (uint16_t)(index << 1)); }
 
-static void label_regions_body(void)
+static uint16_t label_regions_body(void)
 {
     uint16_t overflow = 0;
     FarPointer counts = data_far_pointer(SPRITE_ARENA);
@@ -140,16 +140,18 @@ static void label_regions_body(void)
 #undef LABEL
 #undef SET_LABEL
     c_sprite_arena_reload();
-    result_word(overflow);
+    return overflow;
 }
 
-LIFTED_FAR(map_label_regions) /* int (void): a bit per class (1 land, 2 water) whose labels ran out */
+/* Returns a bit per class (1 land, 2 water) whose labels ran out. */
+NATIVE_FAR uint16_t map_label_regions_native(void)
 {
     frame_enter(0x2e);
     PUSH(SI);
-    label_regions_body();
+    uint16_t overflow = label_regions_body();
     SI = POP();
     frame_leave();
+    return overflow;
 }
 
 /* ---- the coarse grids of path finding ---- */
@@ -157,19 +159,15 @@ LIFTED_FAR(map_label_regions) /* int (void): a bit per class (1 land, 2 water) w
 /* In the 2 x 2 tiles from (x, y) (column by column), the first of the class (water or land) and,
  * for water, of region 1 (the high seas): its position to *x_out, *y_out (near pointers); the
  * region of the last tile of the class looked at (-1: none). */
-LIFTED_NEAR_POPPING(path_grid_cell_tile, 4) /* int (int x in AX, int y in DX, int *x_out in BX;
-                                              int water, int *y_out) */
+/* (The registers are pushed in the original's frame, as it does.) */
+NATIVE_NEAR_POPPING(AX, DX, BX) int16_t path_grid_cell_tile_native(int16_t x0, int16_t y0, uint16_t x_out, int16_t water, uint16_t y_out)
 {
-    int16_t x0 = (int16_t)AX, y0 = (int16_t)DX;
-    uint16_t x_out = BX;
     frame_enter(0xa);
     PUSH(BX);
     PUSH(DX);
     PUSH(AX);
     PUSH(DI);
     PUSH(SI);
-    int16_t water = near_int(0);
-    uint16_t y_out = RW(SS, (uint16_t)(BP + 6));
     int16_t region = -1;
     int found = 0;
     for (int16_t x = x0; x0 + 1 >= x && !found; x++)
@@ -186,7 +184,7 @@ LIFTED_NEAR_POPPING(path_grid_cell_tile, 4) /* int (int x in AX, int y in DX, in
     SI = POP();
     DI = POP();
     frame_leave();
-    result_word(U16(region));
+    return region;
 }
 
 /* The coarse grids, for land and for water: a cell per 4 x 4 tiles (15 columns of 18), a bit per
@@ -207,10 +205,7 @@ static void build_coarse_grid_body(void)
         for (int16_t tile_x = 1; tile_x < 0x3d; tile_x += 4, column++, column_offset += 0x12) {
             int16_t row = 0;
             for (int16_t tile_y = 1; tile_y < 0x49; tile_y += 4, row++) {
-                AX = U16(tile_x);
-                DX = U16(tile_y);
-                BX = local_address(CELL_X);
-                int16_t region = (int16_t)call_near_function_popping(path_grid_cell_tile, 2, U16(water), local_address(CELL_Y));
+                int16_t region = c_path_grid_cell_tile(tile_x, tile_y, local_address(CELL_X), water, local_address(CELL_Y));
                 if (region < 0)
                     continue;
                 for (int d = 0; d < 4; d++) {
@@ -218,10 +213,7 @@ static void build_coarse_grid_body(void)
                     int16_t nx = (int16_t)(direction_dx(d) * 4 + tile_x);
                     if (!inner_tile(nx, ny))
                         continue;
-                    AX = U16(nx);
-                    DX = U16(ny);
-                    BX = local_address(NEIGHBOUR_X);
-                    if ((int16_t)call_near_function_popping(path_grid_cell_tile, 2, U16(water), local_address(NEIGHBOUR_Y)) != region)
+                    if (c_path_grid_cell_tile(nx, ny, local_address(NEIGHBOUR_X), water, local_address(NEIGHBOUR_Y)) != region)
                         continue;
                     int16_t distance = (int16_t)c_path_local_distance(local_word(CELL_X), local_word(CELL_Y), local_word(NEIGHBOUR_X), 9, water, local_word(NEIGHBOUR_Y));
                     if (distance <= 0 || distance >= 8)
@@ -263,7 +255,7 @@ static void build_coarse_grid_body(void)
     }
 }
 
-LIFTED_FAR(path_build_coarse_grid) /* void (void) */
+NATIVE_FAR void path_build_coarse_grid_native(void)
 {
     frame_enter(0x22);
     PUSH(DI);
@@ -272,7 +264,6 @@ LIFTED_FAR(path_build_coarse_grid) /* void (void) */
     SI = POP();
     DI = POP();
     frame_leave();
-    result_none();
 }
 
 /* ---- what the tiles are worth ---- */
@@ -344,7 +335,7 @@ static void site_values_body(void)
     }
 }
 
-LIFTED_FAR(map_compute_site_values) /* void (void) */
+NATIVE_FAR void map_compute_site_values_native(void)
 {
     frame_enter(0x14);
     PUSH(DI);
@@ -353,18 +344,16 @@ LIFTED_FAR(map_compute_site_values) /* void (void) */
     SI = POP();
     DI = POP();
     frame_leave();
-    result_none();
 }
 
 /* ---- land masses ---- */
 
 /* Land plotted in the scratch layer at the tile and those east and south of it (not on the top row
  * or left column). */
-LIFTED_NEAR(map_generate_plot_land) /* void (int x, int y) */
+NATIVE_NEAR void map_generate_plot_land_native(int16_t x, int16_t y)
 {
     PUSH(BP);
     BP = SP;
-    int16_t x = near_int(0), y = near_int(1);
     if (x != 0 && y != 0 && x < map_width() && y < map_height()) {
         surface_put(MAPGEN_SCRATCH_SURFACE, x, y, 1);
         if (map_width() - 1 > x)
@@ -374,12 +363,11 @@ LIFTED_NEAR(map_generate_plot_land) /* void (int x, int y) */
     }
     show_voyage();
     frame_leave();
-    result_none();
 }
 
 /* The walks: random steps from (x, y) while inside the bounds (the arguments are moved in place, as
  * the original does). */
-static void plot_land(int16_t x, int16_t y) { call_near_function(map_generate_plot_land, 2, U16(x), U16(y)); }
+static void plot_land(int16_t x, int16_t y) { c_map_generate_plot_land(x, y); }
 static void move_by_direction(int d)
 {
     WW(SS, (uint16_t)(BP + 6), (uint16_t)(frame_int(0) + direction_dx(d)));
@@ -387,7 +375,7 @@ static void move_by_direction(int d)
 }
 
 /* 3 to 66 diagonal steps, plotting land. */
-LIFTED_FAR(map_generate_walk_diagonal) /* void (int x, int y) */
+NATIVE_FAR void map_generate_walk_diagonal_native(int16_t x, int16_t y)
 {
     frame_enter(6);
     int16_t steps = (int16_t)(random_number(1, 0x40) + 2);
@@ -397,11 +385,10 @@ LIFTED_FAR(map_generate_walk_diagonal) /* void (int x, int y) */
     }
     show_voyage();
     frame_leave();
-    result_none();
 }
 
 /* 3 to 50 diagonal steps, plotting land and, a chance in 4 each, at the four diagonal neighbours. */
-LIFTED_FAR(map_generate_walk_wide) /* void (int x, int y) */
+NATIVE_FAR void map_generate_walk_wide_native(int16_t x, int16_t y)
 {
     frame_enter(6);
     int16_t steps = (int16_t)(random_number(1, 0x30) + 2);
@@ -420,11 +407,10 @@ LIFTED_FAR(map_generate_walk_wide) /* void (int x, int y) */
     }
     show_voyage();
     frame_leave();
-    result_none();
 }
 
 /* 3 to 18 orthogonal steps, a tile of land each (an island). */
-LIFTED_FAR(map_generate_walk_narrow) /* void (int x, int y) */
+NATIVE_FAR void map_generate_walk_narrow_native(int16_t x, int16_t y)
 {
     frame_enter(6);
     int16_t steps = (int16_t)(random_number(1, 0x10) + 2);
@@ -434,15 +420,13 @@ LIFTED_FAR(map_generate_walk_narrow) /* void (int x, int y) */
     }
     show_voyage();
     frame_leave();
-    result_none();
 }
 
 /* A land mass: walks from a random place (an island: away from the land made so far, one to three
  * narrow walks; otherwise a wide walk with Land Form 2, a diagonal one below), drawn in the scratch
  * layer, then added to the flags layer (which counts the walks over each tile) and the land count. */
-static void add_landmass_body(void)
+static void add_landmass_body(int island)
 {
-    int island = frame_arg(0) != 0;
     surface_clear(MAPGEN_SCRATCH_SURFACE, 0);
     int16_t x, y;
     do {
@@ -451,15 +435,15 @@ static void add_landmass_body(void)
     } while (island && surface_pixel(FLAGS_LAYER_SURFACE, x, y) != 0);
     if (island) {
         int16_t walks = random_number(1, 10);
-        CALLF(map_generate_walk_narrow, U16(x), U16(y));
+        c_map_generate_walk_narrow(x, y);
         if (walks >= 7)
-            CALLF(map_generate_walk_narrow, U16(x), U16(y));
+            c_map_generate_walk_narrow(x, y);
         if (walks >= 8)
-            CALLF(map_generate_walk_narrow, U16(x), U16(y));
+            c_map_generate_walk_narrow(x, y);
     } else if (world_option(WORLD_LAND_FORM) >= 2)
-        CALLF(map_generate_walk_wide, U16(x), U16(y));
+        c_map_generate_walk_wide(x, y);
     else
-        CALLF(map_generate_walk_diagonal, U16(x), U16(y));
+        c_map_generate_walk_diagonal(x, y);
     FarPointer scratch = data_far_pointer(MAP_VISIBILITY_LAYER);
     FarPointer flags = data_far_pointer(MAP_FLAGS_LAYER);
     for (y = 0; map_height() > y; y++)
@@ -475,20 +459,18 @@ static void add_landmass_body(void)
     show_voyage();
 }
 
-LIFTED_FAR(map_generate_add_landmass) /* void (int island) */
+NATIVE_FAR void map_generate_add_landmass_native(int16_t island)
 {
     frame_enter(0x12);
-    add_landmass_body();
+    add_landmass_body(island != 0);
     frame_leave();
-    result_none();
 }
 
 /* A lake on an inner tile with no ocean diagonally next to it: whether made. */
-LIFTED_FAR(map_generate_try_lake) /* int (int x, int y) */
+NATIVE_FAR int16_t map_generate_try_lake_native(int16_t x, int16_t y)
 {
     PUSH(BP);
     BP = SP;
-    int16_t x = frame_int(0), y = frame_int(1);
     uint16_t made = 0;
     if (inner_tile(x, y) &&
         surface_pixel(TERRAIN_LAYER_SURFACE, (int16_t)(x - 1), (int16_t)(y - 1)) != TERRAIN_OCEAN &&
@@ -499,7 +481,7 @@ LIFTED_FAR(map_generate_try_lake) /* int (int x, int y) */
         made = 1;
     }
     frame_leave();
-    result_word(made);
+    return made;
 }
 
 /* ---- rivers ---- */
@@ -601,12 +583,11 @@ static void rivers_body(void)
     } while (tries < 0x200 && (world_option(WORLD_CLIMATE) + world_option(WORLD_LAND_MASS) + 2) * 8 > made);
 }
 
-LIFTED_FAR(map_generate_river) /* void (void) */
+NATIVE_FAR void map_generate_river_native(void)
 {
     frame_enter(0x26);
     rivers_body();
     frame_leave();
-    result_none();
 }
 
 /* ---- the world ---- */
@@ -645,10 +626,10 @@ static void put_terrain(int16_t x, int16_t y, uint16_t value) { surface_put(TERR
 static void make_land(void)
 {
     do
-        CALLF(map_generate_add_landmass, 0);
+        c_map_generate_add_landmass(0);
     while ((world_option(WORLD_LAND_FORM) + world_option(WORLD_LAND_MASS) + 1) * 0x140 >
            (int16_t)data_word(MAPGEN_LAND_TILES));
-    CALLF0(map_label_regions);
+    c_map_label_regions();
     int16_t regions = 0;
     for (int i = 0; i < 16; i++)
         if (data_word((uint16_t)(REGION_TILE_COUNTS + 2 * i)) != 0)
@@ -658,7 +639,7 @@ static void make_land(void)
         if (world_option(WORLD_LAND_FORM) > 0)
             islands = (int16_t)-(random_number(0, islands) - islands);
         for (int16_t i = 0; islands > i; i++)
-            CALLF(map_generate_add_landmass, 1);
+            c_map_generate_add_landmass(1);
     }
     for (int16_t y = 1; map_height() - 1 > y; y++)
         for (int16_t x = 1; map_width() - 1 > x; x++) {
@@ -833,7 +814,7 @@ static void make_hills(void)
         uint16_t pixel = terrain_pixel(x, y);
         uint16_t type = pixel & TERRAIN_TYPE_MASK;
         if (pixel & TERRAIN_HIGH) {
-            if (CALLF(map_generate_try_lake, U16(x), U16(y)))
+            if (c_map_generate_try_lake(x, y))
                 pixel &= 0x5f;
         } else if (pixel & TERRAIN_RAISED) {
             pixel |= TERRAIN_HIGH;
@@ -1046,9 +1027,8 @@ static void place_europeans(int america)
     }
 }
 
-static void generate_body(void)
+static void generate_body(int america)
 {
-    int america = frame_arg(0) != 0;
     set_data_word(RUMOUR_SEED, U16(random_number(1, 0x7fff)));
     set_data_word(RUMOUR_SEED + 2, 0);
     int16_t north_open = 0;
@@ -1070,7 +1050,7 @@ static void generate_body(void)
         make_climate();
         make_hills();
         make_forests();
-        CALLF0(map_generate_river);
+        c_map_generate_river();
         /* open water at the north or the south */
         if (north_open)
             surface_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, 0, map_width(), 4, TERRAIN_OCEAN);
@@ -1086,7 +1066,7 @@ static void generate_body(void)
         make_arctic();
     }
     make_edges();
-    CALLF0(map_label_regions);
+    c_map_label_regions();
     surface_clear(FLAGS_LAYER_SURFACE, 0);
     surface_clear(MAPGEN_SCRATCH_SURFACE, 0);
     /* the water from the west edge to the first land (the Pacific), up to the middle (America:
@@ -1124,16 +1104,15 @@ static void generate_body(void)
     place_europeans(america);
 }
 
-LIFTED_FAR(map_generate) /* void (int america) */
+NATIVE_FAR void map_generate_native(int16_t america)
 {
     frame_enter(0x3c);
     PUSH(DI);
     PUSH(SI);
-    generate_body();
+    generate_body(america != 0);
     SI = POP();
     DI = POP();
     frame_leave();
-    result_none();
 }
 
 /* ---- the natives ---- */
@@ -1157,7 +1136,7 @@ static int16_t find_nearest_village(int16_t x, int16_t y)
 }
 static int16_t create_village(int16_t nation, int16_t x, int16_t y)
 {
-    return (int16_t)CALLF(village_create, U16(nation), U16(x), U16(y));
+    return (int16_t)c_village_create(nation, x, y);
 }
 
 /* The tribes' records from NAMES.TXT (@TRIBES: the level), their alarm (a random 0 to 14, more on
@@ -1165,7 +1144,7 @@ static int16_t create_village(int16_t nation, int16_t x, int16_t y)
 static void tribes_reset(void)
 {
     for (int16_t tribe = 0; tribe < 8; tribe++) {
-        CALLF(tribe_select, U16(tribe));
+        c_tribe_select(tribe);
         c_text_file_read_line();
         c_text_file_read_number();
         c_text_file_read_number();
@@ -1360,7 +1339,7 @@ static void villages_body(void)
         set_data_byte(record, (uint8_t)x);
         set_data_byte((uint16_t)(record + 1), (uint8_t)y);
         int16_t village = create_village((int16_t)(tribe + 4), x, y);
-        CALLF(village_select, U16(village));
+        c_village_select(village);
         uint16_t flags = (uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_FLAGS);
         set_data_byte(flags, (uint8_t)(data_byte(flags) | VILLAGE_FLAGS_CAPITAL));
         uint16_t count = (uint16_t)(TRIBE_VILLAGE_COUNTS + tribe);
@@ -1399,7 +1378,7 @@ static void villages_body(void)
     }
     /* the silver: the mountains around each village (added to the tribe selected last) */
     for (int16_t village = 0; (int16_t)data_word(VILLAGE_COUNT) > village; village++) {
-        CALLF(village_select, U16(village));
+        c_village_select(village);
         for (int16_t y = (int16_t)(data_byte((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + 1)) - 2);
              data_byte((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + 1)) + 2 >= y; y++)
             for (int16_t x = (int16_t)(data_byte(data_word(SELECTED_VILLAGE_RECORD)) - 2);
@@ -1411,12 +1390,11 @@ static void villages_body(void)
 }
 
 /* The native villages: the tribes' capitals and villages (America's from a file), a brave each. */
-LIFTED_FAR(map_generate_villages) /* void (void) */
+NATIVE_FAR void map_generate_villages_native(void)
 {
     frame_enter(0xda);
     PUSH(SI);
     villages_body();
     SI = POP();
     frame_leave();
-    result_none();
 }

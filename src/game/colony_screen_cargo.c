@@ -140,7 +140,7 @@ NATIVE_FAR_UNCHECKED uint16_t colony_unload_cargo_native(int16_t unit, int16_t c
     c_unit_unload_hold(unit, hold);
     uint16_t goods = (uint16_t)(selected_colony() + COLONY_GOODS + 2 * cargo);
     set_data_word(goods, (uint16_t)(data_word(goods) + amount));
-    call_far_function(unit_load_cargo, 3, (uint16_t)unit, (uint16_t)cargo, (uint16_t)kept);
+    c_unit_load_cargo(unit, cargo, kept);
     set_data_word(HOLD_AMOUNT, amount);
     show_moved(cargo);
     c_status_append(far_pointer(DS, (uint16_t)(selected_colony() + COLONY_NAME)));
@@ -188,11 +188,11 @@ NATIVE_FAR_UNCHECKED int16_t colony_screen_transfer_goods_amount_native(int16_t 
     }
     uint16_t moved = data_word(HOLD_AMOUNT);
     if (amount < (int16_t)moved) {
-        call_far_function(unit_load_cargo, 3, (uint16_t)from, (uint16_t)cargo, (uint16_t)(moved - amount));
+        c_unit_load_cargo(from, cargo, (uint16_t)(moved - amount));
         set_data_word(HOLD_AMOUNT, (uint16_t)amount);
         moved = (uint16_t)amount;
     }
-    call_far_function(unit_load_cargo, 3, (uint16_t)to, (uint16_t)cargo, moved);
+    c_unit_load_cargo(to, cargo, moved);
     uint16_t orders = (uint16_t)(UNITS + to * UNIT_SIZE + UNIT_ORDERS);
     if (data_byte(orders) != ORDERS_TRADE_ROUTE)
         set_data_byte(orders, ORDERS_NONE);

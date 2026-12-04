@@ -312,7 +312,7 @@ static void found_colony_body(void)
     }
     c_unit_use_up_moves(unit);
     set_data_word((uint16_t)(nation_record(playing_nation()) + EUROPEAN_NATION_LAST_COLONY_TURN), data_word(TURN));
-    int16_t colony = (int16_t)CALLF(colony_create, data_word(PLAYING_NATION), U16(x), U16(y), U16(unit));
+    int16_t colony = (int16_t)c_colony_create(data_word(PLAYING_NATION), x, y, unit);
     if (colony < 0)
         return;
     if (!actions_human(playing_nation()))
@@ -373,7 +373,7 @@ static void follow_goto_body(void)
         if (c_selected_unit_move_by(direction_dx(direction), direction_dy(direction)))
             set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
     } else {
-        CALLF(unit_try_move_to, U16(unit), U16(unit_x(unit) + direction_dx(direction)), U16(unit_y(unit) + direction_dy(direction)));
+        c_unit_try_move_to(unit, unit_x(unit) + direction_dx(direction), unit_y(unit) + direction_dy(direction));
     }
     if (units == data_word(UNIT_COUNT) && unit_byte(unit, UNIT_GOTO_X) == unit_x(unit) &&
         unit_byte(unit, UNIT_GOTO_Y) == unit_y(unit)) {

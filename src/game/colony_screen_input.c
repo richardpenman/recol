@@ -426,7 +426,7 @@ static int16_t run_unit_menu(int16_t unit, uint16_t text, uint16_t section, uint
         PUSH(text);   /* (the original pushes a word the function does not read) */
         uint16_t read = c_text_file_read_line();
         SP = (uint16_t)(SP + 2);
-        call_far_function(message_expand_text, 2, read, text);
+        c_message_expand_text(read, text);
         if (shown(unit, line))
             c_message_add_element(far_pointer(message->segment, message->offset), far_pointer(SS, text), line);
     }

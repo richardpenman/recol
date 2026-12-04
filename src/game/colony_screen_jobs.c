@@ -191,7 +191,7 @@ NATIVE_FAR_UNCHECKED int16_t selected_colony_approve_job_change_native(int16_t c
             int16_t map_y = (int16_t)(data_byte((uint16_t)(record + COLONY_Y)) + tile_y - 2);
             int16_t map_x = (int16_t)(data_byte((uint16_t)(record + COLONY_X)) + tile_x - 2);
             c_village_find_nearest(map_x, map_y, 0xffff, 0xffff);
-            call_far_function(tribe_select, 1, (uint16_t)(tribe - 4));
+            c_tribe_select((uint16_t)(tribe - 4));
             int16_t price = (int16_t)c_village_land_price(data_word(SELECTED_VILLAGE), selected_colony_byte(COLONY_NATION), map_x, map_y);
             int32_t long_price = price;
             c_message_set_number(1, long_price);

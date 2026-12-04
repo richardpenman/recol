@@ -255,7 +255,7 @@ NATIVE_FAR_UNCHECKED uint16_t unit_try_move_in_direction_native(int16_t unit, in
     frame_enter_saving(0, 1);
     int16_t y = (int16_t)(direction_dy(direction) + unit_byte(unit, UNIT_Y));
     int16_t x = (int16_t)(direction_dx(direction) + unit_byte(unit, UNIT_X));
-    uint16_t result = CALLF(unit_try_move_to, U16(unit), U16(x), U16(y));
+    uint16_t result = c_unit_try_move_to(unit, x, y);
     frame_leave();
     return result;
 }
@@ -328,7 +328,7 @@ static uint16_t selected_unit_move_by_body(int16_t dx, int16_t dy)
             return 1;
         }
     }
-    CALLF(unit_try_move_to, data_word(HEADER_UNIT_INDEX), U16(x), U16(y));
+    c_unit_try_move_to(data_word(HEADER_UNIT_INDEX), x, y);
     c_map_cursor_set(x, y);
     uint16_t flags = (uint16_t)(PLAYERS + data_word(PLAYING_NATION) * PLAYER_SIZE + PLAYER_FLAGS);
     if (!(data_byte(flags) & PLAYER_FLAG_LANDFALL)) {

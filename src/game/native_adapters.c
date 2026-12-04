@@ -4,6 +4,11 @@
  * the result put where the original puts it. */
 #include "native.h"
 
+LIFTED_FAR(ai_buy_unit) /* int16_t ai_buy_unit_native(int16_t purchase, uint16_t unused) */
+{
+    native_result_word((uint16_t)ai_buy_unit_native((int16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
 LIFTED_FAR(ai_candidate_add) /* void ai_candidate_add_native(uint16_t key, int16_t priority, uint16_t a, uint16_t b) */
 {
     ai_candidate_add_native((uint16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3));
@@ -30,6 +35,18 @@ LIFTED_FAR(ai_colony_build_road_to_neighbour) /* uint16_t ai_colony_build_road_t
 LIFTED_FAR(ai_colony_needs_better_factory) /* uint16_t ai_colony_needs_better_factory_native(uint16_t chain_index) */
 {
     native_result_word(ai_colony_needs_better_factory_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(ai_colony_plan) /* void ai_colony_plan_native(int16_t colony) */
+{
+    ai_colony_plan_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_colony_turn) /* void ai_colony_turn_native(int16_t colony) */
+{
+    ai_colony_turn_native((int16_t)arg_far(0));
+    native_result_void();
 }
 
 LIFTED_FAR(ai_enemy_nation) /* int16_t ai_enemy_nation_native(int16_t nation, int16_t other, int16_t natives, int16_t unit) */
@@ -95,9 +112,32 @@ LIFTED_FAR(ai_local_goals_make_room) /* void ai_local_goals_make_room_native(int
     native_result_void();
 }
 
+LIFTED_FAR(ai_nation_buy_in_europe) /* void ai_nation_buy_in_europe_native(int16_t nation) */
+{
+    ai_nation_buy_in_europe_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR(ai_nation_expansion_score) /* int16_t ai_nation_expansion_score_native(int16_t nation) */
 {
     native_result_word((uint16_t)ai_nation_expansion_score_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR(ai_nation_plan) /* void ai_nation_plan_native(int16_t nation) */
+{
+    ai_nation_plan_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void ai_nation_turn_native(int16_t nation) */
+{
+    ai_nation_turn_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(ai_purchase_allowed) /* int16_t ai_purchase_allowed_native(int16_t purchase) */
+{
+    native_result_word((uint16_t)ai_purchase_allowed_native((int16_t)arg_far(0)));
 }
 
 LIFTED_FAR(ai_region_colony_score) /* int16_t ai_region_colony_score_native(int16_t nation, int16_t region) */
@@ -118,6 +158,17 @@ LIFTED_FAR(ai_unit_colony_founding_modifier) /* int16_t ai_unit_colony_founding_
 LIFTED_FAR(ai_unit_colony_founding_score) /* int16_t ai_unit_colony_founding_score_native(int16_t nation, int16_t unit) */
 {
     native_result_word((uint16_t)ai_unit_colony_founding_score_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(ai_unit_plan, ai_unit_plan_checked()) /* int16_t ai_unit_plan_native(int16_t unit) */
+{
+    native_result_word((uint16_t)ai_unit_plan_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(ai_unit_turn, ai_unit_turn_checked()) /* void ai_unit_turn_native(int16_t unit) */
+{
+    ai_unit_turn_native((int16_t)arg_far(0));
+    native_result_void();
 }
 
 LIFTED_FAR_POPPING(arena_allocate, 4) /* FarPointer arena_allocate_native(uint16_t size_low (AX), uint16_t size_high (DX), FarPointer arena) */
@@ -224,6 +275,17 @@ LIFTED_FAR(colony_building_level) /* int16_t colony_building_level_native(int16_
     native_result_word((uint16_t)colony_building_level_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR_CHECKED_WHEN(colony_create, colony_create_checked()) /* int16_t colony_create_native(int16_t nation, int16_t x, int16_t y, int16_t founder) */
+{
+    native_result_word((uint16_t)colony_create_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)));
+}
+
+LIFTED_FAR(colony_delete) /* void colony_delete_native(int16_t colony) */
+{
+    colony_delete_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR_POPPING(colony_draw, 14) /* void colony_draw_native(uint16_t colony (AX), int16_t x (DX), int16_t y (BX), uint16_t labelled, uint16_t numbered, uint16_t scale, Surface surface) */
 {
     colony_draw_native((uint16_t)AX, (int16_t)DX, (int16_t)BX, (uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), surface_record(SS, (uint16_t)(SP + 10)));
@@ -268,6 +330,11 @@ LIFTED_FAR(colony_has_building) /* uint16_t colony_has_building_native(int16_t c
     native_result_word(colony_has_building_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR(colony_known_to_nation) /* int16_t colony_known_to_nation_native(int16_t colony, uint16_t nation) */
+{
+    native_result_word((uint16_t)colony_known_to_nation_native((int16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
 LIFTED_FAR(colony_land_region) /* uint16_t colony_land_region_native(int16_t colony) */
 {
     native_result_word(colony_land_region_native((int16_t)arg_far(0)));
@@ -281,6 +348,12 @@ LIFTED_FAR_UNCHECKED(colony_load_cargo) /* int16_t colony_load_cargo_native(int1
 LIFTED_FAR(colony_net_production) /* int16_t colony_net_production_native(int16_t cargo, uint16_t missing_raw) */
 {
     native_result_word((uint16_t)colony_net_production_native((int16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(colony_process_turn, colony_process_turn_checked()) /* void colony_process_turn_native(int16_t colony) */
+{
+    colony_process_turn_native((int16_t)arg_far(0));
+    native_result_void();
 }
 
 LIFTED_FAR_UNCHECKED(colony_report_options_dialog) /* void colony_report_options_dialog_native(void) */
@@ -563,6 +636,12 @@ LIFTED_FAR(colony_screen_end_drag) /* void colony_screen_end_drag_native(void) *
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(colony_screen_handle_key) /* void colony_screen_handle_key_native(uint16_t key) */
+{
+    colony_screen_handle_key_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR_UNCHECKED(colony_screen_handle_mouse) /* void colony_screen_handle_mouse_native(void) */
 {
     colony_screen_handle_mouse_native();
@@ -699,9 +778,24 @@ LIFTED_FAR(colony_tile_number) /* int16_t colony_tile_number_native(int16_t dx, 
     native_result_word((uint16_t)colony_tile_number_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR_UNCHECKED(colony_unit_join) /* int16_t colony_unit_join_native(int16_t colony, int16_t unit) */
+{
+    native_result_word((uint16_t)colony_unit_join_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR(colony_unit_join_unchecked) /* int16_t colony_unit_join_unchecked_native(int16_t colony, int16_t unit) */
+{
+    native_result_word((uint16_t)colony_unit_join_unchecked_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
 LIFTED_FAR_UNCHECKED(colony_unload_cargo) /* uint16_t colony_unload_cargo_native(int16_t unit, int16_t cargo, uint16_t ask) */
 {
     native_result_word(colony_unload_cargo_native((int16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR(colony_update_seen_by_nation) /* uint16_t colony_update_seen_by_nation_native(int16_t colony, int16_t nation) */
+{
+    native_result_word(colony_update_seen_by_nation_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
 LIFTED_FAR_UNCHECKED(combat_show_analysis) /* void combat_show_analysis_native(int16_t attacker, int16_t defender, int16_t from_x, int16_t from_y, int16_t x, int16_t y, int16_t nation, int16_t defender_nation, uint16_t box_y, uint16_t box_x, uint16_t attack, uint16_t defence, uint16_t roll) */
@@ -725,6 +819,18 @@ LIFTED_FAR(config_load) /* void config_load_native(void) */
 LIFTED_FAR_POPPING(console_write_line, 4) /* void console_write_line_native(uint16_t new_line (AX), FarPointer text) */
 {
     console_write_line_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
+LIFTED_FAR(continental_congress_draw_fathers) /* void continental_congress_draw_fathers_native(int16_t nation) */
+{
+    continental_congress_draw_fathers_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(continental_congress_show) /* void continental_congress_show_native(int16_t nation, int16_t father) */
+{
+    continental_congress_show_native((int16_t)arg_far(0), (int16_t)arg_far(1));
     native_result_void();
 }
 
@@ -795,6 +901,11 @@ LIFTED_FAR(crt_dos_read) /* uint16_t crt_dos_read_native(uint16_t handle, FarPoi
 LIFTED_FAR(crt_dos_write) /* uint16_t crt_dos_write_native(uint16_t handle, FarPointer buffer, uint16_t count, uint16_t done) */
 {
     native_result_word(crt_dos_write_native((uint16_t)arg_far(0), far_pointer(arg_far(2), arg_far(1)), (uint16_t)arg_far(3), (uint16_t)arg_far(4)));
+}
+
+LIFTED_FAR_UNCHECKED(crt_execv) /* int16_t crt_execv_native(uint16_t path, uint16_t argv) */
+{
+    native_result_word((uint16_t)crt_execv_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
 }
 
 LIFTED_FAR_UNCHECKED(crt_exit) /* void crt_exit_native(int16_t status) */
@@ -1140,6 +1251,26 @@ LIFTED_FAR(crt_sopen) /* uint16_t crt_sopen_native(uint16_t name, uint16_t oflag
     native_result_word(crt_sopen_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
 }
 
+LIFTED_FAR(crt_spawn_build_blocks) /* int16_t crt_spawn_build_blocks_native(uint16_t argv, uint16_t envp_argument, uint16_t allocated, uint16_t environment, uint16_t tail, uint16_t program, uint16_t batch) */
+{
+    native_result_word((uint16_t)crt_spawn_build_blocks_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (uint16_t)arg_far(4), (uint16_t)arg_far(5), (uint16_t)arg_far(6)));
+}
+
+LIFTED_FAR_UNCHECKED(crt_spawn_file) /* int16_t crt_spawn_file_native(uint16_t path, uint16_t argv, uint16_t envp, uint16_t kind) */
+{
+    native_result_word((uint16_t)crt_spawn_file_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
+LIFTED_FAR_UNCHECKED(crt_spawn_search_path) /* int16_t crt_spawn_search_path_native(uint16_t path, uint16_t argv, uint16_t envp) */
+{
+    native_result_word((uint16_t)crt_spawn_search_path_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR_UNCHECKED(crt_spawn_try_extensions) /* int16_t crt_spawn_try_extensions_native(uint16_t path, uint16_t argv, uint16_t envp) */
+{
+    native_result_word((uint16_t)crt_spawn_try_extensions_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
 LIFTED_FAR(crt_srand) /* uint16_t crt_srand_native(uint16_t seed) */
 {
     native_result_word(crt_srand_native((uint16_t)arg_far(0)));
@@ -1276,6 +1407,12 @@ LIFTED_FAR_UNCHECKED(debug_warning) /* uint16_t debug_warning_native(uint16_t te
     native_result_word(debug_warning_native((uint16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)));
 }
 
+LIFTED_FAR_UNCHECKED(declaration_of_independence_show) /* void declaration_of_independence_show_native(void) */
+{
+    declaration_of_independence_show_native();
+    native_result_void();
+}
+
 LIFTED_FAR(difficulty_box_position) /* void difficulty_box_position_native(int16_t level, uint16_t x_at, uint16_t y_at) */
 {
     difficulty_box_position_native((int16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2));
@@ -1317,6 +1454,12 @@ LIFTED_FAR(display_unit_create) /* int16_t display_unit_create_native(uint16_t s
 LIFTED_FAR_POPPING(draw_rectangle_outline, 12) /* uint16_t draw_rectangle_outline_native(int16_t left (AX), int16_t top (DX), int16_t right (BX), uint16_t colour_word, int16_t bottom, Surface surface) */
 {
     native_result_word(draw_rectangle_outline_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (uint16_t)arg_far(0), (int16_t)arg_far(1), surface_record(SS, (uint16_t)(SP + 8))));
+}
+
+LIFTED_FAR(empty_function) /* void empty_function_native(void) */
+{
+    empty_function_native();
+    native_result_void();
 }
 
 LIFTED_NEAR(error_database_line) /* uint16_t error_database_line_native(uint16_t file (AX), int16_t number (DX), uint16_t buffer (BX)) */
@@ -1394,6 +1537,11 @@ LIFTED_FAR(europe_nth_ship) /* int16_t europe_nth_ship_native(int16_t n) */
     native_result_word((uint16_t)europe_nth_ship_native((int16_t)arg_far(0)));
 }
 
+LIFTED_FAR_CHECKED_WHEN(europe_offer_lift_boycott, europe_offer_lift_boycott_checked()) /* int16_t europe_offer_lift_boycott_native(int16_t cargo) */
+{
+    native_result_word((uint16_t)europe_offer_lift_boycott_native((int16_t)arg_far(0)));
+}
+
 LIFTED_FAR_UNCHECKED(europe_purchase) /* void europe_purchase_native(void) */
 {
     europe_purchase_native();
@@ -1427,9 +1575,69 @@ LIFTED_NEAR(europe_screen_button_size) /* uint16_t europe_screen_button_size_nat
     native_result_word(europe_screen_button_size_native((uint16_t)arg_near(0), (uint16_t)arg_near(1), (uint16_t)arg_near(2), (uint16_t)arg_near(3)));
 }
 
+LIFTED_FAR_UNCHECKED(europe_screen_click_buttons) /* void europe_screen_click_buttons_native(void) */
+{
+    europe_screen_click_buttons_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(europe_screen_click_dock_units) /* void europe_screen_click_dock_units_native(void) */
+{
+    europe_screen_click_dock_units_native();
+    native_result_void();
+}
+
+LIFTED_FAR(europe_screen_click_exit) /* void europe_screen_click_exit_native(void) */
+{
+    europe_screen_click_exit_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(europe_screen_click_market) /* void europe_screen_click_market_native(void) */
+{
+    europe_screen_click_market_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(europe_screen_click_port) /* void europe_screen_click_port_native(void) */
+{
+    europe_screen_click_port_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(europe_screen_click_ship) /* void europe_screen_click_ship_native(void) */
+{
+    europe_screen_click_ship_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(europe_screen_click_ship_cargo) /* void europe_screen_click_ship_cargo_native(void) */
+{
+    europe_screen_click_ship_cargo_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(europe_screen_click_ships_at_sea) /* void europe_screen_click_ships_at_sea_native(int16_t area) */
+{
+    europe_screen_click_ships_at_sea_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(europe_screen_describe_dock_unit) /* void europe_screen_describe_dock_unit_native(void) */
+{
+    europe_screen_describe_dock_unit_native();
+    native_result_void();
+}
+
 LIFTED_FAR(europe_screen_describe_goods) /* void europe_screen_describe_goods_native(int16_t cargo) */
 {
     europe_screen_describe_goods_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(europe_screen_dock_unit_options) /* void europe_screen_dock_unit_options_native(void) */
+{
+    europe_screen_dock_unit_options_native();
     native_result_void();
 }
 
@@ -1522,6 +1730,18 @@ LIFTED_FAR(europe_screen_end_drag) /* void europe_screen_end_drag_native(void) *
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(europe_screen_handle_key) /* void europe_screen_handle_key_native(uint16_t key) */
+{
+    europe_screen_handle_key_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(europe_screen_handle_mouse) /* void europe_screen_handle_mouse_native(void) */
+{
+    europe_screen_handle_mouse_native();
+    native_result_void();
+}
+
 LIFTED_FAR(europe_screen_receipt_clear) /* void europe_screen_receipt_clear_native(void) */
 {
     europe_screen_receipt_clear_native();
@@ -1551,6 +1771,18 @@ LIFTED_FAR(europe_screen_reload) /* void europe_screen_reload_native(void) */
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(europe_screen_run) /* void europe_screen_run_native(int16_t nation, int16_t unit) */
+{
+    europe_screen_run_native((int16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(europe_screen_ship_options) /* void europe_screen_ship_options_native(int16_t ship, uint16_t no_sailing) */
+{
+    europe_screen_ship_options_native((int16_t)arg_far(0), (uint16_t)arg_far(1));
+    native_result_void();
+}
+
 LIFTED_NEAR(europe_screen_show_title) /* void europe_screen_show_title_native(uint16_t kind) */
 {
     europe_screen_show_title_native((uint16_t)arg_near(0));
@@ -1569,9 +1801,26 @@ LIFTED_FAR(europe_screen_status_trade) /* void europe_screen_status_trade_native
     native_result_void();
 }
 
+LIFTED_FAR_CHECKED_WHEN(europe_screen_transfer_goods_amount, europe_screen_transfer_goods_amount_checked()) /* int16_t europe_screen_transfer_goods_amount_native(int16_t from, int16_t to, int16_t hold, uint16_t ask) */
+{
+    native_result_word((uint16_t)europe_screen_transfer_goods_amount_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (uint16_t)arg_far(3)));
+}
+
+LIFTED_NEAR_UNCHECKED(europe_screen_update) /* void europe_screen_update_native(void) */
+{
+    europe_screen_update_native();
+    native_result_void();
+}
+
 LIFTED_FAR_UNCHECKED(europe_sell_goods) /* int16_t europe_sell_goods_native(int16_t ship, int16_t cargo, uint16_t ask) */
 {
     native_result_word((uint16_t)europe_sell_goods_native((int16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR_UNCHECKED(europe_ship_set_sail) /* void europe_ship_set_sail_native(int16_t n) */
+{
+    europe_ship_set_sail_native((int16_t)arg_far(0));
+    native_result_void();
 }
 
 LIFTED_FAR(europe_ship_slot_position) /* uint16_t europe_ship_slot_position_native(int16_t n, uint16_t left, int16_t count, uint16_t gap, uint16_t level_pointer, uint16_t x, uint16_t y, uint16_t width, uint16_t height) */
@@ -1582,6 +1831,12 @@ LIFTED_FAR(europe_ship_slot_position) /* uint16_t europe_ship_slot_position_nati
 LIFTED_FAR_UNCHECKED(europe_train) /* void europe_train_native(void) */
 {
     europe_train_native();
+    native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(european_market_adjust_prices, european_market_adjust_prices_checked()) /* void european_market_adjust_prices_native(int16_t set, int16_t cargo) */
+{
+    european_market_adjust_prices_native((int16_t)arg_far(0), (int16_t)arg_far(1));
     native_result_void();
 }
 
@@ -1758,6 +2013,12 @@ LIFTED_FAR_POPPING(font_text_width, 8) /* uint16_t font_text_width_native(uint16
     native_result_word(font_text_width_native((uint16_t)AX, far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2))));
 }
 
+LIFTED_FAR_CHECKED_WHEN(foreign_force_arrive, foreign_force_arrive_checked()) /* void foreign_force_arrive_native(int16_t mercenaries) */
+{
+    foreign_force_arrive_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR(form_add_item) /* FarPointer form_add_item_native(FarPointer form, FarPointer text, uint16_t id, uint16_t right) */
 {
     native_result_far(form_add_item_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4), (uint16_t)arg_far(5)));
@@ -1887,6 +2148,29 @@ LIFTED_FAR(form_text_width) /* uint16_t form_text_width_native(FarPointer style,
     native_result_word(form_text_width_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2))));
 }
 
+LIFTED_FAR(founding_father_era) /* int16_t founding_father_era_native(void) */
+{
+    native_result_word((uint16_t)founding_father_era_native());
+}
+
+LIFTED_FAR(founding_father_independence_name) /* void founding_father_independence_name_native(int16_t number, uint16_t text) */
+{
+    founding_father_independence_name_native((int16_t)arg_far(0), (uint16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR(game_autosave) /* void game_autosave_native(void) */
+{
+    game_autosave_native();
+    native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(game_check_end_conditions, game_check_end_conditions_checked()) /* void game_check_end_conditions_native(void) */
+{
+    game_check_end_conditions_native();
+    native_result_void();
+}
+
 LIFTED_FAR_UNCHECKED(game_end_show_score) /* void game_end_show_score_native(void) */
 {
     game_end_show_score_native();
@@ -1923,6 +2207,12 @@ LIFTED_FAR(game_load_file) /* uint16_t game_load_file_native(uint16_t name) */
     native_result_word(game_load_file_native((uint16_t)arg_far(0)));
 }
 
+LIFTED_FAR_UNCHECKED(game_loop) /* void game_loop_native(void) */
+{
+    game_loop_native();
+    native_result_void();
+}
+
 LIFTED_FAR_UNCHECKED(game_options_dialog) /* void game_options_dialog_native(void) */
 {
     game_options_dialog_native();
@@ -1948,6 +2238,12 @@ LIFTED_FAR(game_save_slot) /* uint16_t game_save_slot_native(uint16_t slot) */
 LIFTED_FAR_UNCHECKED(hall_of_fame_show) /* void hall_of_fame_show_native(uint16_t entry) */
 {
     hall_of_fame_show_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(human_turn_run) /* void human_turn_run_native(void) */
+{
+    human_turn_run_native();
     native_result_void();
 }
 
@@ -1994,6 +2290,12 @@ LIFTED_FAR(icon_rows_clear) /* void icon_rows_clear_native(void) */
 LIFTED_FAR_POPPING(icon_rows_draw, 2) /* void icon_rows_draw_native(int16_t x (AX), int16_t y (DX), int16_t width (BX), int16_t gap) */
 {
     icon_rows_draw_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(intervention_declare_war) /* void intervention_declare_war_native(void) */
+{
+    intervention_declare_war_native();
     native_result_void();
 }
 
@@ -2058,6 +2360,11 @@ LIFTED_FAR_UNCHECKED(king_answer_tax_petition) /* void king_answer_tax_petition_
 {
     king_answer_tax_petition_native();
     native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(king_audience_show) /* int16_t king_audience_show_native(int16_t background, int16_t won, uint16_t section) */
+{
+    native_result_word((uint16_t)king_audience_show_native((int16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2)));
 }
 
 LIFTED_FAR_UNCHECKED(king_declare_war) /* void king_declare_war_native(void) */
@@ -2227,6 +2534,12 @@ LIFTED_FAR(map_colony_nation) /* int16_t map_colony_nation_native(int16_t x, int
     native_result_word((uint16_t)map_colony_nation_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR(map_compute_site_values) /* void map_compute_site_values_native(void) */
+{
+    map_compute_site_values_native();
+    native_result_void();
+}
+
 LIFTED_FAR(map_count_neighbours_with_flags) /* int16_t map_count_neighbours_with_flags_native(int16_t x, int16_t y, uint16_t flags) */
 {
     native_result_word((uint16_t)map_count_neighbours_with_flags_native((int16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2)));
@@ -2305,6 +2618,69 @@ LIFTED_FAR(map_flags_pointer) /* FarPointer map_flags_pointer_native(int16_t x, 
     native_result_far(map_flags_pointer_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR(map_generate) /* void map_generate_native(int16_t america) */
+{
+    map_generate_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(map_generate_add_landmass) /* void map_generate_add_landmass_native(int16_t island) */
+{
+    map_generate_add_landmass_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_NEAR(map_generate_plot_land) /* void map_generate_plot_land_native(int16_t x, int16_t y) */
+{
+    map_generate_plot_land_native((int16_t)arg_near(0), (int16_t)arg_near(1));
+    native_result_void();
+}
+
+LIFTED_FAR(map_generate_river) /* void map_generate_river_native(void) */
+{
+    map_generate_river_native();
+    native_result_void();
+}
+
+LIFTED_FAR(map_generate_try_lake) /* int16_t map_generate_try_lake_native(int16_t x, int16_t y) */
+{
+    native_result_word((uint16_t)map_generate_try_lake_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR(map_generate_villages) /* void map_generate_villages_native(void) */
+{
+    map_generate_villages_native();
+    native_result_void();
+}
+
+LIFTED_FAR(map_generate_walk_diagonal) /* void map_generate_walk_diagonal_native(int16_t x, int16_t y) */
+{
+    map_generate_walk_diagonal_native((int16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR(map_generate_walk_narrow) /* void map_generate_walk_narrow_native(int16_t x, int16_t y) */
+{
+    map_generate_walk_narrow_native((int16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR(map_generate_walk_wide) /* void map_generate_walk_wide_native(int16_t x, int16_t y) */
+{
+    map_generate_walk_wide_native((int16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(map_handle_key) /* int16_t map_handle_key_native(void) */
+{
+    native_result_word((uint16_t)map_handle_key_native());
+}
+
+LIFTED_FAR_UNCHECKED(map_handle_mouse) /* int16_t map_handle_mouse_native(void) */
+{
+    native_result_word((uint16_t)map_handle_mouse_native());
+}
+
 LIFTED_FAR(map_has_flags) /* int16_t map_has_flags_native(int16_t x, int16_t y, uint16_t flags) */
 {
     native_result_word((uint16_t)map_has_flags_native((int16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2)));
@@ -2333,6 +2709,11 @@ LIFTED_FAR(map_is_inner_tile) /* int16_t map_is_inner_tile_native(int16_t x, int
 LIFTED_FAR(map_is_water) /* int16_t map_is_water_native(int16_t x, int16_t y) */
 {
     native_result_word((uint16_t)map_is_water_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR(map_label_regions) /* uint16_t map_label_regions_native(void) */
+{
+    native_result_word(map_label_regions_native());
 }
 
 LIFTED_FAR(map_land_region) /* int16_t map_land_region_native(int16_t x, int16_t y) */
@@ -2381,6 +2762,11 @@ LIFTED_FAR(map_occupation_pointer) /* FarPointer map_occupation_pointer_native(i
     native_result_far(map_occupation_pointer_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR(map_offset_within_radius) /* uint16_t map_offset_within_radius_native(int16_t dx, int16_t dy, int16_t radius) */
+{
+    native_result_word(map_offset_within_radius_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2)));
+}
+
 LIFTED_FAR(map_open_tile_near_foreigners) /* uint16_t map_open_tile_near_foreigners_native(uint16_t x, uint16_t y, int16_t nation) */
 {
     native_result_word(map_open_tile_near_foreigners_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (int16_t)arg_far(2)));
@@ -2389,6 +2775,12 @@ LIFTED_FAR(map_open_tile_near_foreigners) /* uint16_t map_open_tile_near_foreign
 LIFTED_FAR(map_owner_nation) /* int16_t map_owner_nation_native(int16_t x, int16_t y) */
 {
     native_result_word((uint16_t)map_owner_nation_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR_UNCHECKED(map_process_input) /* void map_process_input_native(void) */
+{
+    map_process_input_native();
+    native_result_void();
 }
 
 LIFTED_FAR(map_region) /* uint8_t map_region_native(int16_t x, int16_t y) */
@@ -2816,6 +3208,18 @@ LIFTED_FAR_UNCHECKED(menu_command_execute) /* void menu_command_execute_native(u
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(menu_declare_independence) /* void menu_declare_independence_native(void) */
+{
+    menu_declare_independence_native();
+    native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(mercenaries_offer, mercenaries_offer_checked()) /* void mercenaries_offer_native(void) */
+{
+    mercenaries_offer_native();
+    native_result_void();
+}
+
 LIFTED_FAR(message_add_checkbox) /* FarPointer message_add_checkbox_native(FarPointer message, FarPointer text, uint16_t id, uint16_t value) */
 {
     native_result_far(message_add_checkbox_native(far_pointer(arg_far(1), arg_far(0)), far_pointer(arg_far(3), arg_far(2)), (uint16_t)arg_far(4), (uint16_t)arg_far(5)));
@@ -2929,6 +3333,11 @@ LIFTED_FAR(message_enable_all_elements) /* void message_enable_all_elements_nati
 {
     message_enable_all_elements_native(far_pointer(arg_far(1), arg_far(0)));
     native_result_void();
+}
+
+LIFTED_FAR(message_expand_text) /* uint16_t message_expand_text_native(uint16_t source_text, uint16_t destination) */
+{
+    native_result_word(message_expand_text_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
 }
 
 LIFTED_NEAR_POPPING(message_fill_rectangle, 24) /* uint16_t message_fill_rectangle_native(uint16_t x (AX), uint16_t y (DX), uint16_t width (BX), uint16_t unused_0, uint16_t unused_1, uint16_t colour_2, uint16_t colour, uint16_t width_2, uint16_t origin_y, uint16_t origin_x, uint16_t height, Surface surface) */
@@ -3133,6 +3542,18 @@ LIFTED_FAR_UNCHECKED(message_show_with_tribe_leader) /* uint16_t message_show_wi
     native_result_word(message_show_with_tribe_leader_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
 }
 
+LIFTED_FAR(message_style_set_game) /* void message_style_set_game_native(void) */
+{
+    message_style_set_game_native();
+    native_result_void();
+}
+
+LIFTED_FAR(message_style_set_opening) /* void message_style_set_opening_native(void) */
+{
+    message_style_set_opening_native();
+    native_result_void();
+}
+
 LIFTED_NEAR_POPPING(message_text_hotkey, 4) /* uint16_t message_text_hotkey_native(FarPointer text) */
 {
     native_result_word(message_text_hotkey_native(far_pointer(arg_near(1), arg_near(0))));
@@ -3250,6 +3671,12 @@ LIFTED_FAR(mouse_pointer_release) /* void mouse_pointer_release_native(void) */
     native_result_void();
 }
 
+LIFTED_FAR(mouse_pointer_set_default) /* void mouse_pointer_set_default_native(void) */
+{
+    mouse_pointer_set_default_native();
+    native_result_void();
+}
+
 LIFTED_FAR(mouse_pointer_set_hot_spot) /* void mouse_pointer_set_hot_spot_native(uint16_t x, uint16_t y) */
 {
     mouse_pointer_set_hot_spot_native((uint16_t)arg_far(0), (uint16_t)arg_far(1));
@@ -3265,6 +3692,12 @@ LIFTED_FAR_POPPING(mouse_pointer_set_image, 4) /* void mouse_pointer_set_image_n
 LIFTED_FAR_POPPING(mouse_pointer_set_image_centred, 4) /* void mouse_pointer_set_image_centred_native(uint16_t index (AX), uint16_t shadow (DX), FarPointer sheet) */
 {
     mouse_pointer_set_image_centred_native((uint16_t)AX, (uint16_t)DX, far_pointer(arg_far(1), arg_far(0)));
+    native_result_void();
+}
+
+LIFTED_FAR(mouse_pointer_set_sprite) /* void mouse_pointer_set_sprite_native(int16_t sprite) */
+{
+    mouse_pointer_set_sprite_native((int16_t)arg_far(0));
     native_result_void();
 }
 
@@ -3305,6 +3738,11 @@ LIFTED_NEAR(mouse_store_position) /* void mouse_store_position_native(uint16_t x
 LIFTED_FAR_POPPING(mouse_within_bounds, 2) /* uint16_t mouse_within_bounds_native(int16_t left (AX), int16_t top (DX), int16_t right (BX), int16_t bottom) */
 {
     native_result_word(mouse_within_bounds_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0)));
+}
+
+LIFTED_FAR_UNCHECKED(move_mode_key_enter) /* int16_t move_mode_key_enter_native(void) */
+{
+    native_result_word((uint16_t)move_mode_key_enter_native());
 }
 
 LIFTED_FAR(music_change_mood) /* void music_change_mood_native(uint16_t mood) */
@@ -3366,9 +3804,21 @@ LIFTED_FAR(names_read_terrain_type) /* void names_read_terrain_type_native(uint1
     native_result_void();
 }
 
+LIFTED_FAR_CHECKED_WHEN(nation_add_founding_father, nation_add_founding_father_checked()) /* void nation_add_founding_father_native(int16_t nation, int16_t father, uint16_t unused) */
+{
+    nation_add_founding_father_native((int16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2));
+    native_result_void();
+}
+
 LIFTED_FAR(nation_add_gold) /* int32_t nation_add_gold_native(int16_t nation, int32_t amount) */
 {
     native_result_long((uint32_t)nation_add_gold_native((int16_t)arg_far(0), (int32_t)((uint32_t)arg_far(1) | (uint32_t)arg_far(2) << 16)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(nation_add_liberty_bells, nation_add_liberty_bells_checked()) /* void nation_add_liberty_bells_native(int16_t nation, int16_t bells) */
+{
+    nation_add_liberty_bells_native((int16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
 }
 
 LIFTED_FAR(nation_adjective) /* uint16_t nation_adjective_native(int16_t nation) */
@@ -3387,6 +3837,39 @@ LIFTED_FAR(nation_auto_buy_native_land) /* int16_t nation_auto_buy_native_land_n
     native_result_word((uint16_t)nation_auto_buy_native_land_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)));
 }
 
+LIFTED_FAR(nation_category_with_most_fathers_left) /* int16_t nation_category_with_most_fathers_left_native(int16_t nation) */
+{
+    native_result_word((uint16_t)nation_category_with_most_fathers_left_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(nation_change_tax_rate, nation_change_tax_rate_checked()) /* void nation_change_tax_rate_native(uint16_t section, int16_t change_asked) */
+{
+    nation_change_tax_rate_native((uint16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(nation_choose_next_father, nation_choose_next_father_checked()) /* void nation_choose_next_father_native(int16_t nation) */
+{
+    nation_choose_next_father_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(nation_colors_reset) /* void nation_colors_reset_native(void) */
+{
+    nation_colors_reset_native();
+    native_result_void();
+}
+
+LIFTED_FAR(nation_count_available_fathers) /* int16_t nation_count_available_fathers_native(int16_t nation, int16_t category) */
+{
+    native_result_word((uint16_t)nation_count_available_fathers_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR(nation_count_fathers_in_category) /* int16_t nation_count_fathers_in_category_native(int16_t nation, int16_t category) */
+{
+    native_result_word((uint16_t)nation_count_fathers_in_category_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
 LIFTED_FAR(nation_count_specialties) /* void nation_count_specialties_native(uint16_t nation_argument) */
 {
     nation_count_specialties_native((uint16_t)arg_far(0));
@@ -3396,6 +3879,12 @@ LIFTED_FAR(nation_count_specialties) /* void nation_count_specialties_native(uin
 LIFTED_FAR(nation_crosses_needed) /* int16_t nation_crosses_needed_native(int16_t nation_argument, uint16_t change) */
 {
     native_result_word((uint16_t)nation_crosses_needed_native((int16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR_UNCHECKED(nation_declare_independence) /* void nation_declare_independence_native(void) */
+{
+    nation_declare_independence_native();
+    native_result_void();
 }
 
 LIFTED_FAR_UNCHECKED(nation_europe_turn) /* void nation_europe_turn_native(int16_t nation) */
@@ -3420,6 +3909,28 @@ LIFTED_FAR(nation_has_founding_father) /* uint16_t nation_has_founding_father_na
     native_result_word(nation_has_founding_father_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR_CHECKED_WHEN(nation_king_expand_ref, nation_king_expand_ref_checked()) /* void nation_king_expand_ref_native(int16_t nation) */
+{
+    nation_king_expand_ref_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(nation_lacks_founding_father) /* int16_t nation_lacks_founding_father_native(int16_t nation, int16_t father) */
+{
+    native_result_word((uint16_t)nation_lacks_founding_father_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR(nation_liberty_bells_needed) /* int16_t nation_liberty_bells_needed_native(int16_t nation) */
+{
+    native_result_word((uint16_t)nation_liberty_bells_needed_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR_UNCHECKED(nation_mobilize_continental_army) /* void nation_mobilize_continental_army_native(int16_t nation) */
+{
+    nation_mobilize_continental_army_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR(nation_next_colony_name) /* void nation_next_colony_name_native(int16_t nation, uint16_t name) */
 {
     nation_next_colony_name_native((int16_t)arg_far(0), (uint16_t)arg_far(1));
@@ -3441,9 +3952,32 @@ LIFTED_FAR(nation_people_name) /* uint16_t nation_people_name_native(int16_t nat
     native_result_word(nation_people_name_native((int16_t)arg_far(0)));
 }
 
+LIFTED_FAR_UNCHECKED(nation_process_turn) /* void nation_process_turn_native(void) */
+{
+    nation_process_turn_native();
+    native_result_void();
+}
+
+LIFTED_FAR(nation_rebel_percent) /* int16_t nation_rebel_percent_native(int16_t nation) */
+{
+    native_result_word((uint16_t)nation_rebel_percent_native((int16_t)arg_far(0)));
+}
+
 LIFTED_FAR(nation_relation) /* uint16_t nation_relation_native(int16_t from, int16_t to) */
 {
     native_result_word(nation_relation_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(nation_seize_units_in_europe, nation_seize_units_in_europe_checked()) /* void nation_seize_units_in_europe_native(int16_t nation) */
+{
+    nation_seize_units_in_europe_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(nation_set_founding_father) /* void nation_set_founding_father_native(int16_t nation, int16_t father, int16_t joined) */
+{
+    nation_set_founding_father_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    native_result_void();
 }
 
 LIFTED_FAR(nation_set_relation) /* uint16_t nation_set_relation_native(int16_t from, int16_t to, uint16_t relation) */
@@ -3462,14 +3996,31 @@ LIFTED_FAR(nation_units_near_colonies_clear_orders) /* void nation_units_near_co
     native_result_void();
 }
 
+LIFTED_FAR_CHECKED_WHEN(nation_update_rebel_sentiment, nation_update_rebel_sentiment_checked()) /* void nation_update_rebel_sentiment_native(int16_t nation) */
+{
+    nation_update_rebel_sentiment_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR(nation_wants_war_with) /* uint16_t nation_wants_war_with_native(int16_t nation, int16_t other) */
 {
     native_result_word(nation_wants_war_with_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR(nation_withdraw) /* void nation_withdraw_native(int16_t nation) */
+{
+    nation_withdraw_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR(nations_add_relation_flags) /* uint16_t nations_add_relation_flags_native(int16_t nation, int16_t other, uint16_t flags) */
 {
     native_result_word(nations_add_relation_flags_native((int16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(nations_negotiate, nations_negotiate_checked()) /* int16_t nations_negotiate_native(int16_t nation, int16_t other, int16_t unit_arg, int16_t d_arg, int16_t talk_arg) */
+{
+    native_result_word((uint16_t)nations_negotiate_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3), (int16_t)arg_far(4)));
 }
 
 LIFTED_FAR(nations_remove_relation_flags) /* uint16_t nations_remove_relation_flags_native(int16_t nation, int16_t other, uint16_t flags) */
@@ -3481,6 +4032,38 @@ LIFTED_FAR_CHECKED_WHEN(nations_update_relations, nations_update_relations_check
 {
     nations_update_relations_native((int16_t)arg_far(0), (int16_t)arg_far(1));
     native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(native_unit_choose_direction, native_unit_choose_direction_checked()) /* int16_t native_unit_choose_direction_native(int16_t unit) */
+{
+    native_result_word((uint16_t)native_unit_choose_direction_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR_UNCHECKED(native_unit_move) /* void native_unit_move_native(int16_t unit) */
+{
+    native_unit_move_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(natives_process_turn) /* void natives_process_turn_native(void) */
+{
+    natives_process_turn_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(new_game_choose_settings) /* int16_t new_game_choose_settings_native(void) */
+{
+    native_result_word((uint16_t)new_game_choose_settings_native());
+}
+
+LIFTED_FAR_UNCHECKED(new_game_create) /* int16_t new_game_create_native(uint16_t america) */
+{
+    native_result_word((uint16_t)new_game_create_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR_UNCHECKED(opening_menu) /* int16_t opening_menu_native(void) */
+{
+    native_result_word((uint16_t)opening_menu_native());
 }
 
 LIFTED_FAR(orders_menu_update) /* void orders_menu_update_native(void) */
@@ -3563,6 +4146,12 @@ LIFTED_FAR_POPPING(palette_write_timed, 4) /* uint16_t palette_write_timed_nativ
     native_result_word(palette_write_timed_native((uint16_t)AX, (uint16_t)DX, far_pointer(arg_far(1), arg_far(0))));
 }
 
+LIFTED_FAR(path_build_coarse_grid) /* void path_build_coarse_grid_native(void) */
+{
+    path_build_coarse_grid_native();
+    native_result_void();
+}
+
 LIFTED_NEAR_POPPING(path_coarse_cell_find_tile, 4) /* uint16_t path_coarse_cell_find_tile_native(int16_t x0 (AX), int16_t y0 (DX), uint16_t x_out (BX), int16_t water, uint16_t y_out) */
 {
     native_result_word(path_coarse_cell_find_tile_native((int16_t)AX, (int16_t)DX, (uint16_t)BX, (int16_t)arg_near(0), (uint16_t)arg_near(1)));
@@ -3576,6 +4165,11 @@ LIFTED_NEAR(path_coarse_cell_near_tile) /* uint16_t path_coarse_cell_near_tile_n
 LIFTED_FAR_CHECKED_WHEN_POPPING(path_coarse_search, 2, path_coarse_search_checked()) /* uint16_t path_coarse_search_native(int16_t x (AX), int16_t y (DX), int16_t to_x (BX), int16_t to_y) */
 {
     native_result_word(path_coarse_search_native((int16_t)AX, (int16_t)DX, (int16_t)BX, (int16_t)arg_far(0)));
+}
+
+LIFTED_NEAR_POPPING(path_grid_cell_tile, 4) /* int16_t path_grid_cell_tile_native(int16_t x0 (AX), int16_t y0 (DX), uint16_t x_out (BX), int16_t water, uint16_t y_out) */
+{
+    native_result_word((uint16_t)path_grid_cell_tile_native((int16_t)AX, (int16_t)DX, (uint16_t)BX, (int16_t)arg_near(0), (uint16_t)arg_near(1)));
 }
 
 LIFTED_FAR_POPPING(path_local_distance, 6) /* int16_t path_local_distance_native(int16_t x (AX), int16_t y (DX), int16_t to_x (BX), int16_t limit, int16_t water, int16_t to_y) */
@@ -3779,9 +4373,33 @@ LIFTED_FAR(production_name) /* FarPointer production_name_native(int16_t item) *
     native_result_far(production_name_native((int16_t)arg_far(0)));
 }
 
+LIFTED_FAR_UNCHECKED(program_chain) /* void program_chain_native(uint16_t command_line) */
+{
+    program_chain_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR_UNCHECKED(program_main) /* void program_main_native(uint16_t argc, uint16_t argv) */
 {
     program_main_native((uint16_t)arg_far(0), (uint16_t)arg_far(1));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(program_run) /* void program_run_native(void) */
+{
+    program_run_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(program_run_closing) /* void program_run_closing_native(void) */
+{
+    program_run_closing_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(program_run_opening) /* void program_run_opening_native(void) */
+{
+    program_run_opening_native();
     native_result_void();
 }
 
@@ -3816,6 +4434,12 @@ LIFTED_FAR(random_seed) /* void random_seed_native(uint16_t seed) */
 LIFTED_FAR(random_seed_from_clock) /* void random_seed_from_clock_native(void) */
 {
     random_seed_from_clock_native();
+    native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(ref_land_invasion, ref_land_invasion_checked()) /* void ref_land_invasion_native(int16_t nation) */
+{
+    ref_land_invasion_native((int16_t)arg_far(0));
     native_result_void();
 }
 
@@ -3992,6 +4616,24 @@ LIFTED_FAR(screen_draw_wood_panel) /* void screen_draw_wood_panel_native(void) *
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(screen_fade_out) /* void screen_fade_out_native(void) */
+{
+    screen_fade_out_native();
+    native_result_void();
+}
+
+LIFTED_FAR(screen_prepare_for_game) /* void screen_prepare_for_game_native(void) */
+{
+    screen_prepare_for_game_native();
+    native_result_void();
+}
+
+LIFTED_FAR(screen_prepare_for_opening) /* void screen_prepare_for_opening_native(void) */
+{
+    screen_prepare_for_opening_native();
+    native_result_void();
+}
+
 LIFTED_FAR(screen_redraw_all) /* void screen_redraw_all_native(void) */
 {
     screen_redraw_all_native();
@@ -4142,6 +4784,12 @@ LIFTED_FAR(selected_colony_colonist_tile) /* uint16_t selected_colony_colonist_t
     native_result_word(selected_colony_colonist_tile_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2)));
 }
 
+LIFTED_FAR_CHECKED_WHEN(selected_colony_complete_production, selected_colony_complete_production_checked()) /* void selected_colony_complete_production_native(void) */
+{
+    selected_colony_complete_production_native();
+    native_result_void();
+}
+
 LIFTED_FAR(selected_colony_compute_native_claims) /* void selected_colony_compute_native_claims_native(void) */
 {
     selected_colony_compute_native_claims_native();
@@ -4190,9 +4838,26 @@ LIFTED_FAR(selected_colony_covers_tile) /* uint16_t selected_colony_covers_tile_
     native_result_word(selected_colony_covers_tile_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
 }
 
+LIFTED_FAR(selected_colony_defence_strength) /* int16_t selected_colony_defence_strength_native(void) */
+{
+    native_result_word((uint16_t)selected_colony_defence_strength_native());
+}
+
+LIFTED_FAR_CHECKED_WHEN(selected_colony_deplete_mines, selected_colony_deplete_mines_checked()) /* void selected_colony_deplete_mines_native(void) */
+{
+    selected_colony_deplete_mines_native();
+    native_result_void();
+}
+
 LIFTED_FAR(selected_colony_exports) /* uint16_t selected_colony_exports_native(int16_t cargo) */
 {
     native_result_word(selected_colony_exports_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(selected_colony_fire_on_ships, selected_colony_fire_on_ships_checked()) /* void selected_colony_fire_on_ships_native(void) */
+{
+    selected_colony_fire_on_ships_native();
+    native_result_void();
 }
 
 LIFTED_FAR(selected_colony_foreign_threat) /* int16_t selected_colony_foreign_threat_native(uint16_t nation_pointer, uint16_t own_pointer, uint16_t foreign_pointer) */
@@ -4357,6 +5022,11 @@ LIFTED_FAR(selected_colony_set_wanted_cargo) /* uint16_t selected_colony_set_wan
     native_result_word(selected_colony_set_wanted_cargo_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
 }
 
+LIFTED_FAR_CHECKED_WHEN(selected_colony_show_message, selected_colony_show_message_checked()) /* uint8_t selected_colony_show_message_native(uint16_t section, uint16_t buttons, int16_t info_mode, int16_t x, int16_t y, uint16_t advisor, int16_t sound) */
+{
+    native_result_byte(selected_colony_show_message_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3), (int16_t)arg_far(4), (uint16_t)arg_far(5), (int16_t)arg_far(6)));
+}
+
 LIFTED_FAR(selected_colony_sort_colonists) /* void selected_colony_sort_colonists_native(void) */
 {
     selected_colony_sort_colonists_native();
@@ -4441,6 +5111,24 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_build_road, selected_unit_build_road_check
     native_result_void();
 }
 
+LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, selected_unit_disband_checked()) /* void selected_unit_disband_native(void) */
+{
+    selected_unit_disband_native();
+    native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, selected_unit_dump_cargo_checked()) /* void selected_unit_dump_cargo_native(void) */
+{
+    selected_unit_dump_cargo_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(selected_unit_follow_orders) /* void selected_unit_follow_orders_native(void) */
+{
+    selected_unit_follow_orders_native();
+    native_result_void();
+}
+
 LIFTED_FAR_CHECKED_WHEN(selected_unit_fortify, selected_unit_fortify_checked()) /* void selected_unit_fortify_native(void) */
 {
     selected_unit_fortify_native();
@@ -4485,6 +5173,12 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_sail_to_europe, selected_unit_sail_to_euro
 LIFTED_FAR(selected_unit_sentry) /* void selected_unit_sentry_native(void) */
 {
     selected_unit_sentry_native();
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(selected_unit_trade_route) /* void selected_unit_trade_route_native(void) */
+{
+    selected_unit_trade_route_native();
     native_result_void();
 }
 
@@ -4804,6 +5498,11 @@ LIFTED_FAR(status_panel_draw_terrain_line) /* void status_panel_draw_terrain_lin
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(status_panel_handle_click) /* int16_t status_panel_handle_click_native(void) */
+{
+    native_result_word((uint16_t)status_panel_handle_click_native());
+}
+
 LIFTED_FAR(status_panel_show) /* void status_panel_show_native(void) */
 {
     status_panel_show_native();
@@ -5036,6 +5735,11 @@ LIFTED_FAR(swap_words) /* void swap_words_native(uint16_t a, uint16_t b) */
     native_result_void();
 }
 
+LIFTED_FAR(terrain_sprites_load) /* int16_t terrain_sprites_load_native(void) */
+{
+    native_result_word((uint16_t)terrain_sprites_load_native());
+}
+
 LIFTED_FAR(terrain_tile_draw) /* void terrain_tile_draw_native(FarPointer sheet, uint16_t tile, uint16_t surface_at, int16_t x, int16_t y) */
 {
     terrain_tile_draw_native(far_pointer(arg_far(1), arg_far(0)), (uint16_t)arg_far(2), (uint16_t)arg_far(3), (int16_t)arg_far(4), (int16_t)arg_far(5));
@@ -5068,6 +5772,11 @@ LIFTED_FAR(terrain_tile_sheet_index) /* uint16_t terrain_tile_sheet_index_native
 LIFTED_FAR(terrain_type_of) /* uint16_t terrain_type_of_native(uint16_t terrain) */
 {
     native_result_word(terrain_type_of_native((uint16_t)arg_far(0)));
+}
+
+LIFTED_FAR(terrain_type_shown) /* uint16_t terrain_type_shown_native(uint16_t terrain) */
+{
+    native_result_word(terrain_type_shown_native((uint16_t)arg_far(0)));
 }
 
 LIFTED_FAR(text_append_binary_byte) /* FarPointer text_append_binary_byte_native(FarPointer buffer, uint16_t value) */
@@ -5241,9 +5950,20 @@ LIFTED_FAR(text_file_read_section_line) /* uint16_t text_file_read_section_line_
     native_result_word(text_file_read_section_line_native((uint16_t)arg_far(0), (uint16_t)arg_far(1), (int16_t)arg_far(2)));
 }
 
+LIFTED_FAR_CHECKED_WHEN(tile_capture_rebel_units, tile_capture_rebel_units_checked()) /* void tile_capture_rebel_units_native(int16_t x, int16_t y) */
+{
+    tile_capture_rebel_units_native((int16_t)arg_far(0), (int16_t)arg_far(1));
+    native_result_void();
+}
+
 LIFTED_FAR(tile_next_to_water) /* uint16_t tile_next_to_water_native(uint16_t tile_x, uint16_t tile_y) */
 {
     native_result_word(tile_next_to_water_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR(tile_sheet_load) /* FarPointer tile_sheet_load_native(uint16_t name) */
+{
+    native_result_far(tile_sheet_load_native((uint16_t)arg_far(0)));
 }
 
 LIFTED_FAR(timer_install) /* uint16_t timer_install_native(void) */
@@ -5304,6 +6024,18 @@ LIFTED_FAR(tiny_text_width) /* int16_t tiny_text_width_native(FarPointer string)
 LIFTED_FAR(top_line_redraw) /* void top_line_redraw_native(uint16_t show) */
 {
     top_line_redraw_native((uint16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(tory_nation_set_color) /* void tory_nation_set_color_native(void) */
+{
+    tory_nation_set_color_native();
+    native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(tory_uprising, tory_uprising_checked()) /* void tory_uprising_native(int16_t nation) */
+{
+    tory_uprising_native((int16_t)arg_far(0));
     native_result_void();
 }
 
@@ -5458,6 +6190,12 @@ LIFTED_FAR_CHECKED_WHEN(tribe_declare_war, tribe_declare_war_checked()) /* void 
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(tribe_delete_villages) /* void tribe_delete_villages_native(int16_t tribe) */
+{
+    tribe_delete_villages_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR_CHECKED_WHEN(tribe_first_contact, tribe_first_contact_checked()) /* uint16_t tribe_first_contact_native(int16_t nation, int16_t tribe) */
 {
     native_result_word(tribe_first_contact_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
@@ -5469,10 +6207,21 @@ LIFTED_FAR(tribe_gather_statistics) /* void tribe_gather_statistics_native(int16
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(tribe_process_turn) /* void tribe_process_turn_native(int16_t tribe) */
+{
+    tribe_process_turn_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
 LIFTED_FAR_UNCHECKED(tribe_raid_colony) /* void tribe_raid_colony_native(int16_t nation, int16_t colony, int16_t village, uint16_t forced, uint16_t attacker_type) */
 {
     tribe_raid_colony_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (uint16_t)arg_far(3), (uint16_t)arg_far(4));
     native_result_void();
+}
+
+LIFTED_FAR(tribe_select) /* uint16_t tribe_select_native(int16_t tribe) */
+{
+    native_result_word(tribe_select_native((int16_t)arg_far(0)));
 }
 
 LIFTED_FAR(tribe_settlement_class) /* uint16_t tribe_settlement_class_native(int16_t tribe) */
@@ -5508,6 +6257,16 @@ LIFTED_FAR_CHECKED_WHEN(unit_arrive_from_europe, unit_arrive_from_europe_checked
 {
     unit_arrive_from_europe_native((int16_t)arg_far(0));
     native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_attack, unit_attack_checked()) /* int16_t unit_attack_native(int16_t unit, int16_t x, int16_t y, uint16_t show, uint16_t real) */
+{
+    int16_t result = unit_attack_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (uint16_t)arg_far(3), (uint16_t)arg_far(4));
+    if (native_result_omitted) {   /* (no result on this path) */
+        native_result_omitted = 0;
+        native_result_void();
+    } else
+        native_result_word((uint16_t)result);
 }
 
 LIFTED_FAR(unit_bring_to_front) /* void unit_bring_to_front_native(int16_t unit) */
@@ -5579,6 +6338,11 @@ LIFTED_FAR(unit_combat_strength) /* int16_t unit_combat_strength_native(int16_t 
     native_result_word((uint16_t)unit_combat_strength_native((int16_t)arg_far(0), (uint16_t)arg_far(1)));
 }
 
+LIFTED_FAR_CHECKED_WHEN(unit_convert_check_abandoned, unit_convert_check_abandoned_checked()) /* int16_t unit_convert_check_abandoned_native(int16_t unit) */
+{
+    native_result_word((uint16_t)unit_convert_check_abandoned_native((int16_t)arg_far(0)));
+}
+
 LIFTED_FAR(unit_count_on_tile) /* int16_t unit_count_on_tile_native(int16_t unit) */
 {
     native_result_word((uint16_t)unit_count_on_tile_native((int16_t)arg_far(0)));
@@ -5600,6 +6364,18 @@ LIFTED_FAR(unit_delete) /* void unit_delete_native(int16_t unit) */
     native_result_void();
 }
 
+LIFTED_FAR_CHECKED_WHEN(unit_demand_tribute, unit_demand_tribute_checked()) /* void unit_demand_tribute_native(int16_t unit, int16_t nation, int16_t tribe_nation) */
+{
+    unit_demand_tribute_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    native_result_void();
+}
+
+LIFTED_FAR_UNCHECKED(unit_denounce_heresy) /* void unit_denounce_heresy_native(int16_t unit, int16_t nation, int16_t tribe_nation) */
+{
+    unit_denounce_heresy_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    native_result_void();
+}
+
 LIFTED_FAR_POPPING(unit_draw, 6) /* void unit_draw_native(uint16_t unit (AX), uint16_t flags (DX), int16_t x (BX), uint16_t scale, uint16_t width, int16_t y) */
 {
     unit_draw_native((uint16_t)AX, (uint16_t)DX, (int16_t)BX, (uint16_t)arg_far(0), (uint16_t)arg_far(1), (int16_t)arg_far(2));
@@ -5609,6 +6385,17 @@ LIFTED_FAR_POPPING(unit_draw, 6) /* void unit_draw_native(uint16_t unit (AX), ui
 LIFTED_FAR_CHECKED_WHEN(unit_enter_foreign_colony, unit_enter_foreign_colony_checked()) /* int16_t unit_enter_foreign_colony_native(int16_t unit, int16_t colony) */
 {
     native_result_word((uint16_t)unit_enter_foreign_colony_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_enter_village, unit_enter_village_checked()) /* int16_t unit_enter_village_native(int16_t unit, int16_t x, int16_t y) */
+{
+    native_result_word((uint16_t)unit_enter_village_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_establish_mission, unit_establish_mission_checked()) /* void unit_establish_mission_native(int16_t unit, int16_t nation, int16_t tribe_nation) */
+{
+    unit_establish_mission_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    native_result_void();
 }
 
 LIFTED_FAR_CHECKED_WHEN(unit_explore_rumour, unit_explore_rumour_checked()) /* void unit_explore_rumour_native(int16_t unit, int16_t x, int16_t y) */
@@ -5640,6 +6427,12 @@ LIFTED_FAR(unit_first_on_tile) /* int16_t unit_first_on_tile_native(int16_t unit
 LIFTED_FAR_CHECKED_WHEN(unit_follow_goto, unit_follow_goto_checked()) /* void unit_follow_goto_native(int16_t unit) */
 {
     unit_follow_goto_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_follow_trade_route, unit_follow_trade_route_checked()) /* void unit_follow_trade_route_native(int16_t unit, int16_t turn) */
+{
+    unit_follow_trade_route_native((int16_t)arg_far(0), (int16_t)arg_far(1));
     native_result_void();
 }
 
@@ -5676,9 +6469,20 @@ LIFTED_FAR(unit_icon) /* uint16_t unit_icon_native(uint16_t unit (AX)) */
     native_result_word(unit_icon_native((uint16_t)AX));
 }
 
+LIFTED_FAR_CHECKED_WHEN(unit_incite_natives, unit_incite_natives_checked()) /* void unit_incite_natives_native(int16_t unit, int16_t nation, int16_t tribe_nation) */
+{
+    unit_incite_natives_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
+    native_result_void();
+}
+
 LIFTED_FAR(unit_is_armed) /* uint16_t unit_is_armed_native(int16_t unit) */
 {
     native_result_word(unit_is_armed_native((int16_t)arg_far(0)));
+}
+
+LIFTED_FAR(unit_is_at_route_stop) /* int16_t unit_is_at_route_stop_native(int16_t unit, int16_t stop) */
+{
+    native_result_word((uint16_t)unit_is_at_route_stop_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
 LIFTED_FAR(unit_is_mounted) /* uint16_t unit_is_mounted_native(int16_t unit) */
@@ -5701,15 +6505,35 @@ LIFTED_FAR(unit_last_on_tile) /* int16_t unit_last_on_tile_native(int16_t unit (
     native_result_word((uint16_t)unit_last_on_tile_native((int16_t)AX));
 }
 
+LIFTED_FAR_CHECKED_WHEN(unit_learn_from_village, unit_learn_from_village_checked()) /* int16_t unit_learn_from_village_native(int16_t unit, int16_t nation, int16_t tribe_nation, int16_t query) */
+{
+    native_result_word((uint16_t)unit_learn_from_village_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)));
+}
+
 LIFTED_FAR(unit_lift_from_map) /* void unit_lift_from_map_native(int16_t unit) */
 {
     unit_lift_from_map_native((int16_t)arg_far(0));
     native_result_void();
 }
 
+LIFTED_FAR(unit_load_cargo) /* uint16_t unit_load_cargo_native(int16_t unit, int16_t cargo, int16_t amount) */
+{
+    native_result_word(unit_load_cargo_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_load_colony_goods, unit_load_colony_goods_checked()) /* int16_t unit_load_colony_goods_native(int16_t unit) */
+{
+    native_result_word((uint16_t)unit_load_colony_goods_native((int16_t)arg_far(0)));
+}
+
 LIFTED_FAR_CHECKED_WHEN(unit_lose_battle, unit_lose_battle_checked()) /* int16_t unit_lose_battle_native(int16_t loser, int16_t winner, int16_t show, int16_t x, int16_t y) */
 {
     native_result_word((uint16_t)unit_lose_battle_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3), (int16_t)arg_far(4)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, unit_meet_tribe_checked()) /* int16_t unit_meet_tribe_native(int16_t nation_arg, int16_t tribe_arg, int16_t unit_arg, int16_t d_arg) */
+{
+    native_result_word((uint16_t)unit_meet_tribe_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)));
 }
 
 LIFTED_FAR(unit_move_to) /* void unit_move_to_native(int16_t unit, uint16_t x, uint16_t y) */
@@ -5801,6 +6625,11 @@ LIFTED_FAR_CHECKED_WHEN(unit_select_next, unit_select_next_checked()) /* uint16_
     native_result_word(unit_select_next_native((uint16_t)arg_far(0)));
 }
 
+LIFTED_NEAR_POPPING(unit_set_ai_goto, 2) /* uint16_t unit_set_ai_goto_native(int16_t unit (AX), uint8_t plan (DX), uint8_t x (BX), int16_t y) */
+{
+    native_result_word(unit_set_ai_goto_native((int16_t)AX, (uint8_t)DL, (uint8_t)BL, (int16_t)arg_near(0)));
+}
+
 LIFTED_FAR(unit_set_cargo_amount) /* void unit_set_cargo_amount_native(int16_t unit, uint16_t hold, uint16_t amount) */
 {
     unit_set_cargo_amount_native((int16_t)arg_far(0), (uint16_t)arg_far(1), (uint16_t)arg_far(2));
@@ -5841,6 +6670,11 @@ LIFTED_FAR(unit_ship_evasion) /* int16_t unit_ship_evasion_native(int16_t unit) 
     native_result_word((uint16_t)unit_ship_evasion_native((int16_t)arg_far(0)));
 }
 
+LIFTED_FAR_CHECKED_WHEN(unit_speak_with_chief, unit_speak_with_chief_checked()) /* int16_t unit_speak_with_chief_native(int16_t unit, int16_t nation, int16_t tribe_nation) */
+{
+    native_result_word((uint16_t)unit_speak_with_chief_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2)));
+}
+
 LIFTED_FAR(unit_stack_add_seen_by) /* void unit_stack_add_seen_by_native(int16_t unit, uint16_t bits) */
 {
     unit_stack_add_seen_by_native((int16_t)arg_far(0), (uint16_t)arg_far(1));
@@ -5850,6 +6684,11 @@ LIFTED_FAR(unit_stack_add_seen_by) /* void unit_stack_add_seen_by_native(int16_t
 LIFTED_FAR(unit_stack_at) /* int16_t unit_stack_at_native(int16_t x (AX), int16_t y (DX)) */
 {
     native_result_word((uint16_t)unit_stack_at_native((int16_t)AX, (int16_t)DX));
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, unit_stack_choose_active_checked()) /* int16_t unit_stack_choose_active_native(int16_t x, int16_t y) */
+{
+    native_result_word((uint16_t)unit_stack_choose_active_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
 LIFTED_FAR(unit_stack_choose_defender) /* int16_t unit_stack_choose_defender_native(int16_t stack, int16_t attacker) */
@@ -5877,6 +6716,11 @@ LIFTED_FAR(unit_stack_delete) /* void unit_stack_delete_native(int16_t unit_argu
 LIFTED_FAR(unit_stack_display_icon) /* uint16_t unit_stack_display_icon_native(uint16_t unit (AX), uint16_t ships_first (DX), uint16_t shown_pointer (BX)) */
 {
     native_result_word(unit_stack_display_icon_native((uint16_t)AX, (uint16_t)DX, (uint16_t)BX));
+}
+
+LIFTED_FAR(unit_stack_find_settler) /* int16_t unit_stack_find_settler_native(int16_t unit) */
+{
+    native_result_word((uint16_t)unit_stack_find_settler_native((int16_t)arg_far(0)));
 }
 
 LIFTED_FAR(unit_stack_find_ship_room) /* uint16_t unit_stack_find_ship_room_native(int16_t unit, uint16_t size, uint16_t last) */
@@ -5966,6 +6810,11 @@ LIFTED_FAR_CHECKED_WHEN(unit_trade_with_colony, unit_trade_with_colony_checked()
     native_result_word(unit_trade_with_colony_native((int16_t)arg_far(0)));
 }
 
+LIFTED_FAR_UNCHECKED(unit_trade_with_hostile_village) /* int16_t unit_trade_with_hostile_village_native(int16_t unit, int16_t village, int16_t nation, int16_t tribe_nation) */
+{
+    native_result_word((uint16_t)unit_trade_with_hostile_village_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)));
+}
+
 LIFTED_FAR_CHECKED_WHEN(unit_trade_with_village, unit_trade_with_village_checked()) /* void unit_trade_with_village_native(int16_t unit, int16_t village, int16_t nation, int16_t tribe_nation) */
 {
     unit_trade_with_village_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3));
@@ -5977,10 +6826,20 @@ LIFTED_FAR_UNCHECKED(unit_try_move_in_direction) /* uint16_t unit_try_move_in_di
     native_result_word(unit_try_move_in_direction_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
+LIFTED_FAR_UNCHECKED(unit_try_move_to) /* int16_t unit_try_move_to_native(int16_t unit, int16_t x, int16_t y) */
+{
+    native_result_word((uint16_t)unit_try_move_to_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2)));
+}
+
 LIFTED_FAR_CHECKED_WHEN(unit_try_promote, unit_try_promote_checked()) /* void unit_try_promote_native(int16_t unit, int16_t own, int16_t enemy) */
 {
     unit_try_promote_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2));
     native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(unit_unload_all_cargo, unit_unload_all_cargo_checked()) /* int16_t unit_unload_all_cargo_native(int16_t unit, uint16_t in_europe) */
+{
+    native_result_word((uint16_t)unit_unload_all_cargo_native((int16_t)arg_far(0), (uint16_t)arg_far(1)));
 }
 
 LIFTED_FAR(unit_unload_hold) /* int16_t unit_unload_hold_native(int16_t unit, int16_t hold) */
@@ -6021,6 +6880,11 @@ LIFTED_FAR(vga_pixel_address) /* FarPointer vga_pixel_address_native(uint16_t x 
     native_result_far_in(&ES, &DI, vga_pixel_address_native((uint16_t)CX, (uint16_t)DX));
 }
 
+LIFTED_FAR_UNCHECKED(viceroy_audience_show) /* int16_t viceroy_audience_show_native(void) */
+{
+    native_result_word((uint16_t)viceroy_audience_show_native());
+}
+
 LIFTED_FAR(video_set_mode) /* uint16_t video_set_mode_native(uint16_t mode, uint16_t set) */
 {
     native_result_word(video_set_mode_native((uint16_t)arg_far(0), (uint16_t)arg_far(1)));
@@ -6032,9 +6896,25 @@ LIFTED_FAR(view_mode_enter) /* void view_mode_enter_native(void) */
     native_result_void();
 }
 
+LIFTED_FAR_UNCHECKED(view_mode_key_enter_or_space) /* int16_t view_mode_key_enter_or_space_native(void) */
+{
+    native_result_word((uint16_t)view_mode_key_enter_or_space_native());
+}
+
 LIFTED_FAR(village_at) /* int16_t village_at_native(int16_t x, int16_t y) */
 {
     native_result_word((uint16_t)village_at_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
+}
+
+LIFTED_FAR(village_create) /* int16_t village_create_native(int16_t nation, int16_t x, int16_t y) */
+{
+    native_result_word((uint16_t)village_create_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(village_delete, village_delete_checked()) /* void village_delete_native(int16_t village) */
+{
+    village_delete_native((int16_t)arg_far(0));
+    native_result_void();
 }
 
 LIFTED_FAR_POPPING(village_draw, 10) /* void village_draw_native(uint16_t village (AX), int16_t x (DX), int16_t y (BX), uint16_t scale, Surface surface) */
@@ -6053,9 +6933,25 @@ LIFTED_FAR(village_land_price) /* int16_t village_land_price_native(int16_t vill
     native_result_word((uint16_t)village_land_price_native((int16_t)arg_far(0), (int16_t)arg_far(1), (int16_t)arg_far(2), (int16_t)arg_far(3)));
 }
 
+LIFTED_FAR(village_max_population) /* int16_t village_max_population_native(int16_t village) */
+{
+    native_result_word((uint16_t)village_max_population_native((int16_t)arg_far(0)));
+}
+
 LIFTED_FAR(village_most_threatening_nation) /* int16_t village_most_threatening_nation_native(int16_t village, uint16_t threat) */
 {
     native_result_word((uint16_t)village_most_threatening_nation_native((int16_t)arg_far(0), (uint16_t)arg_far(1)));
+}
+
+LIFTED_FAR_CHECKED_WHEN(village_process_turn, village_process_turn_checked()) /* void village_process_turn_native(int16_t village) */
+{
+    village_process_turn_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR(village_select) /* uint16_t village_select_native(int16_t village) */
+{
+    native_result_word(village_select_native((int16_t)arg_far(0)));
 }
 
 LIFTED_FAR(voyage_advance) /* void voyage_advance_native(int16_t from, int16_t to) */
@@ -6105,6 +7001,23 @@ LIFTED_FAR_UNCHECKED(wait_for_next_tick) /* void wait_for_next_tick_native(uint1
 LIFTED_FAR(wait_vertical_retrace) /* uint16_t wait_vertical_retrace_native(void) */
 {
     native_result_word(wait_vertical_retrace_native());
+}
+
+LIFTED_FAR_UNCHECKED(war_of_independence_turn) /* void war_of_independence_turn_native(int16_t nation) */
+{
+    war_of_independence_turn_native((int16_t)arg_far(0));
+    native_result_void();
+}
+
+LIFTED_FAR_CHECKED_WHEN(war_of_succession, war_of_succession_checked()) /* void war_of_succession_native(void) */
+{
+    war_of_succession_native();
+    native_result_void();
+}
+
+LIFTED_FAR(war_unit_type) /* int16_t war_unit_type_native(int16_t kind, int16_t nation) */
+{
+    native_result_word((uint16_t)war_unit_type_native((int16_t)arg_far(0), (int16_t)arg_far(1)));
 }
 
 LIFTED_NEAR(woodcut_draw_centred) /* void woodcut_draw_centred_native(FarPointer sheet) */

@@ -242,7 +242,7 @@ static void analysis_body(void)
     if ((int16_t)frame_arg(8) >= 0)
         c_colony_select(frame_arg(8));
     if ((int16_t)frame_arg(9) >= 0)
-        call_far_function(village_select, 1, frame_arg(9));
+        c_village_select(frame_arg(9));
     int16_t left = 0, top = 0, first_y = 0;
     WW(SS, (uint16_t)(BP - COUNTS), 0);
     WW(SS, (uint16_t)(BP - COUNTS + 2), 0);

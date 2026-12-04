@@ -1541,20 +1541,20 @@ static FarPointer message_load_body(void)
                 continue;
             }
             if (part == 1) {
-                call_far_function(message_expand_text, 2, text, line);
+                c_message_expand_text(text, line);
                 c_message_add_line(message, far_pointer(SS, line));
             } else if (part == 2) {
                 if (data_word(MESSAGE_INPUT_MODE)) {
                     if (data_word(MESSAGE_INPUT_LENGTH) == 0)
                         set_data_word(MESSAGE_INPUT_LENGTH, 5);
-                    call_far_function(message_expand_text, 2, text, line);
+                    c_message_expand_text(text, line);
                     FarPointer field = c_message_add_text_field(message, far_pointer(SS, line),
                                                                 far_pointer(SS, default_text),
                                                                 data_word(MESSAGE_INPUT_LENGTH));
                     WW(SS, (uint16_t)(BP - FIELD), field.offset);
                     WW(SS, (uint16_t)(BP - FIELD + 2), field.segment);
                 } else {
-                    call_far_function(message_expand_text, 2, text, line);
+                    c_message_expand_text(text, line);
                     uint16_t id = RW(SS, (uint16_t)(BP - CHOICE_ID));
                     FarPointer element = c_message_add_element(message, far_pointer(SS, line), id);
                     WW(SS, (uint16_t)(BP - ELEMENT), element.offset);

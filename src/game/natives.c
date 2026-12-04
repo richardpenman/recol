@@ -15,22 +15,21 @@ static int16_t max_population(int16_t village)
     return most;
 }
 
-LIFTED_FAR(village_max_population) /* int (int village) */
+NATIVE_FAR int16_t village_max_population_native(int16_t village)
 {
-    result_word_keeping_void((uint16_t)((uint16_t)max_population((int16_t)arg_far(0))));
+    return max_population(village);
 }
 
 /* A new village of the nation (a tribe) at x, y, full of people: its index, or -1 when there are
  * already 84. */
-static void village_create_body(void)
+static int16_t village_create_body(int16_t nation, int16_t x, int16_t y)
 {
-    int16_t nation = (int16_t)frame_arg(0), x = (int16_t)frame_arg(1), y = (int16_t)frame_arg(2);
     int16_t village = -1;
     if ((int16_t)data_word(VILLAGE_COUNT) < MAXIMUM_VILLAGE_COUNT) {
         village = (int16_t)data_word(VILLAGE_COUNT);
         set_data_word(VILLAGE_COUNT, (uint16_t)(village + 1));
-        CALLF(village_select, U16(village));
-        CALLF(tribe_select, U16(nation - 4));
+        c_village_select(village);
+        c_tribe_select(nation - 4);
         uint16_t record = data_word(SELECTED_VILLAGE_RECORD);
         set_data_byte((uint16_t)(record + VILLAGE_NATION), (uint8_t)nation);
         set_data_byte((uint16_t)(record + VILLAGE_X), (uint8_t)x);
@@ -49,14 +48,15 @@ static void village_create_body(void)
         set_village_byte(village, VILLAGE_LAST_SOLD, 0xff);
         set_village_byte(village, VILLAGE_LAST_BOUGHT, 0xff);
     }
-    result_word_keeping_void((uint16_t)((uint16_t)village));
+    return village;
 }
 
-LIFTED_FAR(village_create) /* int (int nation, int x, int y) */
+NATIVE_FAR int16_t village_create_native(int16_t nation, int16_t x, int16_t y)
 {
     frame_enter_saving(0x6, 0);
-    village_create_body();
+    int16_t village = village_create_body(nation, x, y);
     frame_leave();
+    return village;
 }
 
 static int tribe_survives_village(int16_t village)
@@ -67,10 +67,9 @@ static int tribe_survives_village(int16_t village)
 /* Removes a village: the settlement off the map, its braves with it (the others' villages
  * renumbered); the tribe's last village wipes it out (EXTINCT), otherwise its strength and gold
  * lose the village's share. */
-static void village_delete_body(void)
+static void village_delete_body(int16_t village)
 {
-    int16_t village = (int16_t)frame_arg(0);
-    CALLF(village_select, U16(village));
+    c_village_select(village);
     c_map_set_flags(village_byte(village, VILLAGE_X), village_byte(village, VILLAGE_Y), TILE_HAS_SETTLEMENT, 0);
     for (int16_t unit = (int16_t)(data_word(UNIT_COUNT) - 1); unit >= 0; unit--) {
         if (unit_nation_of(unit) < EUROPEAN_NATION_COUNT)
@@ -100,30 +99,33 @@ static void village_delete_body(void)
         field = (uint16_t)(tribe + TRIBE_HORSES);
         set_data_word(field, (uint16_t)(data_word(field) + (int16_t)data_word(field) / divisor));
     }
-    result_none();
 }
 
-LIFTED_FAR_CHECKED_WHEN(village_delete, tribe_survives_village((int16_t)arg_far(0))) /* (int village) */
+int village_delete_checked(void)
+{
+    return tribe_survives_village((int16_t)arg_far(0));
+}
+
+NATIVE_FAR_CHECKED_WHEN(village_delete_checked) void village_delete_native(int16_t village)
 {
     frame_enter_saving(0x2, 2);
-    village_delete_body();
+    village_delete_body(village);
     frame_leave();
 }
 
 /* Removes all the tribe's villages (and so the tribe). */
-static void tribe_delete_villages_body(void)
+static void tribe_delete_villages_body(int16_t tribe)
 {
-    uint8_t nation = (uint8_t)(frame_arg(0) + 4);
+    uint8_t nation = (uint8_t)(tribe + 4);
     for (int16_t village = (int16_t)(data_word(VILLAGE_COUNT) - 1); village >= 0; village--)
         if (village_byte(village, VILLAGE_NATION) == nation)
-            CALLF(village_delete, U16(village));
-    result_none();
+            c_village_delete(village);
 }
 
-LIFTED_FAR_UNCHECKED(tribe_delete_villages) /* (int tribe) */
+NATIVE_FAR_UNCHECKED void tribe_delete_villages_native(int16_t tribe)
 {
     frame_enter_saving(0x4, 0);
-    tribe_delete_villages_body();
+    tribe_delete_villages_body(tribe);
     frame_leave();
 }
 
@@ -172,9 +174,8 @@ static int brave_step_quiet(int16_t unit)
  * chance; the best wins. Staying at its village arms and mounts the brave with the tribe's
  * muskets and horses. An attack on a human player's colony's surroundings is announced
  * (INDIANSURPRISE); a brave long away from a colony it may visit heads there. */
-static void native_unit_choose_direction_body(void)
+static int16_t native_unit_choose_direction_body(int16_t unit)
 {
-    int16_t unit = (int16_t)frame_arg(0);
     /* (the original reads a flag it sets only for some tiles: at first what its frame held) */
     int16_t angry = (int16_t)RW(SS, local_address(0x14));
     int16_t best_flags = 0, attacking = 0, shown = 0;
@@ -183,7 +184,7 @@ static void native_unit_choose_direction_body(void)
     int16_t x0 = unit_byte(unit, UNIT_X), y0 = unit_byte(unit, UNIT_Y);
     int16_t nation = unit_nation_of(unit);
     int16_t tribe = (int16_t)(nation - 4);
-    CALLF(tribe_select, U16(tribe));
+    c_tribe_select(tribe);
     int16_t road_here = (int16_t)(c_map_flags(x0, y0) & 0x0a);
     int16_t river_here = (int16_t)(c_map_terrain(x0, y0) & 0x40);
     int16_t foreigners_near = (int16_t)c_map_open_tile_near_foreigners(x0, y0, nation);
@@ -203,10 +204,9 @@ static void native_unit_choose_direction_body(void)
     int16_t home = (int8_t)unit_byte(unit, UNIT_HOME_VILLAGE);
     if (home < 0 || home >= (int16_t)data_word(VILLAGE_COUNT)) {
         c_unit_delete(unit);
-        result_word_keeping_void((uint16_t)(0xffff));
-        return;
+        return -1;
     }
-    CALLF(village_select, U16(home));
+    c_village_select(home);
     int16_t vx = village_byte(home, VILLAGE_X), vy = village_byte(home, VILLAGE_Y);
     distance((int16_t)(x0 - vx), (int16_t)(y0 - vy));
     if (region_at(vx, vy) != region)
@@ -701,32 +701,36 @@ give_up:
 done:
     if (best_direction == 8)
         c_unit_use_up_moves(unit);
-    result_word_keeping_void((uint16_t)((uint16_t)best_direction));
+    return best_direction;
 }
 
-LIFTED_FAR_CHECKED_WHEN(native_unit_choose_direction, brave_step_quiet((int16_t)arg_far(0))) /* int (int unit) */
+int native_unit_choose_direction_checked(void)
+{
+    return brave_step_quiet((int16_t)arg_far(0));
+}
+
+NATIVE_FAR_CHECKED_WHEN(native_unit_choose_direction_checked) int16_t native_unit_choose_direction_native(int16_t unit)
 {
     frame_enter_saving(0xa2, 1);
-    native_unit_choose_direction_body();
+    int16_t direction = native_unit_choose_direction_body(unit);
     frame_leave();
+    return direction;
 }
 
 /* A brave's move: a step in the direction it chooses (which may be an attack), or none. */
-static void native_unit_move_body(void)
+static void native_unit_move_body(int16_t unit)
 {
-    int16_t unit = (int16_t)frame_arg(0);
-    int16_t direction = (int16_t)CALLF(native_unit_choose_direction, U16(unit));
+    int16_t direction = (int16_t)c_native_unit_choose_direction(unit);
     if (direction != 8)
         c_unit_try_move_in_direction(unit, direction);
     else
         c_unit_use_up_moves(unit);
-    result_none();
 }
 
-LIFTED_FAR_UNCHECKED(native_unit_move) /* (int unit) */
+NATIVE_FAR_UNCHECKED void native_unit_move_native(int16_t unit)
 {
     frame_enter_saving(0x2, 0);
-    native_unit_move_body();
+    native_unit_move_body(unit);
     frame_leave();
 }
 
@@ -759,11 +763,10 @@ static void add_tension(int16_t nation, int16_t amount)
  * has met (the more alarmed, the faster), a mission calms it and the village (Jesuits, a capital
  * and de las Casas more, de Sepulveda less), the most threatening nation's presence alarms both;
  * each 8 points of tension move the tribe's alarm at the nation by one. */
-static void village_process_turn_body(void)
+static void village_process_turn_body(int16_t village)
 {
-    int16_t village = (int16_t)frame_arg(0);
     int16_t growing = 0;
-    CALLF(village_select, U16(village));
+    c_village_select(village);
     uint8_t most = (uint8_t)max_population(village);
     if (most > selected_village_byte(VILLAGE_POPULATION))
         growing = 2;
@@ -853,13 +856,17 @@ static void village_process_turn_body(void)
             add_tension(nation, -8);
             c_tribe_change_alarm(data_word(SELECTED_TRIBE), nation, -1, 0);
         }
-    result_none();
 }
 
-LIFTED_FAR_CHECKED_WHEN(village_process_turn, village_calm_towards_humans((int16_t)arg_far(0))) /* (int village) */
+int village_process_turn_checked(void)
+{
+    return village_calm_towards_humans((int16_t)arg_far(0));
+}
+
+NATIVE_FAR_CHECKED_WHEN(village_process_turn_checked) void village_process_turn_native(int16_t village)
 {
     frame_enter_saving(0x18, 1);
-    village_process_turn_body();
+    village_process_turn_body(village);
     frame_leave();
 }
 
@@ -868,12 +875,11 @@ LIFTED_FAR_CHECKED_WHEN(village_process_turn, village_calm_towards_humans((int16
  * muskets and horses cut to its villages); its villages' turns; the goods it traded fade (by its level
  * + 1 each turn); its horses breed; then its braves move, one unit at a time until none can (20
  * tries each at most). Not checked: braves attack, with animations and messages. */
-static void tribe_process_turn_body(void)
+static void tribe_process_turn_body(int16_t tribe)
 {
-    int16_t tribe = (int16_t)frame_arg(0);
     c_random_reseed(data_word(GAME_RANDOM_SEED));
     set_data_word(PLAYING_NATION, (uint16_t)(tribe + 4));
-    CALLF(tribe_select, U16(tribe));
+    c_tribe_select(tribe);
     c_turn_indicator_fill(data_byte((uint16_t)(NATION_COLORS + 4 + tribe)));
     if ((data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) && !(selected_tribe_byte(TRIBE_FLAGS) & TRIBE_FLAGS_SIDED_WITH_KING)) {
         int16_t alarm = (int16_t)c_tribe_alarm(tribe, data_word(PLAYER_NATION));
@@ -903,7 +909,7 @@ static void tribe_process_turn_body(void)
         set_selected_tribe_byte(TRIBE_MUSKETS, 0);
     for (int16_t village = 0; village < (int16_t)data_word(VILLAGE_COUNT); village++)
         if (village_byte(village, VILLAGE_NATION) == data_byte(PLAYING_NATION)) {
-            CALLF(village_process_turn, U16(village));
+            c_village_process_turn(village);
             c_music_update();
         }
     for (int16_t cargo = 0; cargo < CARGO_COUNT; cargo++) {
@@ -942,19 +948,18 @@ static void tribe_process_turn_body(void)
                     c_unit_use_up_moves(unit);
                     set_unit_byte(unit, UNIT_NATIVE_TRIES, 0);
                 } else {
-                    CALLF(native_unit_move, U16(unit));
+                    c_native_unit_move(unit);
                     moved = 1;
                 }
             }
     } while (moved);
-    CALLF(tribe_select, U16(tribe));
-    result_none();
+    c_tribe_select(tribe);
 }
 
-LIFTED_FAR_UNCHECKED(tribe_process_turn) /* (int tribe) */
+NATIVE_FAR_UNCHECKED void tribe_process_turn_native(int16_t tribe)
 {
     frame_enter_saving(0xc, 1);
-    tribe_process_turn_body();
+    tribe_process_turn_body(tribe);
     frame_leave();
 }
 
@@ -968,7 +973,7 @@ static void natives_process_turn_body(void)
             set_data_word((uint16_t)(tribe_record(tribe) + TRIBE_MOOD + nation * 2), 0);
     for (int16_t tribe = 0; tribe < 8; tribe++)
         if (!(data_byte((uint16_t)(tribe_record(tribe) + TRIBE_FLAGS)) & TRIBE_FLAGS_EXTINCT))
-            CALLF(tribe_process_turn, U16(tribe));
+            c_tribe_process_turn(tribe);
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
         c_colony_select(colony);
         uint16_t record = data_word(SELECTED_COLONY_RECORD);
@@ -989,10 +994,9 @@ static void natives_process_turn_body(void)
             c_map_set_occupant_nation(x, y, nation);
         }
     }
-    result_none();
 }
 
-LIFTED_FAR_UNCHECKED(natives_process_turn) /* (void) */
+NATIVE_FAR_UNCHECKED void natives_process_turn_native(void)
 {
     frame_enter_saving(0x12, 1);
     natives_process_turn_body();

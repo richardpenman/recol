@@ -50,8 +50,15 @@ static void calm_tribe(int16_t nation, int16_t change)
  * brave), or just comment (INDIANCOMMENT). Computer players answer by rules. The result: whether
  * anything happened (a brave then has used its moves). Shown to a human player only: checked
  * for the computer players. */
-LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /* int (int nation, int tribe nation, int unit, int d) */
+int unit_meet_tribe_checked(void)
 {
+    return !is_human_european(S16(arg_far(0)));
+}
+
+NATIVE_FAR_CHECKED_WHEN(unit_meet_tribe_checked) int16_t unit_meet_tribe_native(int16_t nation_arg, int16_t tribe_arg, int16_t unit_arg, int16_t d_arg)
+{
+    /* (the arguments are read in the call's frame, as the original, which changes the unit and
+       the direction in place) */
     uint16_t saved = SP;
     int16_t nation = S16(arg_far_at(saved, 0)), tribe = S16(arg_far_at(saved, 1));
     int16_t mover = S16(arg_far_at(saved, 2));
@@ -62,7 +69,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
     SP = (uint16_t)(bp - 0x56);
     int16_t x, y, nx, ny, alarm, choice, amount = 0, cargo = -1, change;
     int16_t village_alarm, unwelcome, hostile, friendly = 0, capacity = 0;
-    CALLF(tribe_select, U16(tribe - 4));
+    c_tribe_select(tribe - 4);
     alarm = S16(c_tribe_alarm(selected_tribe(), nation));
     uint16_t relation = c_nation_relation(nation, tribe);
     if (!(relation & RELATION_MET)) {
@@ -131,7 +138,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_meet_tribe, !is_human_european(S16(arg_far(0)))) /*
     ny = S16(y + direction_dy(S16(arg_far_at(saved, 3))));
     if ((int8_t)unit_byte(brave, UNIT_HOME_VILLAGE) < 0)
         goto done;
-    CALLF(village_select, U16((int8_t)unit_byte(brave, UNIT_HOME_VILLAGE)));
+    c_village_select((int8_t)unit_byte(brave, UNIT_HOME_VILLAGE));
 #define village_alarm_field village_field((uint16_t)(VILLAGE_ALARM + nation * 2))
 #define mood_field selected_tribe_field((uint16_t)(TRIBE_MOOD + nation * 2))
     village_alarm = S16(data_word(village_alarm_field));
@@ -401,7 +408,7 @@ done:
     SP = saved;
     if (result && unit_nation_of(mover) >= EUROPEAN_NATION_COUNT)
         c_unit_use_up_moves(mover);
-    AX = U16(result);
+    return result;
 #undef village_alarm_field
 #undef mood_field
 }

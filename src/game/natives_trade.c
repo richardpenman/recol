@@ -577,7 +577,7 @@ static void trade(int16_t unit, int16_t village, int16_t nation, int16_t tribe_n
                         set_selected_village_byte(VILLAGE_LAST_BOUGHT, 0xff);
                     uint16_t traded = (uint16_t)(selected_tribe_record() + TRIBE_GOODS_TRADED + cargo * 2);
                     set_data_word(traded, (uint16_t)(data_word(traded) - data_word(HOLD_AMOUNT)));
-                    CALLF(unit_load_cargo, U16(unit), U16(cargo), data_word(HOLD_AMOUNT));
+                    c_unit_load_cargo(unit, cargo, data_word(HOLD_AMOUNT));
                     int16_t goodwill = random_number(0, (int16_t)(price / 25 + 1));
                     change_selected_tribe_alarm(nation, (int16_t)-goodwill);
                 } else {

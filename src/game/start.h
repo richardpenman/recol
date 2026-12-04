@@ -22,13 +22,6 @@ static inline void restore_si_di(void)
     DI = POP();
 }
 
-static inline void start_return_far(FarPointer pointer)
-{
-    lift_result_byte = 0;
-    lift_result_void = 0;
-    return_far(pointer);
-}
-
 /* A far pointer kept in two locals (offset, segment at the offsets given). */
 static inline FarPointer local_far(uint16_t offset_local, uint16_t segment_local)
 {

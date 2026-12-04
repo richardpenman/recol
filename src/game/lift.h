@@ -327,6 +327,16 @@ void lift_no_original(const char *name);
 /* A FarPointer result left in ES:DI, not in DX:AX (after the kind: NATIVE_FAR_REGISTERS(CX, DX)
  * NATIVE_RESULT(ES, DI) FarPointer ...). */
 #define NATIVE_RESULT(segment, offset)
+/* A function that returns its result on some paths only, as the original (which leaves AX as it
+ * was on the others): after the kind, NATIVE_RESULT_SOMETIMES int16_t ...; on the paths without a
+ * result it returns native_no_result(AX), and the check compares no result for that call. */
+#define NATIVE_RESULT_SOMETIMES
+extern int native_result_omitted;
+static inline uint16_t native_no_result(uint16_t ax)
+{
+    native_result_omitted = 1;
+    return ax;
+}
 
 /* The return address the original's call pushed (nothing looks at it: zeros, as
  * call_far_function's). */

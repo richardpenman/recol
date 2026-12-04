@@ -2,15 +2,15 @@
  * Europe. */
 #include "helpers.h"
 
-/* Sends the unit (AX) to x (BL), y (the stack) for the plan DL (UNIT_AI_PLAN). */
-LIFTED_NEAR_POPPING(unit_set_ai_goto, 2) /* void (int unit in AX, char plan in DL, char x in BL, int y) */
+/* Sends the unit (AX) to x (BL), y (the stack) for the plan DL (UNIT_AI_PLAN). Returns what the
+ * original leaves in AX: the unit's high byte and y's low byte. */
+NATIVE_NEAR_POPPING(AX, DX, BX) uint16_t unit_set_ai_goto_native(int16_t unit, uint8_t plan, uint8_t x, int16_t y)
 {
-    int16_t unit = (int16_t)AX;
-    set_unit_byte(unit, UNIT_AI_PLAN, DL);
+    set_unit_byte(unit, UNIT_AI_PLAN, plan);
     set_unit_byte(unit, UNIT_ORDERS, ORDERS_AI_GO_TO);
-    set_unit_byte(unit, UNIT_GOTO_X, BL);
-    set_unit_byte(unit, UNIT_GOTO_Y, (uint8_t)arg_near(0));
-    AX = (uint16_t)(AX & 0xff00) | (uint8_t)arg_near(0);
+    set_unit_byte(unit, UNIT_GOTO_X, x);
+    set_unit_byte(unit, UNIT_GOTO_Y, (uint8_t)y);
+    return (uint16_t)(((uint16_t)unit & 0xff00) | (uint8_t)y);
 }
 
 static int turn_shown(int16_t nation);
@@ -20,9 +20,14 @@ static int turn_shown(int16_t nation);
  * Checked when its nation's turn is not shown (its moves are animated otherwise, on the clock)
  * and a human player plays (in the automated game, the news of what it does is shown and times
  * out on the clock: what it calls is checked on its own). */
-LIFTED_FAR_CHECKED_WHEN(ai_unit_turn, !turn_shown(S16(unit_nation_of(S16(arg_far(0))))) && any_human_player()) /* int (int unit) */
+int ai_unit_turn_checked(void)
 {
-    int16_t unit = (int16_t)arg_far(0);
+    return !turn_shown(S16(unit_nation_of(S16(arg_far(0))))) && any_human_player();
+}
+
+/* (The original returns nothing of its own: the AX its last call leaves, not compared.) */
+NATIVE_FAR_CHECKED_WHEN(ai_unit_turn_checked) void ai_unit_turn_native(int16_t unit)
+{
     int plan = 1;
     if (unit_byte(unit, UNIT_MOVES_USED) != 0 && unit_byte(unit, UNIT_ORDERS) == ORDERS_AI_GO_TO) {
         if (!(unit_type_byte(unit_type_of(unit), UNIT_TYPE_AI_ROLES) & 1) ||
@@ -33,7 +38,7 @@ LIFTED_FAR_CHECKED_WHEN(ai_unit_turn, !turn_shown(S16(unit_nation_of(S16(arg_far
             set_data_byte(ships, (uint8_t)(data_byte(ships) - 1));
         }
     }
-    if (plan && CALLF(ai_unit_plan, U16(unit)))
+    if (plan && c_ai_unit_plan(unit))
         return;
     switch (unit_byte(unit, UNIT_ORDERS)) {
     case ORDERS_BUILD_COLONY:
@@ -55,34 +60,27 @@ LIFTED_FAR_CHECKED_WHEN(ai_unit_turn, !turn_shown(S16(unit_nation_of(S16(arg_far
     }
 }
 
-LIFTED_FAR(ai_purchase_allowed) /* int (int purchase): always 1 */
+NATIVE_FAR int16_t ai_purchase_allowed_native(int16_t purchase)
 {
-    AX = 1;
+    return 1;
 }
 
 /* Buys the purchase (AI_PURCHASES) for the selected European nation if it has the gold: the unit
  * waits in Europe (a ship) or on the docks (sentry), bound for the nation's landing place. */
-LIFTED_FAR(ai_buy_unit) /* int (int purchase) */
+/* (Its callers push a second word, the purchase's priority, which it does not read.) */
+NATIVE_FAR int16_t ai_buy_unit_native(int16_t purchase, uint16_t unused)
 {
-    int16_t purchase = (int16_t)arg_far(0);
     uint16_t record = (uint16_t)(AI_PURCHASES + purchase * AI_PURCHASE_SIZE);
-    AX = 0;
-    if (!CALLF(ai_purchase_allowed, U16(purchase))) {
-        AX = 0;
-        return;
-    }
+    if (!c_ai_purchase_allowed(purchase))
+        return 0;
     int32_t price = (int16_t)data_word((uint16_t)(record + AI_PURCHASE_PRICE));
     uint16_t nation = data_word(SELECTED_EUROPEAN_NATION_RECORD);
-    if (price > data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD))) {
-        AX = 0;
-        return;
-    }
+    if (price > data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD)))
+        return 0;
     int16_t playing = (int16_t)data_word(PLAYING_NATION);
     int16_t unit = (int16_t)c_unit_create(data_byte((uint16_t)(record + AI_PURCHASE_TYPE)), playing, playing - 20, playing - 20);
-    if (unit < 0) {
-        AX = 0;
-        return;
-    }
+    if (unit < 0)
+        return 0;
     nation = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     set_unit_byte(unit, UNIT_GOTO_X, data_byte((uint16_t)(nation + EUROPEAN_NATION_LANDING_X)));
     set_unit_byte(unit, UNIT_GOTO_Y, data_byte((uint16_t)(nation + EUROPEAN_NATION_LANDING_Y)));
@@ -90,16 +88,17 @@ LIFTED_FAR(ai_buy_unit) /* int (int purchase) */
     nation = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     set_data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD),
                      data_long((uint16_t)(nation + EUROPEAN_NATION_GOLD)) - price);
-    AX = 1;
+    return 1;
 }
 
-LIFTED_FAR(ai_colony_turn) /* int (int colony) */
+/* (The original returns nothing of its own: the AX ai_colony_plan leaves, not compared.) */
+NATIVE_FAR void ai_colony_turn_native(int16_t colony)
 {
     /* ai_colony_plan's frame where the original's call puts it (after its saved BP): the plan reads
      * locals it has not set, whatever the stack held there */
-    uint16_t colony = arg_far(0), saved = SP;
+    uint16_t saved = SP;
     PUSH(BP);
-    CALLF(ai_colony_plan, colony);
+    c_ai_colony_plan(colony);
     SP = saved;
 }
 
@@ -115,9 +114,8 @@ static int turn_shown(int16_t nation)
  * carry), its relations' countdowns, its purchases in Europe and its plans; then its units move,
  * first the wagon trains, treasures and artillery, one unit at a time until none can. A key or
  * a click in the demonstration saves the game (J: not). Not checked: it waits for the clock. */
-LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
+NATIVE_FAR_UNCHECKED void ai_nation_turn_native(int16_t nation)
 {
-    int16_t nation = (int16_t)arg_far(0);
     /* the original compares the unit count with a local it sets only when the turn is shown:
      * otherwise what the stack held there (its frame's word at bp - 6) */
     int16_t unit_count = (int16_t)RW(SS, (uint16_t)(SP - 8));
@@ -138,7 +136,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     for (int16_t colony = 0; colony < (int16_t)data_word(COLONY_COUNT); colony++) {
         if (data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_NATION)) != (uint8_t)nation)
             continue;
-        CALLF(ai_colony_turn, U16(colony));
+        c_ai_colony_turn(colony);
         uint16_t record = data_word(SELECTED_COLONY_RECORD);
         int8_t wanted = (int8_t)data_byte((uint16_t)(record + COLONY_AI_WANTED_CARGO));
         if (wanted >= 0)
@@ -185,11 +183,11 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
     }
     c_turn_indicator_mark(2, indicator);
     c_music_update();
-    CALLF(ai_nation_buy_in_europe, U16(nation));
+    c_ai_nation_buy_in_europe(nation);
     c_turn_indicator_mark(3, indicator);
     c_music_update();
     c_ai_goals_reset_from_local(nation);
-    CALLF(ai_nation_plan, U16(nation));
+    c_ai_nation_plan(nation);
     c_turn_indicator_mark(4, indicator);
     c_music_update();
     uint16_t moved;
@@ -236,7 +234,7 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
                         c_status_panel_draw(1, 0);
                         unit_count = (int16_t)data_word(UNIT_COUNT);
                     }
-                    CALLF(ai_unit_turn, U16(unit));
+                    c_ai_unit_turn(unit);
                     if ((int16_t)data_word(UNIT_COUNT) == unit_count && carried) {
                         if (!c_unit_has_moves_left(unit)) {
                             uint8_t now = unit_type_of(unit);
@@ -268,5 +266,4 @@ LIFTED_FAR_UNCHECKED(ai_nation_turn) /* void (int nation) */
         c_wait_for_next_tick(moved);
     } while (moved);
     c_turn_indicator_mark(5, indicator);
-    return_nothing();
 }

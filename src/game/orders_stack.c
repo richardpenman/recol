@@ -16,7 +16,12 @@ static int disband_refused(void)
  * it are renumbered: the selection follows; with none left, the view mode. In the cheat mode an
  * empty tile's colony (SUREDISBAND) or village goes too. Checked only when it does nothing (the
  * other cases wait for the player). */
-LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, disband_refused()) /* void (void) */
+int selected_unit_disband_checked(void)
+{
+    return disband_refused();
+}
+
+NATIVE_FAR_CHECKED_WHEN(selected_unit_disband_checked) void selected_unit_disband_native(void)
 {
     frame_enter_saving(6, 0);
     int16_t cursor_x = S16(data_word(CURSOR_X)), cursor_y = S16(data_word(CURSOR_Y));
@@ -62,19 +67,18 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_disband, disband_refused()) /* void (void)
     if (colony >= 0) {
         c_message_set_string(0, far_pointer(DS, U16(COLONIES + colony * COLONY_SIZE + COLONY_NAME)));
         if (show_game_text(SURE_DISBAND_COLONY_SECTION) == 1) {
-            CALLF(colony_delete, U16(colony));
+            c_colony_delete(colony);
             redraw_map_view();
         }
         goto done;
     }
     int16_t village = S16(c_village_at(cursor_x, cursor_y));
     if (village >= 0) {
-        CALLF(village_delete, U16(village));
+        c_village_delete(village);
         redraw_map_view();
     }
 done:
     frame_leave();
-    result_none();
 }
 
 /* ---- goods overboard ---- */
@@ -83,7 +87,12 @@ static int has_no_cargo(void) { return unit_byte(selected_unit(), UNIT_CARGO_COU
 
 /* Throw goods overboard (OVERBOARD): a menu of the holds ("Nothing" first, as 99); the hold chosen
  * is emptied. Checked when the unit carries nothing (the menu waits for the player). */
-LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, has_no_cargo()) /* void (void) */
+int selected_unit_dump_cargo_checked(void)
+{
+    return has_no_cargo();
+}
+
+NATIVE_FAR_CHECKED_WHEN(selected_unit_dump_cargo_checked) void selected_unit_dump_cargo_native(void)
 {
     frame_enter_saving(0x5e, 0);
     int16_t unit = selected_unit();
@@ -110,7 +119,6 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, has_no_cargo()) /* void (void)
     }
     set_data_word(MESSAGE_ADVISOR, 0xffff);
     frame_leave();
-    result_none();
 }
 
 /* ---- trade routes ---- */
@@ -118,7 +126,7 @@ LIFTED_FAR_CHECKED_WHEN(selected_unit_dump_cargo, has_no_cargo()) /* void (void)
 /* T: a trade route for a wagon train or ship (land routes for the one, sea routes for the other),
  * chosen from a list (TRADESELECT), then the stop to head for; the unit follows it. None defined:
  * TRADENONE. Not checked: it waits for the player. */
-LIFTED_FAR_UNCHECKED(selected_unit_trade_route) /* void (void) */
+NATIVE_FAR_UNCHECKED void selected_unit_trade_route_native(void)
 {
     frame_enter_saving(8, 0);
     if (data_word(TRADE_ROUTE_COUNT) == 0) {
@@ -138,12 +146,11 @@ LIFTED_FAR_UNCHECKED(selected_unit_trade_route) /* void (void) */
             if (next >= 0) {
                 c_unit_set_trade_route_stop(unit, next);
                 set_unit_orders(unit, ORDERS_TRADE_ROUTE);
-                CALLF(unit_follow_trade_route, U16(unit), 1);
+                c_unit_follow_trade_route(unit, 1);
             }
         }
     }
     frame_leave();
-    result_none();
 }
 
 /* ---- the active unit of a stack ---- */
@@ -184,10 +191,14 @@ static int stack_menu_shown(int16_t x, int16_t y)
  * a colonist's specialty or "expert"), the one chosen is. The selection moves to it (the unit
  * selected before drawn without blinking), and on to the next wanting orders if need be. Returns 1
  * when no unit was activated. Checked when the menu is not shown (nor the tutorial's hints). */
-LIFTED_FAR_CHECKED_WHEN(unit_stack_choose_active, !tutorial_on() && !stack_menu_shown(S16(arg_far(0)), S16(arg_far(1)))) /* int (int x, int y) */
+int unit_stack_choose_active_checked(void)
+{
+    return !tutorial_on() && !stack_menu_shown(S16(arg_far(0)), S16(arg_far(1)));
+}
+
+NATIVE_FAR_CHECKED_WHEN(unit_stack_choose_active_checked) int16_t unit_stack_choose_active_native(int16_t x, int16_t y)
 {
     frame_enter_saving(0x64, 1);
-    int16_t x = S16(frame_arg(0)), y = S16(frame_arg(1));
     uint16_t result = 1;
     FarPointer message = far_pointer(0, 0);
     int16_t chosen;
@@ -260,5 +271,5 @@ done:
     if (!far_pointer_is_null(message))
         c_memory_free(message);
     frame_leave();
-    result_word_keeping_void(result);
+    return (int16_t)result;
 }

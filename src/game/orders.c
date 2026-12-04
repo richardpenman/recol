@@ -58,7 +58,7 @@ NATIVE_FAR void selected_unit_load_cargo_native(void)
     int16_t colony = colony_on(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
     if (colony >= 0) {
         c_colony_select(colony);
-        if (CALLF(unit_load_colony_goods, U16(unit)) == 0)
+        if (c_unit_load_colony_goods(unit) == 0)
             c_status_panel_draw(1, 0);
     }
     frame_leave();
@@ -72,7 +72,7 @@ NATIVE_FAR void selected_unit_unload_cargo_native(void)
     int16_t colony = colony_on(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y));
     if (colony >= 0) {
         c_colony_select(colony);
-        if (CALLF(unit_unload_all_cargo, U16(unit), 0) == 0)
+        if (c_unit_unload_all_cargo(unit, 0) == 0)
             c_status_panel_draw(1, 0);
     }
     frame_leave();
@@ -353,7 +353,7 @@ NATIVE_FAR_CHECKED_WHEN(selected_unit_build_colony_checked) void selected_unit_b
     }
     if (colony >= 0) {
         if (data_byte((uint16_t)(COLONIES + colony * COLONY_SIZE + COLONY_NATION)) == data_byte(PLAYING_NATION) &&
-            CALLF(colony_unit_join, U16(colony), U16(unit)) == 0)
+            c_colony_unit_join(colony, unit) == 0)
             redraw_map_view();
         goto done;
     }

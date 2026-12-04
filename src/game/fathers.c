@@ -11,25 +11,23 @@
 /* ---- the fathers ---- */
 
 /* Sets or clears the nation's bit of the father. */
-LIFTED_FAR(nation_set_founding_father) /* void (int nation, int father, int joined) */
+NATIVE_FAR void nation_set_founding_father_native(int16_t nation, int16_t father, int16_t joined)
 {
-    int16_t nation = (int16_t)arg_far(0), father = (int16_t)arg_far(1);
     uint16_t bits = (uint16_t)(nation_field(nation, EUROPEAN_NATION_FATHERS) + (father >> 3));
     uint8_t bit = (uint8_t)(1 << (father & 7));
-    if (arg_far(2))
+    if (joined)
         set_data_byte(bits, (uint8_t)(data_byte(bits) | bit));
     else
         set_data_byte(bits, (uint8_t)(data_byte(bits) & ~bit));
-    result_none();
 }
 
-LIFTED_FAR(nation_lacks_founding_father) /* int (int nation, int father) */
+NATIVE_FAR int16_t nation_lacks_founding_father_native(int16_t nation, int16_t father)
 {
-    PUSH(BP);
+    PUSH(BP);       /* (the original's frame: BP pushed) */
     BP = SP;
-    int joined = has_father((int16_t)frame_arg(0), (int16_t)frame_arg(1));
+    int joined = has_father(nation, father);
     BP = POP();
-    result_word(!joined);
+    return !joined;
 }
 
 /* The era of the fathers' weights: 0 before 1600, 1 to 1699, 2 from 1700. */
@@ -39,58 +37,53 @@ static int16_t father_era(void)
     return (int16_t)((year >= 1600) + (year >= 1700));
 }
 
-LIFTED_FAR(founding_father_era) /* int (void) */
+NATIVE_FAR int16_t founding_father_era_native(void)
 {
-    result_word((uint16_t)father_era());
+    return (uint16_t)father_era();
 }
 
 /* The fathers of the category not yet in the nation's Congress who may come in this era (a
  * weight above 0). */
-static void count_available_fathers_body(void)
+static int16_t count_available_fathers_body(int16_t nation, uint8_t category)
 {
-    int16_t nation = frame_int(0);
-    uint8_t category = (uint8_t)frame_arg(1);
     int16_t count = 0;
     for (int16_t father = 0; father < FOUNDING_FATHER_COUNT; father++)
         if (!has_father(nation, father) && father_category(father) == category &&
-            father_weight(father, (int16_t)CALLF0(founding_father_era)))
+            father_weight(father, (int16_t)c_founding_father_era()))
             count++;
-    result_word((uint16_t)count);
+    return count;
 }
 
-LIFTED_FAR(nation_count_available_fathers) /* int (int nation, int category) */
+NATIVE_FAR int16_t nation_count_available_fathers_native(int16_t nation, int16_t category)
 {
     frame_enter(4 + 2);
-    count_available_fathers_body();
+    int16_t count = count_available_fathers_body(nation, (uint8_t)category);
     frame_leave();
+    return count;
 }
 
 /* The fathers of the category in the nation's Congress. */
-LIFTED_FAR(nation_count_fathers_in_category) /* int (int nation, int category) */
+NATIVE_FAR int16_t nation_count_fathers_in_category_native(int16_t nation, int16_t category)
 {
     frame_enter(4);
-    int16_t nation = frame_int(0);
-    uint8_t category = (uint8_t)frame_arg(1);
     int16_t count = 0;
     for (int16_t father = 0; father < FOUNDING_FATHER_COUNT; father++)
-        if (has_father(nation, father) && father_category(father) == category)
+        if (has_father(nation, father) && father_category(father) == (uint8_t)category)
             count++;
     frame_leave();
-    result_word((uint16_t)count);
+    return (uint16_t)count;
 }
 
 /* The father's name for a number past the fathers: "Independence" (the sixth category's name),
  * a space and the number less 24, written to the text (near). */
-LIFTED_FAR(founding_father_independence_name) /* void (int number, char *text) */
+NATIVE_FAR void founding_father_independence_name_native(int16_t number, uint16_t text)
 {
     frame_enter(2);
-    uint16_t text = frame_arg(1);
     WB(DS, text, 0);
     c_text_append_table_string(text, data_word(FATHER_CATEGORY_INDEPENDENCE_NAME));
-    c_text_append_space(frame_arg(1));
-    c_text_append_number(far_pointer(DS, frame_arg(1)), (uint16_t)(frame_arg(0) - 24));
+    c_text_append_space(text);
+    c_text_append_number(far_pointer(DS, text), (uint16_t)(number - 24));
     frame_leave();
-    result_none();
 }
 
 /* The category with the most fathers who may come (the last of equals), 5 when all 25 joined. */
@@ -100,7 +93,7 @@ static int16_t category_with_most_fathers_left(int16_t nation)
         return 5;
     int16_t best = -1, most = -1;
     for (int16_t category = 0; category < 5; category++) {
-        int16_t count = (int16_t)CALLF(nation_count_available_fathers, U16(nation), U16(category));
+        int16_t count = (int16_t)c_nation_count_available_fathers(nation, category);
         if (count >= most) {
             most = count;
             best = category;
@@ -109,25 +102,25 @@ static int16_t category_with_most_fathers_left(int16_t nation)
     return best;
 }
 
-LIFTED_FAR(nation_category_with_most_fathers_left) /* int (int nation) */
+NATIVE_FAR int16_t nation_category_with_most_fathers_left_native(int16_t nation)
 {
     frame_enter(8);
-    int16_t category = category_with_most_fathers_left(frame_int(0));
+    int16_t category = category_with_most_fathers_left(nation);
     frame_leave();
-    result_word((uint16_t)category);
+    return (uint16_t)category;
 }
 
 /* ---- the Continental Congress ---- */
 
 /* The portraits of the nation's fathers (CC-nn.SS), in the Congress's order, on the screen. */
-static void draw_fathers_body(void)
+static void draw_fathers_body(int16_t nation)
 {
     enum { SHEET = 4, SHEET_SEGMENT = 2, NAME = 0x54, FATHER = 0x56, I = 0x58 };
     set_local_word(SHEET_SEGMENT, 0);
     set_local_word(SHEET, 0);
     for (set_local_word(I, 0); local_int(I) < FOUNDING_FATHER_COUNT; local_word_add(I, 1)) {
         set_local_word(FATHER, data_byte((uint16_t)(FATHER_DISPLAY_ORDER + local_word(I))));
-        if (!has_father(frame_int(0), local_int(FATHER)))
+        if (!has_father(nation, local_int(FATHER)))
             continue;
         c_crt_strcpy(local_address(NAME), CONGRESS_SPRITE_PREFIX);
         if (local_int(FATHER) < 10)
@@ -145,32 +138,30 @@ static void draw_fathers_body(void)
     }
 }
 
-LIFTED_FAR(continental_congress_draw_fathers) /* void (int nation) */
+NATIVE_FAR void continental_congress_draw_fathers_native(int16_t nation)
 {
     frame_enter(0x58);
-    draw_fathers_body();
+    draw_fathers_body(nation);
     frame_leave();
-    result_none();
 }
 
 /* The Continental Congress (CCBKGD.PIK with the fathers' portraits): with a father (not -1), the
  * picture without him, then with him (faded in); until a key or a click. */
-static void congress_show_body(void)
+static void congress_show_body(int16_t nation, int16_t father)
 {
     enum { PALETTE = 0x300 };
-    int16_t nation = frame_int(0), father = frame_int(1);
     set_data_word(PALETTE_CYCLING, 0);
     if (!c_picture_load(CONGRESS_PICTURE_NAME, surface_record(DS, BACKGROUND_SURFACE), 0, far_pointer(SS, local_address(PALETTE)))) {
         c_screen_clear();
         c_palette_set(far_pointer(SS, local_address(PALETTE)));
         c_surface_copy_rectangle(0, 0, 0x140, 0xc8, surface_record(DS, SCREEN_SURFACE), surface_record(DS, BACKGROUND_SURFACE));
         if (father >= 0)
-            CALLF(nation_set_founding_father, U16(nation), U16(father), 0);
-        CALLF(continental_congress_draw_fathers, U16(nation));
+            c_nation_set_founding_father(nation, father, 0);
+        c_continental_congress_draw_fathers(nation);
         c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
         if (father >= 0) {
-            CALLF(nation_set_founding_father, U16(nation), U16(father), 1);
-            CALLF(continental_congress_draw_fathers, U16(nation));
+            c_nation_set_founding_father(nation, father, 1);
+            c_continental_congress_draw_fathers(nation);
             c_screen_show_bytes(8);
         }
         c_wait_for_key_or_click();
@@ -182,12 +173,11 @@ static void congress_show_body(void)
     c_sprite_arena_reload();
 }
 
-LIFTED_FAR_UNCHECKED(continental_congress_show) /* void (int nation, int father) */
+NATIVE_FAR_UNCHECKED void continental_congress_show_native(int16_t nation, int16_t father)
 {
     frame_enter(0x300);
-    congress_show_body();
+    congress_show_body(nation, father);
     frame_leave();
-    result_none();
 }
 
 /* ---- a father joins ---- */
@@ -199,19 +189,18 @@ LIFTED_FAR_UNCHECKED(continental_congress_show) /* void (int nation, int father)
  * Pocahontas calms the natives, Simon Bolivar adds 20% to the rebels, Jean de Brebeuf makes the
  * missions Jesuit, Bartolome de las Casas frees the converts, Francisco Coronado shows the
  * colonies' surroundings, William Brewster clears the criminals and servants from the docks. */
-static void add_founding_father_body(void)
+static void add_founding_father_body(int16_t nation, int16_t father)
 {
     enum { TEXT = 0x50, ALARM = 0x56, SAVED_COLONY = 0x58, I = 0x5a, SPECIALTY = 0x5c, J = 0x5e, COLONY = 0x60 };
-    int16_t nation = frame_int(0), father = frame_int(1);
     set_local_word(SAVED_COLONY, data_word(SELECTED_COLONY));
     c_european_nation_select(nation);
     if (father >= 0) {
-        CALLF(nation_set_founding_father, U16(nation), U16(father), 1);
+        c_nation_set_founding_father(nation, father, 1);
         set_table_string(1, father_name(father));
         if ((int8_t)data_byte((uint16_t)(FATHER_FIRST_NATION + father)) < 0)
             set_data_byte((uint16_t)(FATHER_FIRST_NATION + father), (uint8_t)nation);
     } else {
-        CALLF(founding_father_independence_name, U16(nation), local_address(TEXT));
+        c_founding_father_independence_name(nation, local_address(TEXT));
         c_message_set_string(1, far_pointer(SS, local_address(TEXT)));
     }
     if (is_human_european(nation) && father >= 0) {
@@ -219,7 +208,7 @@ static void add_founding_father_body(void)
         set_table_string(1, c_nation_adjective(nation));
         c_music_change_mood(3);
         show_game_message(FREEDOM_SECTION);
-        CALLF(continental_congress_show, U16(nation), U16(father));
+        c_continental_congress_show(nation, father);
         c_pedia_show_father(father);
         c_screen_redraw_all();
     }
@@ -252,13 +241,13 @@ static void add_founding_father_body(void)
     if (father == POCAHONTAS) {
         /* every tribe's alarm at the nation back to 0, every village's too */
         for (set_local_word(I, 0); local_int(I) < 8; local_word_add(I, 1)) {
-            CALLF(tribe_select, local_word(I));
+            c_tribe_select(local_word(I));
             set_local_word(ALARM, -(int16_t)data_word((uint16_t)(data_word(SELECTED_TRIBE_RECORD) + TRIBE_ALARM + nation * 2)));
             if (local_int(ALARM) < 0)
                 c_tribe_change_alarm(local_word(I), nation, local_word(ALARM), 0);
         }
         for (set_local_word(I, 0); (int16_t)data_word(VILLAGE_COUNT) > local_int(I); local_word_add(I, 1)) {
-            CALLF(village_select, local_word(I));
+            c_village_select(local_word(I));
             set_data_word((uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_ALARM + nation * 2), 0);
         }
     }
@@ -268,7 +257,7 @@ static void add_founding_father_body(void)
     }
     if (father == JEAN_DE_BREBEUF)
         for (set_local_word(I, 0); (int16_t)data_word(VILLAGE_COUNT) > local_int(I); local_word_add(I, 1)) {
-            CALLF(village_select, local_word(I));
+            c_village_select(local_word(I));
             uint16_t mission = (uint16_t)(data_word(SELECTED_VILLAGE_RECORD) + VILLAGE_MISSION);
             if ((int8_t)data_byte(mission) >= 0 && (data_byte(mission) & 0x0f) == nation)
                 set_data_byte(mission, (uint8_t)(data_byte(mission) | VILLAGE_MISSION_JESUIT));
@@ -311,13 +300,17 @@ static void add_founding_father_body(void)
 
 static int father_shown(int16_t nation, int16_t father) { return father >= 0 && is_human_european(nation); }
 
-LIFTED_FAR_CHECKED_WHEN(nation_add_founding_father, !father_shown((int16_t)arg_far(0), (int16_t)arg_far(1)))
-/* void (int nation, int father) */
+int nation_add_founding_father_checked(void)
+{
+    return !father_shown((int16_t)arg_far(0), (int16_t)arg_far(1));
+}
+
+/* (the callers push a third word, 0, which it does not read) */
+NATIVE_FAR_CHECKED_WHEN(nation_add_founding_father_checked) void nation_add_founding_father_native(int16_t nation, int16_t father, uint16_t unused)
 {
     frame_enter(0x60 + 2);
-    add_founding_father_body();
+    add_founding_father_body(nation, father);
     frame_leave();
-    result_none();
 }
 
 /* ---- the election ---- */
@@ -326,7 +319,7 @@ LIFTED_FAR_CHECKED_WHEN(nation_add_founding_father, !father_shown((int16_t)arg_f
  * among the fathers not yet in. The human player chooses among them (WHICHFREEDOM; F1 shows the
  * candidate's page of the Colonizopedia); a computer player takes the candidate of the category
  * with the most fathers left. */
-static void choose_next_father_body(void)
+static void choose_next_father_body(int16_t nation)
 {
     enum {
         CATEGORIES = 2, TEXT = 0x52, ERA = 0x54, CATEGORY_CHOSEN = 0x56, CHOICE = 0x58,
@@ -334,17 +327,16 @@ static void choose_next_father_body(void)
         CATEGORY = 0x68, FATHER = 0x6a,
         CANDIDATES = 0x74,  /* a word per category (and past them, FATHER: "category" 5's) */
     };
-    int16_t nation = frame_int(0);
     set_local_word(MENU_SEGMENT, 0);
     set_local_word(MENU, 0);
     c_european_nation_select(nation);
-    set_local_word(ERA, CALLF0(founding_father_era));
+    set_local_word(ERA, c_founding_father_era());
     set_local_word(CATEGORIES, 0);
     for (set_local_word(CATEGORY, 0); local_int(CATEGORY) < 5; local_word_add(CATEGORY, 1)) {
         uint16_t candidate = (uint16_t)(local_address(CANDIDATES) + 2 * local_word(CATEGORY));
         WW(SS, candidate, 0xffff);
         set_local_word(TOTAL, 0);
-        if (!CALLF(nation_count_available_fathers, U16(nation), local_word(CATEGORY)))
+        if (!c_nation_count_available_fathers(nation, local_word(CATEGORY)))
             continue;
         local_word_add(CATEGORIES, 1);
         for (set_local_word(FATHER, 0); local_int(FATHER) < FOUNDING_FATHER_COUNT; local_word_add(FATHER, 1))
@@ -363,7 +355,7 @@ static void choose_next_father_body(void)
         }
         WW(SS, candidate, local_word(CANDIDATE));
     }
-    uint16_t chosen = CALLF(nation_category_with_most_fathers_left, U16(nation));
+    uint16_t chosen = c_nation_category_with_most_fathers_left(nation);
     set_local_word(CATEGORY_CHOSEN, chosen);
     if (is_human_european(nation)) {
         if (!local_word(CATEGORIES))
@@ -378,7 +370,7 @@ static void choose_next_father_body(void)
             set_far_word(menu, 0x22, 8);
             if (local_word(CATEGORIES))
                 for (set_local_word(CATEGORY, 0); local_int(CATEGORY) < 5; local_word_add(CATEGORY, 1)) {
-                    if (!CALLF(nation_count_available_fathers, U16(nation), local_word(CATEGORY)))
+                    if (!c_nation_count_available_fathers(nation, local_word(CATEGORY)))
                         continue;
                     /* "Thomas Paine (Political Adviser)" */
                     WB(SS, local_address(TEXT), 0);
@@ -393,10 +385,7 @@ static void choose_next_father_body(void)
                     c_message_add_element(far_pointer(local_word(MENU_SEGMENT), local_word(MENU)), far_pointer(SS, local_address(TEXT)), local_word(CATEGORY) + 1);
                 }
             set_data_word(MESSAGE_HELP_AVAILABLE, 1);
-            /* (the original leaves message_run's arguments on the stack) */
-            PUSH(local_word(MENU_SEGMENT));
-            PUSH(local_word(MENU));
-            set_local_word(CHOICE, call_far_function(message_run, 0));
+            set_local_word(CHOICE, c_message_run(far_pointer(local_word(MENU_SEGMENT), local_word(MENU))));
             c_memory_free(far_pointer(local_word(MENU_SEGMENT), local_word(MENU)));
             set_local_word(MENU_SEGMENT, 0);
             set_local_word(MENU, 0);
@@ -417,12 +406,16 @@ done:
         c_memory_free(far_pointer(local_word(MENU_SEGMENT), local_word(MENU)));
 }
 
-LIFTED_FAR_CHECKED_WHEN(nation_choose_next_father, !is_human_european((int16_t)arg_far(0))) /* void (int nation) */
+int nation_choose_next_father_checked(void)
+{
+    return !is_human_european((int16_t)arg_far(0));
+}
+
+NATIVE_FAR_CHECKED_WHEN(nation_choose_next_father_checked) void nation_choose_next_father_native(int16_t nation)
 {
     frame_enter(0x74 + 2);
-    choose_next_father_body();
+    choose_next_father_body(nation);
     frame_leave();
-    result_none();
 }
 
 /* ---- the liberty bells ---- */
@@ -454,18 +447,17 @@ static int16_t liberty_bells_needed(int16_t nation)
     return needed;
 }
 
-LIFTED_FAR(nation_liberty_bells_needed) /* int (int nation) */
+NATIVE_FAR int16_t nation_liberty_bells_needed_native(int16_t nation)
 {
-    result_word((uint16_t)liberty_bells_needed((int16_t)arg_far(0)));
+    return liberty_bells_needed(nation);
 }
 
 /* The bells the nation's colonies made: toward the next father (chosen first if none is being
  * elected), who joins when they are enough. After the declaration, toward the intervention
  * instead (the hint AMBUSHHINT and CONSIDER shown once): when they are enough, the intervening
  * nation declares war on the King. */
-static void add_liberty_bells_body(void)
+static void add_liberty_bells_body(int16_t nation, int16_t bells)
 {
-    int16_t nation = frame_int(0), bells = frame_int(1);
     c_european_nation_select(nation);
     uint16_t record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     uint16_t toward = (uint16_t)(record + EUROPEAN_NATION_BELLS_TOWARD_FATHER);
@@ -474,28 +466,28 @@ static void add_liberty_bells_body(void)
                   (uint16_t)(data_word((uint16_t)(record + EUROPEAN_NATION_BELLS)) + bells));
     if (!header_flag(HEADER_FLAG_INDEPENDENCE) &&
         (int16_t)data_word((uint16_t)(record + EUROPEAN_NATION_FATHER_ELECTED)) < 0) {
-        CALLF(nation_choose_next_father, U16(nation));
+        c_nation_choose_next_father(nation);
     }
     if (header_flag(HEADER_FLAG_INDEPENDENCE) && !header_flag(HEADER_FLAG_INTERVENTION | HEADER_FLAG_AMBUSH_HINT) &&
         (int16_t)data_word(selected_nation_field(EUROPEAN_NATION_BELLS_TOWARD_FATHER)) > bells) {
         c_message_set_country_name(0, 1, data_word(INTERVENTION_NATION));
-        set_message_number(0, (int16_t)CALLF(nation_liberty_bells_needed, U16(nation)));
+        set_message_number(0, (int16_t)c_nation_liberty_bells_needed(nation));
         show_advisor(AMBUSH_HINT_SECTION, 1);
         show_advisor(CONSIDER_SECTION, 1);
         set_data_word(HEADER_FLAGS, data_word(HEADER_FLAGS) | HEADER_FLAG_AMBUSH_HINT);
     }
-    int16_t needed = (int16_t)CALLF(nation_liberty_bells_needed, U16(nation));
+    int16_t needed = (int16_t)c_nation_liberty_bells_needed(nation);
     record = data_word(SELECTED_EUROPEAN_NATION_RECORD);
     if (needed > (int16_t)data_word((uint16_t)(record + EUROPEAN_NATION_BELLS_TOWARD_FATHER)))
         return;
     if (header_flag(HEADER_FLAG_INDEPENDENCE)) {
         if (header_flag(HEADER_FLAG_INTERVENTION))
             return;
-        CALLF0(intervention_declare_war);
+        c_intervention_declare_war();
     } else {
         int16_t father = (int16_t)data_word((uint16_t)(record + EUROPEAN_NATION_FATHER_ELECTED));
         if (father >= 0)
-            CALLF(nation_add_founding_father, U16(nation), U16(father), 0);
+            c_nation_add_founding_father(nation, father, 0);
     }
     set_data_word(selected_nation_field(EUROPEAN_NATION_BELLS_TOWARD_FATHER), 0);
 }
@@ -513,11 +505,14 @@ static int bells_quiet(int16_t nation, int16_t bells)
     return elected >= 0 && toward < liberty_bells_needed(nation);
 }
 
-LIFTED_FAR_CHECKED_WHEN(nation_add_liberty_bells, bells_quiet((int16_t)arg_far(0), (int16_t)arg_far(1)))
-/* void (int nation, int bells) */
+int nation_add_liberty_bells_checked(void)
+{
+    return bells_quiet((int16_t)arg_far(0), (int16_t)arg_far(1));
+}
+
+NATIVE_FAR_CHECKED_WHEN(nation_add_liberty_bells_checked) void nation_add_liberty_bells_native(int16_t nation, int16_t bells)
 {
     frame_enter(0);
-    add_liberty_bells_body();
+    add_liberty_bells_body(nation, bells);
     frame_leave();
-    result_none();
 }

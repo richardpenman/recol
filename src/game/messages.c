@@ -187,9 +187,15 @@ static uint16_t parameter_number(uint16_t at)
     return (uint16_t)c_crt_atoi(at);
 }
 
-LIFTED_FAR(message_expand_text) /* void (char *source, char *destination) */
+/* The text at source (a near pointer) copied to destination with its parameters (%STRING0,
+ * %NUMBER0, %HEX0, %COUNTRY, %YEAR, %%) expanded. The source argument advances in the call's frame
+ * as the original's (its buffer is below it, where the original has it); the '%' marks of the
+ * source are cleared. Returns what the original leaves in AX: the destination when the text's
+ * last part was not empty, 0 otherwise. */
+NATIVE_FAR uint16_t message_expand_text_native(uint16_t source_text, uint16_t destination)
 {
-    uint16_t destination = arg_far(1);
+    (void)source_text;      /* (read in the frame, where it advances) */
+    uint16_t result = 0;
     uint16_t entry = SP;
     uint16_t buffer = (uint16_t)(entry - 2 - 0x28);     /* where the original has it */
     SP = (uint16_t)(entry - 2 - 0x2e);
@@ -205,10 +211,10 @@ LIFTED_FAR(message_expand_text) /* void (char *source, char *destination) */
             }
         if (percent)
             set_data_byte(percent, 0);
-        AX = 0;
+        result = 0;
         if (data_byte(source)) {
             data_string_append(destination, data_pointer(source));
-            AX = destination;
+            result = destination;
         }
         if (!percent)
             break;
@@ -247,4 +253,5 @@ LIFTED_FAR(message_expand_text) /* void (char *source, char *destination) */
         WW(SS, (uint16_t)(entry + 4), next);
     } while (percent);
     SP = entry;
+    return result;
 }

@@ -107,35 +107,37 @@ NATIVE_FAR uint16_t player_country_name_native(int16_t nation)
     return (uint16_t)(PLAYERS + nation * PLAYER_SIZE + PLAYER_COUNTRY_NAME);
 }
 
-/* Makes the tribe (0 to 7; others become 0) the selected one. */
-LIFTED_FAR(tribe_select) /* TribeRecord *(int tribe) */
+/* Makes the tribe (0 to 7; others become 0, also in the call's frame, as the original changes its
+ * argument) the selected one. Returns its record. */
+NATIVE_FAR uint16_t tribe_select_native(int16_t tribe)
 {
-    int16_t tribe = (int16_t)arg_far(0);
     set_data_word(SELECTED_TRIBE, (uint16_t)tribe);
     if (tribe < 0 || tribe >= 8) {
         tribe = 0;
-        set_arg_far(0, 0);
+        set_arg_far(0, 0);      /* the original changes its argument */
     }
     set_data_word(SELECTED_TRIBE_NATION, (uint16_t)(tribe + EUROPEAN_NATION_COUNT));
-    AX = (uint16_t)(TRIBES + tribe * TRIBE_SIZE);
-    set_data_word(SELECTED_TRIBE_RECORD, AX);
+    uint16_t record = (uint16_t)(TRIBES + tribe * TRIBE_SIZE);
+    set_data_word(SELECTED_TRIBE_RECORD, record);
+    return record;
 }
 
-/* Makes the village (others than -1 out of range become 0) and its tribe the selected ones. */
-LIFTED_FAR(village_select) /* (int village) */
+/* Makes the village (others than -1 out of range become 0, also in the call's frame) and its tribe
+ * the selected ones. Returns the tribe's record (tribe_select's), or the village when it is
+ * negative (what the original leaves in AX). */
+NATIVE_FAR uint16_t village_select_native(int16_t village)
 {
-    int16_t village = (int16_t)arg_far(0);
     set_data_word(SELECTED_VILLAGE, (uint16_t)village);
     if (village < 0)
-        return;
+        return (uint16_t)village;
     if (village >= (int16_t)data_word(VILLAGE_COUNT)) {
         village = 0;
-        set_arg_far(0, 0);
+        set_arg_far(0, 0);      /* the original changes its argument */
     }
     uint16_t record = (uint16_t)(VILLAGES + village * VILLAGE_SIZE);
     set_data_word(SELECTED_VILLAGE_RECORD, record);
     BX = record;
-    call_far_function(tribe_select, 1, (uint16_t)(data_byte((uint16_t)(record + VILLAGE_NATION)) - 4));
+    return c_tribe_select((int16_t)(data_byte((uint16_t)(record + VILLAGE_NATION)) - 4));
 }
 
 /* 1 for the nomadic and agrarian tribes, 2 for the Aztecs (level 2), 3 for the Incas. */

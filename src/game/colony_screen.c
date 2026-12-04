@@ -940,7 +940,7 @@ NATIVE_FAR_UNCHECKED void colony_screen_run_native(int16_t colony)
                     uint16_t key = c_key_read();
                     if (data_word(COLONY_SCREEN_BLINK))
                         c_colony_screen_blink();
-                    call_far_function(colony_screen_handle_key, 1, key);
+                    c_colony_screen_handle_key(key);
                 }
                 if (data_word(COLONY_SCREEN_DRAGGING) && !data_word(MOUSE_PREVIOUS_BUTTONS))
                     c_colony_screen_end_drag();
@@ -958,7 +958,7 @@ NATIVE_FAR_UNCHECKED void colony_screen_run_native(int16_t colony)
         c_colony_screen_end_drag();
         c_status_hide(0);
         if (data_word(COLONY_SCREEN_DELETE_COLONY))
-            call_far_function(colony_delete, 1, data_word(SELECTED_COLONY));
+            c_colony_delete(data_word(SELECTED_COLONY));
     }
     set_data_word(COLONY_SCREEN_JOINED_COLONIST, 0xffff);
     set_data_word(ICON_ROW_SHOW_NUMBERS, 0);

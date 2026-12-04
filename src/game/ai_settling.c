@@ -108,16 +108,16 @@ NATIVE_FAR int16_t ai_unit_colony_founding_score_native(int16_t nation, int16_t 
 }
 
 /* The unit of the stack that can found colonies (unit type role 0x40) of the highest type. */
-LIFTED_FAR(unit_stack_find_settler) /* int (int unit) */
+NATIVE_FAR int16_t unit_stack_find_settler_native(int16_t unit)
 {
-    int16_t found = -1, unit;
-    for (unit = (int16_t)arg_far(0); unit >= 0; unit = next_unit_on_tile(unit)) {
+    int16_t found = -1;
+    for (; unit >= 0; unit = next_unit_on_tile(unit)) {
         uint8_t type = unit_type_of(unit);
         if ((unit_type_byte(type, UNIT_TYPE_AI_ROLES) & 0x40) && (found < 0 || unit_type_of(found) < type))
             found = unit;
     }
-    set_arg_far(0, (uint16_t)unit);     /* (the original walks the stack with its argument) */
-    AX = (uint16_t)found;
+    set_arg_far(0, (uint16_t)unit);     /* (the original walks the stack with its argument, in the call's frame) */
+    return found;
 }
 
 /* Where a colonist at x, y would best found a colony: the direction (8: where it is) of the

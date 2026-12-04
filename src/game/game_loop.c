@@ -19,7 +19,7 @@ enum {
  * the music stopped (waiting a while for the driver), the screen faded to black, the timer, the
  * mouse and the run-time library put back as they were. Only comes back if that fails (it then
  * prints "Chain failed." and exits). Not checked: it ends the program. */
-LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
+NATIVE_FAR_UNCHECKED void program_chain_native(uint16_t command_line)
 {
     enum { COUNT = 2, WORDS = 0x322, WAITED = 0x324, ARGUMENTS = 0x33a, AT = 0x33c, SPACE = 0x33e };
     frame_enter(0x340);
@@ -27,7 +27,7 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
     PUSH(SI);
     set_local_word(COUNT, 0);
     set_local_word(WAITED, 0);
-    set_local_word(AT, frame_arg(0));
+    set_local_word(AT, command_line);
     while (RB(DS, local_word(AT))) {
         set_local_word(SPACE, c_crt_strchr(local_word(AT), ' '));
         if (local_word(SPACE))
@@ -52,7 +52,7 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
             c_sound_driver_command(SOUND_STOP);
         }
         set_data_word(PALETTE_CYCLING, 0);
-        call_far_function(screen_fade_out, 0);
+        c_screen_fade_out();
         surface_clear(SCREEN_SURFACE, 0);
         c_screen_show_rectangle(0, 0, 0, 0xc8, 0x140, 0);
         if (c_sound_driver_linked()) {
@@ -71,31 +71,28 @@ LIFTED_FAR_UNCHECKED(program_chain) /* void (char *command_line) */
         /* The original calls RTLink's 175D:06B3 here, which puts back the PSP terminate address
          * RTLink saved at start-up. RTLink never runs in reCol, so there is nothing to put back
          * (docs/RTLINK.md, section 4). */
-        call_far_function(crt_execv, 2, local_word(ARGUMENTS), local_address(ARGUMENTS));
+        c_crt_execv(local_word(ARGUMENTS), local_address(ARGUMENTS));
         call_far_function(crt_printf, 1, CHAIN_FAILED_TEXT);
         c_crt_exit(3);
     }
     SI = POP();
     DI = POP();
     frame_leave();
-    result_none();
 }
 
 /* Saves the game each turn when the option is on: COLONY08.SAV in the spring of every tenth year
  * (after the second turn), COLONY09.SAV otherwise. */
-LIFTED_FAR(game_autosave) /* void (void) */
+NATIVE_FAR void game_autosave_native(void)
 {
     int16_t year = (int16_t)data_word(YEAR);
     int decade = year % 10 == 0 && data_word(SEASON) == 0 && (int16_t)data_word(TURN) > 2;
     c_game_save_slot(decade ? 8 : 9);
-    result_none();
 }
 
 /* Does nothing: the hook before the opening menu, after a village destroyed for treasure and after
  * a rumour's treasure, all empty in this version (overlays 16 and 25 have copies of it). */
-LIFTED_FAR(empty_function) /* void (void) */
+NATIVE_FAR void empty_function_native(void)
 {
-    return_nothing();
 }
 
 /* The command line of OPENING.EXE or CLOSING.EXE: the program, its options, then -p: and the
@@ -114,20 +111,19 @@ static void run_program(uint16_t program, uint16_t options, uint16_t option_l, u
         c_crt_strcat(local_address(COMMAND), option_p);
         c_crt_strcat(local_address(COMMAND), GAME_FOLDER);
     }
-    call_far_function(program_chain, 1, local_address(COMMAND));
+    c_program_chain(local_address(COMMAND));
     frame_leave();
-    result_none();
 }
 
 /* Back to OPENING.EXE ("opening -o", with l and d (a demonstration) as given). */
-LIFTED_FAR_UNCHECKED(program_run_opening) /* void (void) */
+NATIVE_FAR_UNCHECKED void program_run_opening_native(void)
 {
     run_program(OPENING_PROGRAM_TEXT, OPENING_OPTIONS_TEXT, OPENING_OPTION_L_TEXT, OPENING_OPTION_D_TEXT,
                 OPENING_OPTION_P_TEXT);
 }
 
 /* On to CLOSING.EXE, the end of the game ("closing -gok"). */
-LIFTED_FAR_UNCHECKED(program_run_closing) /* void (void) */
+NATIVE_FAR_UNCHECKED void program_run_closing_native(void)
 {
     run_program(CLOSING_PROGRAM_TEXT, CLOSING_OPTIONS_TEXT, CLOSING_OPTION_L_TEXT, 0, CLOSING_OPTION_P_TEXT);
 }
@@ -183,22 +179,22 @@ static int16_t nations_turns(void)
         if (player_control(nation) == 0 && (data_byte(MULTIPLAYER_FLAGS) & MULTIPLAYER_FLAG))
             hand_over_to_next_player(nation);
         if (!data_byte(GAME_LOADED) && player_control(nation) != 2)
-            CALLF0(nation_process_turn);
+            c_nation_process_turn();
         nation = local_int(NATION);
         if (player_control(nation) == 1) {
             if ((int16_t)data_word(VIEWING_NATION) == nation || data_word(REVEAL_MAP))
                 draw_status_panel();
             if (!data_byte(GAME_LOADED) && (int16_t)data_word(PLAYER_NATION) == nation &&
                 (data_byte(HEADER_FLAGS_HIGH) & HEADER_AUTOSAVE))
-                CALLF0(game_autosave);
-            CALLF(ai_nation_turn, U16(nation));
+                c_game_autosave();
+            c_ai_nation_turn(nation);
         } else if (player_control(nation) == 0) {
             show_nation(nation);
             draw_status_panel();
             if (!data_byte(GAME_LOADED) && (data_byte(HEADER_FLAGS_HIGH) & HEADER_AUTOSAVE))
-                CALLF0(game_autosave);
-            CALLF0(mercenaries_offer);
-            CALLF0(human_turn_run);
+                c_game_autosave();
+            c_mercenaries_offer();
+            c_human_turn_run();
             humans++;
         }
         set_data_byte(GAME_LOADED, 0);
@@ -228,13 +224,13 @@ static void demonstration_show(void)
         if (local_int(COLONY) >= 0)
             c_colony_screen_run(local_word(COLONY));
     } else {
-        CALLF(europe_screen_run, data_word(PLAYER_NATION), 0xffff);
+        c_europe_screen_run(data_word(PLAYER_NATION), 0xffff);
     }
 }
 
 /* The game, round after round, until it ends (CLOSING.EXE), the demonstration ends (OPENING.EXE)
  * or the player leaves. Not checked: it is the whole game. */
-LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
+NATIVE_FAR_UNCHECKED void game_loop_native(void)
 {
     enum { PANEL_DRAWN = 2, ANSWER = 4, MOUSE_X_LOCAL = 8, MOUSE_Y_LOCAL = 0xa, CARGO = 0xe, NATION = 0x14 };
     frame_enter(0x16);
@@ -286,7 +282,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
             for (int16_t unit = 0; unit < (int16_t)data_word(UNIT_COUNT); unit++)
                 set_data_byte((uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_MOVES_USED), 0);
             show_nation((int16_t)data_word(PLAYER_NATION));
-            CALLF0(natives_process_turn);
+            c_natives_process_turn();
         }
         int16_t humans = nations_turns();
         if (data_word(WAIT_TIMES_OUT) && !data_byte(DEMONSTRATION_MODE) &&
@@ -295,7 +291,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
         if (humans == 0 && !data_word(WAIT_TIMES_OUT) && !data_byte(DEMONSTRATION_MODE)) {
             /* (all computer players: the player still has a turn) */
             show_nation((int16_t)data_word(PLAYER_NATION));
-            CALLF0(human_turn_run);
+            c_human_turn_run();
         }
         if (data_word(DEMONSTRATION_RUNNING)) {
             set_data_word(TURN, (uint16_t)(data_word(TURN) + 1));
@@ -314,11 +310,11 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
             }
         }
         if (!data_byte(DEMONSTRATION_MODE) && !data_word(WAIT_TIMES_OUT) && data_word(DEMONSTRATION_RUNNING)) {
-            CALLF0(game_check_end_conditions);
+            c_game_check_end_conditions();
             if (data_word(INDEPENDENCE_WON_PENDING)) {
                 c_game_save_slot(10);
                 set_data_word(DEMONSTRATION_RUNNING, 0);
-                CALLF0(program_run_closing);
+                c_program_run_closing();
             }
         }
         if (data_byte(DEMONSTRATION_MODE)) {
@@ -329,7 +325,7 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
             if (now >= DEMONSTRATION_TICKS || data_byte(AI_DEMONSTRATION_KEEP_GOING)) {
                 c_game_save_slot(5);
                 set_data_word(DEMONSTRATION_RUNNING, 0);
-                CALLF0(program_run_opening);
+                c_program_run_opening();
             }
         }
         if (!data_word(DEMONSTRATION_RUNNING))
@@ -337,5 +333,4 @@ LIFTED_FAR_UNCHECKED(game_loop) /* void (void) */
     }
     SI = POP();
     frame_leave();
-    result_none();
 }

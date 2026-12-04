@@ -210,13 +210,10 @@ static void cheat_kill_indians(void)
         SP = (uint16_t)(SP + 2);
         c_message_add_element(message, text, (uint16_t)(tribe + 1));
     }
-    /* (message_run removes its arguments itself: retf 4) */
-    PUSH(message.segment);
-    PUSH(message.offset);
-    int16_t answer = (int16_t)CALLF0(message_run);
+    int16_t answer = (int16_t)c_message_run(message);
     c_memory_free(message);
     if (answer > 0)
-        CALLF(tribe_delete_villages, (uint16_t)(answer - 1));
+        c_tribe_delete_villages((uint16_t)(answer - 1));
     redraw_map_view();
 }
 
@@ -228,11 +225,11 @@ static void cheat_advance_revolution(void)
     if ((int16_t)data_word(REBEL_PERCENT) < REBELS_FOR_INDEPENDENCE || (data_byte(MULTIPLAYER_FLAGS) & MULTIPLAYER_FLAG)) {
         set_data_word(REBEL_PERCENT, REBELS_FOR_INDEPENDENCE);
         if ((int16_t)data_word(TORY_NATION) < 0)
-            CALLF0(war_of_succession);
+            c_war_of_succession();
     } else if (!independence_declared()) {
-        CALLF0(nation_declare_independence);
+        c_nation_declare_independence();
     } else if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INTERVENTION)) {
-        CALLF0(intervention_declare_war);
+        c_intervention_declare_war();
     } else {
         set_data_byte(HEADER_FLAGS, (uint8_t)(data_byte(HEADER_FLAGS) | HEADER_FLAG_KING_SURRENDERS));
         show_message(FORCED_SECTION, FORCED_FILE, 0);
@@ -297,7 +294,7 @@ static void european_status(void)
     } else {
         nation = (int16_t)data_word(FIXED_VIEWING_NATION) >= 0 ? data_word(FIXED_VIEWING_NATION) : data_word(PLAYING_NATION);
     }
-    CALLF(europe_screen_run, nation, 0xffff);
+    c_europe_screen_run(nation, 0xffff);
 }
 
 /* Terrain Information (F1): the cursor's tile in the Colonizopedia, if the nation shown has seen it
@@ -367,7 +364,7 @@ void menu_command_execute_body(void)
         else if (answer == 2)
             end_game_loop();
         break;
-    case COMMAND_DECLARE_INDEPENDENCE: CALLF0(menu_declare_independence); break;
+    case COMMAND_DECLARE_INDEPENDENCE: c_menu_declare_independence(); break;
     case COMMAND_RETIRE:        /* the score shown (unless final already), the game left */
         if (show_message(RETIRE_SECTION, GAME_TEXT_FILE, 0) == 1) {
             if (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_SCORING_COMPLETE))
@@ -395,7 +392,7 @@ void menu_command_execute_body(void)
         c_map_view_zoom_to((uint16_t)(COMMAND_ZOOM_LEVEL_3 - command));
         break;
     case COMMAND_HIDDEN_TERRAIN: c_map_view_show_hidden_terrain(); break;
-    case ORDER_ACTIVATE: CALLF(unit_stack_choose_active, cursor_x(), cursor_y()); break;
+    case ORDER_ACTIVATE: c_unit_stack_choose_active(cursor_x(), cursor_y()); break;
     case ORDER_WAIT: c_selected_unit_wait(); break;
     case ORDER_FORTIFY: case ORDER_FORTIFY_SHIP: c_selected_unit_fortify(); break;
     case ORDER_SENTRY: c_selected_unit_sentry(); break;
@@ -405,11 +402,11 @@ void menu_command_execute_body(void)
     case ORDER_LOAD: c_selected_unit_load_cargo(); break;
     case ORDER_UNLOAD: c_selected_unit_unload_cargo(); break;
     case ORDER_GO_TO_PORT: case ORDER_GO_TO_PLACE: c_selected_unit_go_to(); break;
-    case ORDER_TRADE_ROUTE: CALLF0(selected_unit_trade_route); break;
+    case ORDER_TRADE_ROUTE: c_selected_unit_trade_route(); break;
     case ORDER_RETURN_TO_EUROPE: c_selected_unit_sail_to_europe(); break;
     case ORDER_NO_ORDERS: c_selected_unit_no_orders(); break;
-    case ORDER_DUMP_CARGO: CALLF0(selected_unit_dump_cargo); break;
-    case ORDER_DISBAND: CALLF0(selected_unit_disband); break;
+    case ORDER_DUMP_CARGO: c_selected_unit_dump_cargo(); break;
+    case ORDER_DISBAND: c_selected_unit_disband(); break;
     case COMMAND_TERRAIN_INFORMATION: terrain_information(); break;
     case COMMAND_RELIGIOUS_ADVISER: case COMMAND_CONTINENTAL_CONGRESS: case COMMAND_LABOR_ADVISER:
     case COMMAND_ECONOMIC_ADVISER: case COMMAND_COLONY_ADVISER: case COMMAND_NAVAL_ADVISER:

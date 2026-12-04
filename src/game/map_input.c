@@ -8,34 +8,31 @@ static int16_t pressed_key(void) { return S16(data_word(KEY_PRESSED)); }
 static int running(void) { return data_word(DEMONSTRATION_RUNNING) != 0; }
 
 /* The mouse pointer: the sprite of MOUSE_ARROW_SPRITES' sheet. */
-LIFTED_FAR(mouse_pointer_set_sprite) /* void (int sprite) */
+NATIVE_FAR void mouse_pointer_set_sprite_native(int16_t sprite)
 {
-    c_mouse_pointer_set_image(arg_far(0), data_far_pointer(MOUSE_ARROW_SPRITES));
-    result_none();
+    c_mouse_pointer_set_image(sprite, data_far_pointer(MOUSE_ARROW_SPRITES));
 }
 
 /* The arrow. */
-LIFTED_FAR(mouse_pointer_set_default) /* void (void) */
+NATIVE_FAR void mouse_pointer_set_default_native(void)
 {
-    CALLF(mouse_pointer_set_sprite, 1);
-    result_none();
+    c_mouse_pointer_set_sprite(1);
 }
 
 /* The selected unit carries on with its orders: a trade route, going somewhere, fortifying,
  * building a colony, plowing or a road. Without such orders the player is asked (map_process_input). */
-LIFTED_FAR_UNCHECKED(selected_unit_follow_orders) /* void (void) */
+NATIVE_FAR_UNCHECKED void selected_unit_follow_orders_native(void)
 {
     int16_t unit = selected_unit();
     switch (unit_byte(unit, UNIT_ORDERS)) {
-    case ORDERS_TRADE_ROUTE: CALLF(unit_follow_trade_route, U16(unit), 0); break;
+    case ORDERS_TRADE_ROUTE: c_unit_follow_trade_route(unit, 0); break;
     case ORDERS_GO_TO: c_unit_follow_goto(unit); break;
     case ORDERS_FORTIFY: c_unit_fortify(unit); break;
     case ORDERS_BUILD_COLONY: c_unit_found_colony(unit); break;
     case ORDERS_PLOW: c_unit_work_plow(unit); break;
     case ORDERS_ROAD: c_unit_work_road(unit); break;
-    default: CALLF0(map_process_input); break;
+    default: c_map_process_input(); break;
     }
-    result_none();
 }
 
 /* The human player's turn: the map redrawn, the first unit wanting orders selected; then until the
@@ -43,7 +40,7 @@ LIFTED_FAR_UNCHECKED(selected_unit_follow_orders) /* void (void) */
  * follows its orders or the player gives some. A unit selected after the last one stopped wanting
  * orders shows for a moment (30 ticks; the keys pressed meanwhile forgotten) and the tutorial's
  * hint is given. */
-LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
+NATIVE_FAR_UNCHECKED void human_turn_run_native(void)
 {
     frame_enter_saving(6, 0);
     set_data_word(HUMAN_TURN_ACTIVE, 1);
@@ -74,13 +71,12 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
             if (!woken)
                 c_status_panel_draw(1, 0);
             if (data_word(VIEW_MODE) == 0)
-                CALLF0(selected_unit_follow_orders);
+                c_selected_unit_follow_orders();
             else
-                CALLF0(map_process_input);
+                c_map_process_input();
         }
     } while (running() && data_word(HUMAN_TURN_ACTIVE) && !data_word(WAIT_TIMES_OUT));
     frame_leave();
-    result_none();
 }
 
 /* The player's input until something is done: the cursor blinking (every 20 ticks, at once after a
@@ -89,7 +85,7 @@ LIFTED_FAR_UNCHECKED(human_turn_run) /* void (void) */
  * view_mode_key_enter_or_space); letters count as capitals ('d' alone is ignored). A click goes to
  * the menu bar, then to the map, the minimap or the status panel; a menu command chosen runs. Alt
  * pressed and released alone pulls the first menu down. */
-LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
+NATIVE_FAR_UNCHECKED void map_process_input_native(void)
 {
     frame_enter_saving(8, 0);
     uint16_t done = 0;
@@ -132,17 +128,17 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
                 set_data_word(KEY_HANDLED, c_form_check_option_hotkey(data_word(KEY_PRESSED), data_far_pointer(CURRENT_FORM)));
             }
             if (!data_word(KEY_HANDLED))
-                set_data_word(KEY_HANDLED, CALLF0(map_handle_key));
+                set_data_word(KEY_HANDLED, c_map_handle_key());
             if (!data_word(KEY_HANDLED))
-                set_data_word(KEY_HANDLED, CALLF0(data_word(VIEW_MODE) == 0 ? move_mode_key_enter
-                                                                              : view_mode_key_enter_or_space));
+                set_data_word(KEY_HANDLED, (uint16_t)(data_word(VIEW_MODE) == 0 ? c_move_mode_key_enter()
+                                                                                          : c_view_mode_key_enter_or_space()));
             set_data_long(CURSOR_BLINK_TIME, clock_now() + CURSOR_BLINK_TICKS);
             done = 1;
         }
         if (!key && form_command() == 0) {
             c_form_check_click(1, data_far_pointer(CURRENT_FORM));
             if (form_command() == 0)
-                done |= CALLF0(map_handle_mouse);
+                done |= (uint16_t)c_map_handle_mouse();
         }
         if (form_command() != 0) {
             done = 1;
@@ -152,7 +148,7 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
         c_wait_for_next_tick(data_word(DEMONSTRATION_RUNNING));
         if ((data_word(MOUSE_RELEASED) || !data_word(MOUSE_ACTIVE)) && data_byte(MOUSE_POINTER_CHANGED)) {
             set_data_byte(MOUSE_POINTER_CHANGED, 0);
-            CALLF0(mouse_pointer_set_default);
+            c_mouse_pointer_set_default();
         }
         if (running() && (c_status_expire() || (data_word(MOUSE_CHANGED) && S16(data_word(MOUSE_Y)) < 7))) {
             c_status_hide(0);
@@ -178,17 +174,16 @@ LIFTED_FAR_UNCHECKED(map_process_input) /* void (void) */
     if (running()) {
         if (data_byte(MOUSE_POINTER_CHANGED)) {
             set_data_byte(MOUSE_POINTER_CHANGED, 0);
-            CALLF0(mouse_pointer_set_default);
+            c_mouse_pointer_set_default();
         }
         c_music_update();
     }
     frame_leave();
-    result_none();
 }
 
 /* The click being handled where it was pressed: on the map view, the minimap or the status
  * panel. Returns whether something was done. */
-LIFTED_FAR_UNCHECKED(map_handle_mouse) /* int (void) */
+NATIVE_FAR_UNCHECKED int16_t map_handle_mouse_native(void)
 {
     frame_enter_saving(2, 0);
     uint16_t done = 0;
@@ -199,16 +194,16 @@ LIFTED_FAR_UNCHECKED(map_handle_mouse) /* int (void) */
         switch (data_word(MOUSE_PRESSED_AREA)) {
         case 1: c_map_view_handle_click(); done = AX; break;
         case 2: c_minimap_handle_click(); break;
-        case 3: done = CALLF0(status_panel_handle_click); break;
+        case 3: done = (uint16_t)c_status_panel_handle_click(); break;
         }
     }
     frame_leave();
-    result_word_keeping_void(done);
+    return (int16_t)done;
 }
 
 /* A click released on the status panel: "End of Turn" ends the turn; otherwise it switches between
  * the view mode and the units (the next one wanting orders). */
-LIFTED_FAR_UNCHECKED(status_panel_handle_click) /* int (void) */
+NATIVE_FAR_UNCHECKED int16_t status_panel_handle_click_native(void)
 {
     frame_enter_saving(2, 0);
     uint16_t done = 0;
@@ -226,7 +221,7 @@ LIFTED_FAR_UNCHECKED(status_panel_handle_click) /* int (void) */
     if (done)
         c_map_cursor_blink();
     frame_leave();
-    result_word_keeping_void(done);
+    return (int16_t)done;
 }
 
 /* Whether the colony on the cursor's tile is one the player may open: its own, or any when the
@@ -244,7 +239,7 @@ static int16_t openable_colony(void)
 
 /* Enter out of the view mode: the colony the unit is in opens (its colony screen). Returns whether
  * the key was taken. */
-LIFTED_FAR_UNCHECKED(move_mode_key_enter) /* int (void) */
+NATIVE_FAR_UNCHECKED int16_t move_mode_key_enter_native(void)
 {
     frame_enter_saving(4, 0);
     uint16_t taken = 1;
@@ -257,13 +252,13 @@ LIFTED_FAR_UNCHECKED(move_mode_key_enter) /* int (void) */
             c_colony_screen_run(colony);
     }
     frame_leave();
-    result_word_keeping_void(taken);
+    return (int16_t)taken;
 }
 
 /* Enter and Space in the view mode: Enter opens the colony under the cursor, or ends the turn at
  * "End of Turn"; Space selects the next unit wanting orders (none, or at "End of Turn": the turn
  * ends). */
-LIFTED_FAR_UNCHECKED(view_mode_key_enter_or_space) /* int (void) */
+NATIVE_FAR_UNCHECKED int16_t view_mode_key_enter_or_space_native(void)
 {
     frame_enter_saving(4, 0);
     uint16_t taken = 1;
@@ -288,7 +283,7 @@ LIFTED_FAR_UNCHECKED(view_mode_key_enter_or_space) /* int (void) */
     if (end_turn)
         set_data_word(HUMAN_TURN_ACTIVE, 0);
     frame_leave();
-    result_word_keeping_void(taken);
+    return (int16_t)taken;
 }
 
 /* The view's centre moved to x (or y: `vertical`), kept on the map's side it moves towards
@@ -319,7 +314,7 @@ static void toggle_cheat_mode(void)
  * mode) in the 8 directions; the digits scroll the view (1 tile, or VIEW_SCROLL_STEP); Ctrl-Q,
  * Ctrl-X, Escape, Alt-Q and Alt-X quit after DOSYES; Alt-W, Alt-I, Alt-N in turn enter the cheat
  * mode (in it, any of Alt-W, Alt-I, Alt-K, Alt-N leaves it). Returns whether the key was taken. */
-LIFTED_FAR_UNCHECKED(map_handle_key) /* int (void) */
+NATIVE_FAR_UNCHECKED int16_t map_handle_key_native(void)
 {
     frame_enter_saving(6, 0);
     uint16_t taken = 1;
@@ -377,7 +372,7 @@ LIFTED_FAR_UNCHECKED(map_handle_key) /* int (void) */
     }
     c_orders_menu_update();
     frame_leave();
-    result_word_keeping_void(taken);
+    return (int16_t)taken;
 }
 
 /* ---- the map view's zoom and a click on it (as the originals; zoom.c lifts them for the map
@@ -424,7 +419,7 @@ void map_view_handle_click_body(void)
     if (data_word(MOUSE_PRESSED)) {
         set_data_byte(MOUSE_POINTER_CHANGED, 0);
         set_data_long(MOUSE_PRESS_CLOCK, now);
-        CALLF0(mouse_pointer_set_default);
+        c_mouse_pointer_set_default();
     }
     if (!data_word(MOUSE_ACTIVE))
         goto menu;
@@ -432,7 +427,7 @@ void map_view_handle_click_body(void)
         c_view_mode_enter();
     if (!data_word(VIEW_MODE) && (int32_t)((uint32_t)now - (uint32_t)data_long(MOUSE_PRESS_CLOCK)) > MOUSE_HOLD_TICKS) {
         set_data_byte(MOUSE_POINTER_CHANGED, 1);
-        CALLF(mouse_pointer_set_sprite, MOUSE_POINTER_GO_TO);
+        c_mouse_pointer_set_sprite(MOUSE_POINTER_GO_TO);
     }
     /* the tile under the mouse, at the zoom level's tile size */
     int16_t tile = (int16_t)(16 >> (data_byte(VIEW_ZOOM) & 0x1f));
@@ -450,7 +445,7 @@ void map_view_handle_click_body(void)
         done = 1;
         int16_t unit = selected_unit();
         int16_t dx = (int16_t)(x - unit_byte(unit, UNIT_X)), dy = (int16_t)(y - unit_byte(unit, UNIT_Y));
-        CALLF0(mouse_pointer_set_default);
+        c_mouse_pointer_set_default();
         if ((dx < 0 ? -dx : dx) <= 1 && (dy < 0 ? -dy : dy) <= 1 && (dx || dy)) {
             c_selected_unit_move_by(dx > 0 ? 1 : dx < 0 ? -1 : 0, dy > 0 ? 1 : dy < 0 ? -1 : 0);
         } else {
@@ -474,7 +469,7 @@ void map_view_handle_click_body(void)
         } else {
             int16_t stack = (int16_t)c_unit_stack_at(x, y);
             if (stack >= 0 && unit_nation_of(stack) == data_byte(VIEWING_NATION)) {
-                CALLF(unit_stack_choose_active, U16(x), U16(y));
+                c_unit_stack_choose_active(x, y);
                 done = 1;
             }
         }

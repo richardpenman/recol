@@ -84,11 +84,13 @@ static int16_t colony_people(uint16_t record) { return (int8_t)data_byte((uint16
  * odds are worked out: 8 x attack / (defence + 1)). With fewer than 3 movement points left the
  * attack is weaker (a human player is asked; a computer player does not attack). A tile without a
  * defender is an error: its units, colony and village are removed. */
-LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
-/* int (int unit, int x, int y, int show, int real) */
+int unit_attack_checked(void)
 {
-    int16_t x = (int16_t)arg_far(1), y = (int16_t)arg_far(2);
-    uint16_t show = arg_far(3), real = arg_far(4);
+    return attack_waits_for_nothing();
+}
+
+NATIVE_FAR_CHECKED_WHEN(unit_attack_checked) NATIVE_RESULT_SOMETIMES int16_t unit_attack_native(int16_t unit, int16_t x, int16_t y, uint16_t show, uint16_t real)
+{
     uint16_t attacker_argument = (uint16_t)(SP + 4); /* (the unit argument's place: changed in place) */
     uint16_t saved = frame_open(0xe4);
     uint16_t text = frame_local(saved, 0x5e);
@@ -159,7 +161,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 code = 2;
                 goto bad_defence;
             }
-            CALLF(village_select, U16(village));
+            c_village_select(village);
             int16_t type = BRAVE;
             if (data_byte((uint16_t)(selected_tribe_record() + COMBAT_TRIBE_MUSKETS)))
                 type = ARMED_BRAVE;
@@ -243,9 +245,8 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
     if (!real) {
         if (gun_defender)
             c_colony_gun_unit_delete();
-        result_word(U16((int16_t)(attack << 3) / (int16_t)(defence + 1)));
         SP = saved;
-        return;
+        return (int16_t)(attack << 3) / (int16_t)(defence + 1);
     }
     if (data_byte(DIFFICULTY) <= 1 &&
         (!(data_byte(HEADER_FLAGS) & HEADER_FLAG_INDEPENDENCE) || colony < 0 || is_ship_type((uint8_t)attacker_type))) {
@@ -363,14 +364,14 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 if (show)
                     sound_effect(0x4a);
                 if (nation >= EUROPEAN_NATION_COUNT) {
-                    CALLF(tribe_select, U16(nation - EUROPEAN_NATION_COUNT));
+                    c_tribe_select(nation - EUROPEAN_NATION_COUNT);
                     if (data_word((uint16_t)(selected_colony() + COLONY_GOODS + HORSES * 2)))
                         increment_byte((uint16_t)(selected_tribe_record() + COMBAT_TRIBE_HORSES));
                     if (data_word((uint16_t)(selected_colony() + COLONY_GOODS + MUSKETS * 2)))
                         increment_byte((uint16_t)(selected_tribe_record() + COMBAT_TRIBE_MUSKETS));
                 }
                 set_message_string(3, (uint16_t)(selected_colony() + COLONY_NAME));
-                CALLF(colony_delete, U16(colony));
+                c_colony_delete(colony);
                 destroyed = 1;
             }
         } else {
@@ -386,7 +387,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
             } else {
                 if (is_human_european(nation))
                     or_byte((uint16_t)(selected_tribe_record() + COMBAT_TRIBE_FLAGS), COMBAT_TRIBE_SIDES_WITH_KING);
-                CALLF(village_delete, U16(village));
+                c_village_delete(village);
                 destroyed = 1;
                 if (show)
                     sound_effect(0x4a);
@@ -576,7 +577,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         }
     }
     if (nation >= EUROPEAN_NATION_COUNT && defender_nation < EUROPEAN_NATION_COUNT) {
-        CALLF(tribe_select, U16(nation - EUROPEAN_NATION_COUNT));
+        c_tribe_select(nation - EUROPEAN_NATION_COUNT);
         if (nearest >= 0 && data_word(NEAREST_DISTANCE) == 0 && !won)
             c_tribe_raid_colony(nation, nearest, home, forced, attacker_type);
         else {
@@ -665,7 +666,7 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
         if (is_human_european(nation))
             c_music_change_mood(4);
         increment_byte(nation_field(nation, COMBAT_NATION_VILLAGES_BURNED));
-        CALLF(tribe_select, U16(defender_nation - EUROPEAN_NATION_COUNT));
+        c_tribe_select(defender_nation - EUROPEAN_NATION_COUNT);
         int cortes = has_father(nation, HERNAN_CORTES);
         int spanish = nation == 2;
         treasure = 0;
@@ -708,7 +709,9 @@ LIFTED_FAR_CHECKED_WHEN(unit_attack, attack_waits_for_nothing())
                 set_message_number(0, (int16_t)(treasure * 100));
                 c_music_change_mood(2);
                 show_advisor(COMBAT_LOOT_SECTION, ADVISOR_MILITARY);
-                CALLF(empty_function, U16(nation));
+                PUSH(U16(nation));      /* (the original pushes the nation, which the function does not read) */
+                c_empty_function();
+                SP = (uint16_t)(SP + 2);
             } else
                 treasure = 0;
         } else
@@ -745,10 +748,10 @@ bad_defence:
             c_unit_stack_delete(units);
         int16_t found = (int16_t)c_colony_at(x, y);
         if (found >= 0)
-            CALLF(colony_delete, U16(found));
+            c_colony_delete(found);
         found = (int16_t)c_village_at(x, y);
         if (found >= 0)
-            CALLF(village_delete, U16(found));
+            c_village_delete(found);
         c_map_set_flags(x, y, 1, 0);
         c_map_set_flags(x, y, 2, 0);
         last_result = AX;   /* (AX as the call left it) */
@@ -757,10 +760,9 @@ bad_defence:
             show_screen();
         }
     }
-    result_word(last_result);
     SP = saved;
-    return;
+    return (int16_t)last_result;
 done:
-    return_nothing();   /* (the callers of an attack do not use its result) */
     SP = saved;
+    return native_no_result(AX);   /* (the callers of an attack do not use its result) */
 }

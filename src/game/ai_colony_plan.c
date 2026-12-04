@@ -139,7 +139,7 @@ static int16_t terrain_byte(int16_t type, int field) { return data_byte((uint16_
 static uint16_t flags_at(uint16_t xo, uint16_t yo) { return c_map_flags(local_word(xo), local_word(yo)); }
 static int16_t chain_byte(int16_t chain, int field) { return data_byte((uint16_t)(AI_FACTORY_CHAINS + chain * 4 + field)); }
 
-LIFTED_FAR(ai_colony_plan) /* void (int colony) */
+NATIVE_FAR void ai_colony_plan_native(int16_t colony)
 {
     uint16_t saved_ax;
     int16_t v, w;
@@ -148,7 +148,6 @@ LIFTED_FAR(ai_colony_plan) /* void (int colony) */
     SP = (uint16_t)(SP - FRAME_SIZE);
     PUSH(DI);
     PUSH(SI);
-    uint16_t colony = RW(SS, (uint16_t)(BP + 6));
 
     set_local_word(F_FLAG_22, 0);
     set_local_word(F_LUMBERJACK, 0);
@@ -1219,7 +1218,7 @@ school:
             c_selected_colony_set_colonist_specialty(local_word(F_PICKED), local_word(F_JOB));
             /* (the price is read with the colonist's index for the specialty) */
             selected_nation_add_gold(-(int32_t)(int16_t)data_word((uint16_t)(JOBS + JOB_EXPERT_PRICE + (local_int(F_PICKED) << JOB_SIZE_SHIFT))));
-            CALLF(nation_change_tax_rate, 0x17e0, 1);    /* "KINGTAX" */
+            c_nation_change_tax_rate(0x17e0, 1);    /* "KINGTAX" */
         }
     }
     /* horses for a colony with a carrier */
@@ -1235,6 +1234,4 @@ school:
     DI = POP();
     SP = BP;
     BP = POP();
-    return_nothing();
-    lift_result_long = 0;   /* (a call made unchecked may have set it: DX is not this function's) */
 }

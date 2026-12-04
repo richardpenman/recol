@@ -85,10 +85,16 @@ static int negotiation_quiet(int16_t nation, int16_t other)
            nations_relations_change(nation, other, RANKING_PLAYER_NOT_FIRST) == 0;
 }
 
-LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S16(arg_far(1)))) /* int (int nation, int other, int unit, int d, int talk) */
+int nations_negotiate_checked(void)
 {
+    return negotiation_quiet(S16(arg_far(0)), S16(arg_far(1)));
+}
+
+NATIVE_FAR_CHECKED_WHEN(nations_negotiate_checked) int16_t nations_negotiate_native(int16_t nation, int16_t other, int16_t unit_arg, int16_t d_arg, int16_t talk_arg)
+{
+    /* (the unit, the direction and talk are read in the call's frame, as the original, which
+       changes the unit argument in place) */
     uint16_t saved = SP;
-    int16_t nation = S16(arg_far_at(saved, 0)), other = S16(arg_far_at(saved, 1));
     uint16_t bp = (uint16_t)(SP - 2);
     uint16_t text = (uint16_t)(bp - 0x5a), tone = (uint16_t)(bp - 0x7e);
     uint16_t strongest_p = (uint16_t)(bp - 0x90), own_p = (uint16_t)(bp - 4), total_p = (uint16_t)(bp - 0xc2);
@@ -271,7 +277,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
     enemies = mutual ? -2 : 0;
     ally = -1;
     for (i = 0; i < 8; i++) {
-        CALLF(tribe_select, U16(i));
+        c_tribe_select(i);
         if (data_byte((uint16_t)(data_word(SELECTED_TRIBE_RECORD) + 3)) & 0x80)
             continue;
         if (S16(c_tribe_alarm(i, other)) >= 75 || (relation(nation, S16(i + 4)) & 2)) {
@@ -620,7 +626,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
                     continue;
             } else {
                 /* (the original selects "tribe" i, the nation's number) */
-                CALLF(tribe_select, U16(i));
+                c_tribe_select(i);
                 if (data_byte((uint16_t)(data_word(SELECTED_TRIBE_RECORD) + 3)) & 0x80)
                     continue;
                 if (!(relation(nation, i) & RELATION_MET))
@@ -651,7 +657,7 @@ LIFTED_FAR_CHECKED_WHEN(nations_negotiate, negotiation_quiet(S16(arg_far(0)), S1
         }
         int32_t fiftieths = long_divide_long(gold_of(nation_record(nation)), 50);
         if (enemy >= EUROPEAN_NATION_COUNT) {
-            CALLF(tribe_select, U16(enemy));
+            c_tribe_select(enemy);
             int32_t product = long_multiply(fiftieths, data_byte((uint16_t)(NATION_STRENGTH + 4 + S16(data_word(SELECTED_TRIBE)))));
             price = S16(clamp3(long_divide(product * 3, 50), 10, 200) * 50);
             if (has_franklin(nation))
@@ -697,5 +703,5 @@ end:
             turns = S16(turns >> 1);
         set_data_byte((uint16_t)(nation_record(other) + EUROPEAN_NATION_PEACE_TERM + nation), (uint8_t)turns);
     }
-    AX = U16(result);
+    return result;
 }

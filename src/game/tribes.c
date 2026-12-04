@@ -190,7 +190,7 @@ static int16_t village_find_nearest_body(int16_t x, int16_t y, int16_t nation, i
     }
     set_data_word(NEAREST_DISTANCE, (uint16_t)best);
     if (nearest >= 0)
-        CALLF(village_select, U16(nearest));
+        c_village_select(nearest);
     return nearest;
 }
 
@@ -323,7 +323,7 @@ NATIVE_FAR int16_t village_most_threatening_nation_native(int16_t village, uint1
  * capital, all halved. Nothing with Peter Minuit. */
 static int16_t village_land_price_body(int16_t village, int16_t nation, int16_t x, int16_t y)
 {
-    CALLF(village_select, U16(village));
+    c_village_select(village);
     int16_t distance = (int16_t)c_map_distance_between(x, y, selected_village_byte(VILLAGE_X), selected_village_byte(VILLAGE_Y));
     int16_t price, factor;
     int16_t level = selected_tribe_byte(TRIBE_LEVEL), sales = selected_tribe_byte(TRIBE_LAND_SALES);

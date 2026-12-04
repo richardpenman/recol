@@ -238,8 +238,7 @@ static uint16_t neighbour_flags(uint8_t flags, int16_t max_zoom)
 static int within_small_view(int16_t x, int16_t y)
 {
     uint16_t radius = data_word(VIEW_SMALL);
-    return call_far_function(map_offset_within_radius, 3, (uint16_t)abs16((int16_t)(x - data_int(VIEW_CENTRE_X))),
-                             (uint16_t)abs16((int16_t)(y - data_int(VIEW_CENTRE_Y))), radius) != 0;
+    return c_map_offset_within_radius(abs16((int16_t)(x - data_int(VIEW_CENTRE_X))), abs16((int16_t)(y - data_int(VIEW_CENTRE_Y))), radius) != 0;
 }
 
 /* map_tile_draw_neighbour_edges: at each side where the neighbour's terrain differs, its
@@ -603,9 +602,7 @@ static void draw_terrain(int16_t x, int16_t y, int16_t width, int16_t nation, in
             int inner = inner_row && tx > 0 && tx < data_int(MAP_WIDTH) - 1;
             int hidden = !inner;
             if (data_int(VIEW_SMALL))
-                hidden |= !call_far_function(map_offset_within_radius, 3,
-                                             (uint16_t)abs16((int16_t)(tx - data_int(VIEW_CENTRE_X))),
-                                             (uint16_t)distance_y, data_word(VIEW_SMALL));
+                hidden |= !c_map_offset_within_radius(abs16((int16_t)(tx - data_int(VIEW_CENTRE_X))), distance_y, data_word(VIEW_SMALL));
             draw_terrain_tile(hidden);
             set_data_word(DRAW_TILE_PIXEL_X, (uint16_t)(data_int(DRAW_TILE_PIXEL_X) + data_int(VIEW_TILE_PIXELS_COPY)));
             if (inner) {

@@ -373,12 +373,14 @@ static void set_cargo_type_of(uint16_t record, int hold, int cargo)
 
 /* Loads goods into the unit: first filling the holds that have the same goods (up to 100), then
  * one more hold if the unit type has one free. The amount argument is left at what did not go in
- * a hold already in use. Returns the holds in use before a new one (nothing when all went in). */
-LIFTED_FAR(unit_load_cargo) /* int (int unit, int cargo, int amount) */
+ * a hold already in use (in the call's frame, as the original). Returns the holds in use before a
+ * new one; when all went in, the original returns an uninitialised local: its stack word, below
+ * the call's frame, returned here. */
+NATIVE_FAR uint16_t unit_load_cargo_native(int16_t unit, int16_t cargo, int16_t amount)
 {
-    uint16_t record = unit_record((int16_t)arg_far(0));
-    int cargo = (int16_t)arg_far(1);
-    int16_t remaining = (int16_t)arg_far(2);
+    uint16_t garbage = RW(SS, (uint16_t)(SP - 4));     /* the original's [bp - 2] */
+    uint16_t record = unit_record(unit);
+    int16_t remaining = amount;
     int holds = data_byte((uint16_t)(record + UNIT_CARGO_COUNT));
     for (int hold = 0; hold < holds; hold++) {
         if (cargo_type_of(record, hold) != cargo)
@@ -392,17 +394,15 @@ LIFTED_FAR(unit_load_cargo) /* int (int unit, int cargo, int amount) */
         remaining = (int16_t)(remaining - taken);
     }
     set_arg_far(2, (uint16_t)remaining);
-    if (remaining == 0) {
-        return_nothing();       /* the original returns an uninitialized variable */
-        return;
-    }
+    if (remaining == 0)
+        return garbage;
     int type = data_byte((uint16_t)(record + UNIT_TYPE));
     if (unit_type_byte(type, UNIT_TYPE_CARGO) > holds) {
         set_cargo_type_of(record, holds, cargo);
         set_data_byte((uint16_t)(record + UNIT_CARGO_AMOUNTS + holds), (uint8_t)remaining);
         set_data_byte((uint16_t)(record + UNIT_CARGO_COUNT), (uint8_t)(holds + 1));
     }
-    AX = (uint16_t)holds;
+    return (uint16_t)holds;
 }
 
 /* Empties a hold, moving the later holds down; the amount goes to HOLD_AMOUNT. Returns the

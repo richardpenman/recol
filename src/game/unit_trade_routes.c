@@ -3,9 +3,8 @@
 
 /* Whether the unit is at the trade route's stop: the colony's tile, or (TRADE_STOP_EUROPE) in
  * Europe (x is EUROPE_POSITION from its nation's index). */
-LIFTED_FAR(unit_is_at_route_stop) /* int (int unit, int stop) */
+NATIVE_FAR int16_t unit_is_at_route_stop_native(int16_t unit, int16_t stop)
 {
-    int16_t unit = (int16_t)arg_far(0), stop = (int16_t)arg_far(1);
     frame_enter_saving(2, 1);
     int at = 0;
     if (stop == TRADE_STOP_EUROPE) {
@@ -15,7 +14,7 @@ LIFTED_FAR(unit_is_at_route_stop) /* int (int unit, int stop) */
         at = unit_x(unit) == data_byte((uint16_t)(colony + COLONY_X)) && unit_y(unit) == data_byte((uint16_t)(colony + COLONY_Y));
     }
     frame_leave();
-    result_word(U16(at));
+    return (int16_t)at;
 }
 
 /* A unit on a trade route (orders 2; other orders end here). Away from its stop: it heads there
@@ -24,9 +23,8 @@ LIFTED_FAR(unit_is_at_route_stop) /* int (int unit, int stop) */
  * boycotted), then loads the stop's goods (bought in Europe; from a colony the most valuable
  * first, while there is room and the colony gives some), and the next stop is its goal; a
  * route whose stops are all one colony is a loop (ROUTELOOP) and the unit waits. */
-static void follow_trade_route_body(void)
+static void follow_trade_route_body(int16_t unit, uint16_t turn_given)
 {
-    int16_t unit = (int16_t)frame_arg(0);
     uint16_t keys = local_address(0x40), order = local_address(0x14);
     if (unit_byte(unit, UNIT_ORDERS) != ORDERS_TRADE_ROUTE) {
         set_unit_byte(unit, UNIT_ORDERS, ORDERS_NONE);
@@ -36,12 +34,12 @@ static void follow_trade_route_body(void)
     int16_t stop = (int16_t)c_unit_trade_route_stop(unit);
     c_trade_route_select_stop(stop);
     int16_t goal = (int16_t)far_word(data_far_pointer(SELECTED_TRADE_ROUTE_STOP), 0);
-    if (!CALLF(unit_is_at_route_stop, U16(unit), U16(goal))) {
-        uint16_t turn = frame_arg(1);
+    if (!c_unit_is_at_route_stop(unit, goal)) {
+        uint16_t turn = turn_given;
         if (c_map_is_inner_tile(unit_x(unit), unit_y(unit)))
             turn |= (int16_t)c_map_settlement_nation(unit_x(unit), unit_y(unit)) >= 0;
         else
-            turn |= CALLF(unit_is_at_route_stop, U16(unit), TRADE_STOP_EUROPE);
+            turn |= (uint16_t)c_unit_is_at_route_stop(unit, TRADE_STOP_EUROPE);
         if (turn) {
             if (goal == TRADE_STOP_EUROPE) {
                 c_unit_head_for_sea_lane(unit);
@@ -51,7 +49,7 @@ static void follow_trade_route_body(void)
                 set_unit_byte(unit, UNIT_GOTO_Y, data_byte((uint16_t)(selected_colony() + COLONY_Y)));
             }
         }
-        if (CALLF(unit_is_at_route_stop, U16(unit), TRADE_STOP_EUROPE))
+        if (c_unit_is_at_route_stop(unit, TRADE_STOP_EUROPE))
             c_unit_sail_from_europe(unit);
         else
             c_unit_follow_goto(unit);
@@ -115,12 +113,16 @@ static void follow_trade_route_body(void)
 
 /* Checked as unit_follow_goto (the trade routes are the human players'; their units' moves are
  * animated, a market's prices and boycotts shown). */
-LIFTED_FAR_CHECKED_WHEN(unit_follow_trade_route, follow_orders_checked(S16(arg_far(0)))) /* void (int unit, int turn) */
+int unit_follow_trade_route_checked(void)
+{
+    return follow_orders_checked(S16(arg_far(0)));
+}
+
+NATIVE_FAR_CHECKED_WHEN(unit_follow_trade_route_checked) void unit_follow_trade_route_native(int16_t unit, int16_t turn)
 {
     frame_enter_saving(0x42, 1);
-    follow_trade_route_body();
+    follow_trade_route_body(unit, (uint16_t)turn);
     frame_leave();
-    result_none();
 }
 
 /* ---- loading and unloading by hand ---- */
@@ -139,17 +141,14 @@ static int16_t unload_weight(int16_t nation, uint16_t cargo)
 /* Unloads one hold of the unit (the least valuable): in a colony (WAREHOUSEFULL asks first when
  * the warehouse would overflow) or sold in Europe (`in_europe`; a boycotted cargo only if the
  * boycott is lifted). Returns 1 when nothing was unloaded. The status line tells. */
-static void unload_all_cargo_body(void)
+static int16_t unload_all_cargo_body(int16_t unit, uint16_t in_europe)
 {
-    int16_t unit = (int16_t)frame_arg(0);
-    uint16_t in_europe = frame_arg(1);
     uint16_t keys = local_address(0x22), order = local_address(6);
     int16_t nation = S16(unit_nation_of(unit));
     int16_t holds = unit_byte(unit, UNIT_CARGO_COUNT);
     if (holds < 1) {
         c_status_show_label(STATUS_LABEL_NO_CARGO, STATUS_LABEL_KIND);
-        result_word(1);
-        return;
+        return 1;
     }
     for (int16_t hold = 0; hold < holds; hold++) {
         WB(SS, (uint16_t)(order + hold), (uint8_t)hold);
@@ -172,8 +171,7 @@ static void unload_all_cargo_body(void)
             c_message_set_number(1, ((uint32_t)(uint16_t)(U16(capacity >> 15)) << 16 | (uint16_t)(U16(capacity))));
             c_message_set_number(2, ((uint32_t)(uint16_t)(U16(amount >> 15)) << 16 | (uint16_t)(U16(amount))));
             if (c_message_show_with_advisor(WAREHOUSE_FULL_SECTION_2, 5) != 2) {
-                result_word(1);
-                return;
+                return 1;
             }
         }
         cargo = c_unit_unload_hold(unit, hold);
@@ -187,13 +185,12 @@ static void unload_all_cargo_body(void)
         c_status_append(far_pointer(DS, U16(selected_colony() + COLONY_NAME)));
         c_status_show_and_draw(1, U16(0x78));
     } else {
-        if (c_european_market_boycotted(cargo) && !CALLF(europe_offer_lift_boycott, cargo)) {
-            result_word(1);
-            return;
+        if (c_european_market_boycotted(cargo) && !c_europe_offer_lift_boycott(cargo)) {
+            return 1;
         }
         c_europe_sell_goods(unit, cargo, 0);
     }
-    result_word(0);
+    return 0;
 }
 
 /* Whether a hold's goods (not food) could overflow the colony's warehouse (it holds 100 at
@@ -212,27 +209,30 @@ static int warehouse_could_overflow(int16_t unit)
 
 /* Checked in a colony when the status line shows at once and no warehouse question can come
  * (in Europe: the market's boycott may be put to the player). */
-LIFTED_FAR_CHECKED_WHEN(unit_unload_all_cargo, !status_line_waits() && !arg_far(1) &&
-                                                   !warehouse_could_overflow(S16(arg_far(0)))) /* int (int unit, int in_europe) */
+int unit_unload_all_cargo_checked(void)
+{
+    return !status_line_waits() && !arg_far(1) && !warehouse_could_overflow(S16(arg_far(0)));
+}
+
+NATIVE_FAR_CHECKED_WHEN(unit_unload_all_cargo_checked) int16_t unit_unload_all_cargo_native(int16_t unit, uint16_t in_europe)
 {
     frame_enter_saving(0x22, 1);
-    unload_all_cargo_body();
+    int16_t result = unload_all_cargo_body(unit, in_europe);
     frame_leave();
+    return result;
 }
 
 /* Loads the colony's most valuable goods (up to 100, the nation's values; muskets and tools
  * least, horses only above 101) into a free hold of the unit: 1 when nothing was loaded. The
  * status line tells. */
-static void load_colony_goods_body(void)
+static int16_t load_colony_goods_body(int16_t unit)
 {
-    int16_t unit = (int16_t)frame_arg(0);
     uint16_t keys = local_address(0x3c), order = local_address(0x10);
     int16_t nation = S16(unit_nation_of(unit));
     int16_t room = (int16_t)(unit_type_byte(unit_type_of(unit), UNIT_TYPE_CARGO) - unit_byte(unit, UNIT_CARGO_COUNT));
     if (room < 1) {
         c_status_show_label(STATUS_LABEL_NO_HOLDS, STATUS_LABEL_KIND);
-        result_word(1);
-        return;
+        return 1;
     }
     for (uint16_t cargo = 0; cargo < 16; cargo++) {
         WB(SS, (uint16_t)(order + cargo), (uint8_t)cargo);
@@ -255,15 +255,14 @@ static void load_colony_goods_body(void)
     }
     if (chosen < 0) {
         c_status_show_label(STATUS_LABEL_NO_CARGO_READY, STATUS_LABEL_KIND);
-        result_word(1);
-        return;
+        return 1;
     }
     uint16_t goods = selected_colony_goods_field(U16(chosen));
     int16_t amount = (int16_t)data_word(goods);
     if (amount > 100)
         amount = 100;
     set_data_word(goods, (uint16_t)(data_word(goods) - amount));
-    CALLF(unit_load_cargo, U16(unit), U16(chosen), U16(amount));
+    c_unit_load_cargo(unit, chosen, amount);
     c_status_hide(1);
     c_status_append_label(STATUS_LABEL_LOADING);
     c_status_append_number(amount);
@@ -271,13 +270,19 @@ static void load_colony_goods_body(void)
     c_status_append_label(STATUS_LABEL_ONTO);
     c_status_append_table_string(unit_type_name(unit_type_of(unit)));
     c_status_show_and_draw(1, U16(0x78));
-    result_word(0);
+    return 0;
 }
 
 /* Checked when the status line shows at once. */
-LIFTED_FAR_CHECKED_WHEN(unit_load_colony_goods, !status_line_waits()) /* int (int unit) */
+int unit_load_colony_goods_checked(void)
+{
+    return !status_line_waits();
+}
+
+NATIVE_FAR_CHECKED_WHEN(unit_load_colony_goods_checked) int16_t unit_load_colony_goods_native(int16_t unit)
 {
     frame_enter_saving(0x3e, 1);
-    load_colony_goods_body();
+    int16_t result = load_colony_goods_body(unit);
     frame_leave();
+    return result;
 }

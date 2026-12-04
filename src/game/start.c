@@ -31,14 +31,13 @@ static void set_game_message_style(void)
 }
 
 /* The game's: the colours of NAMES.TXT's @COLORS, the wood behind the boxes. */
-LIFTED_FAR(message_style_set_game) /* void (void) */
+NATIVE_FAR void message_style_set_game_native(void)
 {
     set_game_message_style();
-    result_none();
 }
 
 /* The opening's: fixed colours, the opening's tiles behind the boxes. */
-LIFTED_FAR(message_style_set_opening) /* void (void) */
+NATIVE_FAR void message_style_set_opening_native(void)
 {
     static const struct {
         uint16_t word, value;
@@ -52,7 +51,6 @@ LIFTED_FAR(message_style_set_opening) /* void (void) */
     set_data_word(U(MESSAGE_STYLE_COLORS + 0x12), 0);
     set_data_word(MESSAGE_GAME_STYLE, 0);
     AX = 0;
-    result_none();
 }
 
 static void set_game_palette(void) { c_palette_set(far_pointer(0xa000, 0xfc00)); }
@@ -62,31 +60,28 @@ static void prepare_for_game(void)
 {
     c_screen_clear();
     set_game_palette();
-    CF0(message_style_set_game);
+    c_message_style_set_game();
 }
-LIFTED_FAR(screen_prepare_for_game) /* void (void) */
+NATIVE_FAR void screen_prepare_for_game_native(void)
 {
     prepare_for_game();
-    result_none();
 }
 
 /* The screen cleared, the opening's message style. */
-LIFTED_FAR(screen_prepare_for_opening) /* void (void) */
+NATIVE_FAR void screen_prepare_for_opening_native(void)
 {
     c_screen_clear();
-    CF0(message_style_set_opening);
-    result_none();
+    c_message_style_set_opening();
 }
 
 /* The VGA's palette faded to black. */
-LIFTED_FAR_UNCHECKED(screen_fade_out) /* void (void) */
+NATIVE_FAR_UNCHECKED void screen_fade_out_native(void)
 {
     enum { PALETTE = 0x300 };
     frame_enter(0x300);
     c_palette_read_vga(far_pointer(SS, local_address(PALETTE)));
     c_palette_fade_out(0, far_pointer(SS, local_address(PALETTE)));
     frame_leave();
-    result_none();
 }
 
 /* The background surface copied to the screen surface, and the whole screen shown. */
@@ -108,7 +103,7 @@ static void show_background_for_message(void)
 
 /* A sprite sheet's first 12 sprites drawn into 16 x 16 tiles of memory pages (a page each): the
  * pages, or a null pointer (STARTUP_ERROR says why). */
-LIFTED_FAR(tile_sheet_load) /* void far *(char *name) */
+NATIVE_FAR FarPointer tile_sheet_load_native(uint16_t name)
 {
     enum {
         TILE_RECORD = 0x24, TILE_HEIGHT = 0x22, TILE_PIXELS = 0x20, TILE_PIXELS_SEGMENT = 0x1e, PAGES = 0x1c,
@@ -127,7 +122,7 @@ LIFTED_FAR(tile_sheet_load) /* void far *(char *name) */
         set_data_word(STARTUP_ERROR, STARTUP_NO_TILE_MEMORY);
         goto end;
     }
-    FarPointer sheet = c_sprite_sheet_load(0x4000, frame_arg(0));
+    FarPointer sheet = c_sprite_sheet_load(0x4000, name);
     set_local_far(SHEET, SHEET_SEGMENT, sheet);
     if (far_pointer_is_null(sheet)) {
         set_data_word(STARTUP_ERROR, STARTUP_NO_TILE_SHEET);
@@ -150,19 +145,19 @@ end:;
     FarPointer result = local_far(RESULT, RESULT_SEGMENT);
     restore_si_di();
     frame_leave();
-    start_return_far(result);
+    return result;
 }
 
 /* TERRAIN_SPRITES from "terrain": 0, or 1 when it could not be made. */
-LIFTED_FAR(terrain_sprites_load) /* int (void) */
+NATIVE_FAR int16_t terrain_sprites_load_native(void)
 {
     PUSH(SI);
-    CF(tile_sheet_load, TERRAIN_SHEET_NAME);
-    set_data_word(TERRAIN_SPRITES, AX);
-    set_data_word(U(TERRAIN_SPRITES + 2), DX);
-    uint16_t failed = !(DX | data_word(TERRAIN_SPRITES));
+    FarPointer sprites = c_tile_sheet_load(TERRAIN_SHEET_NAME);
+    set_data_word(TERRAIN_SPRITES, sprites.offset);
+    set_data_word(U(TERRAIN_SPRITES + 2), sprites.segment);
+    uint16_t failed = !(sprites.segment | data_word(TERRAIN_SPRITES));
     SI = POP();
-    result_word(failed);
+    return failed;
 }
 
 /* ---- the King ---- */
@@ -184,7 +179,7 @@ static void draw_king_sheet(uint16_t name)
  * a GAME.TXT section in his font: at the start (1, 1: "KING1", his music), or at the end of the
  * war of independence (1 and not 1: he has won; otherwise he has lost). The palette cycling and the
  * game's message style are off meanwhile. */
-LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *section) */
+NATIVE_FAR_UNCHECKED int16_t king_audience_show_native(int16_t background, int16_t won, uint16_t section)
 {
     enum { SHEET_SEGMENT = 0x02, SAVED_COLOR_3 = 0x06, CYCLING = 0x08, FONT_SEGMENT = 0x0a, FONT = 0x0c, NAME = 0x20,
            PALETTE = 0x320 };
@@ -196,7 +191,6 @@ LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *
     set_data_word(PALETTE_CYCLING, 0);
     set_data_word(MESSAGE_GAME_STYLE, 0);
     uint16_t name = local_address(NAME);
-    uint16_t background = frame_arg(0);
     c_crt_strcpy(name, KING_BACKGROUND_PICTURE);
     append_number(name, background);
     if (!c_picture_load(name, surface_record(DS, BACKGROUND_SURFACE), 0, far_pointer(SS, local_address(PALETTE)))) {
@@ -207,7 +201,7 @@ LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *
         append_number(name, background);
         draw_king_sheet(name);
         if (background == 1) {
-            if (frame_arg(1) == 1) {
+            if (won == 1) {
                 c_crt_strcpy(name, KING_SHEET);
                 c_music_play_track(0x3e);
             } else {
@@ -235,7 +229,7 @@ LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *
         set_data_word(U(MESSAGE_STYLE_COLORS + 0x10), 0x2f);
         set_data_word(U(MESSAGE_STYLE_COLORS + 0x12), 0);
         set_data_byte(MESSAGE_NEXT_FLAGS, data_byte(MESSAGE_NEXT_FLAGS) | 0x18);
-        c_message_show_game_text(frame_arg(2));
+        c_message_show_game_text(section);
         set_data_word(U(MESSAGE_STYLE_COLORS + 0xa), color_0);
         set_data_word(U(MESSAGE_STYLE_COLORS + 0x10), color_3);
         set_data_word(U(MESSAGE_STYLE_COLORS + 0x12), local_word(SAVED_COLOR_3));
@@ -251,11 +245,12 @@ LIFTED_FAR_UNCHECKED(king_audience_show) /* int (int background, int won, char *
     set_data_word(PALETTE_CYCLING, cycling);
     restore_si_di();
     frame_leave();
-    result_word(cycling);
+    return cycling;
 }
 
-/* The new viceroy's audience with the King ("VICEROY"; the Dutch: "VICEROY2"). */
-LIFTED_FAR_UNCHECKED(viceroy_audience_show) /* void (void) */
+/* The new viceroy's audience with the King ("VICEROY"; the Dutch: "VICEROY2"). Returns
+ * king_audience_show's result (left in AX by the original). */
+NATIVE_FAR_UNCHECKED int16_t viceroy_audience_show_native(void)
 {
     enum { SECTION = 0x14 };
     frame_enter(0x14);
@@ -263,9 +258,9 @@ LIFTED_FAR_UNCHECKED(viceroy_audience_show) /* void (void) */
     c_crt_strcpy(section, VICEROY_SECTION);
     if (data_word(PLAYER_NATION) == 3)
         append_number(section, 2);
-    uint16_t result = CF(king_audience_show, 1, 1, section);
+    int16_t result = c_king_audience_show(1, 1, section);
     frame_leave();
-    result_word(result);
+    return result;
 }
 
 /* ---- the new game ---- */
@@ -274,7 +269,7 @@ LIFTED_FAR_UNCHECKED(viceroy_audience_show) /* void (void) */
  * nation (or several: a multi-player game), the leader's name and the nation's introduction (the
  * GAME.TXT sections NATION<n>A and NATION<n>B). With QUIT_REQUESTED (the game runs by itself) a
  * nation at random at the third level. 0, or 1 when the player went back. */
-LIFTED_FAR_UNCHECKED(new_game_choose_settings) /* int (void) */
+NATIVE_FAR_UNCHECKED int16_t new_game_choose_settings_native(void)
 {
     enum { HAS_PICTURE = 0x02, NEXT_PLAYER = 0x04, CHOICE = 0x0a, RESULT = 0x0c, MESSAGE_SEGMENT = 0x0e,
            MESSAGE = 0x10, SECTION = 0x60 };
@@ -363,7 +358,7 @@ end:;
     uint16_t result = local_word(RESULT);
     restore_si_di();
     frame_leave();
-    result_word(result);
+    return result;
 }
 
 /* A nation's first unit (in Europe: at x = y = nation - 28), bound for its landing place. */
@@ -391,12 +386,11 @@ static void unhide_mouse_pointer(void)
  * merchantman), a soldier and a pioneer, the Spanish soldier a veteran, the pioneer a hardy one for
  * the Spanish or a human player at the easier levels), the villages. 0, or 1 when the player went
  * back, or another failure. */
-LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
+NATIVE_FAR_UNCHECKED int16_t new_game_create_native(uint16_t america)
 {
     enum { RESULT = 0x02, NATION = 0x06, HUMAN = 0x08, I = 0x0a, UNIT = 0x0c };
     frame_enter(0xe);
     PUSH(SI);
-    uint16_t america = frame_arg(0);
     c_crt_strcpy(MAP_FILE_NAME, AMERICA_MAP_NAME);
     set_data_word(U(GAME_HEADER + 8), america);
     set_data_word(HEADER_FLAGS, 0xc600);
@@ -421,7 +415,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
         set_data_word(U(INTERVENTION_UNIT_COUNTS + 2 * local_word(I)), 0);
     }
     c_crt_memset(FIRST_EVENTS, 0, 4);
-    if (CF0(new_game_choose_settings))
+    if (c_new_game_choose_settings())
         goto end;
     /* the Royal Expeditionary Force grows with the difficulty */
     uint16_t difficulty = data_byte(DIFFICULTY);
@@ -430,7 +424,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     set_data_word(U(REF_UNIT_COUNTS + 6), U(difficulty * 6 + 2));
     set_data_word(U(REF_UNIT_COUNTS + 4), U(difficulty * 3 + 2));
     if (!data_byte(QUIT_REQUESTED))
-        CF0(viceroy_audience_show);
+        c_viceroy_audience_show();
     c_mouse_pointer_hide();
     c_sound_command(0x39);
     c_voyage_step();
@@ -456,12 +450,12 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
     }
     c_voyage_step();
     c_random_reseed(data_word(GAME_RANDOM_SEED));
-    CF(map_generate, america);
+    c_map_generate(america);
     c_voyage_step();
     c_map_clear_occupant_nations();
     c_european_nations_init();
-    CF0(path_build_coarse_grid);
-    CF0(map_compute_site_values);
+    c_path_build_coarse_grid();
+    c_map_compute_site_values();
     c_voyage_step();
     c_crt_memset(FATHER_FIRST_NATION, 0xffff, 0x19);
     set_data_byte(KING_WIFE_ORDINAL, 0);
@@ -504,7 +498,7 @@ LIFTED_FAR_UNCHECKED(new_game_create) /* int (int america) */
         set_data_word(CURSOR_Y, y);
         set_data_word(U(PLAYERS + nation * PLAYER_SIZE + PLAYER_COLONY_NAMES_USED), 0);
     }
-    CF0(map_generate_villages);
+    c_map_generate_villages();
     /* the voyage to its end */
     while (!c_voyage_step())
         ;
@@ -519,7 +513,7 @@ end:
     uint16_t result = local_word(RESULT);
     SI = POP();
     frame_leave();
-    result_word(result);
+    return result;
 }
 
 /* ---- the opening ---- */
@@ -538,7 +532,7 @@ static void replace_opening_colors(void)
 static void opening_picture_missing(uint16_t palette)
 {
     c_surface_fill(0, surface_record(DS, BACKGROUND_SURFACE));
-    CF0(screen_prepare_for_game);
+    c_screen_prepare_for_game();
     c_crt_far_memcpy(far_pointer(SS, palette), far_pointer(0xa000, 0xfc00), 0x300);
 }
 
@@ -571,7 +565,7 @@ static int america_map_missing(void)
  * game loaded, the Hall of Fame. With OPTION_W, COLONY10.SAV is loaded at once; when
  * the game runs by itself (QUIT_REQUESTED), COLONY05.SAV if it is a game before 1700, otherwise a new
  * game. 0 when a game is ready, 1 to quit. */
-LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
+NATIVE_FAR_UNCHECKED int16_t opening_menu_native(void)
 {
     enum {
         NAME = 0xde, CHOICE = 0xe0, RESULT = 0xe2, AGAIN = 0xe4, ANSWER = 0xe6, HAS_PICTURE = 0xe8,
@@ -585,7 +579,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
     set_local_word(RECTANGLE - 4, 0);
     set_local_word(RECTANGLE - 6, 0xa000);
     uint16_t name = local_address(NAME), palette = local_address(PALETTE);
-    CF0(empty_function);     /* (an empty function in this version) */
+    c_empty_function();     /* (an empty function in this version) */
     if (data_word(OPTION_W)) {
         c_music_set_next_mood(3);
         c_save_file_name(name, CONTINUE_SLOT);
@@ -600,7 +594,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
         if (!c_save_file_read_header(name, local_address(HEADER_READ), 0) &&
             local_int(U(HEADER_READ - (YEAR - GAME_HEADER))) < 1700 && !c_game_load_file(name))
             goto loaded;
-        if (CF(new_game_create, 0))
+        if (c_new_game_create(0))
             goto leave;
         for (set_local_word(I, 0); local_int(I) < 4; local_word_add(I, 1))
             set_data_byte(U(PLAYERS + local_word(I) * PLAYER_SIZE + PLAYER_CONTROL), PLAYER_CONTROL_COMPUTER);
@@ -625,7 +619,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
     unhide_mouse_pointer();
     do {
         if (!local_word(NO_PICTURE))
-            CF0(message_style_set_opening);
+            c_message_style_set_opening();
         c_message_set_version_strings();
         set_local_word(AGAIN, 0);
         set_local_word(CHOICE, c_message_show_game_text(BEGIN_MENU_SECTION));
@@ -639,7 +633,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
                 set_data_word(U(WORLD_OPTIONS + 2 * local_word(I)), choice == BEGIN_CUSTOM_WORLD ? 1 : c_random_between(0, 3));
             if (choice == BEGIN_CUSTOM_WORLD && c_world_options_choose())
                 set_local_word(AGAIN, 1);
-            CF0(screen_prepare_for_game);
+            c_screen_prepare_for_game();
             if (choice == BEGIN_AMERICA) {
                 set_local_word(ANSWER, c_message_show_game_text(AMERICA_SECTION));
                 if (local_int(ANSWER) < 1) {
@@ -659,14 +653,14 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
                 set_local_word(AGAIN, 1);
 #endif
             if (!local_word(AGAIN)) {
-                set_local_word(ANSWER, CF(new_game_create, choice == BEGIN_AMERICA ? 1 : 0));
+                set_local_word(ANSWER, c_new_game_create(choice == BEGIN_AMERICA ? 1 : 0));
                 if (local_word(ANSWER) == 1)
                     set_local_word(AGAIN, 1);
                 if (local_int(ANSWER) > 1)
                     goto leave;
             }
         } else if (choice == BEGIN_LOAD) {
-            CF0(screen_prepare_for_game);
+            c_screen_prepare_for_game();
             set_local_word(HAS_PICTURE, c_picture_load_into_surface(WOOD_PANEL_PICTURE_2, surface_record(DS, BACKGROUND_SURFACE), 0) == 0);
             if (local_word(HAS_PICTURE))
                 show_background_for_message();
@@ -686,7 +680,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
                 goto leave;
         } else if (choice == BEGIN_HALL_OF_FAME) {
             set_local_word(AGAIN, 1);
-            CF0(screen_prepare_for_game);
+            c_screen_prepare_for_game();
             c_hall_of_fame_show(0);
         } else {
             goto leave;
@@ -696,7 +690,7 @@ LIFTED_FAR_UNCHECKED(opening_menu) /* int (void) */
             if (c_picture_load(OPENING_PICTURE_2, surface_record(DS, BACKGROUND_SURFACE), 0, far_pointer(SS, palette))) {
                 opening_picture_missing(palette);
             } else {
-                CF0(screen_prepare_for_opening);
+                c_screen_prepare_for_opening();
                 c_palette_set(far_pointer(SS, palette));
                 replace_opening_colors();
                 show_background();
@@ -709,10 +703,10 @@ loaded:
 ready:
     set_local_word(RESULT, 0);
 leave:
-    CF0(screen_prepare_for_game);
+    c_screen_prepare_for_game();
     uint16_t result = local_word(RESULT);
     frame_leave();
-    result_word(result);
+    return result;
 }
 
 /* ---- the program ---- */
@@ -743,7 +737,7 @@ static int draw_sheet_into(uint16_t name, uint16_t record, uint16_t sheet_local,
  * surfaces, the fonts, the names, the terrain, the mouse pointer, the message boxes' backgrounds,
  * the sound; then the opening menu and the game; then all undone again. STARTUP_ERROR says which
  * step failed. */
-LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
+NATIVE_FAR_UNCHECKED void program_run_native(void)
 {
     enum { OLD_MODE = 0x02, SHEET_SEGMENT = 0x04, SHEET = 0x06, MODE = 0x08, WOOD_SEGMENT = 0x0a, WOOD = 0x0c };
     frame_enter(0xc);
@@ -800,7 +794,7 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     for (unsigned i = 0; i < sizeof menu_colors / sizeof menu_colors[0]; i++)
         set_data_word(U(MENU_COLORS + menu_colors[i].word), data_byte(U(GAME_COLORS + menu_colors[i].color)));
     c_message_set_font(far_pointer(data_word(U(LARGE_FONT + 2)), data_word(LARGE_FONT)), 0x1000);
-    if (CF0(terrain_sprites_load))
+    if (c_terrain_sprites_load())
         goto shut_down;
     c_sprite_sheet_load(0x4000, MOUSE_ARROW_SHEET_NAME);
     set_data_word(MOUSE_ARROW_SPRITES, AX);
@@ -861,7 +855,7 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     c_sound_initialize((uint16_t)((AX & 0xff00) | data_byte(SOUND_DRIVER_LETTER)), data_word(SOUND_CONFIG),
                        SOUND_DRIVER_FILE_NAME, data_word(0x2616), data_word(0x2614), data_word(0x2612),
                        data_word(0x2610), data_word(0x260e), data_word(0x260c));
-    if (CF0(opening_menu))
+    if (c_opening_menu())
         goto shut_down;
     /* the game */
     set_game_palette();
@@ -869,7 +863,7 @@ LIFTED_FAR_UNCHECKED(program_run) /* void (void) */
     c_palette_cycles_load();
     c_palette_cycle_reset(!(data_byte(HEADER_FLAGS_HIGH) & 1));
     c_palette_cycle_install();
-    CF0(game_loop);
+    c_game_loop();
 shut_down:
     c_sound_shutdown();
     c_mouse_pointer_hide();
@@ -878,5 +872,4 @@ shut_down:
     c_video_set_mode(3, local_word(OLD_MODE) == 3 ? 0 : 1);
     c_timer_uninstall();
     frame_leave();
-    result_none();
 }

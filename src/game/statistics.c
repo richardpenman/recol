@@ -161,7 +161,7 @@ static void gather_colonies(int16_t nation)
         }
     }
     for (int16_t v = 0; v < (int16_t)data_word(VILLAGE_COUNT); v++) {
-        CALLF(village_select, U16(v));
+        c_village_select(v);
         uint16_t village = data_word(SELECTED_VILLAGE_RECORD);
         int16_t region = (int16_t)c_map_land_region(data_byte(village), data_byte((uint16_t)(village + VILLAGE_Y)));
         if (region >= 0)
@@ -245,7 +245,7 @@ NATIVE_FAR void tribe_gather_statistics_native(int16_t tribe)
         set_data_byte((uint16_t)(REGION_VILLAGE_COUNTS + region), 0);
     }
     for (int16_t v = 0; v < (int16_t)data_word(VILLAGE_COUNT); v++) {
-        CALLF(village_select, U16(v));
+        c_village_select(v);
         uint16_t village = data_word(SELECTED_VILLAGE_RECORD);
         if (data_byte((uint16_t)(village + VILLAGE_NATION)) != (uint8_t)nation)
             continue;

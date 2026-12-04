@@ -702,8 +702,7 @@ NATIVE_FAR uint16_t selected_colony_tile_in_reach_native(uint16_t dx_plus_2, uin
     int16_t distance_x = abs16(dx), distance_y = abs16(dy);
     uint16_t reach = 0;
     if (!c_map_is_inner_tile(x, y) ||
-        !call_far_function(map_offset_within_radius, 3, (uint16_t)distance_x, (uint16_t)distance_y,
-                           c_selected_colony_town_hall_level()))
+        !c_map_offset_within_radius(distance_x, distance_y, c_selected_colony_town_hall_level()))
         return REACH_OUT_OF_REACH;
     uint8_t nation = data_byte((uint16_t)(record + COLONY_NATION));
     if (nation < EUROPEAN_NATION_COUNT &&
@@ -1055,7 +1054,7 @@ NATIVE_FAR uint16_t selected_colony_load_unit_native(int16_t unit, int16_t cargo
         amount = most;
     set_data_word(HOLD_AMOUNT, (uint16_t)amount);
     set_data_word(goods, (uint16_t)(data_word(goods) - amount));
-    call_far_function(unit_load_cargo, 3, (uint16_t)unit, (uint16_t)cargo, data_word(HOLD_AMOUNT));
+    c_unit_load_cargo(unit, cargo, data_word(HOLD_AMOUNT));
     uint16_t orders = (uint16_t)(UNITS + unit * UNIT_SIZE + UNIT_ORDERS);
     if (data_byte(orders) != ORDERS_TRADE_ROUTE)
         set_data_byte(orders, ORDERS_NONE);
