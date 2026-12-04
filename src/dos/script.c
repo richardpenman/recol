@@ -9,6 +9,9 @@
  *   screen WxH        (the resizable screen: the window resized to that game screen)
  *   window_mouse X Y  (the system's mouse at the window's pixel X, Y: beside a 320x200 picture
  *                     the game's pointer is taken out of it)
+ *   pointer_cover X Y (the platform told that the game's pointer is drawn at X, Y, 16 x 16, colour
+ *                     15 under it, as a program that ended with its pointer shown leaves it:
+ *                     tests/video_test.py)
  */
 #include <ctype.h>
 #include <stdio.h>
@@ -203,6 +206,12 @@ void script_tick(uint32_t now)
             if (sscanf(arg, "%d %d", &x, &y) == 2)
                 plat_window_mouse(x, y);
             next_ms = now + 250;
+        } else if (strcmp(cmd, "pointer_cover") == 0) {
+            static uint8_t under[16 * 16];
+            int x, y;
+            memset(under, 15, sizeof under);
+            if (sscanf(arg, "%d %d", &x, &y) == 2)
+                plat_set_pointer_cover(x, y, 16, 16, under, 16);
         } else if (strcmp(cmd, "screen") == 0) {
             int width, height;
             if (sscanf(arg, "%dx%d", &width, &height) == 2)

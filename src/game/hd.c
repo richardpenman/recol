@@ -892,7 +892,7 @@ void hd_present_picture(const uint32_t *rgba, int width, int height)
         }
     }
     plat_set_hd_pointer_cover(NULL, n, 0, 0, 0, 0);
-    plat_present_hd(picture, n, black, 320, 200, 0, 199);
+    plat_present_hd_picture(picture, n, black);
     picture_shown = 1;
 }
 

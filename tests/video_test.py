@@ -16,6 +16,10 @@ names another) with an empty game folder and the free asset pack (assets/), on t
   skip      a ten-second video stopped by Escape after a second: back to the game ("viceroy -o")
             at once, the game's logo over the coast kept under its menu (the screen not black);
             and by a mouse click;
+  pointer   the same video with the game's pointer drawn (the script's pointer_cover, as a program
+            that ended with it shown leaves it) and the system's mouse beside the picture (a
+            1280 x 600 window), at 4x and at RECOL_HD=0: the window shows the video's frame as it
+            is, never the pixels under the game's pointer put over it;
   ending    the custom folder's video/CLOSING.MPG (silent: the program's music plays over it),
             "closing -gok" (RECOL_FIRST_PROGRAM) to its end, then "viceroy -ow";
   ffmpeg    when ffmpeg is installed, a clip of its own encoders (testsrc and a sine) plays too.
@@ -95,6 +99,17 @@ def lit(shots, name):
     data = Image.open(path).convert('RGB').tobytes()
     count = len(data) // 3
     return sum(1 for i in range(count) if data[3 * i:3 * i + 3] != b'\0\0\0') / float(count)
+
+
+def off_colour(shots, name, wanted, box, tolerance=24):
+    """How many pixels of the window's screenshot NAME.bmp in box (x0, y0, x1, y1) are not near
+    the colour (None: no screenshot)."""
+    path = os.path.join(shots, name + '.bmp')
+    if not os.path.exists(path):
+        return None
+    from PIL import Image
+    im = Image.open(path).convert('RGB').crop(box)
+    return sum(1 for c in im.getdata() if not near(c[0] << 16 | c[1] << 8 | c[2], wanted, tolerance))
 
 
 def near(colour, wanted, tolerance=24):
@@ -209,6 +224,24 @@ def main():
             share = lit(r['shots'], 'menu')
             check(case, share > 0.3, 'the coast and the logo under the menu (%.0f%% of the screen lit)' % (share * 100))
             check(case, r['code'] == 0, 'exit code %d' % r['code'])
+
+        # the game's pointer drawn (as a program that ended with it shown leaves it: pointer_cover)
+        # and the system's mouse beside the picture: the frame shown as it is, never the pixels
+        # under the game's pointer put over it
+        for case, hd in (('pointer', None), ('pointer1x', '0')):
+            print('%s: the mouse beside the picture while the video plays, RECOL_HD=%s' % (case, hd or '(default)'))
+            extra = dict(RECOL_ASSETS=pack, RECOL_WINDOW='1280x600', RECOL_WINDOW_SHOTS='1', RECOL_SIDES='black')
+            if hd is not None:
+                extra['RECOL_HD'] = hd
+            r = run(binary, game, work, case, extra, 'wait 0.5\npointer_cover 150 90\nwait 0.5\nshot inside\n'
+                    'window_mouse 20 300\nwait 0.5\nshot beside\nwait 0.5\nshot beside2\nwindow_mouse 640 300\n'
+                    'wait 0.5\nshot back\nkey Escape\nwait 3\nquit\n')
+            line = r['videos'][0] if r['videos'] else ''
+            check(case, 'stopped by a key' in line, 'played, stopped: %s' % (line or 'none'))
+            for name in ('inside', 'beside', 'beside2', 'back'):
+                share = off_colour(r['shots'], name, GREY, (240, 60, 1040, 600))
+                check(case, share == 0, '%s: the picture all the video\'s grey under its bar (%s pixels not)' %
+                      (name, 'no screenshot:' if share is None else share))
 
         print('ending: the custom folder\'s video/CLOSING.MPG, "closing -gok"')
         custom = custom_with(work, 'custom', {'CLOSING.MPG': ending})

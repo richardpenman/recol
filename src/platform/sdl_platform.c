@@ -81,6 +81,7 @@ static struct {
     int cover_n, cover_x, cover_y, cover_w, cover_h;
     uint32_t patch[16 * 8 * 16 * 8], patch_shown[16 * 8 * 16 * 8];
     SDL_Rect patched;           /* (game pixels; w 0: none) */
+    int picture;                /* a picture of its own shown (plat_present_hd_picture): no pointer in it */
 } Hd;
 
 static void read_screen_settings(void)
@@ -619,7 +620,7 @@ void plat_set_hd_pointer_cover(const uint32_t *rgba, int n, int x, int y, int w,
  * in `rect` (game pixels). 0: none. */
 static int pointer_patch(int n, int width, int height, SDL_Rect *rect)
 {
-    if (!P.mouse_outside || !cover.under || cover.w <= 0 || cover.h <= 0 || cover.w > 16 || cover.h > 16 ||
+    if (Hd.picture || !P.mouse_outside || !cover.under || cover.w <= 0 || cover.h <= 0 || cover.w > 16 || cover.h > 16 ||
         width != SCREEN_W || height != SCREEN_H || n > 8)
         return 0;
     int hd = Hd.cover_rgba && Hd.cover_n == n && Hd.cover_x == cover.x && Hd.cover_y == cover.y &&
@@ -631,6 +632,16 @@ static int pointer_patch(int n, int width, int height, SDL_Rect *rect)
                                        : P.palette[cover.under[(j / n) * cover.stride + i / n]];
     *rect = (SDL_Rect){cover.x, cover.y, cover.w, cover.h};
     return 1;
+}
+
+/* A picture of its own (a video's frame): the game's pointer is not in it, so nothing is put over
+ * it where the pointer was (the pixels under the pointer are the game's screen's, not the
+ * picture's), whether the mouse is in the 320x200 picture or not. */
+void plat_present_hd_picture(const uint32_t *rgba, int n, const uint8_t *indexed)
+{
+    Hd.picture = 1;
+    plat_present_hd(rgba, n, indexed, SCREEN_W, SCREEN_H, 0, SCREEN_H - 1);
+    Hd.picture = 0;
 }
 
 void plat_present_hd(const uint32_t *rgba, int n, const uint8_t *indexed, int width, int height, int top, int bottom)

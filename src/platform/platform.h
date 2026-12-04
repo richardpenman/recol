@@ -49,6 +49,10 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
  * the frame it stands for: kept for the screenshots); only the game rows top to bottom changed
  * since the last one (none when top > bottom). */
 void plat_present_hd(const uint32_t *rgba, int n, const uint8_t *indexed, int width, int height, int top, int bottom);
+/* The same for a picture of its own (a video's frame, 320 x 200 game pixels): the game's pointer
+ * is not in it, so it is never taken out of it (as plat_present_hd does while the mouse is outside
+ * the picture). */
+void plat_present_hd_picture(const uint32_t *rgba, int n, const uint8_t *indexed);
 /* HD art (`relative` to hd/, e.g. "sprites/PHYS0/000.png"): from custom/hd, $RECOL_HD_ART, then the
  * pack's hd/; RGBA pixels (malloc'd), or NULL. plat_hd_exists: whether that file or folder is in
  * one of them. */

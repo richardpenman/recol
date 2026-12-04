@@ -276,6 +276,10 @@ NATIVE_FAR uint16_t mouse_initialize_native(uint16_t install, uint16_t mode)
     SP = (uint16_t)(SP - 2);
     uint16_t bx = BX, cx = CX, dx = DX, es = ES;
     c_video_set_mode(mode, 0);
+    /* (the pointer forgotten here, MOUSE_POINTER_DRAWN reset below: the platform forgets what was
+     * under it too, else while the mouse is outside the picture those pixels stay put over the
+     * screen, the next program's too when this one chains to it) */
+    render_pointer_cover(0, 0, 0, 0, NULL);
     set_data_word(MOUSE_POINTER_SURFACE, 0x10);
     set_data_word(MOUSE_POINTER_SURFACE + 2, 0x10);
     set_data_word(MOUSE_POINTER_SURFACE + 4, MOUSE_POINTER_IMAGE);
