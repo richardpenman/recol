@@ -544,7 +544,9 @@ table back from them.
 - Real art (docs/ART_SPEC.md).
 - The pack's own `AMER2.MP` (FreeCol's, converted, plays when FreeCol's files are there; without
   them "Start a Game in AMERICA" cannot start: below), `PATH.DAT`, `ERRORS.DB` and
-  `MODULES.DB` (only read on errors); `TRIBE.TXT` for a map of the pack's own.
+  `MODULES.DB` (only read on errors); `TRIBE.TXT` for a map of the pack's own. (Without
+  `PATH.DAT` and no video the opening ends at once, with its exit value 700, and the game starts
+  as without it: `viceroy`, not `viceroy -o`, so that it sets up its own screen.)
 - The pack's own music (FreeCol's plays when it is there; without it the game has only the
   pack's two short pieces and its synthesized effects), recorded effects in place of the
   synthesized ones, the opening and ending videos (their playback is in: above).

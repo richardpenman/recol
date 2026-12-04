@@ -17,7 +17,8 @@
  *
  * Enter, Escape, the space bar or a mouse button skip the logo, then the voyage: with -g the logo
  * of the game is shown at once with "Loading Game..." (@MESSAGES) and VICEROY.EXE started
- * ("viceroy -o", d for a demonstration, l, -p:path as given); a key in a demonstration ends it
+ * ("viceroy -o", d for a demonstration, l, -p:path as given; without -o when the opening failed:
+ * see opening()); a key in a demonstration ends it
  * (back to DOS), Alt-X and Alt-Q too. + and - make it faster and slower.
  *
  * play_opening runs it on the emulated PC (src/dos/programs.c) and gives the command it chains to.
@@ -751,9 +752,17 @@ end:
     free_all();
     cine_video_close(video);
     next[0] = 0;
-    if (o.to_game)
-        snprintf(next, size, "viceroy -o%s%s%s%s", o.demo ? "d" : "", o.sound_local ? "l" : "",
-                 o.special_path ? " -p:" : "", o.special_path ? o.path : "");
+    /* -o: the game keeps the screen the opening leaves (mode 13h, its palette, the logo over the
+     * coast) and does not set the mode again. An opening that failed (its files missing: the free
+     * asset pack has no PATH.DAT; the exit value says which) may have set up no screen at all, so
+     * then the game starts as without the opening: without -o, setting its own (else it draws in
+     * the text mode, and nothing is shown). */
+    if (o.to_game) {
+        char flags[8];
+        snprintf(flags, sizeof flags, "%s%s%s", o.exit_value ? "" : "o", o.demo ? "d" : "", o.sound_local ? "l" : "");
+        snprintf(next, size, "viceroy%s%s%s%s", flags[0] ? " -" : "", flags, o.special_path ? " -p:" : "",
+                 o.special_path ? o.path : "");
+    }
 }
 
 int play_opening(const char *arguments, char *next, size_t size)

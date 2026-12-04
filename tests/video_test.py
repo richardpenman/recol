@@ -4,8 +4,9 @@ Short MPEG-1 + MP2 clips are made for the run (tools/mpeg1_clip.py: exact colour
 silence; never kept, never in the repository) and played by build/recol-standalone (RECOL_BINARY
 names another) with an empty game folder and the free asset pack (assets/), on the virtual clock:
 
-  absent    no video anywhere: the opening runs as before (no video, the program's own messages,
-            "viceroy -o");
+  absent    no video anywhere: the opening runs as before (no video; the pack lacks its files, so
+            it fails with its own message) and the game starts as without it ("viceroy", not
+            "viceroy -o": it sets the screen up itself), its menu shown (the screen lit);
   opening   the pack's video/OPENING.MPG (red, then blue, with a tone) and OPENING-L.MPG (640 x 400:
             green, then magenta): at the HD renderer's default 4x the large one plays, its frames
             decoded (all 48) and shown full colour through the HD frame (the HD screenshots: green
@@ -187,7 +188,10 @@ def main():
         check('absent', not r['videos'], 'no video played (%s)' % (r['videos'] or 'none'))
         check('absent', 'the opening: exit value' in r['err'], 'the opening as before (its own message: %s)' %
               ([l for l in r['err'].splitlines() if 'the opening' in l] or 'none'))
-        check('absent', r['chained'] == 'viceroy -o', 'chained to "%s"' % r['chained'])
+        check('absent', r['chained'] == 'viceroy', 'chained to "%s"' % r['chained'])
+        r = run(binary, game, work, 'absent-menu', {}, 'wait 15\nshot menu\nquit\n')
+        share = lit(r['shots'], 'menu')
+        check('absent', share > 0.3, 'the game\'s menu shown after it (%.0f%% of the screen lit)' % (share * 100))
 
         pack = pack_with(work, 'pack', {'OPENING.MPG': small, 'OPENING-L.MPG': large})
         shots_script = 'wait 0.6\nshot first\nwait 1.0\nshot second\nwait 30\nquit\n'
