@@ -8,6 +8,8 @@
   :root { --bg: #1b1410; --fg: #f1e6cf; --muted: #b9a987; --accent: #d9a441; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
     font: 16px/1.5 system-ui, sans-serif; }
+  /* (the hidden attribute wins over the classes' display, .button's inline-block included) */
+  [hidden] { display: none !important; }
   #setup { max-width: 34rem; margin: 10vh auto 0; padding: 0 16px; }
   h1 { font-weight: 600; letter-spacing: .02em; }
   p { color: var(--muted); }

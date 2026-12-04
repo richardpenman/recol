@@ -14,7 +14,8 @@ A video (docs/ASSETS.md) is played in a page of its own (a browser context of it
 ten-second clip made for the run (tools/mpeg1_clip.py: red, with a tone; never kept) put where
 the page's files have the custom folder (/game/custom/video/OPENING.MPG), the page started; its
 frames must be shown on the canvas (red there), its sound fed to the output without a sample
-dropped, Escape must stop it, and the game must go on to its menu (the screen lit).
+dropped, Escape must stop it, and the game must go on to its menu (the screen lit). Every
+screenshot of a menu must have at least 8 colours: a blank canvas fails.
 Usage: web_pack_smoke.py OUT_PREFIX [GAME_DIR] (Playwright's Chromium)."""
 import base64
 import functools
@@ -87,11 +88,12 @@ def video(browser):
     menu = Image.open('%s-video-menu.png' % out).convert('RGB')
     pixels = menu.tobytes()
     lit = sum(1 for i in range(0, len(pixels), 3) if pixels[i:i + 3] != b'\0\0\0') / float(menu.width * menu.height)
+    shown = colours('%s-video-menu.png' % out)
     line = traced[0] if traced else ''
     print('video: %s' % (line or 'not played'))
     numbers = dict((word, int(n)) for n, word in re.findall(r'(\d+) (frames decoded|shown|samples fed|dropped)', line))
-    print('video: the canvas %02x%02x%02x 3 s in; the menu after it %.0f%% lit; %s' %
-          (r, g, b, lit * 100, ', '.join(t for t in console if t.startswith('recol: running ')) or 'no program'))
+    print('video: the canvas %02x%02x%02x 3 s in; the menu after it %.0f%% lit, %d colours; %s' %
+          (r, g, b, lit * 100, shown, ', '.join(t for t in console if t.startswith('recol: running ')) or 'no program'))
     wanted = [
         ('played, with its sound, stopped by Escape', 'its sound' in line and 'stopped by a key' in line),
         ('frames shown (%s)' % numbers.get('shown'), numbers.get('shown', 0) >= 24),
@@ -99,7 +101,7 @@ def video(browser):
          numbers.get('samples fed', 0) > 44100 and numbers.get('dropped', 1) == 0),
         ('its frame on the canvas (red)', r > 200 and g < 50 and b < 50),
         ('on to the game ("viceroy -o")', any(t.startswith('recol: running viceroy -o') for t in console)),
-        ('the game\'s menu shown after it', lit > 0.3),
+        ('the game\'s menu shown after it', lit > 0.3 and shown >= 8),
         ('no page errors (%s)' % '; '.join(errors), not errors),
     ]
     for what, good in wanted:
@@ -118,7 +120,19 @@ def play(page, name, button):
     page.keyboard.press('Space')          # "Start a Game in NEW WORLD": the difficulty screen
     page.wait_for_timeout(5000)
     page.locator('#canvas').screenshot(path='%s-%s-difficulty.png' % (out, name))
+    for screen in ('menu', 'difficulty'):
+        shown = colours('%s-%s-%s.png' % (out, name, screen))
+        print('%s: the %s screen: %d colours' % (name, screen, shown))
+        if shown < 8:
+            failures.append('%s: the %s screen is blank (%d colours on the canvas)' % (name, screen, shown))
     return open('%s-%s-difficulty.png' % (out, name), 'rb').read()
+
+
+def colours(path):
+    """How many distinct colours the screenshot has (a blank canvas: one or two)."""
+    from PIL import Image
+    data = Image.open(path).convert('RGB').tobytes()
+    return len(set(data[i:i + 3] for i in range(0, len(data), 3)))
 
 
 with sync_playwright() as p:
