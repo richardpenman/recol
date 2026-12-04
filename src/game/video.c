@@ -10,6 +10,7 @@
 #include "cinematics.h"
 #include "dos/cpu.h"
 #include "dos/machine.h"
+#include "dos/sound.h"
 #include "hd.h"
 #include "platform/platform.h"
 
@@ -41,6 +42,7 @@ struct CineVideo {
     uint32_t *rgba;             /* the frame shown (0xAARRGGBB) */
     int fresh;                  /* a frame decoded since the last shown */
     unsigned long decoded, shown;
+    unsigned long fed, dropped; /* its sound's samples given to the output, and those it had no room for */
 };
 
 static CineVideo *playing;
@@ -165,11 +167,14 @@ static void on_video(plm_t *plm, plm_frame_t *frame, void *user)
 
 static void on_audio(plm_t *plm, plm_samples_t *samples, void *user)
 {
+    CineVideo *v = user;
     float mono[PLM_AUDIO_SAMPLES_PER_FRAME];
     unsigned n = samples->count < PLM_AUDIO_SAMPLES_PER_FRAME ? samples->count : PLM_AUDIO_SAMPLES_PER_FRAME;
     for (unsigned i = 0; i < n; i++)
         mono[i] = (samples->interleaved[2 * i] + samples->interleaved[2 * i + 1]) * 0.5f;
-    plat_feed_samples(mono, (int)n);
+    int taken = plat_feed_samples(mono, (int)n);
+    v->fed += (unsigned long)taken;
+    v->dropped += n - (unsigned long)taken;
 }
 
 int cine_video_present(void)
@@ -214,11 +219,17 @@ int cine_video_play(CineVideo *v, int *mouse)
     }
     playing = v;
     uint32_t start = machine_ms(), last = start;
+    if (plm_get_audio_enabled(v->plm)) {
+        /* its sound's lead fed at once (no picture decoded yet); the output mixes ahead of the
+         * clock, so a sound fed now is heard that much later: the picture held as long, in step */
+        plm_decode(v->plm, 0);
+        last = start + (uint32_t)sound_mix_ahead_ms();
+    }
     int key = 0;
     while (!plm_has_ended(v->plm)) {
         video_poll();
         uint32_t now = machine_ms();
-        if (now != last) {
+        if ((int32_t)(now - last) > 0) {
             plm_decode(v->plm, (double)(uint32_t)(now - last) / 1000.0);
             last = now;
         }
@@ -233,9 +244,11 @@ int cine_video_play(CineVideo *v, int *mouse)
     for (uint32_t end = machine_ms(); !key && plat_feed_waiting() > 0 && (uint32_t)(machine_ms() - end) < SOUND_TAIL_MS;)
         video_poll();
     if (getenv("RECOL_TRACE_VIDEO"))
-        fprintf(stderr, "recol: video %s: %dx%d at %.2f a second, %s: %lu frames decoded, %lu shown, %s after %u ms\n",
+        fprintf(stderr, "recol: video %s: %dx%d at %.2f a second, %s: %lu frames decoded, %lu shown, %s after %u ms; "
+                "%lu samples fed, %lu dropped, %d left\n",
                 v->path, v->width, v->height, plm_get_framerate(v->plm), v->sound ? "its sound" : "silent",
-                v->decoded, v->shown, key ? "stopped by a key" : "ended", (unsigned)(machine_ms() - start));
+                v->decoded, v->shown, key ? "stopped by a key" : "ended", (unsigned)(machine_ms() - start), v->fed,
+                v->dropped, plat_feed_waiting());
     plat_feed_close();
     playing = NULL;
     return key;

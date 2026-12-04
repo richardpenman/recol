@@ -6,6 +6,8 @@
 
 void sound_init(void);
 void sound_tick(uint32_t now_ms);
+/* How far ahead of the clock the output is mixed (ms): a sound given now is heard that much later. */
+int sound_mix_ahead_ms(void);
 /* 1 if the port belongs to the sound hardware (and *v / the write was handled) */
 int sound_port_in(uint16_t port, uint8_t *v);
 int sound_port_out(uint16_t port, uint8_t v);

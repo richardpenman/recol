@@ -45,6 +45,8 @@ static void wav_header(void)
     fseek(wav, 0, SEEK_END);
 }
 
+int sound_mix_ahead_ms(void) { return LATENCY * 1000 / OUT_RATE; }
+
 static void mix_add(int k, int32_t v) { mix[(mix_pos + (uint64_t)k) % MIX_SIZE] += v; }
 
 static void mix_flush(uint32_t now)
