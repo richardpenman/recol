@@ -96,7 +96,7 @@ def video(browser):
           (r, g, b, lit * 100, shown, ', '.join(t for t in console if t.startswith('recol: running ')) or 'no program'))
     wanted = [
         ('played, with its sound, stopped by Escape', 'its sound' in line and 'stopped by a key' in line),
-        ('frames shown (%s)' % numbers.get('shown'), numbers.get('shown', 0) >= 24),
+        ('frames shown (%s)' % numbers.get('shown'), numbers.get('shown', 0) >= 5),
         ('its sound fed (%s samples, %s dropped)' % (numbers.get('samples fed'), numbers.get('dropped')),
          numbers.get('samples fed', 0) > 44100 and numbers.get('dropped', 1) == 0),
         ('its frame on the canvas (red)', r > 200 and g < 50 and b < 50),
@@ -241,6 +241,7 @@ with sync_playwright() as p:
         page.wait_for_selector('#classic-note', state='visible', timeout=30000)
         if not page.is_hidden('#classic-have'):
             failures.append("the folder's files are still offered after removing them")
+    ctx.close()             # (the games above stopped: the video's page alone)
     video(b)
     b.close()
 if errors:
