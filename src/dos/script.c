@@ -12,6 +12,9 @@
  *   pointer_cover X Y (the platform told that the game's pointer is drawn at X, Y, 16 x 16, colour
  *                     15 under it, as a program that ended with its pointer shown leaves it:
  *                     tests/video_test.py)
+ *   pointer NAME      (the system's pointer as it shows the game's, logged on stderr: whether it
+ *                     is in use and shown, its size, hot spot and pixels' hash; the image it was
+ *                     made from saved as NAME.pointer.bmp)
  */
 #include <ctype.h>
 #include <stdio.h>
@@ -212,6 +215,17 @@ void script_tick(uint32_t now)
             memset(under, 15, sizeof under);
             if (sscanf(arg, "%d %d", &x, &y) == 2)
                 plat_set_pointer_cover(x, y, 16, 16, under, 16);
+        } else if (strcmp(cmd, "pointer") == 0) {
+            /* the system's pointer as it shows the game's (normal play): logged */
+            video_present();
+            PlatPointerState p;
+            plat_system_pointer_state(&p);
+            fprintf(stderr, "pointer %s: active %d visible %d size %dx%d hot %d,%d game hot %d,%d n %d image %08x "
+                            "pixels %08x\n", arg, p.active, p.visible, p.width, p.height, p.hot_x, p.hot_y,
+                    p.game_hot_x, p.game_hot_y, p.n, (unsigned)p.image_hash, (unsigned)p.pixels_hash);
+            char path[512];
+            snprintf(path, sizeof path, "%s/%s.pointer.bmp", shot_dir, arg);
+            plat_save_system_pointer(path);
         } else if (strcmp(cmd, "screen") == 0) {
             int width, height;
             if (sscanf(arg, "%dx%d", &width, &height) == 2)

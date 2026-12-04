@@ -113,6 +113,11 @@ void hd_last_frame(const uint32_t **rgba, const uint8_t **indexed, int *width, i
  * as plat_set_pointer_cover; under NULL: none): hd_present composes the save-under's HD pixels too,
  * for the platform to show the frame without the pointer (plat_set_hd_pointer_cover). */
 void hd_pointer_cover(int x, int y, int w, int h, const uint8_t *under, int stride);
+/* The pointer's 16 x 16 image (a plane's colour numbers, 0xff transparent, `image`) in full colour
+ * for the system's pointer (src/game/system_pointer.c): (16 N) x (16 N) colours 0xAARRGGBB with
+ * straight alpha (0: transparent) into `out`, its art where it has some; `dac` the VGA's 6-bit
+ * palette. Returns N, or 0 when the HD layer is not presenting (N < 2). */
+int hd_pointer_image(const uint8_t *image, const uint8_t dac[768], uint32_t *out);
 /* A full-colour picture shown in place of the game's 320 x 200 screen, fitted to the window as it
  * is (a video's frame, src/game/video.c: width x height colours 0xAARRGGBB, any size; at its own
  * N when it is 320 N x 200 N, else resampled to the nearest such size); the next hd_present then

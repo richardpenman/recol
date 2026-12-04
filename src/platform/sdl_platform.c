@@ -46,7 +46,33 @@ static struct {
                                        screen in a wider window): the window is all picture */
     int stale;                      /* the palette or the window changed since the last one */
     int shown_out_w, shown_out_h;   /* the renderer's output size then */
+    int picture_w, picture_h;       /* the size of the picture in shown_rect (game pixels) */
+    int window_mouse_x, window_mouse_y;     /* the mouse in the window (screenshots) */
 } P;
+
+/* The game's pointer as the system's (plat_set_system_pointer): the image given, and the cursors
+ * made of it, kept per shape and size. */
+enum { SYSTEM_POINTER_CACHE = 8, SYSTEM_POINTER_IMAGE = 16 * 8 };
+#ifdef __EMSCRIPTEN__
+enum { SYSTEM_POINTER_LARGEST = 128 };   /* (the browsers' limit for a cursor's image) */
+#else
+enum { SYSTEM_POINTER_LARGEST = 256 };
+#endif
+typedef struct {
+    SDL_Cursor *cursor;
+    uint32_t image_hash, pixels_hash, *pixels;
+    int width, height, hot_x, hot_y;
+    unsigned used;
+} SystemCursor;
+static struct {
+    int given;          /* the game gives its pointer (plat_set_system_pointer called) */
+    int in_use;         /* and the system's shows it (it fits) */
+    int visible, n, hot_x, hot_y;
+    uint32_t image[SYSTEM_POINTER_IMAGE * SYSTEM_POINTER_IMAGE], image_hash;
+    SystemCursor cache[SYSTEM_POINTER_CACHE];
+    SystemCursor *current;
+    unsigned clock;
+} Sys;
 
 /* RECOL_RESIZABLE=0 keeps the 320x200 screen at 4:3, as is the default while the replacements
  * are verified (RECOL_VERIFY: the checks compare the emulated memory only); RECOL_SCREEN=WxH
@@ -440,7 +466,8 @@ void plat_present_indexed_rows(const uint8_t *pixels, int width, int height, int
      * the system's outside and the game's left at the window's edge. (In the map mode the game's
      * pointer isn't drawn then: wide_draw_pointer.) */
     static uint8_t without_pointer[SCREEN_W * SCREEN_H];
-    if (P.mouse_outside && cover.under && cover.w > 0 && cover.h > 0 && width == SCREEN_W && height == SCREEN_H) {
+    if (P.mouse_outside && !Sys.in_use && cover.under && cover.w > 0 && cover.h > 0 && width == SCREEN_W &&
+        height == SCREEN_H) {
         memcpy(without_pointer, pixels, sizeof without_pointer);
         for (int row = 0; row < cover.h; row++)
             for (int column = 0; column < cover.w; column++) {
@@ -556,6 +583,8 @@ static void show_picture(int width, int height, int out_w, int out_h)
         fitted.x = (out_w - fitted.w) / 2;
         fitted.y = (out_h - fitted.h) / 2;
         P.shown_rect = fitted;
+        P.picture_w = width;
+        P.picture_h = height;
         /* only edges drawn out to the sides make the window all picture (the pointer held at its
          * edge); beside blurred, black or drawn sides the system's pointer shows outside it */
         P.edges_extended = sides_style == SIDES_EDGES && !side_art();
@@ -583,6 +612,8 @@ static void show_picture(int width, int height, int out_w, int out_h)
         rect.y = (out_h - rect.h) / 2;
     }
     P.shown_rect = rect;
+    P.picture_w = width;
+    P.picture_h = height;
     P.edges_extended = 0;
     /* black around it: only the borders are filled (clearing all of a large window first doubles
      * what is drawn) */
@@ -614,14 +645,225 @@ void plat_set_hd_pointer_cover(const uint32_t *rgba, int n, int x, int y, int w,
     Hd.cover_h = h;
 }
 
+/* ---- the game's pointer as the system's ---- */
+
+static uint32_t hash_words(const uint32_t *words, size_t n, uint32_t hash)
+{
+    for (size_t i = 0; i < n; i++)
+        hash = (hash ^ words[i]) * 16777619u;
+    return hash;
+}
+
+/* The size of the 16 x 16 pointer in the system's pixels: as the picture's pixels are shown. */
+static void system_pointer_size(int *width, int *height)
+{
+    int window_w, window_h, out_w, out_h;
+    SDL_GetWindowSize(P.window, &window_w, &window_h);
+    SDL_GetRendererOutputSize(P.renderer, &out_w, &out_h);
+    double kx = out_w > 0 ? (double)window_w / out_w : 1, ky = out_h > 0 ? (double)window_h / out_h : 1, sx, sy;
+    if (P.resizable && P.picture_w > 0 && P.picture_h > 0 && P.shown_rect.w > 0) {
+        sx = (double)P.shown_rect.w / P.picture_w;
+        sy = (double)P.shown_rect.h / P.picture_h;
+    } else {    /* (the 320x200 screen at 4:3: SDL_RenderSetLogicalSize's 1600x1200) */
+        double fx = (double)out_w / (SCREEN_W * 5), fy = (double)out_h / (SCREEN_H * 6), fit = fx < fy ? fx : fy;
+        sx = 5 * fit;
+        sy = 6 * fit;
+    }
+    *width = (int)(16 * sx * kx + 0.5);
+    *height = (int)(16 * sy * ky + 0.5);
+    if (*width < 1)
+        *width = 1;
+    if (*height < 1)
+        *height = 1;
+}
+
+int plat_system_pointer_fits(void)
+{
+    if (!P.window || !P.renderer)
+        return 0;
+    int width, height;
+    system_pointer_size(&width, &height);
+    return width <= SYSTEM_POINTER_LARGEST && height <= SYSTEM_POINTER_LARGEST;
+}
+
+/* The image (16 n square) at width x height: each pixel the average of the image's pixels it
+ * covers (their colours weighted by their alpha), so it is as sharp as the picture enlarged and as
+ * smooth as the art reduced. */
+static void system_pointer_scale(uint32_t *out, int width, int height)
+{
+    int size = 16 * Sys.n;
+    for (int y = 0; y < height; y++) {
+        int y0 = y * size / height, y1 = (y + 1) * size / height;
+        if (y1 <= y0)
+            y1 = y0 + 1;
+        for (int x = 0; x < width; x++) {
+            int x0 = x * size / width, x1 = (x + 1) * size / width;
+            if (x1 <= x0)
+                x1 = x0 + 1;
+            uint32_t a = 0, r = 0, g = 0, b = 0, count = 0;
+            for (int j = y0; j < y1; j++)
+                for (int i = x0; i < x1; i++) {
+                    uint32_t c = Sys.image[j * size + i], alpha = c >> 24;
+                    a += alpha;
+                    r += (c >> 16 & 255) * alpha;
+                    g += (c >> 8 & 255) * alpha;
+                    b += (c & 255) * alpha;
+                    count++;
+                }
+            out[y * width + x] = a == 0 ? 0
+                                        : (a + count / 2) / count << 24 | (r + a / 2) / a << 16 |
+                                              (g + a / 2) / a << 8 | (b + a / 2) / a;
+        }
+    }
+}
+
+/* The cursor for the image as given at width x height (made, or found made). */
+static SystemCursor *system_cursor(int width, int height, int hot_x, int hot_y)
+{
+    SystemCursor *slot = NULL;
+    for (int i = 0; i < SYSTEM_POINTER_CACHE; i++) {
+        SystemCursor *c = &Sys.cache[i];
+        if (c->pixels && c->image_hash == Sys.image_hash && c->width == width && c->height == height &&
+            c->hot_x == hot_x && c->hot_y == hot_y) {
+            c->used = ++Sys.clock;
+            return c;
+        }
+        /* (the slot for a new one: a free one, else the one used longest ago, never the one shown) */
+        if (c != Sys.current && (!slot || (slot->pixels && (!c->pixels || c->used < slot->used))))
+            slot = c;
+    }
+    uint32_t *pixels = malloc((size_t)width * height * 4);
+    if (!pixels)
+        return NULL;
+    system_pointer_scale(pixels, width, height);
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormatFrom(pixels, width, height, 32, width * 4,
+                                                              SDL_PIXELFORMAT_ARGB8888);
+    /* (none where the system has no cursors, as SDL's offscreen driver for the tests: what it would
+     * show is kept all the same) */
+    SDL_Cursor *cursor = surface ? SDL_CreateColorCursor(surface, hot_x, hot_y) : NULL;
+    if (surface)
+        SDL_FreeSurface(surface);
+    if (slot->cursor)
+        SDL_FreeCursor(slot->cursor);
+    free(slot->pixels);
+    *slot = (SystemCursor){cursor, Sys.image_hash, hash_words(pixels, (size_t)width * height, 2166136261u), pixels,
+                           width, height, hot_x, hot_y, ++Sys.clock};
+    return slot;
+}
+
+/* The system's pointer made to show the game's as given, at the window's scale now. */
+static void system_pointer_update(void)
+{
+    if (!Sys.given || !P.window)
+        return;
+    int width, height;
+    system_pointer_size(&width, &height);
+    SystemCursor *c = NULL;
+    if (width <= SYSTEM_POINTER_LARGEST && height <= SYSTEM_POINTER_LARGEST) {
+        int hot_x = Sys.hot_x * width / 16, hot_y = Sys.hot_y * height / 16;
+        c = system_cursor(width, height, hot_x < width ? hot_x : width - 1, hot_y < height ? hot_y : height - 1);
+    }
+    if (!c) {   /* (too large, or none made: the game's drawn pointer, the system's beside the picture) */
+        if (Sys.in_use) {
+            Sys.in_use = 0;
+            Sys.current = NULL;
+            SDL_SetCursor(SDL_GetDefaultCursor());
+            SDL_ShowCursor(P.pointer_hidden ? SDL_DISABLE : SDL_ENABLE);
+        }
+        return;
+    }
+    Sys.in_use = 1;
+    if (c != Sys.current) {
+        Sys.current = c;
+        if (c->cursor)
+            SDL_SetCursor(c->cursor);
+    }
+    int shown = SDL_ShowCursor(SDL_QUERY) == SDL_ENABLE;
+    if (shown != Sys.visible)
+        SDL_ShowCursor(Sys.visible ? SDL_ENABLE : SDL_DISABLE);
+}
+
+void plat_set_system_pointer(const uint32_t *argb, int n, int hot_x, int hot_y, int visible)
+{
+    if (n < 1 || n > 8)
+        return;
+    int size = 16 * n;
+    uint32_t hash = hash_words(argb, (size_t)size * size, 2166136261u ^ (uint32_t)n);
+    if (!Sys.given || hash != Sys.image_hash || n != Sys.n) {
+        memcpy(Sys.image, argb, (size_t)size * size * 4);
+        Sys.image_hash = hash;
+        Sys.n = n;
+    }
+    Sys.given = 1;
+    Sys.hot_x = hot_x;
+    Sys.hot_y = hot_y;
+    Sys.visible = visible != 0;
+    system_pointer_update();
+}
+
+void plat_system_pointer_state(PlatPointerState *state)
+{
+    memset(state, 0, sizeof *state);
+    state->active = Sys.in_use;
+    state->visible = Sys.in_use ? SDL_ShowCursor(SDL_QUERY) == SDL_ENABLE : Sys.visible;
+    state->game_hot_x = Sys.hot_x;
+    state->game_hot_y = Sys.hot_y;
+    state->n = Sys.n;
+    state->image_hash = Sys.image_hash;
+    if (Sys.in_use && Sys.current) {
+        state->width = Sys.current->width;
+        state->height = Sys.current->height;
+        state->hot_x = Sys.current->hot_x;
+        state->hot_y = Sys.current->hot_y;
+        state->pixels_hash = Sys.current->pixels_hash;
+    }
+}
+
+int plat_save_system_pointer(const char *path)
+{
+    if (!Sys.given)
+        return -1;
+    int size = 16 * Sys.n;
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(Sys.image, size, size, 32, size * 4, SDL_PIXELFORMAT_ARGB8888);
+    if (!s)
+        return -1;
+    int r = SDL_SaveBMP(s, path);
+    SDL_FreeSurface(s);
+    return r;
+}
+
+/* RECOL_SHOT_POINTER=1 (tests, pictures of it): the system's pointer, which no screenshot of the
+ * window has, drawn over the window's screenshot where the mouse is. */
+static void shot_with_pointer(uint32_t *pixels, int out_w, int out_h)
+{
+    if (!getenv("RECOL_SHOT_POINTER") || !Sys.in_use || !Sys.current || SDL_ShowCursor(SDL_QUERY) != SDL_ENABLE)
+        return;
+    int window_w, window_h;
+    SDL_GetWindowSize(P.window, &window_w, &window_h);
+    double kx = window_w > 0 ? (double)out_w / window_w : 1, ky = window_h > 0 ? (double)out_h / window_h : 1;
+    const SystemCursor *c = Sys.current;
+    int left = (int)((P.window_mouse_x - c->hot_x) * kx), top = (int)((P.window_mouse_y - c->hot_y) * ky);
+    for (int y = 0; y < (int)(c->height * ky); y++)
+        for (int x = 0; x < (int)(c->width * kx); x++) {
+            int wx = left + x, wy = top + y;
+            if (wx < 0 || wy < 0 || wx >= out_w || wy >= out_h)
+                continue;
+            uint32_t p = c->pixels[(int)(y / ky) * c->width + (int)(x / kx)], a = p >> 24;
+            uint32_t q = pixels[wy * out_w + wx], result = 0xff000000u;
+            for (int shift = 0; shift < 24; shift += 8)
+                result |= (((p >> shift & 255) * a + (q >> shift & 255) * (255 - a) + 127) / 255) << shift;
+            pixels[wy * out_w + wx] = result;
+        }
+}
+
 /* The HD pixels to put over the frame where the game's pointer is, while the mouse is outside the
  * 320x200 picture (as plat_present_indexed_rows does with the 8-bit one): the HD layer's (the
  * save-under's shadows), else the save-under's colour numbers enlarged; into Hd.patch, its place
  * in `rect` (game pixels). 0: none. */
 static int pointer_patch(int n, int width, int height, SDL_Rect *rect)
 {
-    if (Hd.picture || !P.mouse_outside || !cover.under || cover.w <= 0 || cover.h <= 0 || cover.w > 16 || cover.h > 16 ||
-        width != SCREEN_W || height != SCREEN_H || n > 8)
+    if (Hd.picture || !P.mouse_outside || Sys.in_use || !cover.under || cover.w <= 0 || cover.h <= 0 ||
+        cover.w > 16 || cover.h > 16 || width != SCREEN_W || height != SCREEN_H || n > 8)
         return 0;
     int hd = Hd.cover_rgba && Hd.cover_n == n && Hd.cover_x == cover.x && Hd.cover_y == cover.y &&
              Hd.cover_w == cover.w && Hd.cover_h == cover.h;
@@ -1077,7 +1319,7 @@ void plat_present(void)
 {
     for (int i = 0; i < SCREEN_W * SCREEN_H; i++)
         P.pixels[i] = P.palette[P.screen[i]];
-    if (P.mouse_outside && cover.under && cover.w > 0 && cover.h > 0)   /* (as plat_present_indexed_rows) */
+    if (P.mouse_outside && !Sys.in_use && cover.under && cover.w > 0 && cover.h > 0)   /* (as plat_present_indexed_rows) */
         for (int row = 0; row < cover.h; row++)
             for (int column = 0; column < cover.w; column++) {
                 int x = cover.x + column, y = cover.y + row;
@@ -1211,6 +1453,8 @@ static void poll_events(void)
             /* SDL maps window coordinates to the logical size (1600x1200); scale to the screen. */
             int x = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x;
             int y = e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y;
+            P.window_mouse_x = x;
+            P.window_mouse_y = y;
             int limit_w = SCREEN_W, limit_h = SCREEN_H;
             if (P.resizable) {
                 /* to the last picture shown's pixels */
@@ -1232,7 +1476,8 @@ static void poll_events(void)
                                  (x >= P.shown_rect.x && x < P.shown_rect.x + P.shown_rect.w &&
                                   y >= P.shown_rect.y && y < P.shown_rect.y + P.shown_rect.h);
                     if (inside != P.pointer_hidden) {
-                        SDL_ShowCursor(inside ? SDL_DISABLE : SDL_ENABLE);
+                        if (!Sys.in_use)    /* (else the system's is the game's, everywhere) */
+                            SDL_ShowCursor(inside ? SDL_DISABLE : SDL_ENABLE);
                         P.pointer_hidden = inside;
                     }
                     /* beside the picture is outside for the game's pointer too: it is shown
@@ -1580,6 +1825,7 @@ int plat_save_screenshot(const char *path)
 {
     save_hd_screenshot(path);
     if (WindowShot.pixels) {
+        shot_with_pointer(WindowShot.pixels, WindowShot.w, WindowShot.h);
         SDL_Surface *w = SDL_CreateRGBSurfaceWithFormatFrom(WindowShot.pixels, WindowShot.w, WindowShot.h, 32,
                                                             WindowShot.w * 4, SDL_PIXELFORMAT_ARGB8888);
         if (!w)

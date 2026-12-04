@@ -131,7 +131,55 @@ renderer's colour numbers of the save-under, and the HD renderer, `hd_pointer_co
 the pointer on the HD texture (the frame itself is untouched) and, when the mouse comes back or
 the pointer moves, uploads those rows from the frame again. So the picture stays HD as the mouse
 crosses the edge. `make test-pointer` checks it (the HD frame in a side bar has the HD colours
-under the pointer, not the 8-bit ones).
+under the pointer, not the 8-bit ones). In normal play the pointer cover has nothing to do: the
+system's pointer is the game's (below).
+
+## The pointer in normal play: the system's
+
+The game draws its pointer itself: into the 320 x 200 picture (`mouse.c`: a save-under, the
+image composed over it, copied to the screen; `screen_show` merges it into what it copies), and
+in the map mode on the display as it is presented (`wide_draw_pointer`, `wide_pointer_image`).
+Beside a 320 x 200 picture (its side bars, a map smaller than the window) the system's pointer
+showed instead, and the two never looked alike: another shape, size and smoothness at every
+window size. In normal play the system's pointer is now the game's, everywhere in the window
+(`src/game/system_pointer.c`):
+
+- At each present `system_pointer_present` gives the platform the pointer's image as the
+  renderer drew it (the 16 x 16 at `MOUSE_POINTER_IMAGE`: in full colour from the HD layer's
+  plane with its art, `hd_pointer_image`, 16 N x 16 N, else the palette's colours; colour 0xff
+  transparent), its hot spot (`MOUSE_HOT_SPOT_X`, `_Y`: computed from the sprite's data when the
+  game sets its image, docs/RENDERER.md) and whether the game shows it: its show/hide count
+  (`MOUSE_POINTER_LEVEL`: shown at 0 and above, hidden below; the moment `mouse_pointer_release`
+  sets it to 0x80 changes nothing), in mode 0x13 with the pointer's procedures set up for it,
+  and no video playing (hidden then).
+- The platform (`plat_set_system_pointer`) makes a colour cursor of it (`SDL_CreateColorCursor`)
+  at the scale the picture is shown at in the window (16 x 16 game pixels as many window pixels
+  as the picture's: a 320 x 200 screen fitted at 4:3, the map mode at its scale; the image's
+  pixels averaged where it is reduced, so the HD art stays smooth and the plain pixels sharp), the
+  hot spot scaled with it; cursors are kept per shape and size (8), made again when the window's
+  scale changes. It shows it over the whole window while the game shows its pointer and hides it
+  everywhere while the game hides it; it no longer hides the system's pointer over the picture
+  nor covers the game's beside it. In the browser SDL sets the canvas's CSS cursor to the image
+  (a PNG data URL with the hot spot); browsers take cursors of at most 128 x 128 pixels: in a
+  window that would need a larger one the game's pointer is drawn as before (the system's beside
+  the picture), and so natively above 256 x 256.
+- The game's drawing leaves the pointer out: `mouse_pointer_compose` composes as before (its
+  result, the last pixel, as the original's) and then copies what is under the pointer over the
+  composed image (`render_copy_rows`), so every routine that draws, erases, redraws or merges the
+  pointer runs as before and puts the picture under it on the screen; the map mode's present does
+  not draw it (`src/dos/bios.c`).
+- Not in the runs that check the replacements against the original (`RECOL_VERIFY`,
+  `RECOL_ORIGINAL`, `RECOL_DOS_PROGRAM`): there the pointer is drawn as the original draws it, byte
+  for byte. `RECOL_POINTER=drawn` keeps the drawn pointer in normal play too (the escape hatch).
+- The screenshots of normal play (`RECOL_SHOTS`) have no pointer in them; `RECOL_SHOT_POINTER=1`
+  draws the system's pointer over the window's screenshots (`RECOL_WINDOW_SHOTS`) where the
+  system's mouse is (pictures of it: no screenshot has the system's pointer). The scripts'
+  `pointer NAME` logs it (in use, shown, its size, hot spot, a hash of its pixels) and saves the
+  image it was made from (`NAME.pointer.bmp`).
+
+`make test-pointer` checks the platform's side (the game's pointer the same over a 320 x 200
+picture and in its side bar, at the picture's scale, its hot spot scaled, hidden everywhere while
+the game hides it, the picture not covered beside it); `tests/hd_test.py` the game's (below).
 
 Plain pixels can be smoothed instead of enlarged as squares: `RECOL_HD_SMOOTH=1` (Scale2x and
 Scale3x steps over the colour numbers, so the palette still applies).
@@ -172,7 +220,13 @@ reports, Europe):
   with the 8-bit renderer compiled in): `RECOL_RENDERER=vga` the reference; the HD renderer alone
   at `RECOL_HD=0` (N = 1) and at 4x with the art the same 8-bit screenshots; the tee in that build
   checked; the HD screenshots of the HD renderer alone the same as the tee's;
-- the side bar (below the pointer cover, above) in the standalone build.
+- the side bar (below the pointer cover, above) in the standalone build: the system's pointer
+  in use and the same over the picture and in the side bar, the window the same wherever the
+  mouse is; with `RECOL_POINTER=drawn` the pointer cover's checks;
+- the system's pointer against the drawn one (`RECOL_POINTER=drawn`) in the standalone build's
+  scripted game at `RECOL_HD=0`, in the wide screen and the 320 x 200 one: at every screenshot it
+  is shown exactly when the drawn run has the pointer in its picture (the pictures otherwise
+  identical), and then its image is the drawn pointer's pixels at the mouse less its hot spot.
 
 Results (a classic install, 2 cores, the offscreen SDL driver): every check passed; the tee
 checked 700 to 800 frames in the wide screen and 1,150 to 1,300 in the 320 x 200 one (the number

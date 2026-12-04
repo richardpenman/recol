@@ -845,6 +845,55 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
     return 1;
 }
 
+/* The pointer's image as the system's pointer shows it (hd.h). */
+int hd_pointer_image(const uint8_t *image, const uint8_t dac[768], uint32_t *out)
+{
+    if (hd_n < 2)
+        return 0;
+    palette_update(dac);
+    int row = 16 * hd_n;
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++) {
+            const uint8_t *q = image + y * 16 + x;
+            Region *r = region_of(q);
+            size_t offset = r ? (size_t)(q - r->data) : 0;
+            uint32_t *to = out + (size_t)y * hd_n * row + (size_t)x * hd_n;
+            if (!r || !r->rich[offset]) {
+                uint32_t c = *q == 0xff ? 0 : current_palette[*q] | 0xff000000u;
+                for (int j = 0; j < hd_n; j++)
+                    for (int i = 0; i < hd_n; i++)
+                        to[j * row + i] = c;
+                continue;
+            }
+            const uint32_t *o = block_over(r, offset);
+            const uint8_t *u = block_under(r, offset);
+            for (int j = 0; j < hd_n; j++)
+                for (int i = 0; i < hd_n; i++, o++, u++) {
+                    uint32_t c = faded(*o), a = *o >> 24, result;
+                    if (a == 255) {
+                        result = c | 0xff000000u;
+                    } else if (*u == 0xff) {    /* (over nothing: the art's own see-through) */
+                        result = 0;
+                        if (a)
+                            for (int shift = 0; shift < 24; shift += 8) {
+                                uint32_t v = (((c >> shift) & 255) * 255 + a / 2) / a;
+                                result |= (v > 255 ? 255 : v) << shift;
+                            }
+                        result |= a << 24;
+                    } else {
+                        uint32_t below = current_palette[*u], keep = 255 - a;
+                        result = 0xff000000u;
+                        for (int shift = 0; shift < 24; shift += 8) {
+                            uint32_t v = ((c >> shift) & 255) + (((below >> shift) & 255) * keep + 127) / 255;
+                            result |= (v > 255 ? 255 : v) << shift;
+                        }
+                    }
+                    to[j * row + i] = result;
+                }
+        }
+    return hd_n;
+}
+
 void hd_present_picture(const uint32_t *rgba, int width, int height)
 {
     if (width < 1 || height < 1)

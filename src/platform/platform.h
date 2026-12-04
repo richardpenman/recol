@@ -69,6 +69,28 @@ void plat_set_pointer_cover(int x, int y, int w, int h, const uint8_t *under, in
  * colour numbers enlarged stand in). Given before each plat_present_hd. */
 void plat_set_hd_pointer_cover(const uint32_t *rgba, int n, int x, int y, int w, int h);
 
+/* The game's pointer shown as the system's (normal play: src/game/system_pointer.c): its image,
+ * (16 n) x (16 n) colours 0xAARRGGBB with straight alpha (0 transparent), its hot spot (game
+ * pixels in the 16 x 16) and whether the game shows it. Given at each present: the platform makes a
+ * system cursor of it at the picture's scale in the window (kept per shape and size) and shows it
+ * over the whole window while the game shows its pointer, nowhere while it hides it. Once given, the
+ * game's drawn pointer is no more covered (plat_set_pointer_cover) nor the system's hidden over the
+ * picture. */
+void plat_set_system_pointer(const uint32_t *argb, int n, int hot_x, int hot_y, int visible);
+/* Whether such a pointer at the window's scale is one the system can show (a browser's are at most
+ * 128 x 128): else the game's is drawn as before. */
+int plat_system_pointer_fits(void);
+/* Tests: the system's pointer as shown: whether it is in use and visible, its size and hot spot
+ * (the system's pixels), a hash of its pixels and of the image it was made from, the game's hot
+ * spot. */
+typedef struct {
+    int active, visible, width, height, hot_x, hot_y, game_hot_x, game_hot_y, n;
+    uint32_t pixels_hash, image_hash;
+} PlatPointerState;
+void plat_system_pointer_state(PlatPointerState *state);
+/* Tests: the image last given (plat_set_system_pointer) saved as a 32-bit BMP; -1 if none. */
+int plat_save_system_pointer(const char *path);
+
 /* Development timing (RECOL_PROFILE set): the time between plat_profile_start and
  * plat_profile_stop is added up under the name (a string literal), and the sums are listed on
  * stderr at the end. Without RECOL_PROFILE they do nothing. */

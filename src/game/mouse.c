@@ -10,6 +10,7 @@
 #include "frame.h"
 #include "renderer.h"
 #include "platform/platform.h"
+#include "system_pointer.h"
 
 enum {
     MOUSE_DRIVER_PRESENT = 0x83ac,      /* word: -1 when a mouse driver answered */
@@ -202,6 +203,10 @@ LIFTED_NEAR(mouse_pointer_compose) /* void (void) */
     Surface under = {.height = 16, .width = 16, .offset = POINTER_IMAGE_SAVED, .segment = segment};
     Surface image = {.height = 16, .width = 16, .offset = MOUSE_POINTER_IMAGE, .segment = DS};
     uint8_t value = render_pointer_compose(&composed, &under, &image);
+    /* (normal play: the system's pointer shows the game's, src/game/system_pointer.c: what the
+     * game copies to the screen as its pointer is what is under it) */
+    if (system_pointer_on())
+        render_copy_rows(&composed, &under, 16, 16);
     SI = (uint16_t)(MOUSE_POINTER_IMAGE + 0x100);
     DI = (uint16_t)(POINTER_IMAGE_COMPOSED + 0x100);
     CX = 0;
@@ -287,6 +292,7 @@ NATIVE_FAR uint16_t mouse_initialize_native(uint16_t install, uint16_t mode)
     set_data_word(MOUSE_POINTER_SURFACE_MODE, mode);
     set_data_word(MOUSE_DRIVER_PRESENT, 0);
     set_data_word(MOUSE_POINTER_DRAWN, 0);
+    system_pointer_data_segment(DS);
     uint16_t present = 0;
     AX = 0x3533;
     cpu_int(0x21);

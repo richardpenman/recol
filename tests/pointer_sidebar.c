@@ -13,6 +13,9 @@
  * The same with the HD layer's frames: the HD frame is still shown, with the HD pixels under the
  * game's pointer put back (not the 8-bit picture enlarged).
  *
+ * The game's pointer shown as the system's (normal play, plat_set_system_pointer): one pointer over
+ * the picture and its sides, at the picture's scale, hidden everywhere while the game hides it.
+ *
  * Runs without a display (SDL's offscreen driver); exits 0 when all checks pass. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -220,6 +223,76 @@ int main(void)
     ok = plain_beside == reference && plain_background == 0x336699;
     printf("%s HD without the HD pixels under the pointer: %06x (the 8-bit %06x), beside it %06x\n",
            ok ? "ok  " : "FAIL", plain_beside, reference, plain_background);
+    if (!ok)
+        failures++;
+
+    /* The game's pointer as the system's (normal play: plat_set_system_pointer): one pointer, the
+     * game's shape at the picture's scale, over the picture and beside it alike, hidden everywhere
+     * while the game hides it. A 16 x 16 image, its hot spot at 3,5. */
+    static uint32_t image[16 * 16], hd_image[64 * 64];
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++)
+            image[y * 16 + x] = x <= y ? (x == 0 || x == y || y == 15 ? 0xff000000u : 0xffffffffu) : 0;
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++)
+            hd_image[y * 64 + x] = image[(y / 4) * 16 + x / 4];
+    move_to(WINDOW_W / 2, WINDOW_H / 2);
+    plat_present_indexed(screen, 320, 200);
+    plat_set_system_pointer(image, 1, 3, 5, 1);
+    PlatPointerState in, side, hidden, hidden_side, wide, hd;
+    plat_system_pointer_state(&in);
+    move_to(20, WINDOW_H / 2);
+    plat_present_indexed(screen, 320, 200);
+    plat_set_system_pointer(image, 1, 3, 5, 1);
+    plat_system_pointer_state(&side);
+    /* (the 320x200 screen is 800 x 600: 2.5 x 3 the game's pixels) */
+    ok = in.active && in.visible && in.width == 40 && in.height == 48 && in.hot_x == 7 && in.hot_y == 15 &&
+         side.active && side.visible && side.pixels_hash == in.pixels_hash && side.width == 40 && side.hot_x == 7 &&
+         plat_system_pointer_fits();
+    printf("%s the system's pointer, the game's: over the picture %s %dx%d hot %d,%d; in the side bar %s %dx%d "
+           "(the same pixels: %s)\n", ok ? "ok  " : "FAIL", in.visible ? "shown" : "hidden", in.width, in.height,
+           in.hot_x, in.hot_y, side.visible ? "shown" : "hidden", side.width, side.height,
+           side.pixels_hash == in.pixels_hash ? "yes" : "no");
+    if (!ok)
+        failures++;
+    /* the game's drawn pointer is not covered beside the picture any more (it draws none) */
+    plat_set_pointer_cover(100, 100, 16, 16, under, 16);
+    plat_present_indexed(screen, 320, 200);
+    uint32_t uncovered = window_pixel(511, 325);
+    ok = uncovered == pointer;
+    printf("%s the system's pointer: the picture shown as drawn with the mouse beside it (%06x)\n",
+           ok ? "ok  " : "FAIL", uncovered);
+    if (!ok)
+        failures++;
+    plat_set_pointer_cover(0, 0, 0, 0, NULL, 16);
+
+    plat_set_system_pointer(image, 1, 3, 5, 0);
+    plat_system_pointer_state(&hidden_side);
+    move_to(WINDOW_W / 2, WINDOW_H / 2);
+    plat_present_indexed(screen, 320, 200);
+    plat_set_system_pointer(image, 1, 3, 5, 0);
+    plat_system_pointer_state(&hidden);
+    int shown_after = SDL_ShowCursor(SDL_QUERY) == SDL_ENABLE;
+    ok = !hidden.visible && !hidden_side.visible && !shown_after;
+    printf("%s the system's pointer hidden while the game hides its own: beside the picture %s, over it %s\n",
+           ok ? "ok  " : "FAIL", hidden_side.visible ? "shown" : "hidden", hidden.visible ? "shown" : "hidden");
+    if (!ok)
+        failures++;
+
+    /* a picture at the window's scale (1 here: the map mode's), and the HD image (4x) on the
+     * 320x200 screen: 16 x 16, then reduced to 40 x 48 */
+    plat_present_indexed(map, 640, 400);
+    plat_set_system_pointer(image, 1, 3, 5, 1);
+    plat_system_pointer_state(&wide);
+    plat_present_hd(frame, N, screen, 320, 200, 0, 199);
+    plat_set_system_pointer(hd_image, 4, 3, 5, 1);
+    plat_system_pointer_state(&hd);
+    ok = wide.visible && wide.width == 16 && wide.height == 16 && wide.hot_x == 3 && wide.hot_y == 5 && hd.visible &&
+         hd.width == 40 && hd.height == 48 && hd.hot_x == 7 && hd.hot_y == 15 && hd.n == 4 &&
+         hd.image_hash != in.image_hash;
+    printf("%s the system's pointer at the picture's scale: 640x400 at 1x %dx%d hot %d,%d; HD 4x image on the "
+           "320x200 screen %dx%d hot %d,%d\n", ok ? "ok  " : "FAIL", wide.width, wide.height, wide.hot_x, wide.hot_y,
+           hd.width, hd.height, hd.hot_x, hd.hot_y);
     if (!ok)
         failures++;
 

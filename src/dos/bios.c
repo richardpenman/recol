@@ -17,6 +17,7 @@
 #endif
 #include "sound.h"
 #include "game/render_display.h"
+#include "game/system_pointer.h"
 #include "game/video.h"
 
 #define BDA 0x0040
@@ -101,11 +102,23 @@ void video_present(void)
     plat_profile_stop("video_present", profile);
 }
 
+static void present_frame(int pointer_x, int pointer_y);
+
 /* (the pointer, in the map mode, at pointer_x, pointer_y: the driver's coordinates) */
 static void present(int pointer_x, int pointer_y)
 {
-    if (cine_video_present())   /* (a video playing: its frame instead, src/game/video.c) */
+    if (cine_video_present()) {     /* (a video playing: its frame instead, src/game/video.c) */
+        system_pointer_present(0);
         return;
+    }
+    present_frame(pointer_x, pointer_y);
+    /* (normal play: the system's pointer shows the game's, after the frame: at its place and scale) */
+    system_pointer_present(video_mode == 0x13);
+}
+
+/* (the game's pointer drawn by the map mode's present, unless the system's shows it) */
+static void present_frame(int pointer_x, int pointer_y)
+{
     uint8_t *screen = plat_screen();
     if (video_mode == 0x13) {
         memcpy(screen, render_pixels_of(mem + 0xA0000), SCREEN_W * SCREEN_H);   /* (the renderer's picture) */
@@ -127,7 +140,8 @@ static void present(int pointer_x, int pointer_y)
         } else if (plat_resizable() && wide_display(&pixels, &width, &height, &top, &bottom)) {
             int origin_x = 0, origin_y = 0, view_width, view_height;
             wide_mouse_origin(&origin_x, &origin_y, &view_width, &view_height);
-            pointer = wide_pointer_image((pointer_x >> 1) + origin_x, pointer_y + origin_y, &left, &pointer_top);
+            if (!system_pointer_on())
+                pointer = wide_pointer_image((pointer_x >> 1) + origin_x, pointer_y + origin_y, &left, &pointer_top);
             render_present(pixels, width, height, width, pointer, left, pointer_top, vga_dac);
         } else {
             render_present(mem + 0xA0000, SCREEN_W, SCREEN_H, SCREEN_W, NULL, 0, 0, vga_dac);
@@ -168,8 +182,11 @@ static void present(int pointer_x, int pointer_y)
                 memcpy(frame + (size_t)top * width, pixels + (size_t)top * width, (size_t)(bottom - top + 1) * width);
             int origin_x = 0, origin_y = 0, view_width, view_height;
             wide_mouse_origin(&origin_x, &origin_y, &view_width, &view_height);
-            wide_draw_pointer(frame, width, height, (pointer_x >> 1) + origin_x, pointer_y + origin_y, &pointer_top,
-                              &pointer_bottom);
+            if (system_pointer_on())
+                pointer_top = 0, pointer_bottom = -1;
+            else
+                wide_draw_pointer(frame, width, height, (pointer_x >> 1) + origin_x, pointer_y + origin_y,
+                                  &pointer_top, &pointer_bottom);
             rows_union(&top, &bottom, pointer_top, pointer_bottom);
             plat_present_indexed_rows(frame, width, height, top, bottom);
             return;
