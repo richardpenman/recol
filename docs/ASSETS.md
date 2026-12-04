@@ -87,9 +87,9 @@ Also in the pack: `layout.txt` (the sizes, counts and header fields: facts read 
 `tools/make_placeholders.py` rewrites only these, `tools/import_art.py` removes what it
 replaces), `art_spec.json` and `art_spec.csv` (docs/ART_SPEC.md), `LICENSE.md`.
 
-### HD art (the HD layer, docs/HD.md)
+### HD art (the HD renderer, docs/HD.md)
 
-The HD layer draws a full-colour picture at N times the game's resolution (`RECOL_HD`, 4 by
+The HD renderer draws a full-colour picture at N times the game's resolution (`RECOL_HD`, 4 by
 default) alongside the 8-bit one. Its art is optional, image by image, and never replaces the
 256-colour files above (the classic renderer and the tests keep using those):
 

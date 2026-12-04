@@ -79,6 +79,7 @@ data kept where pixels are), which must move to data before the 8-bit pixels can
 | `map_generate.c` (19 reads: `surface_pixel`, i.e. `surface_get_pixel`) | the terrain, flags and scratch layers | generating the map: islands, rivers, coasts, the walks | **(b)**: data in surface form. It is data already (the layers are the map); what has to change is that it is reached through the drawing primitives. |
 | `map_generate.c`, `map_layers.c` (18 `surface_put`, 8 `surface_clear`, 14 `surface_fill_rectangle`, 5 `surface_outline` on the layers) | (writes) | the same | **(b)**: the same; these calls must not go to a renderer that has no 8-bit pixels |
 | `mouse.c` `mouse_pointer_set_image` | the pointer's sprite drawn into a 17 x 17 surface filled with 0xff: its row 16 and column 16 | the pointer's **hot spot** (the last row whose column 16 is drawn, the last column whose row 16 is) | **(b)**: input behaviour from pixels; take it from the sprite's data (its last row and column decoded) |
+| `mapview.c` `sample_center` (found in the third slice) | the centre pixel of a terrain tile or a sprite drawn on a 16 x 16 surface on the stack | the minimap's colours (`minimap_init_colors`) | **(b)**: game data from drawn pixels; read through the renderer (`render_get_pixel`), whose colour numbers either renderer has |
 | VGA memory past the screen, A000:FA00-FFFF (`start.c`, `options.c`, `fathers.c`, `new_game_choices.c`, `independence.c`, `reports_score.c`, `pedia_woodcut.c`, `message_boxes.c`: `palette_set(A000:FC00)`; `vga.c` `palette_area_save`: A000:FF00 <-> A000:FD50; `message_boxes.c` `message_load_portrait`: a portrait's palette at A000:FC00) | the game's palette and the palette area kept in the video memory beyond the 64,000 bytes of the screen | the palette set again after pictures, the portraits' palettes | **(b)**: data, not pixels, kept in video memory. It needs the A000 segment to stay plain memory (it does: the emulated memory has it whatever draws) |
 | `screen_effects.c` `dissolve_measure` | copies picture bytes onto A000:FFFF | timing the dissolve (nothing shown) | (a): timing only |
 | `mouse.c` `mouse_pointer_compose`, `surface_tools.c` `surface_replace_color` | the last pixel handled is left in a register (AL, BL) | nothing: only the call-by-call check sees the registers | (a), but see 4: the check compares them |
@@ -102,7 +103,8 @@ looks at a colour on the screen to decide what was clicked.
 So class (b) is three things: the map's layers reached through the drawing primitives, the
 pointer's hot spot found in its drawn image, and the palette kept in video memory past the
 screen. The first two must move to data; the third only needs the A000 segment to stay memory.
-All three are done (section 5).
+All three are done (section 5), and the fourth, found when the HD renderer first ran alone: the
+minimap's colours.
 
 Also seen: `aux_surface_plot` (`map_cursor.c`, a pixel on the record at `AUX_SURFACE`) had no
 caller in the C, nor in the original (it was in `re/entry_points.txt` only from Ghidra's list):
@@ -163,17 +165,44 @@ goes through `set_pixel` (at the original's address: the same offsets as its DI)
 `dissolve` or `save_area` / `restore_area` as whole operations: the dissolve's timing loops and
 `memory.c`'s blits stay the game's, their pixels go through `copy_pixel` and `copy`.
 
-Still to come: target lifetime for the emulated memory's surfaces (`surface_allocate*` /
-`surface_free`, `memory.c`): the 8-bit renderer needs nothing there (the whole memory is
-shadowed); the HD renderer of step 3 will, to keep its pixels per target.
+Added in the third slice (steps 3 and 4, section 5):
 
-The HD implementation then sits behind the same table. Today it is a shadow inside the 8-bit one
-(`hd_plain`, `hd_copy`, `hd_art_pixel` ... called where the 8-bit pixels are written, and
-reconciled with them at each present). As its own implementation it keeps, per target, what the
-shadow keeps per byte now: a colour number per game pixel (palette effects, colour 0 for `behind`,
-`recolour`, the dither need them) and N x N full-colour blocks where art was drawn, in host
-memory, drawn directly by the calls above; presenting composes them as `hd_present` does. It
-writes nothing into the emulated memory's surfaces.
+| call | takes | 8-bit implementation | used by |
+|---|---|---|---|
+| `target_created`, `target_freed` | the surface allocated, freed | nothing | `surface_allocate*`, `surface_free` (`memory.c`) |
+| `pixels_of` | memory the game addresses (the VGA's picture, the map mode's display, the pointer's image) | that memory | presenting the 8-bit picture (`src/dos/bios.c`, `wide_draw_pointer`), the screenshots, the frames' hashes (`script.c`) |
+| (`pointer_cover`) | | now also tells the platform (`plat_set_pointer_cover`, formerly in `mouse.c`) | |
+
+**The implementations.** The drawing both renderers share is `render_core.c`: the pixel code of
+the second slice's `render_vga.c`, unchanged but for where it draws (`core_memory`: the emulated
+memory, or the HD renderer's plane of it) and the HD hooks it calls when the HD renderer uses it
+(`core_hd`). What is read as data (the sprite sets' rows, the fonts) is read from the emulated
+memory whatever the renderer.
+
+- `render_vga.c`, the 8-bit renderer: the core on the emulated memory, nothing else.
+- `render_hd.c`, the HD renderer: the core on its own planes (`hd.c`): a plane of colour numbers
+  as large as the emulated memory, drawn exactly as the 8-bit renderer draws the emulated memory
+  (so the original's 16-bit addressing, the segment stepping, the wrapping, the forgotten offset
+  of the vertical line are the same), a plane for each host target (`host_target`), and N x N
+  full-colour blocks for the pixels where art was drawn, kept by pages beside each plane. A host
+  surface's record is given to the core with its plane's pixels in place of its own. Its targets'
+  lifetime: a surface allocated or freed drops the blocks its memory had (and the pages left
+  without any are given back). Pictures: the file's reader puts the pixels at the surface's
+  address in the emulated memory, whence they are copied into the plane. The saves under dialogs
+  in temporary files (`files.c`): the plane's rows and blocks kept in stashes. Presenting: at
+  N >= 2 `hd_present` composes the plane and blocks (the pointer's image from its plane); at
+  N = 1 (`RECOL_HD=0` in a normal build) the platform shows the plane as the 8-bit picture
+  (`pixels_of`). It writes nothing into the emulated memory's surfaces (the pictures' pixels
+  aside, read there by the file's code).
+- `render_tee.c`, the tee: each call to both; what a call returns is the 8-bit renderer's
+  (`recolour`'s and `pointer_compose`'s compared with the HD renderer's; `get_pixel`, only the
+  map generator's reading of the map's layers, is not: the layers are data the game also writes
+  directly, which only the emulated memory has); the HD renderer presents, and each frame is
+  checked (section 4).
+
+This replaces the HD layer's shadows and reconciliation (the believed colour of every byte,
+compared with the real one at each present and copy, falling back to a plain pixel where they
+differed): the HD renderer never looks at the 8-bit pixels.
 
 ## 4. Keeping the call-by-call checks
 
@@ -181,28 +210,41 @@ The checks (`RECOL_VERIFY`, `lift_verify_call`) run the original and the C from 
 compare the registers and the **emulated memory**, which holds the surfaces' pixels: a primitive is
 checked by the pixels it wrote, and so is every function that draws. So:
 
+The renderer is chosen at the start (`render_select`, `draw.c`):
+
 - **Test builds always run the 8-bit implementation.** `build/recol` and `build/recol-independent`
-  (and the standalone build when it is compared with them, `tests/standalone_compare.py`) keep
-  `renderer_vga`, with or without the HD renderer beside it. With `RECOL_VERIFY` or
-  `RECOL_ORIGINAL`, the 8-bit renderer is forced on: the original writes 8-bit pixels and the C
-  must too.
-- **The HD renderer is checked against the 8-bit one**, in place of today's reconciliation: a
-  test build runs both (a "tee" renderer: each call to both), and at each present the HD frame
-  with no art, sampled at the middle of each N x N block, must equal the 8-bit frame (what
-  `RECOL_HD_CHECK` does today), and the HD renderer's colour numbers must equal the 8-bit
-  surfaces' for every target (a stronger check, possible once it keeps its own per target).
-  `tests/hd_test.py` becomes that test.
-- **Normal builds** (the standalone build as shipped, the browser, Windows, macOS) compile with the
-  HD renderer only: `render_vga.c` behind a build flag (say `RECOL_RENDER_8BIT`, set by the test
-  builds' rules), `RECOL_HD=0` then meaning the HD renderer at N = 1 (the same picture). The game
-  writes no pixels into the emulated memory there; the surfaces may stay allocated (their
-  addresses are part of the memory layout the game's data keeps) and shrink later.
+  have `RECOL_RENDER_8BIT` (`renderer.h`: every build that is not standalone) and run
+  `renderer_vga`, alone with `RECOL_HD=0`, else in the tee with the HD renderer beside it (the
+  default, `RECOL_HD=4`). With `RECOL_VERIFY`, `RECOL_ORIGINAL` or `RECOL_DOS_PROGRAM` (the
+  original's code writing pixels itself) the 8-bit renderer is forced on: `RECOL_RENDERER=hd`
+  becomes the tee. (`RECOL_VERIFY` alone still means `RECOL_HD=0`, as before.)
+- **The HD renderer is checked against the 8-bit one** by the tee, in place of the old
+  reconciliation: at each present the HD renderer's colour numbers (the frame it presents, the
+  pointer's image over the map mode's) must equal the 8-bit frame, and its HD frame, sampled at
+  the middle of each N x N block, the 8-bit frame's colours (exact without art), and
+  `recolour`'s and `pointer_compose`'s results the 8-bit renderer's. The counts are reported at
+  exit (`render check: ...` with `RECOL_HD_CHECK`, `RECOL_HD_DEBUG` or `RECOL_HD_REPORT`);
+  `tests/hd_test.py` fails on any. (The frames checked cover what is shown; a target never shown
+  is not compared: the emulated memory's surfaces include the map's layers, which the game also
+  writes as data.)
+- **Normal builds** (the standalone build, the browser's, Windows', macOS') compile without
+  `RECOL_RENDER_8BIT`: `render_vga.c` and `render_tee.c` are empty there and `renderer_hd` is the
+  only renderer, `RECOL_HD=0` meaning the HD renderer at N = 1 (no art: the 8-bit picture, shown by
+  the platform's 8-bit path from the HD renderer's colour numbers). The game writes no pixels into
+  the emulated memory there (but the pictures' file reading); the surfaces stay allocated (their
+  addresses are part of the memory layout the game's data keeps) and may shrink later. For
+  debugging, `make standalone RENDER_8BIT=1` (or `build/recol-standalone-8bit`, which
+  `tests/hd_test.py` makes) has the 8-bit renderer too: `RECOL_RENDERER=vga`, `tee` or `hd` (the
+  default there).
 - The registers that carry pixel values out of a call (`mouse_pointer_compose`'s AL,
   `surface_replace_color`'s BL) are compared by the check: the renderer's call returns the last
   pixel handled (`pointer_compose`, `recolour`), and the game's side leaves it in the register,
   the rest of the loop's registers (its pointer, counts) worked out without the pixels.
-- The screenshots (`RECOL_SHOTS`) come from the 8-bit frame in the test builds as now; in normal
-  builds from the HD renderer's colour numbers at 1x (the same picture).
+- The screenshots (`RECOL_SHOTS`) and the frames' hashes (`RECOL_FRAMES`) come from the renderer's
+  colour numbers (`pixels_of`): the 8-bit frame in the test builds as before (the tee's are the
+  8-bit renderer's), the HD renderer's in normal builds (the same picture: `tests/hd_test.py`,
+  `tests/standalone_compare.py` and `tests/verify_opening.py` with the standalone build compare
+  them with the 8-bit renderer's).
 
 ## 5. Where it stands
 
@@ -266,16 +308,43 @@ Done in the second slice (steps 1 and 2 of the plan below; no change in the 8-bi
   fallback left where the first slice had 47,424; the whole test run (the verify runs with 0
   differing calls).
 
-Left of steps 1 and 2: presenting the 8-bit picture stays the machine's (`src/dos/bios.c`'s
-`present`, with `wide_draw_pointer` drawing the pointer on the map mode's display as it is
-presented), and the cinematics' off-screen buffers (`cinematics.c`'s own, like the CineBuffer
-fills and copies) are theirs: both belong with step 4, when the 8-bit picture leaves normal play.
+Left of steps 1 and 2, done with step 4: presenting the 8-bit picture (`src/dos/bios.c`'s
+`present`, `wide_draw_pointer`) takes the renderer's colour numbers (`pixels_of`), and the
+cinematics' off-screen buffers (`cinematics.c`'s own CineBuffers) are host memory of their own
+whose frames reach the display through `display_write`: neither needs the 8-bit renderer.
 
-Next, in order:
+Done in the third slice (steps 3 and 4; no change in the 8-bit output, `RECOL_HD=0` in the test
+builds byte-identical):
 
-1. ~~Route the other writers~~ (done, above).
-2. ~~Move class (b) to data~~ (done, above).
-3. **The HD renderer as an implementation**: its targets per surface (a colour-number plane and
-   rich blocks), the calls drawn directly, the tee renderer and its check against the 8-bit one.
-4. **HD alone in normal play**: `render_vga.c` only in the test builds; `RECOL_HD=0` as N = 1;
-   HD fonts (docs/HD.md, "Not done yet") once glyphs are drawn by the HD renderer itself.
+- **The HD renderer as an implementation** (`render_hd.c`, its pixels `hd.c`), the drawing shared
+  with the 8-bit renderer (`render_core.c`), the tee (`render_tee.c`) and its check, the targets'
+  lifetime (`target_created`, `target_freed`), `pixels_of` (section 3). The shadows and the
+  reconciliation are gone.
+- **HD alone in normal play**: the standalone builds (native, browser, Windows, macOS) compile
+  without `RECOL_RENDER_8BIT`; `RECOL_HD=0` is the HD renderer at N = 1; the test builds run the
+  tee, or the 8-bit renderer alone (section 4). `make standalone RENDER_8BIT=1` /
+  `build/recol-standalone-8bit` for debugging.
+- **A class (b) read the audit had missed**: the minimap's colours (`mapview.c`'s
+  `sample_center`) are the centre pixels of terrain tiles and sprites drawn on a scratch surface
+  on the stack, read back with `RB`: in the HD renderer alone the emulated memory had nothing
+  there, and the minimap's sea came out in the stack's leftover colour. Read through the renderer
+  now (`render_get_pixel`: the 8-bit renderer's memory, the HD renderer's plane).
+- Checked: `tests/hd_test.py` (the tee in `build/recol-independent`, wide and 320 x 200, with and
+  without art: the 8-bit screenshots identical to `RECOL_HD=0`'s, every frame's check passed; the
+  standalone build's HD renderer alone at N = 1 and 4 against `build/recol-standalone-8bit`'s
+  8-bit renderer: identical 8-bit screenshots, HD screenshots identical to the tee's); the HD
+  screenshots with and without art identical to the second slice's (no difference: in this game
+  the old reconciliation had no fallback to make, so it hid no art); the whole test run (the
+  verify runs with 0 differing calls; the standalone build's games, `pack_run.py`,
+  `pack_combat.py`, `verify_opening.py` with it, `standalone_compare.py` and the browser's smoke
+  test now with the HD renderer alone).
+
+Next:
+
+1. ~~Route the other writers~~ (done).
+2. ~~Move class (b) to data~~ (done; the minimap's colours read through the renderer in the third
+   slice).
+3. ~~The HD renderer as an implementation~~ (done).
+4. ~~HD alone in normal play~~ (done). Left: HD fonts (docs/HD.md, "Not done yet"): the glyphs
+   are the HD renderer's own call now, so it can draw them from outlines; the emulated memory's
+   surfaces could shrink in the normal builds (they are only the pictures' reading place there).

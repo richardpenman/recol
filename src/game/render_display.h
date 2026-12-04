@@ -15,10 +15,14 @@ void render_display_cleared(void);
 enum { RENDER_DISPLAY_MEMORY = 0xfc00 };    /* (game.h's VGA_RENDERED) */
 /* A whole palette (768 bytes, 6 bits a colour) put in the DAC at once (the cinematics'). */
 void render_palette_load(const uint8_t palette[768]);
-/* Started (before anything is drawn); whether it presents the frames itself (else the platform
- * shows the 8-bit picture); the frame presented: `pixels` (width x height, rows `stride` apart:
- * the VGA's memory or the map mode's display) with the pointer's 16 x 16 image (NULL: none) at
- * px, py over it, `dac` the palette. */
+/* The renderer's colour numbers for pixels addressed in the game's memory (the VGA's picture at
+ * mem + 0xA0000, the map mode's display, the pointer's image): what the 8-bit picture is made of
+ * (presenting it, the screenshots, the frames' hashes). */
+const uint8_t *render_pixels_of(const uint8_t *memory);
+/* Started (the renderer chosen: before anything is drawn); whether it presents the frames itself
+ * (else the platform shows the 8-bit picture, render_pixels_of's); the frame presented: `pixels`
+ * (width x height, rows `stride` apart: the VGA's memory or the map mode's display) with the
+ * pointer's 16 x 16 image (NULL: none) at px, py over it, `dac` the palette. */
 void render_init(void);
 int render_presents(void);
 int render_present(const uint8_t *pixels, int width, int height, int32_t stride, const uint8_t *pointer, int px,

@@ -1,4 +1,5 @@
-"""The HD layer (docs/HD.md) against the 8-bit picture: hd_test.py GAME_DIR [--art DIR] [--keep DIR]
+"""The HD renderer (docs/HD.md, docs/RENDERER.md) against the 8-bit one:
+hd_test.py GAME_DIR [--art DIR] [--keep DIR]
 
 Plays a scripted game (the opening menus, a new game, the voyage, the map zoomed out and in with
 Shift+X and Shift+Z, out as far as the sea drawn beyond the map's edges, and scrolled in view mode,
@@ -6,21 +7,23 @@ Jamestown founded and its colony screen, five turns with the reports, Europe: as
 script's keys land, which differs between the wide screen and the 320 x 200 one) in
 build/recol-independent (RECOL_BINARY names another):
 
-  1. RECOL_HD=0: the 8-bit screenshots (the reference);
-  2. RECOL_HD=4 without HD art: the same 8-bit screenshots (the HD layer changes nothing the game
-     sees), every presented HD frame checked in the game (RECOL_HD_CHECK: sampled at the middle of
-     each 4 x 4 block it must equal the 8-bit frame exactly), and the fallbacks counted (pixels the
-     HD layer found written by code it does not know);
+  1. RECOL_HD=0: the 8-bit renderer alone: the 8-bit screenshots (the reference);
+  2. RECOL_HD=4 without HD art: the tee (render_tee.c: the 8-bit and the HD renderer side by
+     side): the same 8-bit screenshots, and the tee's check of every presented frame
+     (RECOL_HD_CHECK): the HD renderer's colour numbers the 8-bit frame's, its HD frame sampled
+     at the middle of each 4 x 4 block the 8-bit frame's colours, the calls' results the same;
   3. RECOL_HD=4 with the HD art of --art (default: build/hd-demo, made by tools/make_hd_demo.py if
-     missing): the same 8-bit screenshots, the fallbacks counted, the HD screenshots kept (with
-     --keep, as PNG).
+     missing): the same 8-bit screenshots, the tee's check of the colour numbers, the HD
+     screenshots kept (with --keep, as PNG).
 
 Each run is in the resizable screen's map mode (RECOL_SCREEN=480x270: the map fills a wide screen;
 the other screens 320x200 with their sides), plus run 2 again with RECOL_RESIZABLE=0 (the 320x200
-screen of the verification). Then the pointer in a side bar (sidebar()): the opening menu with the
-pack's files and the art in a wider window, the system's mouse moved beside the picture: the HD
-frame must go on being shown, without the game's pointer. Fails on any differing screenshot, any
-frame failing the check, a fallback in run 2, or a failed side bar check."""
+screen of the verification). Then normal play (standalone()): the standalone build, which has the
+HD renderer alone, against the same build with the 8-bit renderer compiled in. Then the pointer
+in a side bar (sidebar()): the opening menu with the pack's files and the art in a wider window,
+the system's mouse moved beside the picture: the HD frame must go on being shown, without the
+game's pointer. Fails on any differing screenshot, any check failed, or a failed side bar
+check."""
 import argparse
 import os
 import re
@@ -82,13 +85,15 @@ def run(binary, game, work, name, extra):
         code, stderr = -9, expired.stderr.decode('latin-1') if isinstance(expired.stderr, bytes) else ''
     report = {}
     for line in stderr.splitlines():
-        m = re.match(r'hd report: \d+x, (\d+) frames, (\d+) with fallbacks, (\d+) pixels fell back at presenting, '
-                     r'(\d+) in copies', line)
+        m = re.match(r'hd report: \d+x, (\d+) frames', line)
         if m:
-            report.update(frames=int(m[1]), fallback_frames=int(m[2]), fallbacks=int(m[3]), copy_fallbacks=int(m[4]))
-        m = re.match(r'hd check: (\d+) frames checked, (\d+) differ from the 8-bit frame \((\d+) pixels\)', line)
+            report.update(frames=int(m[1]))
+        m = re.match(r'render check: (\d+) frames checked, (\d+) with colour numbers differing from the 8-bit '
+                     r"renderer's \((\d+) pixels\), (\d+) whose HD frame downscaled differs \((\d+) pixels\), "
+                     r'(\d+) results differing', line)
         if m:
-            report.update(checked=int(m[1]), bad_frames=int(m[2]), bad_pixels=int(m[3]))
+            report.update(checked=int(m[1]), number_frames=int(m[2]), number_pixels=int(m[3]),
+                          colour_frames=int(m[4]), colour_pixels=int(m[5]), results=int(m[6]))
     print('%s: exit code %d, %s' % (name, code, report or 'no HD report'))
     if code not in (0, 108):
         print('\n'.join(stderr.splitlines()[-20:]))
@@ -187,6 +192,17 @@ def sidebar(work, art, keep=None):
     return ok
 
 
+def checked(name, report, art):
+    """The tee's check of the HD renderer against the 8-bit one (render_tee.c): every frame's colour
+    numbers the 8-bit frame's, and without art its HD frame downscaled the 8-bit frame's colours; what
+    the calls return the same."""
+    good = bool(report.get('checked')) and report.get('number_frames', 1) == 0 and report.get('results', 1) == 0
+    if not art:
+        good = good and report.get('colour_frames', 1) == 0
+    print('%s: the tee\'s check %s' % (name, 'passed' if good else 'FAILED'))
+    return good
+
+
 def compare(reference, other, name):
     names = sorted(f for f in os.listdir(reference) if f.endswith('.bmp') and not f.endswith('.hd.bmp'))
     differ = [f for f in names if not os.path.exists(os.path.join(other, f)) or
@@ -194,6 +210,44 @@ def compare(reference, other, name):
     print('%s: %d of %d 8-bit screenshots differ from the reference%s' % (name, len(differ), len(names),
           (': ' + ', '.join(differ)) if differ else ''))
     return differ, names
+
+
+def same_files(reference, other, name, suffix):
+    """The files NAME + suffix of two runs' screenshots byte for byte: the names differing."""
+    names = sorted(f for f in os.listdir(reference) if f.endswith(suffix) and
+                   (suffix == '.hd.bmp' or not f.endswith('.hd.bmp')))
+    differ = [f for f in names if not os.path.exists(os.path.join(other, f)) or
+              open(os.path.join(reference, f), 'rb').read() != open(os.path.join(other, f), 'rb').read()]
+    print('%s: %d of %d %s screenshots differ%s' % (name, len(differ), len(names), suffix,
+          (': ' + ', '.join(differ)) if differ else ''))
+    return not differ and bool(names)
+
+
+def standalone(game, work, art):
+    """Normal play (docs/RENDERER.md, section 4): the standalone build draws with the HD renderer
+    alone. Its pictures against those of the same build with the 8-bit renderer compiled in
+    (build/recol-standalone-8bit, made if missing): the 8-bit renderer's screenshots
+    (RECOL_RENDERER=vga) the reference; the HD renderer alone at the game's resolution (RECOL_HD=0)
+    and at 4x with the art, in the map mode's wide screen and in the 320 x 200 one, must give the
+    same 8-bit screenshots (its colour numbers); its HD screenshots at 4x the same as the tee's
+    (RECOL_RENDERER=tee: the HD renderer beside the 8-bit one, checked frame by frame)."""
+    hd_only = os.environ.get('RECOL_STANDALONE', os.path.join(REPO, 'build', 'recol-standalone'))
+    eight = os.path.join(REPO, 'build', 'recol-standalone-8bit')
+    subprocess.run(['make', '-s', 'build/recol-standalone-8bit'], cwd=REPO, check=True)
+    art = {'RECOL_HD_ART': os.path.abspath(art), 'RECOL_HD_SHOTS': '1'}
+    ok = True
+    for mode, extra in (('wide', {}), ('320', {'RECOL_RESIZABLE': '0'})):
+        _, reference, _, _ = run(eight, game, work, 'sa8-vga-' + mode, dict(extra, RECOL_RENDERER='vga', RECOL_HD='0'))
+        _, hd1, _, _ = run(hd_only, game, work, 'sa-hd0-' + mode, dict(extra, RECOL_HD='0'))
+        ok = same_files(reference, hd1, 'standalone, HD alone at 1x, ' + mode, '.bmp') and ok
+        _, tee, report, _ = run(eight, game, work, 'sa8-tee-' + mode,
+                                dict(extra, RECOL_RENDERER='tee', RECOL_HD='4', RECOL_HD_CHECK='1', **art))
+        ok = same_files(reference, tee, 'standalone, the tee, ' + mode, '.bmp') and ok
+        ok = checked('standalone, the tee, ' + mode, report, art=True) and ok
+        _, hd4, _, _ = run(hd_only, game, work, 'sa-hd4-' + mode, dict(extra, RECOL_HD='4', **art))
+        ok = same_files(reference, hd4, 'standalone, HD alone at 4x, ' + mode, '.bmp') and ok
+        ok = same_files(tee, hd4, 'standalone, HD alone at 4x against the tee, ' + mode, '.hd.bmp') and ok
+    return ok
 
 
 def main():
@@ -212,21 +266,22 @@ def main():
         code, plain, report, stderr = run(binary, args.game, work, 'hd4', {'RECOL_HD': '4', 'RECOL_HD_CHECK': '1',
                                                                              'RECOL_HD_DEBUG': '1'})
         differ, names = compare(reference, plain, 'hd4')
-        if differ or report.get('bad_frames', 1) or report.get('fallbacks', 1) or report.get('copy_fallbacks', 1):
+        if differ or not checked('hd4', report, art=False):
             failed = True
-            print('\n'.join(l for l in stderr.splitlines() if l.startswith('hd:'))[:4000])
+            print('\n'.join(l for l in stderr.splitlines() if l.startswith('render check:'))[:4000])
         _, reference_320, _, _ = run(binary, args.game, work, 'hd0-320', {'RECOL_HD': '0', 'RECOL_RESIZABLE': '0'})
         code, plain_320, report_320, stderr = run(binary, args.game, work, 'hd4-320',
                                                   {'RECOL_HD': '4', 'RECOL_HD_CHECK': '1', 'RECOL_RESIZABLE': '0'})
         differ_320, _ = compare(reference_320, plain_320, 'hd4-320')
-        if differ_320 or report_320.get('bad_frames', 1) or report_320.get('fallbacks', 1) or \
-                report_320.get('copy_fallbacks', 1):
+        if differ_320 or not checked('hd4-320', report_320, art=False):
             failed = True
         code, art_shots, report_art, stderr = run(binary, args.game, work, 'hd4-art',
                                                   {'RECOL_HD': '4', 'RECOL_HD_ART': os.path.abspath(args.art),
-                                                   'RECOL_HD_SHOTS': '1'})
+                                                   'RECOL_HD_SHOTS': '1', 'RECOL_HD_CHECK': '1'})
         differ_art, _ = compare(reference, art_shots, 'hd4-art')
-        if differ_art:
+        if differ_art or not checked('hd4-art', report_art, art=True):
+            failed = True
+        if not standalone(args.game, work, args.art):
             failed = True
         if not sidebar(work, args.art, os.path.join(args.keep, 'sidebar') if args.keep else None):
             failed = True

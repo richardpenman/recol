@@ -7,10 +7,16 @@
  * clipping that decides their results, the placement of a scaled sprite or tile): what is left is
  * the drawing itself.
  *
- * One implementation so far, `renderer_vga` (render_vga.c): the 8-bit colour numbers written into
- * the emulated memory (or a host surface) exactly as the original's routines write them, with
- * their 16-bit addressing and its quirks, and the HD layer (hd.h) keeping its shadows beside them.
- * It is the reference the call-by-call checks compare with the original.
+ * The implementations (render_core.c holds the drawing they share):
+ *  - `renderer_vga` (render_vga.c): the 8-bit colour numbers written into the emulated memory (or a
+ *    host surface) exactly as the original's routines write them, with their 16-bit addressing and
+ *    its quirks. It is the reference the call-by-call checks compare with the original; only the
+ *    builds that run the original's code have it (RECOL_RENDER_8BIT, below);
+ *  - `renderer_hd` (render_hd.c): the HD renderer, its colour numbers and full-colour blocks in
+ *    host memory of its own (hd.h), nothing written into the emulated memory's surfaces;
+ *  - `renderer_tee` (render_tee.c): each call to both, the HD renderer's frames checked against
+ *    the 8-bit renderer's as they are presented (the test builds' HD).
+ * render_select (draw.c) chooses one at the start: docs/RENDERER.md, section 4.
  *
  * The primitives' calling conventions (the registers and results the original leaves, the
  * arguments changed in the call's frame) stay in draw.c: they are the game's side, not the
@@ -93,13 +99,13 @@ typedef struct Renderer {
      * save-under it keeps (`under`: its first pixel, rows 16 apart; NULL: no pointer drawn). */
     void (*pointer_cover)(int x, int y, int w, int h, const Surface *under);
     /* A picture's pixels read into the rectangle of the surface: `read` (the file's reader) is
-     * given where to put them (the rows contiguous); then the HD layer's art for NAME.PIK (`name`
+     * given where to put them (the rows contiguous); then the HD renderer's art for NAME.PIK (`name`
      * without its extension) is put over them. Returns what `read` returned (0: not read). */
     int (*picture_read)(const Surface *to, int16_t x, int16_t y, int16_t width, int16_t height, const char *name,
                         int (*read)(FarPointer to, void *context), void *context);
     /* The pixels of a full-size picture of the map mode (a host surface) reduced to one pixel of a
      * surface: (x, y) of `to` (inside it, else nothing) shows the pixel (pick_x, pick_y) of `from`,
-     * standing for its pixels x0..x1, y0..y1 (end exclusive; the HD layer resamples their art). */
+     * standing for its pixels x0..x1, y0..y1 (end exclusive; the HD renderer resamples their art). */
     void (*reduce_pixel)(const Surface *to, int16_t x, int16_t y, const Surface *from, int pick_x, int pick_y,
                          int x0, int y0, int x1, int y1);
     /* The same for a sprite drawn at full size twice, on colour 0 (`on_black`) and on colour 255
@@ -109,13 +115,23 @@ typedef struct Renderer {
     /* A row of a rectangle kept under a dialog in a temporary file (files.c): row `row` of `rows`,
      * `bytes` pixels from (x, y) of the surface, written to the slot's file; and read back into the
      * surface. (The 8-bit renderer's pixels go to the file as they are, by the file's code: the
-     * HD layer keeps their shadows meanwhile.) */
+     * HD renderer keeps its own meanwhile.) */
     void (*area_row_saved)(const Surface *from, int16_t x, int16_t y, int slot, int row, int rows, int bytes);
     void (*area_row_restored)(const Surface *to, int16_t x, int16_t y, int slot, int row, int bytes);
     /* Host memory that is a render target from now on (the map mode's surfaces, the zoom's full-size
      * pictures, scratch tiles), or no more. */
     void (*host_target)(uint8_t *pixels, size_t size);
     void (*host_target_gone)(uint8_t *pixels);
+    /* A surface of the emulated memory allocated (surface_allocate*: what it holds is what was in
+     * its memory), and freed (surface_free: what it held is gone). */
+    void (*target_created)(const Surface *target);
+    void (*target_freed)(const Surface *target);
+    /* The renderer's colour numbers for pixels the game addresses in its memory (the VGA's picture
+     * and the pointer's save-under at A000, the pointer's image, the map mode's display: a host
+     * target): the memory itself for the 8-bit renderer, the HD renderer's plane of it (the
+     * memory itself when it is no render target). For presenting the picture as 8 bits, the
+     * screenshots, the frames' hashes (src/dos). */
+    const uint8_t *(*pixels_of)(const uint8_t *memory);
     /* `count` pixels written straight to the VGA's picture from (x, y) (the cinematics' frames). */
     void (*display_write)(int x, int y, const uint8_t *pixels, int count);
     /* The video mode set: the display's memory cleared (the 320 x 200 picture and the pointer's
@@ -133,15 +149,28 @@ typedef struct Renderer {
     /* Started (before anything is drawn), and the frame presented: `pixels` (width x height, rows
      * `stride` apart: the VGA's memory or the map mode's display) with the pointer's 16 x 16 image
      * (NULL: none) at px, py over it, `dac` the palette. Returns 0 when the renderer has nothing to
-     * present that way (the platform shows the 8-bit picture). */
+     * present that way (the platform shows the 8-bit picture: pixels_of's). */
     void (*init)(void);
-    int (*presents)(void);      /* whether present does (else the platform shows the 8-bit picture) */
+    int (*presents)(void);      /* whether present does (else the platform shows the 8-bit picture, pixels_of's) */
     int (*present)(const uint8_t *pixels, int width, int height, int32_t stride, const uint8_t *pointer, int px,
                    int py, const uint8_t dac[768]);
 } Renderer;
 
-extern const Renderer renderer_vga;
+/* The 8-bit renderer is in the builds that run the original's code (build/recol,
+ * build/recol-independent: their checks compare its pixels with the original's); the standalone
+ * builds have the HD renderer alone, unless built with -DRECOL_RENDER_8BIT (make ... RENDER_8BIT=1:
+ * RECOL_RENDERER=vga or tee then, for debugging). */
+#if !defined(RECOL_STANDALONE) && !defined(RECOL_RENDER_8BIT)
+#define RECOL_RENDER_8BIT 1
+#endif
+
+#ifdef RECOL_RENDER_8BIT
+extern const Renderer renderer_vga, renderer_tee;
+#endif
+extern const Renderer renderer_hd;
 extern const Renderer *renderer;
+/* The renderer chosen (render_init: before anything is drawn). */
+void render_select(void);
 
 /* ---- the sprites' geometry (the .SS format: docs/FORMATS.md), the game's side of drawing them ---- */
 
@@ -268,6 +297,8 @@ static inline void render_area_row_restored(const Surface *to, int16_t x, int16_
 }
 static inline void render_host_target(uint8_t *pixels, size_t size) { renderer->host_target(pixels, size); }
 static inline void render_host_target_gone(uint8_t *pixels) { renderer->host_target_gone(pixels); }
+static inline void render_target_created(const Surface *target) { renderer->target_created(target); }
+static inline void render_target_freed(const Surface *target) { renderer->target_freed(target); }
 static inline void render_palette_write_index(uint8_t first) { renderer->palette_write_index(first); }
 static inline void render_palette_write(uint8_t value) { renderer->palette_write(value); }
 static inline void render_palette_read_index(uint8_t first) { renderer->palette_read_index(first); }

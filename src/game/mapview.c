@@ -298,7 +298,8 @@ static void show_area(TileArea area)
 /* ---- the minimap ---- */
 
 /* The colour at the centre of a sprite drawn on a 16 x 16 surface (with the stack's bytes under
- * it where it has none), at the place on the stack the original had it. */
+ * it where it has none), at the place on the stack the original had it: read back from the
+ * renderer (docs/RENDERER.md, section 2: the minimap's colours). */
 static uint8_t sample_center(int terrain, uint16_t index)
 {
     uint16_t saved_sp = SP;
@@ -317,7 +318,9 @@ static uint8_t sample_center(int terrain, uint16_t index)
         c_sprite_draw(index, 0, record, 0, sheet);
     }
     SP = saved_sp;
-    return RB(SS, (uint16_t)(pixels + SAMPLE_CENTRE));
+    /* (the renderer's colour number: the HD renderer alone draws nothing in the emulated memory) */
+    Surface sample = surface_record(SS, record);
+    return render_get_pixel(&sample, SAMPLE_CENTRE % SAMPLE_SIZE, SAMPLE_CENTRE / SAMPLE_SIZE);
 }
 
 static void minimap_centre(void)

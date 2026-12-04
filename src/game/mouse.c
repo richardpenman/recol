@@ -543,7 +543,6 @@ LIFTED_NEAR(mouse_pointer_erase_vga) /* void (ES:DI the pointer's top left) */
     DS = ES;
     near_call_at(vga_copy_rows, 0x0454);
     DS = POP();
-    plat_set_pointer_cover(0, 0, 0, 0, NULL, 0);
     render_pointer_cover(0, 0, 0, 0, NULL);
 }
 
@@ -619,9 +618,6 @@ LIFTED_NEAR(mouse_pointer_draw_vga) /* void (ES:DI the pointer's top left) */
     DS = POP();
     /* (for the screen's edges in a wide window: where the pointer is and what is under it) */
     uint16_t segment = data_word(POINTER_SEGMENT);
-    plat_set_pointer_cover(data_word(POINTER_LEFT), data_word(POINTER_TOP), data_byte(POINTER_COLUMNS),
-                           data_byte(POINTER_ROWS),
-                           &mem[(uint32_t)segment * 16 + POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START)], 16);
     Surface under = {.height = 16, .width = 16,
                      .offset = (uint16_t)(POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START)), .segment = segment};
     render_pointer_cover(data_word(POINTER_LEFT), data_word(POINTER_TOP), data_byte(POINTER_COLUMNS),

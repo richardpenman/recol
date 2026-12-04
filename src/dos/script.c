@@ -18,6 +18,7 @@
 #include "../platform/platform.h"
 #include "cpu.h"
 #include "machine.h"
+#include "game/render_display.h"
 
 /* (512 until tests/pack_combat.py's paths needed more: a longer script was cut short without a
  * word, and the game then waited for keys that never came) */
@@ -180,7 +181,8 @@ void script_tick(uint32_t now)
             if (getenv("RECOL_SHOT_INFO")) {
                 long dac = 0, vram = 0;
                 for (int k = 0; k < 768; k++) dac += vga_dac[k];
-                for (int k = 0; k < 64000; k++) vram += mem[0xA0000 + k] != 0;
+                const uint8_t *screen = render_pixels_of(mem + 0xA0000);
+                for (int k = 0; k < 64000; k++) vram += screen[k] != 0;
                 fprintf(stderr, "shot %s: DAC sum %ld, %ld non-zero pixels\n", arg, dac, vram);
             }
             if (plat_save_screenshot(path) != 0)
@@ -261,10 +263,11 @@ void script_frame(uint32_t clock)
     frames_any = 1;
     frames_last = clock;
     uint32_t hash = 2166136261u;
+    const uint8_t *screen = render_pixels_of(mem + 0xA0000);     /* (the renderer's picture) */
     for (int i = 0; i < 768; i++)
         hash = (hash ^ (vga_dac[i] & 63)) * 16777619u;
     for (int i = 0; i < 64000; i++)
-        hash = (hash ^ mem[0xA0000 + i]) * 16777619u;
+        hash = (hash ^ screen[i]) * 16777619u;
     fprintf(frames_file, "%u %08x\n", (unsigned)clock, (unsigned)hash);
     fflush(frames_file);
     if (frames_raw) {
@@ -274,7 +277,7 @@ void script_frame(uint32_t clock)
             dac[i] = vga_dac[i] & 63;
         fwrite(head, 1, 4, frames_raw);
         fwrite(dac, 1, 768, frames_raw);
-        fwrite(mem + 0xA0000, 1, 64000, frames_raw);
+        fwrite(screen, 1, 64000, frames_raw);
         fflush(frames_raw);
     }
 }

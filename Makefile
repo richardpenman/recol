@@ -77,10 +77,17 @@ build/recol-independent: $(INDEP_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(
 SA_DIR := build/standalone
 $(SA_DIR)/lift_table.c: re/names.txt $(GAME_SRC) tools/lift_table.py
 	$(PYTHON) tools/lift_table.py --standalone $(SA_DIR)
+# Its drawing is the HD renderer's alone (docs/RENDERER.md): RENDER_8BIT=1 compiles the 8-bit
+# renderer in too (RECOL_RENDERER=vga or tee, for debugging). build/recol-standalone-8bit is that
+# build, the 8-bit reference tests/hd_test.py compares the standalone build's pictures with.
+SA_RENDER := $(if $(RENDER_8BIT),-DRECOL_RENDER_8BIT)
 standalone: build/recol-standalone
 build/recol-standalone: $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
-	$(CC) $(CFLAGS) -DRECOL_STANDALONE $(SDL_CFLAGS) -I src -I $(SA_DIR) -o $@ src/game_main.c $(DOS_SRC) \
+	$(CC) $(CFLAGS) -DRECOL_STANDALONE $(SA_RENDER) $(SDL_CFLAGS) -I src -I $(SA_DIR) -o $@ src/game_main.c $(DOS_SRC) \
 	  $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c $(SDL_LIBS) -lm
+build/recol-standalone-8bit: $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
+	$(CC) $(CFLAGS) -DRECOL_STANDALONE -DRECOL_RENDER_8BIT $(SDL_CFLAGS) -I src -I $(SA_DIR) -o $@ src/game_main.c \
+	  $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c $(SDL_LIBS) -lm
 
 # The asset viewer (pictures, sprite sets) from the reconstructed MADS engine code.
 build/recol-viewer: src/viewer.c $(ENGINE_SRC) $(HDR)
@@ -158,9 +165,9 @@ WEB_PACKAGES := -sFORCE_FILESYSTEM \
 web-standalone: build/web-standalone/index.html
 build/web-standalone/index.html: $(PACK_FILES) $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR) web/index.html
 	@mkdir -p build/web-standalone
-	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_PACKAGES) $(WEB_ASYNCIFY) $(WEB_PACK) -I src -I $(SA_DIR) \
+	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(SA_RENDER) $(WEBLDFLAGS) $(WEB_PACKAGES) $(WEB_ASYNCIFY) $(WEB_PACK) -I src -I $(SA_DIR) \
 	  -o build/web-standalone/recol.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c
-	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(WEBLDFLAGS) $(WEB_PACKAGES) $(WEB_JSPI) $(WEB_PACK) -I src -I $(SA_DIR) \
+	$(EMCC) $(WEBCFLAGS) -DRECOL_STANDALONE $(SA_RENDER) $(WEBLDFLAGS) $(WEB_PACKAGES) $(WEB_JSPI) $(WEB_PACK) -I src -I $(SA_DIR) \
 	  -o build/web-standalone/recol-jspi.js src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(SA_DIR)/lift_table.c
 	sed 's/data-standalone="0"/data-standalone="1"/' web/index.html > build/web-standalone/index.html
 
@@ -317,7 +324,7 @@ WIN_SA = build/windows-standalone-$(WINARCH)
 windows-standalone: $(WIN_SA)/recol.exe
 $(WIN_SA)/recol.exe: $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
 	@mkdir -p $(WIN_SA)
-	$(WINCC) $(WIN_CFLAGS) -DRECOL_STANDALONE -I src -I $(SA_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) \
+	$(WINCC) $(WIN_CFLAGS) -DRECOL_STANDALONE $(SA_RENDER) -I src -I $(SA_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) \
 	  $(PLATFORM_SRC) $(SA_DIR)/lift_table.c $(SDL_MINGW)/lib/libSDL2main.a $(SDL_MINGW)/lib/libSDL2.dll.a
 	cp $(SDL_MINGW)/bin/SDL2.dll $(WIN_SA)/
 
@@ -326,6 +333,6 @@ macos-standalone: $(MAC_SA_APP)/Contents/MacOS/recol
 $(MAC_SA_APP)/Contents/MacOS/recol: $(SA_DIR)/lift_table.c src/game_main.c $(DOS_SRC) $(GAME_SRC) $(PLATFORM_SRC) $(HDR)
 	@mkdir -p $(MAC_SA_APP)/Contents/MacOS $(MAC_SA_APP)/Contents/Frameworks
 	cp -R $(SDL_MACOS)/SDL2.framework $(MAC_SA_APP)/Contents/Frameworks/
-	$(MACCC) $(MAC_CFLAGS) -DRECOL_STANDALONE -I src -I $(SA_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) \
+	$(MACCC) $(MAC_CFLAGS) -DRECOL_STANDALONE $(SA_RENDER) -I src -I $(SA_DIR) -o $@ src/game_main.c $(DOS_SRC) $(GAME_SRC) \
 	  $(PLATFORM_SRC) $(SA_DIR)/lift_table.c -F $(SDL_MACOS) -framework SDL2 -Wl,-rpath,@executable_path/../Frameworks
 	$(call MAC_PLIST,$(MAC_SA_APP))

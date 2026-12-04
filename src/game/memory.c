@@ -12,6 +12,7 @@
 #include "game.h"
 #include "lift.h"
 #include "helpers.h"
+#include "renderer.h"
 
 enum {
     MEMORY_DEFAULT_NAME = 0x2674,       /* the name memory_allocate gives (unused but passed along) */
@@ -293,6 +294,9 @@ static uint16_t surface_allocate_common(uint16_t width, uint16_t height, uint16_
         return 0;
     set_data_word((uint16_t)(record + SURFACE_WIDTH), width);
     set_data_word((uint16_t)(record + SURFACE_HEIGHT), height);
+    Surface target = {.height = (int16_t)height, .width = (int16_t)width, .segment = pixels.segment,
+                      .offset = pixels.offset};
+    render_target_created(&target);
     BX = record;
     return 0xffff;
 }
@@ -313,6 +317,10 @@ NATIVE_FAR_REGISTERS(BX) uint16_t surface_free_native(uint16_t record)
     uint16_t offset = data_word((uint16_t)(record + SURFACE_PIXELS));
     uint16_t segment = data_word((uint16_t)(record + SURFACE_PIXELS + 2));
     if (offset | segment) {
+        Surface target = {.height = (int16_t)data_word((uint16_t)(record + SURFACE_HEIGHT)),
+                          .width = (int16_t)data_word((uint16_t)(record + SURFACE_WIDTH)), .segment = segment,
+                          .offset = offset};
+        render_target_freed(&target);
         c_memory_free(far_pointer(segment, offset));
         result = 0xffff;
     }

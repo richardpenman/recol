@@ -105,7 +105,7 @@ static void present(int pointer_x, int pointer_y)
 {
     uint8_t *screen = plat_screen();
     if (video_mode == 0x13) {
-        memcpy(screen, mem + 0xA0000, SCREEN_W * SCREEN_H);
+        memcpy(screen, render_pixels_of(mem + 0xA0000), SCREEN_W * SCREEN_H);   /* (the renderer's picture) */
     } else {
         memset(screen, 0, SCREEN_W * SCREEN_H);
     }
@@ -141,6 +141,7 @@ static void present(int pointer_x, int pointer_y)
     int width, height;
     int top, bottom;
     if (wide_display(&pixels, &width, &height, &top, &bottom)) {
+        pixels = render_pixels_of(pixels);
         /* the display with the pointer drawn over it, kept between presents: only the rows
          * changed since (and those of the pointer, before and now) are copied and shown again */
         static uint8_t *frame;

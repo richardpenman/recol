@@ -4,13 +4,16 @@
  * This is the game's side of them: their arguments and results as the original's routines take and
  * leave them (the clipping that decides a result, the arguments changed in the call's frame, the
  * registers left), the placement of scaled sprites and tiles, the layout of a string. The drawing
- * itself goes through the renderer (renderer.h: render_vga.c writes the 8-bit pixels as the
+ * itself goes through the renderer (renderer.h: render_core.c draws the 8-bit pixels as the
  * original does). The assembly routines' unusual register conventions are documented at each
  * entry. */
 #include "game.h"
 #include "native.h"
 #include "renderer.h"
+#include "hd.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* ---- the renderer's calls for the machine's side (render_display.h) ---- */
@@ -18,12 +21,58 @@
 void render_display_write(int x, int y, const uint8_t *pixels, int count) { renderer->display_write(x, y, pixels, count); }
 void render_display_cleared(void) { renderer->display_cleared(); }
 void render_palette_load(const uint8_t palette[768]) { renderer->palette_load(palette); }
-void render_init(void) { renderer->init(); }
+const uint8_t *render_pixels_of(const uint8_t *memory) { return renderer->pixels_of(memory); }
+void render_init(void)
+{
+    render_select();
+    renderer->init();
+}
 int render_presents(void) { return renderer->presents(); }
 int render_present(const uint8_t *pixels, int width, int height, int32_t stride, const uint8_t *pointer, int px,
                    int py, const uint8_t dac[768])
 {
     return renderer->present(pixels, width, height, stride, pointer, px, py, dac);
+}
+
+/* ---- the renderer chosen (docs/RENDERER.md, section 4) ----
+ * The builds that run the original's code: the 8-bit renderer, with the HD renderer beside it (the
+ * tee) unless RECOL_HD=0; RECOL_VERIFY, RECOL_ORIGINAL and RECOL_DOS_PROGRAM (the original's code
+ * writing pixels in the emulated memory itself) keep the 8-bit renderer on: the HD renderer alone
+ * then is the tee. The standalone builds: the HD renderer alone (RECOL_HD=0: at the game's
+ * resolution), or (built with RECOL_RENDER_8BIT, for debugging) RECOL_RENDERER=vga or tee. */
+#ifdef RECOL_RENDER_8BIT
+const Renderer *renderer = &renderer_vga;
+#else
+const Renderer *renderer = &renderer_hd;
+#endif
+
+void render_select(void)
+{
+#ifdef RECOL_RENDER_8BIT
+    const char *which = getenv("RECOL_RENDERER");
+    int original = getenv("RECOL_VERIFY") || getenv("RECOL_ORIGINAL") || getenv("RECOL_DOS_PROGRAM");
+#ifdef RECOL_STANDALONE
+    const Renderer *chosen = &renderer_hd;
+#else
+    const Renderer *chosen = hd_wanted() ? &renderer_tee : &renderer_vga;
+#endif
+    if (which && !strcmp(which, "vga"))
+        chosen = &renderer_vga;
+    else if (which && !strcmp(which, "tee"))
+        chosen = &renderer_tee;
+    else if (which && !strcmp(which, "hd"))
+        chosen = &renderer_hd;
+    else if (which)
+        fprintf(stderr, "recol: RECOL_RENDERER=%s: vga, tee or hd\n", which);
+    if (chosen == &renderer_hd && original)
+        chosen = &renderer_tee;     /* (the 8-bit pixels are the original's too) */
+    renderer = chosen;
+#else
+    if (getenv("RECOL_RENDERER") && strcmp(getenv("RECOL_RENDERER"), "hd"))
+        fprintf(stderr, "recol: RECOL_RENDERER=%s: only the HD renderer is in this build (make it with "
+                        "RENDER_8BIT=1 for the others)\n", getenv("RECOL_RENDERER"));
+    renderer = &renderer_hd;
+#endif
 }
 
 /* ---- surfaces ---- */
@@ -308,7 +357,7 @@ SpriteFrame sprite_frame(FarPointer sheet, uint16_t index)
     return frame;
 }
 
-/* (The drawers' reading of the rows, render_vga.c's draw_sprite_row: a byte at a time, the offset
+/* (The drawers' reading of the rows, render_core.c's draw_sprite_row: a byte at a time, the offset
  * wrapping in its segment; a row read up to the last column drawn, then skipped to its end.) */
 typedef struct {
     uint32_t base;

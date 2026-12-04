@@ -1,4 +1,5 @@
-/* The HD layer: the shadows of the pixels and the HD frame (hd.h, docs/HD.md). The art is
+/* The HD renderer's pixels: the planes, the HD blocks and the HD frame (hd.h, docs/HD.md). The
+ * drawing into the planes is render_core.c's, the renderer's table render_hd.c's, the art
  * hd_art.c's. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,49 +11,48 @@
 
 int hd_n;
 static int NN;                  /* N * N: the HD pixels of a pixel */
+uint8_t *hd_memory;
 
 enum { PAGE_SHIFT = 12, PAGE = 1 << PAGE_SHIFT, MAX_REGIONS = 32 };
 
-/* Memory with shadows: the emulated memory, and the host surfaces registered. The rich pixels'
- * blocks are kept by pages of PAGE pixels, made when one of their pixels becomes rich: a page holds
- * PAGE * NN colours, then PAGE * NN colour numbers. */
+/* The planes: the emulated memory's (regions[0]: its surfaces addressed as the original addresses
+ * them), the host targets' and the stashes'. The rich pixels' blocks are kept by pages of PAGE
+ * pixels, made when one of their pixels becomes rich: a page holds PAGE * NN colours, then
+ * PAGE * NN colour numbers. */
 typedef struct {
-    uint8_t *data;
+    const uint8_t *key;     /* the game's memory it stands for (NULL: the renderer's own) */
+    uint8_t *data;          /* the plane: a colour number per pixel */
     size_t size;
-    uint8_t *believed;      /* the colour number believed in each byte */
-    uint8_t *rich;          /* 1: the byte has an HD block */
+    uint8_t *rich;          /* 1: the pixel has an HD block */
     uint8_t **pages;
     size_t page_count;
-    uint32_t *changes;      /* per page: counts the shadow's changes (the rows presented again) */
+    uint32_t *changes;      /* per page: counts the blocks' changes (the rows presented again) */
 } Region;
 
 static Region regions[MAX_REGIONS];
 static int region_count;
-static Region *last_region;
+static Region *last_region, *last_key_region;
 
 static struct {
-    int debug, check, smooth;
-    unsigned long frames, fallback_frames, fallbacks, copy_fallbacks;
-    unsigned long check_frames, check_bad_frames, check_bad_pixels;
-    int64_t compose_us, frames_timed;
+    int debug, smooth;
+    unsigned long frames;
 } S;
 
 /* ---- regions ---- */
 
-static void region_init(Region *r, uint8_t *data, size_t size)
+static void region_init(Region *r, const uint8_t *key, uint8_t *data, size_t size)
 {
+    r->key = key;
     r->data = data;
     r->size = size;
-    r->believed = malloc(size);
     r->rich = calloc(size, 1);
     r->page_count = (size + PAGE - 1) >> PAGE_SHIFT;
     r->pages = calloc(r->page_count, sizeof *r->pages);
     r->changes = calloc(r->page_count, sizeof *r->changes);
-    if (!r->believed || !r->rich || !r->pages || !r->changes) {
-        fprintf(stderr, "recol: no memory for the HD layer\n");
+    if (!data || !r->rich || !r->pages || !r->changes) {
+        fprintf(stderr, "recol: no memory for the HD renderer\n");
         exit(1);
     }
-    memcpy(r->believed, data, size);
 }
 
 static void region_free(Region *r)
@@ -61,9 +61,33 @@ static void region_free(Region *r)
         free(r->pages[i]);
     free(r->pages);
     free(r->changes);
-    free(r->believed);
     free(r->rich);
+    if (r->data != hd_memory)
+        free(r->data);
     memset(r, 0, sizeof *r);
+}
+
+/* A plane of `size` pixels for the memory at `key` (NULL: the renderer's own: a stash's), a copy of
+ * what that memory holds (zeros without one). */
+static uint8_t *region_add(const uint8_t *key, size_t size)
+{
+    if (region_count == MAX_REGIONS) {
+        fprintf(stderr, "recol: HD renderer: too many targets\n");
+        return NULL;
+    }
+    uint8_t *data = key ? malloc(size) : calloc(size, 1);
+    if (data && key)
+        memcpy(data, key, size);
+    region_init(&regions[region_count++], key, data, size);
+    return data;
+}
+
+static void region_remove(int i)
+{
+    region_free(&regions[i]);
+    regions[i] = regions[--region_count];
+    memset(&regions[region_count], 0, sizeof regions[region_count]);
+    last_region = last_key_region = NULL;
 }
 
 void hd_register(uint8_t *data, size_t size)
@@ -71,25 +95,19 @@ void hd_register(uint8_t *data, size_t size)
     if (!hd_n || !data)
         return;
     hd_unregister(data);
-    if (region_count == MAX_REGIONS) {
-        fprintf(stderr, "recol: HD layer: too many surfaces\n");
-        return;
-    }
-    region_init(&regions[region_count++], data, size);
+    region_add(data, size);
 }
 
 void hd_unregister(uint8_t *data)
 {
     for (int i = 1; i < region_count; i++)
-        if (regions[i].data == data) {
-            region_free(&regions[i]);
-            regions[i] = regions[--region_count];
-            memset(&regions[region_count], 0, sizeof regions[region_count]);
-            last_region = NULL;
+        if (regions[i].key && regions[i].key == data) {
+            region_remove(i);
             return;
         }
 }
 
+/* The region of a plane's pixel. */
 static inline Region *region_of(const uint8_t *p)
 {
     uintptr_t at = (uintptr_t)p;
@@ -99,6 +117,21 @@ static inline Region *region_of(const uint8_t *p)
         if (at - (uintptr_t)regions[i].data < regions[i].size)
             return last_region = &regions[i];
     return NULL;
+}
+
+uint8_t *hd_plane_of(const uint8_t *memory)
+{
+    uintptr_t at = (uintptr_t)memory;
+    Region *r = last_key_region;
+    if (!r || at - (uintptr_t)r->key >= r->size) {
+        r = NULL;
+        for (int i = 0; i < region_count; i++)
+            if (regions[i].key && at - (uintptr_t)regions[i].key < regions[i].size) {
+                r = last_key_region = &regions[i];
+                break;
+            }
+    }
+    return r ? r->data + (memory - r->key) : NULL;
 }
 
 static inline void touch(Region *r, size_t offset) { r->changes[offset >> PAGE_SHIFT]++; }
@@ -117,7 +150,7 @@ static uint8_t *page_of(Region *r, size_t offset)
     if (!*page) {
         *page = malloc((size_t)PAGE * NN * 5);
         if (!*page) {
-            fprintf(stderr, "recol: no memory for the HD layer\n");
+            fprintf(stderr, "recol: no memory for the HD renderer\n");
             exit(1);
         }
     }
@@ -142,7 +175,7 @@ static void block_get(Region *r, size_t offset, uint32_t *over, uint8_t *under)
         memcpy(under, block_under(r, offset), (size_t)NN);
     } else {
         memset(over, 0, (size_t)NN * 4);
-        memset(under, r->believed[offset], (size_t)NN);
+        memset(under, r->data[offset], (size_t)NN);
     }
 }
 
@@ -152,6 +185,27 @@ static void block_put(Region *r, size_t offset, const uint32_t *over, const uint
     memcpy(block_under(r, offset), under, (size_t)NN);
     r->rich[offset] = 1;
     touch(r, offset);
+}
+
+void hd_forget(uint8_t *p, size_t n)
+{
+    Region *r = region_of(p);
+    if (!r || !n)
+        return;
+    size_t offset = (size_t)(p - r->data);
+    if (n > r->size - offset)
+        n = r->size - offset;
+    if (!memchr(r->rich + offset, 1, n))
+        return;
+    memset(r->rich + offset, 0, n);
+    touch_range(r, offset, n);
+    for (size_t page = offset >> PAGE_SHIFT; page <= (offset + n - 1) >> PAGE_SHIFT; page++) {
+        size_t first = page << PAGE_SHIFT, length = r->size - first < PAGE ? r->size - first : PAGE;
+        if (r->pages[page] && !memchr(r->rich + first, 1, length)) {
+            free(r->pages[page]);
+            r->pages[page] = NULL;
+        }
+    }
 }
 
 /* ---- the reference palette: what the art's colours are mixed with, and the fade ---- */
@@ -206,32 +260,7 @@ static void palette_update(const uint8_t dac[768])
 
 uint32_t hd_reference_colour(uint8_t index) { return reference_palette[index]; }
 
-/* ---- the primitives' side ---- */
-
-static void note_fallbacks(const char *where, Region *r, size_t offset, size_t n)
-{
-    S.copy_fallbacks += n;
-    if (S.debug)
-        fprintf(stderr, "hd: %zu pixel(s) not as believed in %s (%s +%#zx)\n", n, where,
-                r == &regions[0] ? "memory" : "host surface", r == &regions[0] ? offset : offset);
-}
-
-/* The bytes not as believed fall back to plain pixels of what they hold. */
-static void reconcile(Region *r, size_t offset, size_t n, const char *where)
-{
-    if (!memcmp(r->believed + offset, r->data + offset, n))
-        return;
-    size_t found = 0, first = 0;
-    for (size_t i = 0; i < n; i++)
-        if (r->believed[offset + i] != r->data[offset + i]) {
-            if (!found++)
-                first = offset + i;
-            r->believed[offset + i] = r->data[offset + i];
-            r->rich[offset + i] = 0;
-            touch(r, offset + i);
-        }
-    note_fallbacks(where, r, first, found);
-}
+/* ---- the hooks ---- */
 
 void hd_plain_run(uint8_t *p, size_t n)
 {
@@ -241,7 +270,6 @@ void hd_plain_run(uint8_t *p, size_t n)
     size_t offset = (size_t)(p - r->data);
     if (n > r->size - offset)
         n = r->size - offset;
-    memcpy(r->believed + offset, p, n);
     memset(r->rich + offset, 0, n);
     touch_range(r, offset, n);
 }
@@ -255,19 +283,10 @@ void hd_copy_run(uint8_t *to, const uint8_t *from, size_t n)
     if (n > rt->size - to_offset)
         n = rt->size - to_offset;
     Region *rf = region_of(from);
-    if (!rf) {      /* from memory without shadows: plain pixels of what is copied */
-        memcpy(rt->believed + to_offset, from, n);
-        memset(rt->rich + to_offset, 0, n);
-        touch_range(rt, to_offset, n);
-        return;
-    }
-    size_t from_offset = (size_t)(from - rf->data);
-    if (n > rf->size - from_offset)
+    size_t from_offset = rf ? (size_t)(from - rf->data) : 0;
+    if (rf && n > rf->size - from_offset)
         n = rf->size - from_offset;
-    reconcile(rf, from_offset, n, "a copy's source");
-    int any_rich = memchr(rf->rich + from_offset, 1, n) != NULL;
-    memmove(rt->believed + to_offset, rf->believed + from_offset, n);
-    if (!any_rich) {
+    if (!rf || !memchr(rf->rich + from_offset, 1, n)) {     /* (plain pixels copied) */
         memset(rt->rich + to_offset, 0, n);
         touch_range(rt, to_offset, n);
         return;
@@ -280,24 +299,11 @@ void hd_copy_run(uint8_t *to, const uint8_t *from, size_t n)
             memmove(block_over(rt, to_offset + i), block_over(rf, from_offset + i), (size_t)NN * 4);
             memmove(block_under(rt, to_offset + i), block_under(rf, from_offset + i), (size_t)NN);
             rt->rich[to_offset + i] = 1;
-            touch(rt, to_offset + i);
         } else {
             rt->rich[to_offset + i] = 0;
-            touch(rt, to_offset + i);
         }
+        touch(rt, to_offset + i);
     }
-}
-
-void hd_copy_rect(uint8_t *to, int32_t to_stride, const uint8_t *from, int32_t from_stride, int width, int height)
-{
-    if (!hd_n || width <= 0 || height <= 0)
-        return;
-    if (to > from)
-        for (int row = height - 1; row >= 0; row--)
-            hd_copy_run(to + (intptr_t)row * to_stride, from + (intptr_t)row * from_stride, (size_t)width);
-    else
-        for (int row = 0; row < height; row++)
-            hd_copy_run(to + (intptr_t)row * to_stride, from + (intptr_t)row * from_stride, (size_t)width);
 }
 
 enum { STASH_SLOTS = 10 };
@@ -314,11 +320,13 @@ void hd_stash(int slot, int row, int rows, const uint8_t *p, int n)
     if (row == 0) {
         size_t size = (size_t)rows * n;
         if (size > stash[slot].size) {
-            hd_unregister(stash[slot].data);
-            free(stash[slot].data);
-            stash[slot].data = malloc(size);
+            for (int i = 1; i < region_count; i++)
+                if (stash[slot].data && regions[i].data == stash[slot].data) {
+                    region_remove(i);
+                    break;
+                }
+            stash[slot].data = region_add(NULL, size);
             stash[slot].size = stash[slot].data ? size : 0;
-            hd_register(stash[slot].data, stash[slot].size);
         }
         stash[slot].row_bytes = n;
     }
@@ -335,6 +343,7 @@ void hd_unstash(int slot, int row, uint8_t *p, int n)
         row < 0 || (size_t)(row + 1) * n > stash[slot].size)
         return;
     hd_copy_run(p, stash[slot].data + (size_t)row * n, (size_t)n);
+    memcpy(p, stash[slot].data + (size_t)row * n, (size_t)n);
 }
 
 static inline uint32_t over(uint32_t top, uint32_t bottom)
@@ -355,51 +364,39 @@ static inline uint32_t over(uint32_t top, uint32_t bottom)
 
 void hd_recolour(uint8_t *p, uint8_t from, uint8_t to)
 {
-    if (!hd_n)
-        return;
     Region *r = region_of(p);
     if (!r)
         return;
     size_t offset = (size_t)(p - r->data);
-    if (r->rich[offset] && r->believed[offset] == from) {
-        uint32_t a = reference_palette[from], b = reference_palette[to];
-        uint32_t *o = block_over(r, offset);
-        uint8_t *u = block_under(r, offset);
-        for (int k = 0; k < NN; k++) {
-            uint32_t c = o[k], result = c & 0xff000000u;
-            for (int shift = 0; shift < 24; shift += 8) {
-                uint32_t ca = (a >> shift) & 255, cb = (b >> shift) & 255, v = (c >> shift) & 255;
-                uint32_t scaled = ca ? v * cb / ca : cb * (c >> 24) / 255;
-                if (scaled > (c >> 24))
-                    scaled = c >> 24;
-                result |= scaled << shift;
-            }
-            o[k] = result;
-            if (u[k] == from)
-                u[k] = to;
+    if (!r->rich[offset])
+        return;     /* (a plain pixel: its colour number is all there is) */
+    uint32_t a = reference_palette[from], b = reference_palette[to];
+    uint32_t *o = block_over(r, offset);
+    uint8_t *u = block_under(r, offset);
+    for (int k = 0; k < NN; k++) {
+        uint32_t c = o[k], result = c & 0xff000000u;
+        for (int shift = 0; shift < 24; shift += 8) {
+            uint32_t ca = (a >> shift) & 255, cb = (b >> shift) & 255, v = (c >> shift) & 255;
+            uint32_t scaled = ca ? v * cb / ca : cb * (c >> 24) / 255;
+            if (scaled > (c >> 24))
+                scaled = c >> 24;
+            result |= scaled << shift;
         }
-        r->believed[offset] = *p;
-        touch(r, offset);
-        return;
+        o[k] = result;
+        if (u[k] == from)
+            u[k] = to;
     }
-    if (r->believed[offset] == from || r->believed[offset] == *p) {
-        r->believed[offset] = *p;
-        r->rich[offset] = 0;
-        touch(r, offset);
-    }
+    touch(r, offset);
 }
 
 void hd_overlay(uint8_t *p, const uint8_t *top, uint8_t see_through)
 {
-    if (!hd_n)
-        return;
     Region *r = region_of(p), *rt = region_of(top);
     if (!r)
         return;
     size_t offset = (size_t)(p - r->data);
     if (!rt || !rt->rich[top - rt->data]) {
         if (*top != see_through) {
-            r->believed[offset] = rt ? rt->believed[top - rt->data] : *top;
             r->rich[offset] = 0;
             touch(r, offset);
         }
@@ -416,16 +413,15 @@ void hd_overlay(uint8_t *p, const uint8_t *top, uint8_t see_through)
             under[k] = below_under[k];
         }
     block_put(r, offset, block, under);
-    r->believed[offset] = *p;
 }
 
-void hd_art_pixel(uint8_t *p, const HdArt *art, int x, int y, int behind, int silhouette)
+void hd_art_pixel(uint8_t *p, uint8_t old, const HdArt *art, int x, int y, int behind, int silhouette)
 {
     Region *r = region_of(p);
     if (!r || !art || x < 0 || y < 0 || x >= art->w || y >= art->h)
         return;
     size_t offset = (size_t)(p - r->data);
-    uint8_t old = r->believed[offset], now = *p;
+    uint8_t now = *p;
     int row_length = art->w * hd_n;
     const uint32_t *source = art->px + (size_t)y * hd_n * row_length + (size_t)x * hd_n;
     int covered = 0;
@@ -437,7 +433,6 @@ void hd_art_pixel(uint8_t *p, const HdArt *art, int x, int y, int behind, int si
             }
     if (!covered || (behind && old != 0)) {
         if (now != old) {
-            r->believed[offset] = now;
             r->rich[offset] = 0;
             touch(r, offset);
         }
@@ -445,7 +440,12 @@ void hd_art_pixel(uint8_t *p, const HdArt *art, int x, int y, int behind, int si
     }
     uint32_t block[64];
     uint8_t under[64];
-    block_get(r, offset, block, under);
+    if (r->rich[offset]) {
+        block_get(r, offset, block, under);
+    } else {    /* (what was there: the pixel's colour before the 8-bit sprite) */
+        memset(block, 0, (size_t)NN * 4);
+        memset(under, old, (size_t)NN);
+    }
     uint32_t tint = silhouette >= 0 ? reference_palette[silhouette & 255] & 0xffffff : 0;
     for (int j = 0; j < hd_n; j++)
         for (int i = 0; i < hd_n; i++) {
@@ -459,7 +459,6 @@ void hd_art_pixel(uint8_t *p, const HdArt *art, int x, int y, int behind, int si
             block[j * hd_n + i] = over(c, block[j * hd_n + i]);
         }
     block_put(r, offset, block, under);
-    r->believed[offset] = now;
 }
 
 /* The HD pixels of the full-size area (x0..x1) x (y0..y1) of `from` averaged into a block (rich
@@ -495,8 +494,6 @@ static int average_area(const uint8_t *from, const uint8_t *on_white, int32_t st
                             c = block_over(rq, qo)[k];
                             u = block_under(rq, qo)[k];
                             rich = 1;
-                        } else {
-                            u = rq->believed[qo];
                         }
                     }
                     if (on_white) {
@@ -541,16 +538,11 @@ static int area_has_rich(const uint8_t *from, int32_t stride, int x0, int y0, in
 void hd_reduce_pixel(uint8_t *p, const uint8_t *from, int32_t stride, int x0, int y0, int x1, int y1,
                      const uint8_t *pick)
 {
-    if (!hd_n)
-        return;
-    Region *rt = region_of(p), *rf = region_of(pick);
+    Region *rt = region_of(p);
     if (!rt)
         return;
     size_t to_offset = (size_t)(p - rt->data);
-    if (!rf || !area_has_rich(from, stride, x0, y0, x1, y1)) {
-        if (rf)
-            reconcile(rf, (size_t)(pick - rf->data), 1, "a reduction's source");
-        rt->believed[to_offset] = rf ? rf->believed[pick - rf->data] : *pick;
+    if (!area_has_rich(from, stride, x0, y0, x1, y1)) {
         rt->rich[to_offset] = 0;
         touch(rt, to_offset);
         return;
@@ -559,21 +551,18 @@ void hd_reduce_pixel(uint8_t *p, const uint8_t *from, int32_t stride, int x0, in
     uint8_t under[64];
     average_area(from, NULL, stride, x0, y0, x1, y1, block, under);
     block_put(rt, to_offset, block, under);
-    rt->believed[to_offset] = *pick;
+    (void)pick;
 }
 
 void hd_reduce_sprite_pixel(uint8_t *p, const uint8_t *on_black, const uint8_t *on_white, int32_t stride, int x0,
                             int y0, int x1, int y1, int drawn)
 {
-    if (!hd_n)
-        return;
     Region *rt = region_of(p);
     if (!rt)
         return;
     size_t to_offset = (size_t)(p - rt->data);
     if (!area_has_rich(on_black, stride, x0, y0, x1, y1)) {
         if (drawn) {
-            rt->believed[to_offset] = *p;
             rt->rich[to_offset] = 0;
             touch(rt, to_offset);
         }
@@ -587,13 +576,12 @@ void hd_reduce_sprite_pixel(uint8_t *p, const uint8_t *on_black, const uint8_t *
     for (int k = 0; k < NN; k++)
         block[k] = over(block[k], below[k]);
     block_put(rt, to_offset, block, below_under);
-    rt->believed[to_offset] = *p;
 }
 
 /* ---- presenting ---- */
 
 static uint32_t *frame;          /* the HD frame */
-static uint8_t *indexed;         /* the 8-bit frame it stands for */
+static uint8_t *indexed;         /* the colour numbers it stands for */
 static int frame_w, frame_h;
 
 static inline uint32_t faded(uint32_t c)
@@ -606,8 +594,8 @@ static inline uint32_t faded(uint32_t c)
     return result;
 }
 
-/* The HD pixels of one 8-bit pixel into the frame at out (rows `row` apart); with `see_through`
- * (the pointer), colour number 0xff under a part-covered HD pixel is what the frame has there. */
+/* The HD pixels of one pixel into the frame at out (rows `row` apart); with `see_through` (the
+ * pointer), colour number 0xff under a part-covered HD pixel is what the frame has there. */
 static void compose_pixel(Region *r, size_t offset, uint8_t colour, uint32_t *out, int row, int see_through)
 {
     if (!r || !r->rich[offset]) {
@@ -740,11 +728,11 @@ void hd_pointer_cover(int x, int y, int w, int h, const uint8_t *under, int stri
 int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, const uint8_t *pointer, int px, int py,
                const uint8_t dac[768])
 {
-    if (!hd_n)
+    if (hd_n < 2)
         return 0;
     uint64_t profile = plat_profile_start();
     palette_update(dac);
-    /* Only the rows that may look different are composed again: those whose pixels, shadows
+    /* Only the rows that may look different are composed again: those whose colour numbers, blocks
      * (their pages' change counts) or pointer changed, or all after a change of palette or size. */
     static uint8_t *last_lines;
     static uint32_t *row_marks;
@@ -769,8 +757,6 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
     }
     int new_pointer_top = pointer ? py : 0, new_pointer_bottom = pointer ? py + 15 : -1;
     int row = width * hd_n;
-    long fallbacks = 0;
-    int left = width, top = height, right = -1, bottom = -1;
     int dirty_top = height, dirty_bottom = -1;
     for (int y = 0; y < height; y++) {
         const uint8_t *line = pixels + (intptr_t)y * stride;
@@ -788,28 +774,11 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
         if (y < dirty_top)
             dirty_top = y;
         dirty_bottom = y;
-        if (r && memcmp(r->believed + offset, line, (size_t)width)) {
-            for (int x = 0; x < width; x++)
-                if (r->believed[offset + x] != line[x]) {
-                    r->believed[offset + x] = line[x];
-                    r->rich[offset + x] = 0;
-                    touch(r, offset + x);
-                    fallbacks++;
-                    if (x < left) left = x;
-                    if (x > right) right = x;
-                    if (y < top) top = y;
-                    if (y > bottom) bottom = y;
-                }
-        }
         memcpy(indexed + (size_t)y * width, line, (size_t)width);
         memcpy(last, line, (size_t)width);
         uint32_t *out = frame + (size_t)y * hd_n * row;
         for (int x = 0; x < width; x++, out += hd_n)
             compose_pixel(r, offset + x, line[x], out, row, 0);
-        mark = 0;
-        if (r)
-            for (size_t page = offset >> PAGE_SHIFT; page <= (offset + width - 1) >> PAGE_SHIFT; page++)
-                mark += r->changes[page];
         row_marks[y] = mark;
     }
     pointer_top = new_pointer_top;
@@ -833,7 +802,7 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
                 }
             }
     }
-    /* the pointer (the map mode's: drawn on the frame, not in the game's memory) */
+    /* the pointer (the map mode's: drawn on the frame, not in the display's plane) */
     if (pointer) {
         Region *r = region_of(pointer);
         for (int j = 0; j < 16; j++)
@@ -843,41 +812,13 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
                 if (*q == 0xff || x < 0 || y < 0 || x >= width || y >= height)
                     continue;
                 size_t offset = r ? (size_t)(q - r->data) : 0;
-                if (r && r->believed[offset] != *q) {
-                    r->believed[offset] = *q;
-                    r->rich[offset] = 0;
-                    touch(r, offset);
-                    fallbacks++;
-                }
                 indexed[(size_t)y * width + x] = *q;
                 compose_pixel(r, offset, *q, frame + (size_t)y * hd_n * row + (size_t)x * hd_n, row, 1);
             }
     }
     S.frames++;
-    if (fallbacks) {
-        S.fallbacks += fallbacks;
-        S.fallback_frames++;
-        if (S.debug)
-            fprintf(stderr, "hd: frame %lu: %ld pixel(s) fell back, in (%d,%d)-(%d,%d)\n", S.frames, fallbacks, left,
-                    top, right, bottom);
-    }
-    if (S.check) {
-        /* the HD frame sampled at each block's middle against the 8-bit frame (exact without art) */
-        unsigned long bad = 0;
-        for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++) {
-                uint32_t c = frame[(size_t)(y * hd_n + hd_n / 2) * row + x * hd_n + hd_n / 2];
-                if (c != current_palette[indexed[(size_t)y * width + x]])
-                    bad++;
-            }
-        S.check_frames++;
-        if (bad) {
-            S.check_bad_frames++;
-            S.check_bad_pixels += bad;
-        }
-    }
-    /* the HD pixels under the game's pointer in the 320 x 200 picture (its save-under's shadows),
-     * for the frame shown without the pointer while the mouse is outside it */
+    /* the HD pixels under the game's pointer in the 320 x 200 picture (its save-under's), for the
+     * frame shown without the pointer while the mouse is outside it */
     if (!pointer && width == 320 && height == 200 && Cover.under && Cover.w > 0 && Cover.h > 0 &&
         Cover.w <= 16 && Cover.h <= 16) {
         static uint32_t patch[16 * 8 * 16 * 8];
@@ -887,8 +828,6 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
                 const uint8_t *q = Cover.under + j * Cover.stride + i;
                 Region *r = region_of(q);
                 size_t offset = r ? (size_t)(q - r->data) : 0;
-                if (r && r->believed[offset] != *q)
-                    r = NULL;   /* (not what its shadow believes: the plain pixel) */
                 compose_pixel(r, offset, *q, patch + (size_t)j * hd_n * patch_row + (size_t)i * hd_n, patch_row, 0);
             }
         plat_set_hd_pointer_cover(patch, hd_n, Cover.x, Cover.y, Cover.w, Cover.h);
@@ -904,18 +843,22 @@ int hd_present(const uint8_t *pixels, int width, int height, int32_t stride, con
     return 1;
 }
 
-void hd_report(void)
+void hd_last_frame(const uint32_t **rgba, const uint8_t **colours, int *width, int *height, const uint32_t **palette)
 {
-    if (!hd_n || !(S.debug || S.check || getenv("RECOL_HD_REPORT")))
-        return;
-    fprintf(stderr, "hd report: %dx, %lu frames, %lu with fallbacks, %lu pixels fell back at presenting, %lu in copies\n",
-            hd_n, S.frames, S.fallback_frames, S.fallbacks, S.copy_fallbacks);
-    if (S.check)
-        fprintf(stderr, "hd check: %lu frames checked, %lu differ from the 8-bit frame (%lu pixels)\n", S.check_frames,
-                S.check_bad_frames, S.check_bad_pixels);
+    *rgba = frame;
+    *colours = indexed;
+    *width = frame_w;
+    *height = frame_h;
+    *palette = current_palette;
 }
 
-void hd_init(void)
+static void hd_report(void)
+{
+    if (hd_n && (S.debug || getenv("RECOL_HD_CHECK") || getenv("RECOL_HD_REPORT")))
+        fprintf(stderr, "hd report: %dx, %lu frames\n", hd_n, S.frames);
+}
+
+int hd_wanted(void)
 {
     const char *setting = getenv("RECOL_HD");
     int n = setting ? atoi(setting) : getenv("RECOL_VERIFY") ? 0 : 4;
@@ -923,14 +866,17 @@ void hd_init(void)
         fprintf(stderr, "recol: RECOL_HD=%s: 0, 2, 3, 4, 6 or 8\n", setting);
         n = n < 2 ? 0 : n < 3 ? 2 : n < 4 ? 3 : n < 6 ? 4 : n < 8 ? 6 : 8;
     }
+    return n;
+}
+
+void hd_init(int n)
+{
+    if (hd_n || n < 1)
+        return;
     hd_n = n;
     NN = n * n;
-    if (!n)
-        return;
     S.debug = getenv("RECOL_HD_DEBUG") ? atoi(getenv("RECOL_HD_DEBUG")) : 0;
-    S.check = getenv("RECOL_HD_CHECK") != NULL;
-    S.smooth = getenv("RECOL_HD_SMOOTH") && atoi(getenv("RECOL_HD_SMOOTH"));
-    if (!region_count)
-        region_init(&regions[region_count++], mem, MEM_SIZE + 0x10000);
+    S.smooth = n > 1 && getenv("RECOL_HD_SMOOTH") && atoi(getenv("RECOL_HD_SMOOTH"));
+    hd_memory = region_add(mem, MEM_SIZE + 0x10000);
     atexit(hd_report);
 }

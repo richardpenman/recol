@@ -611,9 +611,11 @@ void wide_draw_pointer(uint8_t *frame, int width, int height, int x, int y, int 
     y -= (int16_t)RW(game_ds, POINTER_HOT_Y);
     *top = y < 0 ? 0 : y;
     *bottom = y + POINTER_SIZE - 1 >= height ? height - 1 : y + POINTER_SIZE - 1;
+    /* (the pointer's image as the renderer drew it) */
+    const uint8_t *image = render_pixels_of(&mem[LIN(game_ds, POINTER_PIXELS)]);
     for (int row = 0; row < POINTER_SIZE; row++)
         for (int column = 0; column < POINTER_SIZE; column++) {
-            uint8_t colour = RB(game_ds, (uint16_t)(POINTER_PIXELS + row * POINTER_SIZE + column));
+            uint8_t colour = image[row * POINTER_SIZE + column];
             int px = x + column, py = y + row;
             if (colour != POINTER_TRANSPARENT && px >= 0 && py >= 0 && px < width && py < height)
                 frame[(size_t)py * width + px] = colour;

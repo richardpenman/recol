@@ -1,4 +1,4 @@
-/* The HD layer's art (docs/ASSETS.md, "HD art"): full-colour pictures and sprites at any size of at
+/* The HD renderer's art (docs/ASSETS.md, "HD art"): full-colour pictures and sprites at any size of at
  * least N times the original's, read from custom/hd, $RECOL_HD_ART and the pack's assets/hd:
  *
  *   hd/pictures/NAME.png        the picture NAME.PIK
@@ -154,7 +154,7 @@ static SpriteSet *set_named(const char *name)
 
 void hd_sheet_loaded(uint32_t sheet, const char *name)
 {
-    if (!hd_n)
+    if (hd_n < 2)
         return;
     SpriteSet *set = set_named(name);
     for (int i = 0; i < sheet_count; i++)
@@ -170,7 +170,7 @@ void hd_sheet_loaded(uint32_t sheet, const char *name)
 
 const HdArt *hd_sprite_art(uint32_t sheet, uint16_t index, int w, int h)
 {
-    if (!hd_n || w <= 0 || h <= 0)
+    if (hd_n < 2 || w <= 0 || h <= 0)
         return NULL;
     SpriteSet *set = NULL;
     for (int i = 0; i < sheet_count; i++)
@@ -280,6 +280,8 @@ void hd_picture_loaded(const char *name, uint8_t *p, int w, int h)
     if (!hd_n || w <= 0 || h <= 0)
         return;
     hd_plain_run(p, (size_t)w * h);
+    if (hd_n < 2)
+        return;     /* (no art at the game's resolution) */
     char base[16];
     int n = 0;
     for (; name[n] && name[n] != '.' && n < 15; n++)
@@ -311,5 +313,5 @@ void hd_picture_loaded(const char *name, uint8_t *p, int w, int h)
         return;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
-            hd_art_pixel(p + (size_t)y * w + x, art, x, y, 0, -1);
+            hd_art_pixel(p + (size_t)y * w + x, p[(size_t)y * w + x], art, x, y, 0, -1);
 }

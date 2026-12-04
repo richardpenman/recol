@@ -280,7 +280,7 @@ static void write_temp_file_body(void)
         set_local_word(STREAM, DI);
         FarPointer pixel = c_surface_pixel_address(local_int(X), (int16_t)(local_word(Y) + SI), local_word(SURFACE));
         uint16_t offset = pixel.offset, segment = pixel.segment;
-        /* (the renderer told: the HD layer keeps the rows' shadows meanwhile) */
+        /* (the renderer told: the HD renderer keeps its own rows meanwhile) */
         Surface surface = surface_record(DS, local_word(SURFACE));
         render_area_row_saved(&surface, local_int(X), (int16_t)(local_word(Y) + SI), data_byte(TEMP_FILE_SLOT), SI,
                               (int16_t)frame_arg(0), (int16_t)frame_arg(1));

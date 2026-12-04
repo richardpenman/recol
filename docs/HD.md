@@ -1,53 +1,59 @@
-# The HD layer
+# The HD renderer
 
-A full-colour picture at N times the game's resolution, drawn alongside the 8-bit one, so that
-full-colour, high-resolution art (generated pictures and sprites) can be seen in the game:
-`RECOL_HD=4` (the default; 0 off, the output exactly as before; 2, 3, 4, 6 or 8). A 320 x 200
-screen becomes 1280 x 800 at 4x; the map mode's screen of the window's size likewise.
+A full-colour picture at N times the game's resolution, so that full-colour, high-resolution art
+(generated pictures and sprites) can be seen in the game: `RECOL_HD=4` (the default; 2, 3, 4, 6
+or 8; 0: in the test builds the 8-bit renderer alone, the output exactly as before, in the
+normal builds the HD renderer at the game's resolution, the 8-bit picture). A 320 x 200 screen
+becomes 1280 x 800 at 4x; the map mode's screen of the window's size likewise.
 
-The game still draws as DOS did, 8-bit colour numbers into 320 x 200 surfaces in the emulated
-memory, and that picture stays the authority: the tests compare it byte for byte with the
-original, and much of the game depends on it (palette fades, colour cycling, per-picture palettes,
-colour 0 as transparency, nation colours as colour numbers, text colours). The HD layer only
-watches and follows it.
+The game still draws as DOS did, in 8-bit colour numbers on 320 x 200 surfaces, through the
+renderer interface (docs/RENDERER.md). The HD renderer (`src/game/render_hd.c`) is one
+implementation of it: it draws every call into pixels of its own, in host memory. The 8-bit
+renderer (`render_vga.c`), which writes the colour numbers into the emulated memory as the
+original does, is the authority the tests compare with the original; only the builds that run
+the original's code have it, and there the HD renderer runs beside it (the tee, `render_tee.c`)
+and is checked against it frame by frame. The normal builds (the standalone build, the
+browser's, Windows', macOS') have the HD renderer alone.
 
-## Shadows
+## Planes and blocks
 
-Every byte of memory the game draws pixels into has a **shadow** (`src/game/hd.c`): the emulated
-memory as a whole (the screen and background surfaces, the VGA's memory, the save-under buffers,
-the sprite and tile buffers, everything), and the host surfaces of the resizable screen and the
-zoomed map, registered when they are made. A shadow is
+For every render target the HD renderer keeps (`src/game/hd.c`) a **plane**: a colour number for
+each game pixel, drawn by the same code as the 8-bit renderer's (`render_core.c`) and so exactly
+the same colour numbers. There is one plane for the emulated memory as a whole (its surfaces, the
+screen and background, the VGA's memory, the save-under buffers, the sprite and tile buffers,
+addressed as the original addresses them, with its 16-bit quirks), one for each host target (the
+host surfaces of the resizable screen and the zoomed map, registered when they are made), and the
+stashes of the rows saved under dialogs. Many things need the colour numbers: palette fades,
+colour cycling, per-picture palettes, colour 0 as transparency (`behind`), nation colours,
+recolouring, the colony screen's dither.
 
-- the colour number the HD layer **believes** is in the byte, and
-- either nothing more: a **plain** pixel, shown as that colour enlarged to N x N, or an N x N
-  **block** of HD pixels (a **rich** pixel), kept in pages made only where rich pixels are.
+Beside the plane, a pixel is either **plain** (shown as its colour enlarged to N x N) or
+**rich**: an N x N block of HD pixels, kept in pages made only where rich pixels are (and given
+back when a surface is freed and its page has none left). An HD pixel is a premultiplied colour
+*over* a colour number: `shown = colour * fade + palette[number] * (1 - alpha)`. Art that covers
+its pixel is full colour; what shows through a soft edge, and every plain pixel, is a colour
+number looked up in the current palette when the frame is presented. So colour cycling, the
+pictures' own palettes and palette changes go on working, under the art as everywhere else.
 
-An HD pixel is a premultiplied colour *over* a colour number:
-`shown = colour * fade + palette[number] * (1 - alpha)`. Art that covers its pixel is full colour;
-what shows through a soft edge, and every plain pixel, is a colour number looked up in the current
-palette when the frame is presented. So colour cycling, the pictures' own palettes and palette
-changes go on working, under the art as everywhere else.
+Keeping the emulated memory's plane as one, addressed like the memory, means the HD renderer
+needs no knowledge of which surface is which: a copy from anywhere to anywhere copies colour
+numbers and blocks, whatever the surfaces' sizes and addressing, and art drawn into an off-screen
+buffer (a terrain tile page, the pointer's image) travels with its pixels.
 
-Shadowing bytes rather than surfaces means the HD layer needs no knowledge of which surface is
-which: a copy from anywhere to anywhere copies shadows, whatever the surfaces' sizes and
-addressing, and art drawn into an off-screen buffer (a terrain tile page, the pointer's image)
-travels with its pixels.
+## The drawing
 
-## The primitives
+`render_core.c` draws the colour numbers and calls the HD side (`hd.h`) as it goes:
 
-The primitives keep the shadows as they draw (`hd.h`):
-
-- **`hd_plain`**, after writing colour numbers: those pixels are plain, believed what they hold
-  (fills, lines, pixels, text, the 8-bit sprites, dithering, the mode set's clear, the cinematics'
-  frames);
-- **`hd_copy`**, before copying: the shadows go with the pixels (blits, copies to the VGA, scrolls,
-  the tiled pattern, the terrain tiles from their pages, the dissolve, the pointer's save-under,
-  the display of the map mode, the menu bar and panel extended across a wide screen, the sea
-  beyond the map's edges);
+- **`hd_plain_run`**, after writing colour numbers: those pixels are plain (fills, lines, pixels,
+  text, the 8-bit sprites, dithering, the mode set's clear, the cinematics' frames);
+- **`hd_copy_run`**, as it copies: the blocks go with the colour numbers (blits, copies to the
+  VGA, scrolls, the tiled pattern, the terrain tiles from their pages, the dissolve, the pointer's
+  save-under, the display of the map mode, the menu bar and panel extended across a wide screen,
+  the sea beyond the map's edges, the stashes);
 - **`hd_art_pixel`**: a sprite or picture with HD art puts its N x N block over the pixel (over
-  what was there: soft edges keep the background), mirrored, scaled (`sprite_draw_scaled`: the art
-  resampled to the size drawn, once per size), in one colour (silhouettes), or behind (only where
-  colour 0 was);
+  what was there, the pixels' colours before the sprite kept for it: soft edges keep the
+  background), mirrored, scaled (`sprite_draw_scaled`: the art resampled to the size drawn, once
+  per size), in one colour (silhouettes), or behind (only where colour 0 was);
 - **`hd_recolour`**: a colour replaced in place (`surface_replace_color`: the opening picture's
   colours 7, 8 and 15 made 6, 9 and 14, `start.c`) tints rich pixels by the change of colour;
 - **`hd_reduce_pixel`, `hd_reduce_sprite_pixel`**: the zoomed map's reductions (`zoom.c`) average
@@ -55,21 +61,11 @@ The primitives keep the shadows as they draw (`hd.h`):
   size, not dropped a row and column at a time as the 8-bit pixels are;
 - **`hd_overlay`**: the pointer's image over what is under it (`mouse_pointer_compose`).
 
-Wired in: only the 8-bit renderer, `render_vga.c`, calls these (docs/RENDERER.md): every pixel
-the game draws goes through it. What `draw.c`'s primitives draw (`fill_rectangle`, `surface_fill`,
-`surface_blit`, `surface_copy_rectangle`, `surface_blit_tiled`, `surface_set_pixel`,
-`surface_put_pixel`, the horizontal and vertical lines, `draw_rectangle_outline`, `sprite_draw`,
-`sprite_draw_silhouette`, `sprite_draw_scaled`, `sprite_draw_behind`, `sprite_draw_scaled_behind`,
-the four `terrain_tile_draw*`, `font_draw_text`, `surface_copy_to_vga`, and the host surfaces'
-versions of each); the minimap's pixels; the sprite sets' names as they load and the pictures read
-by `picture_load*` with their art (`sprites.c`); the pointer's save-under, its drawing, the merge
-into `screen_show`'s source and `mouse_pointer_compose` (`mouse.c`); `surface_replace_color`;
-`surface_copy_enlarged_dithered`, the dissolve and its measuring (`screen_effects.c`); the map
-mode's surfaces, `wide_show`, the panel's and menu bar's extensions and the redraw's clear
-(`widescreen.c`); the zoom's surfaces, the terrain's and the sprites' reductions and the colony
-names (`zoom.c`); the sea beyond the map's edges (`terrain.c`); the rows of the screen kept in a
-temporary file under a dialog (`files.c`); the cinematics' frames (`cinematics.c`); the mode
-set's clear of the VGA's memory (`src/dos/bios.c`); presenting (`hd_present`, `hd_init`).
+The pictures' pixels are read by the file's code into the emulated memory (at the surface's
+address, as the original), then copied into the plane, with the picture's art over them
+(`hd_picture_loaded`). The sprite sets' names come with their loading (`sprite_set_loaded`), the
+host targets with `host_target`, the emulated memory's surfaces' lifetime with `target_created`
+and `target_freed` (`surface_allocate*`, `surface_free`: the blocks their memory had dropped).
 
 The sea beyond the map's edges (the map mode zoomed out, `terrain.c`'s `draw_beyond_map`) used
 to be copied with `memcpy`, which the HD layer did not see: the tiles there fell back to plain
@@ -79,23 +75,24 @@ the same as before; only the HD picture changed (an HD-only fix: the original ha
 it is not in docs/FIXES.md). The cinematics' frames, written straight to the VGA's memory before,
 are plain pixels now instead of fallbacks (the same picture).
 
-## Reconciliation
+## The check (the tee)
 
-When a frame is presented, each pixel's real colour number is compared with the believed one. A
-pixel that differs was written by code the HD layer does not know about: it **falls back** to a
-plain pixel of what it holds (its N x N block shows the 8-bit pixel enlarged), so the HD layer can
-never show what the game did not draw. The same check is made on a copy's source as it is copied
-(where the stray write is found nearer to where it happened). `RECOL_HD_DEBUG=1` logs each
-fallback (the frame and the rectangle, or the copy) and the art loaded; the counts are reported at
-exit (with `RECOL_HD_DEBUG`, `RECOL_HD_CHECK` or `RECOL_HD_REPORT`).
-
-A stray write of the very colour number believed is not seen (the old block stays); none is known.
+The HD renderer used to be a shadow inside the 8-bit renderer, which believed a colour for every
+byte and, at each present and copy, compared it with the real one, falling back to a plain pixel
+where they differed (so it could never show what the game did not draw, but hid where it had
+gone wrong). Now it never looks at the 8-bit pixels: in the test builds the tee runs both
+renderers and, at each presented frame, counts the pixels whose colour numbers differ from the
+8-bit frame's and those whose HD colour, sampled at the middle of each N x N block, is not the
+8-bit frame's colour (exact without art), and the calls whose results differ (`recolour`,
+`pointer_compose`). `RECOL_HD_CHECK`, `RECOL_HD_DEBUG` or `RECOL_HD_REPORT` report the counts at
+exit; `RECOL_HD_DEBUG=1` logs each frame whose colour numbers differ (2: also those whose
+colours do).
 
 ## Palette effects
 
 - Colour numbers (plain pixels, and what shows through art) are looked up in the DAC's palette at
   each present: cycling and palette changes as before.
-- Full-colour pixels follow fades: the HD layer keeps a reference palette (the last one set that
+- Full-colour pixels follow fades: the HD renderer keeps a reference palette (the last one set that
   is not a dimmed copy of the one before) and, while the DAC is the reference scaled down (a fade:
   `palette_fade_out` and the like), multiplies the art by the same brightness.
 - A colour replaced in place tints the art (above); a darkened sprite set (`BDARK`) has art of its
@@ -105,24 +102,36 @@ A stray write of the very colour number believed is not seen (the old block stay
 ## Presenting
 
 `src/dos/bios.c` hands the frame to the renderer (`render_present`: `hd_present`): the VGA's
-320 x 200 memory, or in the map mode the display with the pointer drawn over it from its image's
-shadow (the HD pointer). The HD frame
-goes to the platform (`plat_present_hd`) as one texture (linear filtering when the window's size is
-not N x), shown exactly as the 8-bit picture is: the 320 x 200 screens fitted at 4:3 with their
-sides (blurred from the HD frame, or its edges carried outwards), the map mode at the window's
-size. The screenshots stay 8-bit (`RECOL_HD_SHOTS=1` adds `NAME.hd.bmp`).
+320 x 200 picture, or in the map mode the display with the pointer's image over it (the HD
+pointer), from their planes. The HD frame goes to the platform (`plat_present_hd`) as one texture
+(linear filtering when the window's size is not N x), shown exactly as the 8-bit picture is: the
+320 x 200 screens fitted at 4:3 with their sides (blurred from the HD frame, or its edges carried
+outwards), the map mode at the window's size. The screenshots are the colour numbers of the frame
+(`RECOL_HD_SHOTS=1` adds `NAME.hd.bmp`). At N = 1 (`RECOL_HD=0` in a normal build) the platform
+shows the frame as it shows the 8-bit picture, from the HD renderer's colour numbers
+(`render_pixels_of`: the VGA's picture, the map mode's display, the pointer's image drawn over
+it by `wide_draw_pointer`).
+
+In the normal builds, where the HD renderer is alone, the 8-bit picture is not drawn anywhere:
+what needed it now takes the renderer's colour numbers (`render_pixels_of`): presenting at N = 1,
+the screenshots, the frames' hashes (`RECOL_FRAMES`), the pointer drawn over the map mode's
+display, the pointer cover below, and the minimap's colours, which the game takes from the
+centre of a terrain tile or sprite drawn on a scratch surface (`mapview.c`'s `sample_center`,
+now `render_get_pixel`). (Should one of those sprites leave its centre transparent, the 8-bit
+renderer would give the scratch memory's byte under it and the HD renderer what its plane has
+there; none does.)
 
 The pointer cover: when the mouse is outside a 320 x 200 picture (in a side bar of a wider window,
 or out of the window), the system's pointer shows and the game's own must go from the picture.
-The game records where it drew its pointer and its save-under (`mouse_pointer_draw_vga`:
-`plat_set_pointer_cover` for the 8-bit picture, the renderer's `pointer_cover`, that is
-`hd_pointer_cover`, for the HD layer). Each `hd_present` composes the save-under's shadows, the HD pixels under the pointer, into a small
-block (`plat_set_hd_pointer_cover`); while the mouse is outside, `plat_present_hd` puts that block
-over the pointer on the HD texture (the frame itself is untouched) and, when the mouse comes back
-or the pointer moves, uploads those rows from the frame again. So the picture stays HD as the
-mouse crosses the edge (before, the 8-bit picture enlarged was shown meanwhile). Without the HD
-block (a mismatch), the save-under's colour numbers enlarged stand in. `make test-pointer` checks
-it (the HD frame in a side bar has the HD colours under the pointer, not the 8-bit ones).
+The game records where it drew its pointer and its save-under (`mouse_pointer_draw_vga`: the
+renderer's `pointer_cover`, which tells the platform, `plat_set_pointer_cover`, with the
+renderer's colour numbers of the save-under, and the HD renderer, `hd_pointer_cover`). Each
+`hd_present` composes the save-under's HD pixels under the pointer into a small block
+(`plat_set_hd_pointer_cover`); while the mouse is outside, `plat_present_hd` puts that block over
+the pointer on the HD texture (the frame itself is untouched) and, when the mouse comes back or
+the pointer moves, uploads those rows from the frame again. So the picture stays HD as the mouse
+crosses the edge. `make test-pointer` checks it (the HD frame in a side bar has the HD colours
+under the pointer, not the 8-bit ones).
 
 Plain pixels can be smoothed instead of enlarged as squares: `RECOL_HD_SMOOTH=1` (Scale2x and
 Scale3x steps over the colour numbers, so the palette still applies).
@@ -138,22 +147,30 @@ at least N times the original's, in the custom folder's `hd/`, `$RECOL_HD_ART` o
 
 `tests/hd_test.py GAME_DIR` plays a scripted game (the menus, a new game, the voyage, the map
 scrolled and zoomed, out as far as the sea beyond the map's edges, a colony, five turns with the
-reports, Europe) with `RECOL_HD=0`, with
-`RECOL_HD=4` and no art (the 8-bit screenshots identical; every presented HD frame, sampled at the
-middle of each N x N block, equal to the 8-bit frame; no fallback), the same in the 320 x 200 screen,
-and with the demonstration art.
+reports, Europe):
 
-Results (a classic install, 2 cores, the offscreen SDL driver): no fallback in any run (the wide
-screen's 881 frames, the 320 x 200 screen's 1,572, with and without art), no frame differing from
-the 8-bit one, the 8-bit screenshots identical to RECOL_HD=0's; `tests/verify_lifted.py` with
-RECOL_HD=4 still 0 differing calls. Composing a 4x frame takes 0.4 to 1.3 ms on average (only the
-rows that changed); uploading it is the cost (1920 x 1080 at 480 x 270 game pixels: 9 to 19 ms a
-frame with SDL's software renderer, far less on a GPU). The browser build paints at the display's
-rate at RECOL_HD=0, 2 and 4 alike (`tests/web_hd_perf.py`).
+- in `build/recol-independent` with `RECOL_HD=0` (the 8-bit renderer alone: the reference), with
+  `RECOL_HD=4` (the tee) without art and with the demonstration art, in the wide screen and in the
+  320 x 200 one: the 8-bit screenshots identical to the reference's, the tee's check passed (no
+  frame whose colour numbers differ; without art, none whose HD frame downscaled differs);
+- in the standalone build (the HD renderer alone) against `build/recol-standalone-8bit` (the same
+  with the 8-bit renderer compiled in): `RECOL_RENDERER=vga` the reference; the HD renderer alone
+  at `RECOL_HD=0` (N = 1) and at 4x with the art the same 8-bit screenshots; the tee in that build
+  checked; the HD screenshots of the HD renderer alone the same as the tee's;
+- the side bar (below the pointer cover, above) in the standalone build.
+
+Results (a classic install, 2 cores, the offscreen SDL driver): every check passed; the tee
+checked 700 to 800 frames in the wide screen and 1,150 to 1,300 in the 320 x 200 one (the number
+presented depends on the host's timing); the HD screenshots (with and without art, the side
+bar's) byte-identical to those of the shadowing HD layer before it (which had found no fallback
+to make in this game, so hid no art). Composing a 4x frame takes 0.4 to 1.3 ms on
+average (only the rows that changed); uploading it is the cost (1920 x 1080 at 480 x 270 game
+pixels: 9 to 19 ms a frame with SDL's software renderer, far less on a GPU). The browser build
+paints at the display's rate at RECOL_HD=0, 2 and 4 alike (`tests/web_hd_perf.py`).
 
 ## Not done yet
 
-- HD fonts (the text is the 8-bit glyphs enlarged; text drawn over HD art stays sharp-edged).
-- A pixel overwritten by unknown code with the very colour number believed keeps its old block.
-- Rich pages are never given back while their memory is in use for other things (bounded by the
-  memory shadowed: at 4x at most 80 bytes per byte drawn into).
+- HD fonts (the text is the 8-bit glyphs enlarged; text drawn over HD art stays sharp-edged): the
+  glyphs are drawn by the HD renderer now (`glyph`), which can draw them from outlines instead.
+- The emulated memory's surfaces stay allocated in the normal builds, unused but for the
+  pictures' file reading.
