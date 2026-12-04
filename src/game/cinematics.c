@@ -10,6 +10,7 @@
 #include "dos/machine.h"
 #include "engine/mads.h"
 #include "platform/platform.h"
+#include "render_display.h"
 
 enum {
     TRANSPARENT = 0xfd,         /* a sprite's pixels of this colour are not drawn */
@@ -533,11 +534,15 @@ void cine_screen_update(const CineBuffer *buffer, int from_x, int from_y, int to
         int fy = from_y + row, ty = to_y + row;
         if (fy < 0 || fy >= buffer->height || ty < 0 || ty >= 200)
             continue;
-        for (int column = 0; column < width; column++) {
-            int fx = from_x + column, tx = to_x + column;
-            if (fx >= 0 && fx < buffer->width && tx >= 0 && tx < 320)
-                mem[0xA0000 + ty * 320 + tx] = buffer->pixels[(size_t)fy * buffer->width + fx];
-        }
+        /* (the columns inside both: one run) */
+        int first = 0, end = width;
+        if (from_x + first < 0) first = -from_x;
+        if (to_x + first < 0) first = -to_x;
+        if (from_x + end > buffer->width) end = buffer->width - from_x;
+        if (to_x + end > 320) end = 320 - to_x;
+        if (end > first)
+            render_display_write(to_x + first, ty, &buffer->pixels[(size_t)fy * buffer->width + from_x + first],
+                                 end - first);
     }
 }
 
@@ -549,9 +554,7 @@ void cine_set_palette(const uint8_t *palette)
         ;
     while (!(port_in8(0x3da) & 8))
         ;
-    for (int i = 0; i < 768; i++)
-        vga_dac[i] = palette[i] & 63;
-    vga_dac_dirty = 1;
+    render_palette_load(palette);
 }
 
 /* ---- the clock: timer_install's interrupt, counted here from the PC's time ---- */
@@ -678,7 +681,7 @@ void cine_dissolve(const CineBuffer *buffer, int speed)
                 at ^= 0xb400;
         } while (at > 0xfa00);
         uint16_t pixel = (uint16_t)(at - 1);
-        mem[0xA0000 + pixel] = buffer->pixels[pixel];
+        render_display_write(pixel % 320, pixel / 320, &buffer->pixels[pixel], 1);
         if (++done >= per_frame) {
             done = 0;
             /* a frame of the VGA (70 a second) */

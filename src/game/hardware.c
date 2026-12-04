@@ -6,6 +6,7 @@
  * The port operations are those of the originals, in their order (the emulated ports answer from
  * the clock and the DAC). palette_fade_out waits for the clock: not checked. */
 #include "frame.h"
+#include "renderer.h"
 
 
 static void timer_latch(void) { port_out8(0x43, 0); }
@@ -38,9 +39,9 @@ NATIVE_FAR_POPPING(AX, DX) uint16_t palette_write_timed_native(uint16_t first, u
     cpu.iflag = 0;
     timer_latch();
     uint16_t start = timer_read();
-    port_out8(0x3c8, (uint8_t)first);
+    render_palette_write_index((uint8_t)first);
     for (uint16_t i = 0; i < bytes; i++)
-        port_out8(0x3c9, far_byte(palette, i));
+        render_palette_write(far_byte(palette, i));
     timer_latch();
     uint16_t end = timer_read();
     cpu.iflag = 1;
@@ -104,14 +105,14 @@ NATIVE_FAR_POPPING() void palette_read_vga_native(FarPointer palette)
     BP = SP;
     set_data_word(PALETTE_READING, 1);
     uint16_t left = 0x300, done = 0;
-    port_out8(0x3c7, 0);
+    render_palette_read_index(0);
     do {
         wait_retrace_end();
         wait_retrace_start();
         cpu.iflag = 0;
         uint16_t count = left > 0x40 ? 0x40 : left;
         for (uint16_t i = 0; i < count; i++)
-            set_far_byte(palette, done++, port_in8(0x3c9));
+            set_far_byte(palette, done++, render_palette_read());
         cpu.iflag = 1;
         left = (uint16_t)(left - count);
     } while (left != 0);

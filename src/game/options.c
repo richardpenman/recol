@@ -43,7 +43,7 @@ NATIVE_FAR_UNCHECKED void game_options_dialog_native(void)
     uint16_t cycling = !(data_byte(HEADER_FLAGS_HIGH) & OPTION_NO_WATER_CYCLING);
     set_data_word(PALETTE_CYCLING, cycling);
     if (!cycling)
-        c_palette_set(far_pointer(0xa000, 0xfc00));
+        c_palette_set(far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE));
 }
 
 /* COLONYOPTIONS: a box per colony report (COLONY_REPORT_OPTIONS: the bit set when it is off), in

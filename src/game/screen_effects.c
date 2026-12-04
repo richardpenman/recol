@@ -2,7 +2,7 @@
  * page, the voyage's pictures, the choice of the music, showing the screen, the patterned
  * backgrounds, the enlarged dithered copy (the colony screen's land map), the game's "firsts". */
 #include "frame.h"
-#include "hd.h"
+#include "renderer.h"
 #include "dos/machine.h"
 
 /* ---- memory (segment 0101) ---- */
@@ -257,6 +257,10 @@ NATIVE_FAR void surface_copy_enlarged_dithered_native(Surface from_surface, Surf
     uint16_t from_width = frame_arg(1), to_width = frame_arg(5);
     FarPointer from = c_surface_pixel_address(frame_arg(8), frame_arg(9), (uint16_t)(BP + 6));
     FarPointer to = c_surface_pixel_address(frame_arg(10), frame_arg(11), (uint16_t)(BP + 0xe));
+    /* (the pixels drawn by the renderer at (to_x + the pixels written in the row, to_y + the rows
+       written): the original's DI, which goes on its own way for the dither) */
+    Surface target = surface_record(DS, (uint16_t)(BP + 0xe));
+    int16_t to_column = (int16_t)frame_arg(10), to_row = (int16_t)frame_arg(11);
     uint16_t si = from.offset, di = to.offset, width = frame_arg(12);
     uint16_t rows_argument = (uint16_t)(BP + 6 + 2 * 13);
     uint8_t al = 0, ah = 0, dl = 0, dh = 0;
@@ -273,8 +277,7 @@ NATIVE_FAR void surface_copy_enlarged_dithered_native(Surface from_surface, Surf
             if ((di & 3) == 0)
                 bx = (uint16_t)(bx + 0x11);
             al = dither(al, (uint8_t)bx, RW(SS, rows_argument), di);
-            WB(to.segment, di, al);
-            hd_plain(&mem[LIN(to.segment, di)], 1);
+            render_set_pixel(&target, (int16_t)(to_column + local_word(WRITTEN)), to_row, al);
             di++;
             set_local_word(WRITTEN, local_word(WRITTEN) + 1);
             dl = (uint8_t)~dl;
@@ -284,8 +287,7 @@ NATIVE_FAR void surface_copy_enlarged_dithered_native(Surface from_surface, Surf
                     set_local_word(ROW_DITHER, local_word(ROW_DITHER) + 0x11);
                 }
                 al = dither(al, (uint8_t)bx, RW(SS, rows_argument), di);
-                WB(to.segment, di, al);
-                hd_plain(&mem[LIN(to.segment, di)], 1);
+                render_set_pixel(&target, (int16_t)(to_column + local_word(WRITTEN)), to_row, al);
                 di++;
                 set_local_word(WRITTEN, local_word(WRITTEN) + 1);
             }
@@ -293,6 +295,7 @@ NATIVE_FAR void surface_copy_enlarged_dithered_native(Surface from_surface, Surf
         bx = (uint16_t)(bx - local_word(ROW_DITHER));
         si = (uint16_t)(si - width);
         di = (uint16_t)(di - local_word(WRITTEN) + to_width);
+        to_row++;
         if (ah) {
             dh = (uint8_t)~dh;
             if (dh)
@@ -423,8 +426,15 @@ static void dissolve_delay(uint16_t count)
 
 /* Pixels copied in a frame with the delay (each onto the last byte of the picture's segment:
  * nothing shown), counted from the end of a vertical retrace to the start of the next. */
+/* A 320 x 200 picture at the segment's offset 0, as a render target. */
+static Surface dissolve_picture(uint16_t segment)
+{
+    return surface_words(200, 320, 0, segment);
+}
+
 static uint16_t dissolve_measure(uint16_t from, uint16_t to, uint16_t delay)
 {
+    Surface from_picture = dissolve_picture(from), to_picture = dissolve_picture(to);
     cpu.iflag = 0;
     uint16_t count = 0, state = 1;
     while (!(port_in8(VGA_INPUT_STATUS) & 8))
@@ -433,8 +443,7 @@ static uint16_t dissolve_measure(uint16_t from, uint16_t to, uint16_t delay)
         IRQ_POLL();
     for (;;) {
         state = dissolve_next(state);
-        hd_copy(&mem[LIN(to, 0xffff)], &mem[LIN(from, state - 1)], 1);
-        WB(to, 0xffff, RB(from, (uint16_t)(state - 1)));
+        render_copy_pixel(&to_picture, 0xffff, &from_picture, (uint16_t)(state - 1));
         dissolve_delay(delay);
         count++;
         if (port_in8(VGA_INPUT_STATUS) & 8)
@@ -523,10 +532,10 @@ static void dissolve(uint16_t from, uint16_t to, uint16_t speed)
         }
     }
     uint16_t state = 1;
+    Surface from_picture = dissolve_picture(from), to_picture = dissolve_picture(to);
     for (uint16_t left = DISSOLVE_PIXELS;;) {
         state = dissolve_next(state);
-        hd_copy(&mem[LIN(to, state - 1)], &mem[LIN(from, state - 1)], 1);
-        WB(to, (uint16_t)(state - 1), RB(from, (uint16_t)(state - 1)));
+        render_copy_pixel(&to_picture, (uint16_t)(state - 1), &from_picture, (uint16_t)(state - 1));
         if (delay > 1)
             dissolve_delay(delay);
         if (!--left)

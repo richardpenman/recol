@@ -166,7 +166,7 @@ static void congress_show_body(int16_t nation, int16_t father)
         }
         c_wait_for_key_or_click();
         c_screen_clear();
-        c_palette_set(far_pointer(0xa000, 0xfc00));
+        c_palette_set(far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE));
     }
     /* (the palette cycles again unless the header's flag 0x100 holds it) */
     set_data_word(PALETTE_CYCLING, !(data_byte(HEADER_FLAGS_HIGH) & 1));

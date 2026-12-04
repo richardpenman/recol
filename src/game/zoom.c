@@ -22,7 +22,6 @@
 #include <stdio.h>
 
 #include "game.h"
-#include "hd.h"
 #include "lift.h"
 #include "platform/platform.h"
 #include "helpers.h"
@@ -140,6 +139,15 @@ static int full_size_offset(int offset, int tile)
  * (x, y). */
 typedef void (*FullSizeDrawing)(const uint16_t record[4], void *context);
 
+/* The full-size sprite surface of a pass, as a render target. */
+static Surface sprite_surface(int pass)
+{
+    Surface surface = {.height = SPRITE_SURFACE_HEIGHT, .width = SPRITE_SURFACE_WIDTH,
+                       .offset = HANDLE_FULL_SIZE_SPRITE, .segment = HOST_SEGMENT, .host = Zoom.sprite[pass],
+                       .stride = SPRITE_SURFACE_WIDTH};
+    return surface;
+}
+
 /* What `draw` draws at full size, on colour 0 and on colour 255 (Zoom.sprite[0] and [1]: where
  * the two agree, it drew). */
 static void draw_full_size_twice(FullSizeDrawing draw, void *context)
@@ -147,15 +155,15 @@ static void draw_full_size_twice(FullSizeDrawing draw, void *context)
     uint16_t record[4] = {SPRITE_SURFACE_HEIGHT, SPRITE_SURFACE_WIDTH, HANDLE_FULL_SIZE_SPRITE, HOST_SEGMENT};
     uint16_t ax = AX, bx = BX, cx = CX, dx = DX;
     static int registered;
-    if (hd_n && !registered) {
-        hd_register(Zoom.sprite[0], sizeof Zoom.sprite[0]);
-        hd_register(Zoom.sprite[1], sizeof Zoom.sprite[1]);
+    if (!registered) {
+        render_host_target(Zoom.sprite[0], sizeof Zoom.sprite[0]);
+        render_host_target(Zoom.sprite[1], sizeof Zoom.sprite[1]);
         registered = 1;
     }
     for (int pass = 0; pass < 2; pass++) {
         Zoom.sprite_pass = pass;
-        memset(Zoom.sprite[pass], pass ? 0xff : 0, sizeof Zoom.sprite[pass]);
-        hd_plain(Zoom.sprite[pass], sizeof Zoom.sprite[pass]);
+        Surface surface = sprite_surface(pass);
+        render_fill(&surface, 0, 0, SPRITE_SURFACE_WIDTH, SPRITE_SURFACE_HEIGHT, pass ? 0xff : 0);
         AX = ax, BX = bx, CX = cx, DX = dx;
         draw(record, context);
     }
@@ -178,19 +186,12 @@ static void put_clipped(const Surface *to, int x, int y, int right_limit, uint8_
         render_put_pixel(to, (int16_t)x, (int16_t)y, colour);
 }
 
-/* The HD layer: the pixel at (x, y) of `to` (just drawn from the full-size sprite, or not) shows the
- * full-size pixels its tile's pixel (row, column) covers. */
-static void hd_reduced_sprite(const Surface *to, int x, int y, int right_limit, int row, int column, int tile,
-                              int drawn)
+/* The pixel at (x, y) of `to` shows the full-size sprite's pixel (from_x, from_y) where it drew, and
+ * stands for the full-size pixels its tile's pixel (row, column) covers. */
+static void reduced_sprite_pixel(const Surface *to, int x, int y, int right_limit, int row, int column, int tile,
+                                 int from_x, int from_y)
 {
-    if (x >= right_limit || x < 0 || y < 0 || y >= to->height || x >= to->width)
-        return;
-    uint8_t *p;
-    if (to->host)
-        p = to->host + (int32_t)y * to->stride + x;
-    else if (to->segment != HOST_SEGMENT)
-        p = &mem[(LIN(to->segment, to->offset) + (uint32_t)(y * to->width + x)) % (MEM_SIZE + 0x10000)];
-    else
+    if (x >= right_limit)
         return;
     int x0 = SPRITE_TILE_X + full_size_offset(column, tile), x1 = SPRITE_TILE_X + full_size_offset(column + 1, tile);
     int y0 = SPRITE_TILE_Y + full_size_offset(row, tile), y1 = SPRITE_TILE_Y + full_size_offset(row + 1, tile);
@@ -198,7 +199,8 @@ static void hd_reduced_sprite(const Surface *to, int x, int y, int right_limit, 
     if (y1 > SPRITE_SURFACE_HEIGHT) y1 = SPRITE_SURFACE_HEIGHT;
     if (x1 <= x0) x1 = x0 + 1;
     if (y1 <= y0) y1 = y0 + 1;
-    hd_reduce_sprite_pixel(p, Zoom.sprite[0], Zoom.sprite[1], SPRITE_SURFACE_WIDTH, x0, y0, x1, y1, drawn);
+    Surface on_black = sprite_surface(0), on_white = sprite_surface(1);
+    render_reduce_sprite_pixel(to, (int16_t)x, (int16_t)y, &on_black, &on_white, from_x, from_y, x0, y0, x1, y1);
 }
 
 static void draw_reduced(const Surface *to, int16_t x, int16_t y, FullSizeDrawing draw, void *context)
@@ -207,7 +209,6 @@ static void draw_reduced(const Surface *to, int16_t x, int16_t y, FullSizeDrawin
     draw_full_size_twice(draw, context);
     int tile = zoom_tile_pixels();
     int right_limit = view_right_limit(to);
-    const uint8_t *on_black = Zoom.sprite[0], *on_white = Zoom.sprite[1];
     for (int row = -SPRITE_TILE_Y; row < SPRITE_SURFACE_HEIGHT - SPRITE_TILE_Y; row++) {
         int from_y = SPRITE_TILE_Y + full_size_offset(row, tile);
         if (from_y < 0)
@@ -220,12 +221,7 @@ static void draw_reduced(const Surface *to, int16_t x, int16_t y, FullSizeDrawin
                 continue;
             if (from_x >= SPRITE_SURFACE_WIDTH)
                 break;
-            int at = from_y * SPRITE_SURFACE_WIDTH + from_x;
-            int drawn = on_black[at] == on_white[at];
-            if (drawn)
-                put_clipped(to, x + column, y + row, right_limit, on_black[at]);
-            if (hd_n)
-                hd_reduced_sprite(to, x + column, y + row, right_limit, row, column, tile, drawn);
+            reduced_sprite_pixel(to, x + column, y + row, right_limit, row, column, tile, from_x, from_y);
         }
     }
     plat_profile_stop("zoom: reduced sprite", profile);
@@ -258,14 +254,14 @@ void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width,
     int view_width = ((data_int(VIEW_PIXEL_WIDTH) + tile - 1) / tile + 2) * FULL_TILE;
     int view_height = ((data_int(VIEW_PIXEL_HEIGHT) + tile - 1) / tile + 2) * FULL_TILE;
     if (!Zoom.view || view_width != Zoom.view_width || view_height != Zoom.view_height) {
-        hd_unregister(Zoom.view);
+        render_host_target_gone(Zoom.view);
         free(Zoom.view);
         Zoom.view = calloc((size_t)view_width * (size_t)view_height, 1);
         if (!Zoom.view) {
             fprintf(stderr, "recol: no memory for the zoomed view\n");
             exit(1);
         }
-        hd_register(Zoom.view, (size_t)view_width * (size_t)view_height);
+        render_host_target(Zoom.view, (size_t)view_width * (size_t)view_height);
         Zoom.view_width = view_width;
         Zoom.view_height = view_height;
     }
@@ -301,40 +297,38 @@ void zoom_draw_terrain_reduced(void (*draw)(int16_t x, int16_t y, int16_t width,
         end_y = to.height;
     if (end_x <= first_x)
         return;
-    /* each column's full-size pixel, once */
-    static int *columns;
+    /* each column's full-size pixel and the end of those it stands for, once */
+    static int *columns, *column_ends;
     static int column_count;
     if (end_x > column_count) {
         free(columns);
+        free(column_ends);
         columns = malloc(sizeof *columns * (size_t)end_x);
-        column_count = columns ? end_x : 0;
-        if (!columns)
+        column_ends = malloc(sizeof *column_ends * (size_t)end_x);
+        column_count = columns && column_ends ? end_x : 0;
+        if (!column_count)
             return;
     }
     for (int pixel_x = first_x; pixel_x < end_x; pixel_x++) {
         int from_x = full_size_offset(pixel_x, tile);
         columns[pixel_x] = from_x < 0 ? 0 : from_x >= view_width ? view_width - 1 : from_x;
+        int from_x_end = full_size_offset(pixel_x + 1, tile);
+        if (from_x_end > view_width) from_x_end = view_width;
+        if (from_x_end <= columns[pixel_x]) from_x_end = columns[pixel_x] + 1;
+        column_ends[pixel_x] = from_x_end;
     }
+    Surface from = {.height = (int16_t)view_height, .width = (int16_t)view_width, .offset = HANDLE_FULL_SIZE_VIEW,
+                    .segment = HOST_SEGMENT, .host = Zoom.view, .stride = view_width};
     for (int pixel_y = first_y; pixel_y < end_y; pixel_y++) {
         int from_y = full_size_offset(pixel_y, tile);
         if (from_y < 0 || from_y >= view_height)
             continue;
-        const uint8_t *row = Zoom.view + (size_t)from_y * view_width;
-        uint8_t *out = to.host + (int32_t)pixel_y * to.stride;
+        int from_y_end = full_size_offset(pixel_y + 1, tile);
+        if (from_y_end > view_height) from_y_end = view_height;
+        if (from_y_end <= from_y) from_y_end = from_y + 1;
         for (int pixel_x = first_x; pixel_x < end_x; pixel_x++)
-            out[pixel_x] = row[columns[pixel_x]];
-        if (hd_n) {     /* each pixel's HD block from the full-size pixels it stands for */
-            int from_y_end = full_size_offset(pixel_y + 1, tile);
-            if (from_y_end > view_height) from_y_end = view_height;
-            if (from_y_end <= from_y) from_y_end = from_y + 1;
-            for (int pixel_x = first_x; pixel_x < end_x; pixel_x++) {
-                int from_x = columns[pixel_x], from_x_end = full_size_offset(pixel_x + 1, tile);
-                if (from_x_end > view_width) from_x_end = view_width;
-                if (from_x_end <= from_x) from_x_end = from_x + 1;
-                hd_reduce_pixel(out + pixel_x, Zoom.view, view_width, from_x, from_y, from_x_end, from_y_end,
-                                row + from_x);
-            }
-        }
+            render_reduce_pixel(&to, (int16_t)pixel_x, (int16_t)pixel_y, &from, columns[pixel_x], from_y,
+                                columns[pixel_x], from_y, column_ends[pixel_x], from_y_end);
     }
     plat_profile_stop("zoom: reduce terrain", profile);
 }

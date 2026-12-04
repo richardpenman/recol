@@ -1,11 +1,12 @@
 /* A colour replaced in a rectangle of a surface (segment 0ce4) and the width of a text in a font
  * (segment 0d3a). */
 #include "frame.h"
-#include "hd.h"
+#include "renderer.h"
 
-/* In the rectangle (x, y, width x rows) of the surface, the pixels of colour `from` set to `to`;
- * whether the surface has pixels. The pointer moves on by rows, the offset kept below 0x8000
- * (0x800 added to the segment), as the original's. */
+/* In the rectangle (x, y, width x rows) of the surface, the pixels of colour `from` set to `to`
+ * (by the renderer); whether the surface has pixels. The registers are left as the original's
+ * loop leaves them: its pointer moved on by rows, the offset kept below 0x8000 (0x800 added to
+ * the segment), and BL the last pixel compared. */
 /* (The surface's record is read in the call's frame, BP + 0xc.) */
 NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_replace_color_native(int16_t x, int16_t y, uint16_t width, uint16_t to, uint16_t from, uint16_t rows, Surface surface)
 {
@@ -31,19 +32,14 @@ NATIVE_FAR_POPPING(AX, DX, BX) uint16_t surface_replace_color_native(int16_t x, 
         ES = pixel.segment;
         AH = (uint8_t)from;
         AL = (uint8_t)to;
+        int last = render_recolour(&surface, x, y, width, rows, AH, AL);
+        if (last >= 0)
+            BL = (uint8_t)last;
         SI = rows;
         while (SI) {
             DX = local_word(WIDTH);
             CX = DX;
-            uint32_t count = CX ? CX : 0x10000;
-            for (uint32_t i = 0; i < count; i++) {
-                BL = RB(ES, DI);
-                if (BL == AH) {
-                    WB(ES, DI, AL);
-                    hd_recolour(&mem[LIN(ES, DI)], AH, AL);
-                }
-                DI++;
-            }
+            DI = (uint16_t)(DI + CX);   /* (0: 65536, the same) */
             CX = 0;
             DI = (uint16_t)(DI + local_word(SKIP));
             if (DI & 0x8000) {

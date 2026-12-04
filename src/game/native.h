@@ -750,25 +750,6 @@ static inline uint16_t c_argument_skip_past(uint8_t wanted, uint16_t cursor)
     return result;
 }
 
-/* aux_surface_plot (map_cursor.c) */
-void aux_surface_plot_native(int16_t x, int16_t y, uint16_t colour);
-static inline void c_aux_surface_plot(int16_t x, int16_t y, uint16_t colour)
-{
-    uint16_t sp = SP;
-    PUSH((uint16_t)colour);
-    PUSH((uint16_t)y);
-    PUSH((uint16_t)x);
-    NATIVE_RETURN_ADDRESS_FAR();
-    static int routed = -1;
-    if (NATIVE_ROUTED(&routed, aux_surface_plot))
-        aux_surface_plot();
-    else {
-        LIFT_POLL();
-        aux_surface_plot_native(x, y, colour);
-    }
-    SP = sp;
-}
-
 /* bios_set_display_adapter (vga.c) */
 uint16_t bios_set_display_adapter_native(uint16_t mode);
 static inline uint16_t c_bios_set_display_adapter(uint16_t mode)

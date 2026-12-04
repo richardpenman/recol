@@ -47,7 +47,7 @@ static uint16_t label_regions_body(void)
 #define SET_COUNT(n, v) WW(segment, label_offset(counts.offset, (n)), (uint16_t)(v))
 #define LABEL(i) ((int16_t)RW(segment, label_offset(labels, (i))))
 #define SET_LABEL(i, v) WW(segment, label_offset(labels, (i)), (uint16_t)(v))
-    surface_clear(OCCUPATION_LAYER_SURFACE, 0);
+    layer_clear(OCCUPATION_LAYER_SURFACE, 0);
     for (int16_t water = 1; water >= 0; water--) {
         c_crt_far_memset(counts, 0, 0x8000);
         c_crt_far_memset(far_pointer(segment, labels), 0, (uint16_t)(data_word(MAP_HEIGHT) * data_word(MAP_WIDTH) * 2));
@@ -355,11 +355,11 @@ NATIVE_NEAR void map_generate_plot_land_native(int16_t x, int16_t y)
     PUSH(BP);
     BP = SP;
     if (x != 0 && y != 0 && x < map_width() && y < map_height()) {
-        surface_put(MAPGEN_SCRATCH_SURFACE, x, y, 1);
+        layer_put(MAPGEN_SCRATCH_SURFACE, x, y, 1);
         if (map_width() - 1 > x)
-            surface_put(MAPGEN_SCRATCH_SURFACE, (int16_t)(x + 1), y, 1);
+            layer_put(MAPGEN_SCRATCH_SURFACE, (int16_t)(x + 1), y, 1);
         if (map_height() - 1 > y)
-            surface_put(MAPGEN_SCRATCH_SURFACE, x, (int16_t)(y + 1), 1);
+            layer_put(MAPGEN_SCRATCH_SURFACE, x, (int16_t)(y + 1), 1);
     }
     show_voyage();
     frame_leave();
@@ -415,7 +415,7 @@ NATIVE_FAR void map_generate_walk_narrow_native(int16_t x, int16_t y)
     frame_enter(6);
     int16_t steps = (int16_t)(random_number(1, 0x10) + 2);
     while (steps-- != 0 && inside_land_bounds(frame_int(0), frame_int(1))) {
-        surface_put(MAPGEN_SCRATCH_SURFACE, frame_int(0), frame_int(1), 1);
+        layer_put(MAPGEN_SCRATCH_SURFACE, frame_int(0), frame_int(1), 1);
         move_by_direction((random_number(1, 4) - 1) * 2);
     }
     show_voyage();
@@ -427,12 +427,12 @@ NATIVE_FAR void map_generate_walk_narrow_native(int16_t x, int16_t y)
  * layer, then added to the flags layer (which counts the walks over each tile) and the land count. */
 static void add_landmass_body(int island)
 {
-    surface_clear(MAPGEN_SCRATCH_SURFACE, 0);
+    layer_clear(MAPGEN_SCRATCH_SURFACE, 0);
     int16_t x, y;
     do {
         x = (int16_t)(random_number(1, (int16_t)(map_width() - 0x10)) + 7);
         y = (int16_t)(random_number(1, (int16_t)(map_height() - 8)) + 3);
-    } while (island && surface_pixel(FLAGS_LAYER_SURFACE, x, y) != 0);
+    } while (island && layer_pixel(FLAGS_LAYER_SURFACE, x, y) != 0);
     if (island) {
         int16_t walks = random_number(1, 10);
         c_map_generate_walk_narrow(x, y);
@@ -473,11 +473,11 @@ NATIVE_FAR int16_t map_generate_try_lake_native(int16_t x, int16_t y)
     BP = SP;
     uint16_t made = 0;
     if (inner_tile(x, y) &&
-        surface_pixel(TERRAIN_LAYER_SURFACE, (int16_t)(x - 1), (int16_t)(y - 1)) != TERRAIN_OCEAN &&
-        surface_pixel(TERRAIN_LAYER_SURFACE, (int16_t)(x - 1), (int16_t)(y + 1)) != TERRAIN_OCEAN &&
-        surface_pixel(TERRAIN_LAYER_SURFACE, (int16_t)(x + 1), (int16_t)(y - 1)) != TERRAIN_OCEAN &&
-        surface_pixel(TERRAIN_LAYER_SURFACE, (int16_t)(x + 1), (int16_t)(y + 1)) != TERRAIN_OCEAN) {
-        surface_put(TERRAIN_LAYER_SURFACE, x, y, TERRAIN_OCEAN);
+        layer_pixel(TERRAIN_LAYER_SURFACE, (int16_t)(x - 1), (int16_t)(y - 1)) != TERRAIN_OCEAN &&
+        layer_pixel(TERRAIN_LAYER_SURFACE, (int16_t)(x - 1), (int16_t)(y + 1)) != TERRAIN_OCEAN &&
+        layer_pixel(TERRAIN_LAYER_SURFACE, (int16_t)(x + 1), (int16_t)(y - 1)) != TERRAIN_OCEAN &&
+        layer_pixel(TERRAIN_LAYER_SURFACE, (int16_t)(x + 1), (int16_t)(y + 1)) != TERRAIN_OCEAN) {
+        layer_put(TERRAIN_LAYER_SURFACE, x, y, TERRAIN_OCEAN);
         made = 1;
     }
     frame_leave();
@@ -506,7 +506,7 @@ static void rivers_body(void)
         do {
             x = random_number(1, (int16_t)(map_width() - 2));
             y = random_number(1, (int16_t)(map_height() - 2));
-            pixel = surface_pixel(MAPGEN_SCRATCH_SURFACE, x, y);
+            pixel = layer_pixel(MAPGEN_SCRATCH_SURFACE, x, y);
         } while ((pixel & TERRAIN_RAISED) || water_tile(x, y));
         int16_t source_x = x, source_y = y;
         int16_t heading = (int16_t)(random_number(0, 3) * 2);
@@ -515,16 +515,16 @@ static void rivers_body(void)
         int reached;
         for (;;) {
             pixel |= TERRAIN_RIVER;
-            surface_put(TERRAIN_LAYER_SURFACE, x, y, pixel);
+            layer_put(TERRAIN_LAYER_SURFACE, x, y, pixel);
             length++;
             reached = 0;
             for (int d = 0; !reached && d < 4; d++) {
                 int16_t ny = (int16_t)(orthogonal_dy(d) + y), nx = (int16_t)(orthogonal_dx(d) + x);
-                if (water_tile(nx, ny) || (surface_pixel(MAPGEN_SCRATCH_SURFACE, nx, ny) & TERRAIN_RIVER)) {
+                if (water_tile(nx, ny) || (layer_pixel(MAPGEN_SCRATCH_SURFACE, nx, ny) & TERRAIN_RIVER)) {
                     reached = 1;
-                    pixel = surface_pixel(TERRAIN_LAYER_SURFACE, nx, ny);
+                    pixel = layer_pixel(TERRAIN_LAYER_SURFACE, nx, ny);
                     pixel |= TERRAIN_RIVER;
-                    surface_put(TERRAIN_LAYER_SURFACE, nx, ny, pixel);
+                    layer_put(TERRAIN_LAYER_SURFACE, nx, ny, pixel);
                     mouth_x = x;
                     mouth_y = y;
                 }
@@ -541,7 +541,7 @@ static void rivers_body(void)
             heading = turn;
             y = (int16_t)(y + direction_dy(turn));
             x = (int16_t)(x + direction_dx(turn));
-            pixel = surface_pixel(MAPGEN_SCRATCH_SURFACE, x, y);
+            pixel = layer_pixel(MAPGEN_SCRATCH_SURFACE, x, y);
             if (!reached && inner_tile(x, y) && !(pixel & TERRAIN_RIVER) && !(pixel & TERRAIN_RAISED))
                 continue;
             break;
@@ -550,15 +550,15 @@ static void rivers_body(void)
             made++;
             if (reached && random_number(1, (int16_t)((world_option(WORLD_CLIMATE) + 6) * 2)) > 6) {
                 int16_t steps = random_number(1, (int16_t)(world_option(WORLD_CLIMATE) * 2 + 3));
-                pixel = surface_pixel(TERRAIN_LAYER_SURFACE, mouth_x, mouth_y);
+                pixel = layer_pixel(TERRAIN_LAYER_SURFACE, mouth_x, mouth_y);
                 int16_t up;
                 do {
                     pixel |= TERRAIN_MAJOR_RIVER;
-                    surface_put(TERRAIN_LAYER_SURFACE, mouth_x, mouth_y, pixel);
+                    layer_put(TERRAIN_LAYER_SURFACE, mouth_x, mouth_y, pixel);
                     up = -1;
                     for (int d = 0; up < 0 && d < 4; d++) {
                         int16_t ny = (int16_t)(orthogonal_dy(d) + mouth_y), nx = (int16_t)(orthogonal_dx(d) + mouth_x);
-                        pixel = surface_pixel(TERRAIN_LAYER_SURFACE, nx, ny);
+                        pixel = layer_pixel(TERRAIN_LAYER_SURFACE, nx, ny);
                         if ((pixel & TERRAIN_RIVER) && !(pixel & TERRAIN_MAJOR_RIVER)) {
                             up = (int16_t)d;
                             mouth_x = nx;
@@ -569,10 +569,10 @@ static void rivers_body(void)
             }
             for (int i = 0; i < COLONY_TILES; i++) {
                 int16_t ny = (int16_t)(colony_tile_dy(i) + source_y), nx = (int16_t)(colony_tile_dx(i) + source_x);
-                pixel = surface_pixel(TERRAIN_LAYER_SURFACE, nx, ny);
+                pixel = layer_pixel(TERRAIN_LAYER_SURFACE, nx, ny);
                 if ((pixel & TERRAIN_TYPE_MASK) < 0x10 && random_number(0, 1) != 0) {
                     pixel += 8;
-                    surface_put(TERRAIN_LAYER_SURFACE, nx, ny, pixel);
+                    layer_put(TERRAIN_LAYER_SURFACE, nx, ny, pixel);
                 }
             }
         } else {
@@ -617,8 +617,8 @@ static uint16_t latitude_terrain(int16_t y)
     }
 }
 
-static uint8_t terrain_pixel(int16_t x, int16_t y) { return surface_pixel(TERRAIN_LAYER_SURFACE, x, y); }
-static void put_terrain(int16_t x, int16_t y, uint16_t value) { surface_put(TERRAIN_LAYER_SURFACE, x, y, value); }
+static uint8_t terrain_pixel(int16_t x, int16_t y) { return layer_pixel(TERRAIN_LAYER_SURFACE, x, y); }
+static void put_terrain(int16_t x, int16_t y, uint16_t value) { layer_put(TERRAIN_LAYER_SURFACE, x, y, value); }
 
 /* The land masses: until (Land Mass + Land Form + 1) * 320 tiles of land are made, then islands
  * up to 15 regions (fewer with a higher Land Form), in the flags layer (1 land, more: walked over
@@ -644,19 +644,19 @@ static void make_land(void)
     for (int16_t y = 1; map_height() - 1 > y; y++)
         for (int16_t x = 1; map_width() - 1 > x; x++) {
             uint16_t corners = 0;
-            if (surface_pixel(FLAGS_LAYER_SURFACE, x, y))
+            if (layer_pixel(FLAGS_LAYER_SURFACE, x, y))
                 corners = 1;
-            if (surface_pixel(FLAGS_LAYER_SURFACE, (int16_t)(x + 1), y))
+            if (layer_pixel(FLAGS_LAYER_SURFACE, (int16_t)(x + 1), y))
                 corners |= 2;
-            if (surface_pixel(FLAGS_LAYER_SURFACE, x, (int16_t)(y + 1)))
+            if (layer_pixel(FLAGS_LAYER_SURFACE, x, (int16_t)(y + 1)))
                 corners |= 4;
-            if (surface_pixel(FLAGS_LAYER_SURFACE, (int16_t)(x + 1), (int16_t)(y + 1)))
+            if (layer_pixel(FLAGS_LAYER_SURFACE, (int16_t)(x + 1), (int16_t)(y + 1)))
                 corners |= 8;
             if (corners != 6 && corners != 9)
                 continue;
-            surface_put(FLAGS_LAYER_SURFACE, (int16_t)(x + 1), y, 1);
-            surface_put(FLAGS_LAYER_SURFACE, x, (int16_t)(y + 1), 1);
-            surface_put(FLAGS_LAYER_SURFACE, (int16_t)(x + 1), (int16_t)(y + 1), 1);
+            layer_put(FLAGS_LAYER_SURFACE, (int16_t)(x + 1), y, 1);
+            layer_put(FLAGS_LAYER_SURFACE, x, (int16_t)(y + 1), 1);
+            layer_put(FLAGS_LAYER_SURFACE, (int16_t)(x + 1), (int16_t)(y + 1), 1);
             if (x != 0)
                 x--;
             if (y != 0)
@@ -671,7 +671,7 @@ static void make_latitudes(void)
 {
     for (int16_t y = 0; y < map_height(); y++) {
         for (int16_t x = 0; x < map_width(); x++) {
-            uint16_t walks = surface_pixel(FLAGS_LAYER_SURFACE, x, y);
+            uint16_t walks = layer_pixel(FLAGS_LAYER_SURFACE, x, y);
             uint16_t value = latitude_terrain(y);
             if (walks == 0)
                 value = TERRAIN_OCEAN;
@@ -715,7 +715,7 @@ static void make_climate(void)
                     pixel &= 0x5f;
                 else if (moisture < 0) {
                     switch (type) {
-                    case 0: surface_put(FLAGS_LAYER_SURFACE, x, y, 2); break;
+                    case 0: layer_put(FLAGS_LAYER_SURFACE, x, y, 2); break;
                     case 2: type = 0; break;
                     case 3: {
                         int16_t range = (int16_t)(moisture > 0 ? moisture : -moisture);
@@ -818,7 +818,7 @@ static void make_hills(void)
                 pixel &= 0x5f;
         } else if (pixel & TERRAIN_RAISED) {
             pixel |= TERRAIN_HIGH;
-            surface_put(FLAGS_LAYER_SURFACE, x, y, 1);
+            layer_put(FLAGS_LAYER_SURFACE, x, y, 1);
         } else {
             int mark = 0;
             set_local_word(HILL_CHANCE, 0);
@@ -868,7 +868,7 @@ static void make_hills(void)
                 break;
             }
             if (mark)
-                surface_put(FLAGS_LAYER_SURFACE, x, y, U16(mark));
+                layer_put(FLAGS_LAYER_SURFACE, x, y, U16(mark));
         }
         if (local_int(HILL_CHANCE) != 0 && random_number(0, local_int(HILL_CHANCE)) == 0) {
             pixel |= TERRAIN_RAISED;
@@ -890,7 +890,7 @@ static void make_forests(void)
             uint16_t pixel = terrain_pixel(x, y);
             if (pixel == TERRAIN_OCEAN)
                 continue;
-            if (surface_pixel(FLAGS_LAYER_SURFACE, x, y) == 1) {
+            if (layer_pixel(FLAGS_LAYER_SURFACE, x, y) == 1) {
                 if (random_number(0, 8) != 0)
                     pixel += 0x10;
                 else
@@ -981,10 +981,10 @@ static void make_arctic(void)
  * the top and bottom rows; hills and mountains lose their forest, doubly forested tiles keep one. */
 static void make_edges(void)
 {
-    surface_outline(TERRAIN_LAYER_SURFACE, 0, 0, (int16_t)(map_width() - 1), (int16_t)(map_height() - 1), TERRAIN_SEA_LANE);
-    surface_outline(TERRAIN_LAYER_SURFACE, 1, 0, (int16_t)(map_width() - 2), (int16_t)(map_height() - 1), TERRAIN_SEA_LANE);
-    surface_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, 0, map_width(), 1, TERRAIN_ARCTIC);
-    surface_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, (int16_t)(map_height() - 1), map_width(), 1, TERRAIN_ARCTIC);
+    layer_outline(TERRAIN_LAYER_SURFACE, 0, 0, (int16_t)(map_width() - 1), (int16_t)(map_height() - 1), TERRAIN_SEA_LANE);
+    layer_outline(TERRAIN_LAYER_SURFACE, 1, 0, (int16_t)(map_width() - 2), (int16_t)(map_height() - 1), TERRAIN_SEA_LANE);
+    layer_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, 0, map_width(), 1, TERRAIN_ARCTIC);
+    layer_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, (int16_t)(map_height() - 1), map_width(), 1, TERRAIN_ARCTIC);
     for (int16_t x = 0; x < map_width(); x++) {
         for (int16_t y = 0; y < map_height(); y++) {
             uint16_t pixel = terrain_pixel(x, y), type = pixel & TERRAIN_TYPE_MASK;
@@ -1034,8 +1034,8 @@ static void generate_body(int america)
     int16_t north_open = 0;
     if (!america) {
         set_data_word(MAPGEN_LAND_TILES, 0);
-        surface_clear(TERRAIN_LAYER_SURFACE, TERRAIN_OCEAN);
-        surface_clear(FLAGS_LAYER_SURFACE, 0);
+        layer_clear(TERRAIN_LAYER_SURFACE, TERRAIN_OCEAN);
+        layer_clear(FLAGS_LAYER_SURFACE, 0);
         set_data_byte(MAPGEN_LEFT, 3);
         set_data_byte(MAPGEN_RIGHT, (uint8_t)(data_byte(MAP_WIDTH) - 6));
         set_data_byte(MAPGEN_TOP, 0);
@@ -1053,13 +1053,13 @@ static void generate_body(int america)
         c_map_generate_river();
         /* open water at the north or the south */
         if (north_open)
-            surface_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, 0, map_width(), 4, TERRAIN_OCEAN);
+            layer_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, 0, map_width(), 4, TERRAIN_OCEAN);
         else
-            surface_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, (int16_t)(map_height() - 4), map_width(), 4, TERRAIN_OCEAN);
-        surface_outline(TERRAIN_LAYER_SURFACE, 2, 0, (int16_t)(map_width() - 3), (int16_t)(map_height() - 1), TERRAIN_OCEAN);
+            layer_fill_rectangle(TERRAIN_LAYER_SURFACE, 0, (int16_t)(map_height() - 4), map_width(), 4, TERRAIN_OCEAN);
+        layer_outline(TERRAIN_LAYER_SURFACE, 2, 0, (int16_t)(map_width() - 3), (int16_t)(map_height() - 1), TERRAIN_OCEAN);
         for (int i = 0; i < 0x28; i++) {
-            surface_put(TERRAIN_LAYER_SURFACE, (int16_t)(random_number(1, map_width()) - 1), 1, TERRAIN_ARCTIC);
-            surface_put(TERRAIN_LAYER_SURFACE, (int16_t)(random_number(1, map_width()) - 1), (int16_t)(map_height() - 2),
+            layer_put(TERRAIN_LAYER_SURFACE, (int16_t)(random_number(1, map_width()) - 1), 1, TERRAIN_ARCTIC);
+            layer_put(TERRAIN_LAYER_SURFACE, (int16_t)(random_number(1, map_width()) - 1), (int16_t)(map_height() - 2),
                         TERRAIN_ARCTIC);
         }
         make_sea_lanes();
@@ -1067,8 +1067,8 @@ static void generate_body(int america)
     }
     make_edges();
     c_map_label_regions();
-    surface_clear(FLAGS_LAYER_SURFACE, 0);
-    surface_clear(MAPGEN_SCRATCH_SURFACE, 0);
+    layer_clear(FLAGS_LAYER_SURFACE, 0);
+    layer_clear(MAPGEN_SCRATCH_SURFACE, 0);
     /* the water from the west edge to the first land (the Pacific), up to the middle (America:
      * all but the last 16 columns) */
     for (int16_t y = 1; map_height() - 1 > y; y++) {

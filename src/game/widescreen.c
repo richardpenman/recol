@@ -14,14 +14,15 @@
 #include <string.h>
 
 #include "game.h"
-#include "hd.h"
 #include "lift.h"
 #include "platform/platform.h"
 #include "helpers.h"
+#include "renderer.h"
 
 enum {
     HANDLE_SCREEN = 0x10,
     HANDLE_BACKGROUND = 0x20,
+    HANDLE_DISPLAY = 0x28,          /* (the display's, as a render target: no record names it) */
     HANDLE_VIEWS = 0x80,            /* views of them (wide_view_begin): 0x10 per depth, the
                                        background's 8 after the screen's */
 };
@@ -121,9 +122,9 @@ void wide_enter_map_mode(void)
     }
     if (!W.screen || width != W.width || height != W.height) {
         size_t size = (size_t)width * (size_t)height;
-        hd_unregister(W.screen);
-        hd_unregister(W.background);
-        hd_unregister(W.display);
+        render_host_target_gone(W.screen);
+        render_host_target_gone(W.background);
+        render_host_target_gone(W.display);
         free(W.screen);
         free(W.background);
         free(W.display);
@@ -134,9 +135,9 @@ void wide_enter_map_mode(void)
             fprintf(stderr, "recol: no memory for a %dx%d screen\n", width, height);
             exit(1);
         }
-        hd_register(W.screen, size);
-        hd_register(W.background, size);
-        hd_register(W.display, size);
+        render_host_target(W.screen, size);
+        render_host_target(W.background, size);
+        render_host_target(W.display, size);
         W.width = width;
         W.height = height;
         W.dirty_top = 0;
@@ -203,12 +204,13 @@ void wide_show(const Surface *surface, int x, int y, int to_x, int to_y, int wid
     if (to_y + height > W.height) height = W.height - to_y;
     if (width <= 0 || height <= 0)
         return;
-    for (int row = 0; row < height; row++) {
-        hd_copy(W.display + (size_t)(to_y + row) * W.width + to_x, pixels + (size_t)(y + row) * stride + x,
-                (size_t)width);
-        memcpy(W.display + (size_t)(to_y + row) * W.width + to_x, pixels + (size_t)(y + row) * stride + x,
-               (size_t)width);
-    }
+    Surface display = {.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = HANDLE_DISPLAY,
+                       .segment = HOST_SEGMENT, .host = W.display, .stride = W.width};
+    Surface from = *surface;
+    from.host = pixels;
+    from.stride = stride;
+    render_copy(&display, (int16_t)to_x, (int16_t)to_y, &from, (int16_t)x, (int16_t)y, (uint16_t)width,
+                (uint16_t)height);
     if (W.dirty_top > W.dirty_bottom) {
         W.dirty_top = to_y;
         W.dirty_bottom = to_y + height - 1;
@@ -321,6 +323,15 @@ static void fill_with_pattern(int x, int y, int width, int height, int origin_x)
     c_surface_blit_tiled(surface_words(screen[0], screen[1], screen[2], screen[3]), surface_record(DS, pattern), x, y, width, height, origin_x, 0);
 }
 
+/* The map mode's whole screen or background surface, as a render target. */
+static Surface whole_screen(uint16_t handle)
+{
+    Surface surface = {.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = handle,
+                       .segment = HOST_SEGMENT, .host = handle == HANDLE_SCREEN ? W.screen : W.background,
+                       .stride = W.width};
+    return surface;
+}
+
 /* The map screen's full redraw: the map mode starts (or the screen takes the window's new size). */
 NATIVE_FAR void screen_redraw_all_native(void)
 {
@@ -328,10 +339,9 @@ NATIVE_FAR void screen_redraw_all_native(void)
     wide_enter_map_mode();
     int whole = wide_whole_screen_begin();     /* (redrawn under a message: the whole screen) */
     if (W.map_mode && !whole) {
-        memset(W.screen, 0, (size_t)W.width * W.height);
-        memset(W.background, 0, (size_t)W.width * W.height);
-        hd_plain(W.screen, (size_t)W.width * W.height);
-        hd_plain(W.background, (size_t)W.width * W.height);
+        Surface screen = whole_screen(HANDLE_SCREEN), background = whole_screen(HANDLE_BACKGROUND);
+        render_fill(&screen, 0, 0, (int16_t)W.width, (int16_t)W.height, 0);
+        render_fill(&background, 0, 0, (int16_t)W.width, (int16_t)W.height, 0);
     }
     screen_redraw_all_body();
     wide_whole_screen_end(whole);
@@ -455,10 +465,9 @@ static void extend_panel_background(void)
     int right = left + PANEL_WIDTH;
     fill_with_pattern(left + 1, 200, PANEL_WIDTH - 1, W.height - 200, wide_panel_shift());
     fill_with_pattern(right, VIEW_SCREEN_TOP, W.width - right, W.height - VIEW_SCREEN_TOP, wide_panel_shift());
-    for (int y = 200; y < W.height; y++) {
-        hd_copy(&W.screen[(size_t)y * W.width + left], &W.screen[(size_t)199 * W.width + left], 1);
-        W.screen[(size_t)y * W.width + left] = W.screen[(size_t)199 * W.width + left];
-    }
+    Surface screen = whole_screen(HANDLE_SCREEN);
+    for (int y = 200; y < W.height; y++)
+        render_copy(&screen, (int16_t)left, (int16_t)y, &screen, (int16_t)left, 199, 1, 1);
     AX = ax, BX = bx, CX = cx, DX = dx;
 }
 
@@ -477,12 +486,10 @@ NATIVE_FAR void form_draw_bar_native(FarPointer form, FarPointer highlighted, ui
     form_draw_bar_body();
     if (W.map_mode && !W.view_depth) {
         uint16_t result = AX;
-        for (int y = 0; y < MENU_BAR_HEIGHT; y++) {
-            uint8_t *row = W.screen + (size_t)y * W.width;
-            for (int x = 320; hd_n && x < W.width; x++)
-                hd_copy(row + x, row + 319, 1);
-            memset(row + 320, row[319], (size_t)(W.width - 320));
-        }
+        Surface screen = whole_screen(HANDLE_SCREEN);
+        for (int y = 0; y < MENU_BAR_HEIGHT; y++)
+            for (int x = 320; x < W.width; x++)
+                render_copy(&screen, (int16_t)x, (int16_t)y, &screen, 319, (int16_t)y, 1, 1);
         if (show)
             wide_show(&(Surface){.height = (int16_t)W.height, .width = (int16_t)W.width, .offset = HANDLE_SCREEN,
                                  .segment = HOST_SEGMENT},

@@ -39,7 +39,6 @@
 06fb:1782 # map_has_flags
 06fb:17ba # map_count_neighbours_with_flags
 06fb:3620 # selected_colony_unload_unit_hold
-0a94:0040 # aux_surface_plot
 0b1a:007a # palette_cycle_step
 0c0b:003c # string_append_newline
 0d3e:000e # wait_vertical_retrace

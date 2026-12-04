@@ -4,7 +4,7 @@
  * written NUL-terminated, rectangles of a surface kept in temporary files ($MPOP.$0 to 9), lines
  * written to the console. */
 #include "frame.h"
-#include "hd.h"
+#include "renderer.h"
 
 enum {
     FILE_READ_THROUGH_FREAD = 0x2624,   /* word: file_read_far_block reads through crt_fread */
@@ -280,9 +280,10 @@ static void write_temp_file_body(void)
         set_local_word(STREAM, DI);
         FarPointer pixel = c_surface_pixel_address(local_int(X), (int16_t)(local_word(Y) + SI), local_word(SURFACE));
         uint16_t offset = pixel.offset, segment = pixel.segment;
-        /* (the HD layer keeps the rows' shadows meanwhile) */
-        hd_stash(data_byte(TEMP_FILE_SLOT), SI, (int16_t)frame_arg(0), &mem[LIN(segment, offset)],
-                 (int16_t)frame_arg(1));
+        /* (the renderer told: the HD layer keeps the rows' shadows meanwhile) */
+        Surface surface = surface_record(DS, local_word(SURFACE));
+        render_area_row_saved(&surface, local_int(X), (int16_t)(local_word(Y) + SI), data_byte(TEMP_FILE_SLOT), SI,
+                              (int16_t)frame_arg(0), (int16_t)frame_arg(1));
         if (!c_file_write_far_block(frame_arg(1), (int16_t)frame_arg(1) < 0 ? 0xffff : 0, DI, 1, far_pointer(segment, offset)))
             goto close;
     }
@@ -325,7 +326,9 @@ static void read_temp_file_body(void)
         uint16_t offset = pixel.offset, segment = pixel.segment;
         if (!c_file_read_far_block(frame_arg(1), (int16_t)frame_arg(1) < 0 ? 0xffff : 0, DI, 1, far_pointer(segment, offset)))
             break;
-        hd_unstash(local_word(SLOT), SI, &mem[LIN(segment, offset)], (int16_t)frame_arg(1));
+        Surface surface = surface_record(DS, local_word(SURFACE));
+        render_area_row_restored(&surface, frame_int(3), (int16_t)(frame_arg(2) + SI), local_word(SLOT), SI,
+                                 (int16_t)frame_arg(1));
     }
     c_crt_fclose(DI);
     if (!local_word(KEEP)) {

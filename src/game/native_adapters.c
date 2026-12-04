@@ -201,12 +201,6 @@ LIFTED_FAR(argument_skip_past) /* uint16_t argument_skip_past_native(uint8_t wan
     native_result_word(argument_skip_past_native((uint8_t)AL, (uint16_t)BX));
 }
 
-LIFTED_FAR(aux_surface_plot) /* void aux_surface_plot_native(int16_t x, int16_t y, uint16_t colour) */
-{
-    aux_surface_plot_native((int16_t)arg_far(0), (int16_t)arg_far(1), (uint16_t)arg_far(2));
-    native_result_void();
-}
-
 LIFTED_FAR(bios_set_display_adapter) /* uint16_t bios_set_display_adapter_native(uint16_t mode (AX)) */
 {
     native_result_word(bios_set_display_adapter_native((uint16_t)AX));

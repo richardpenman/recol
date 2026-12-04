@@ -12,6 +12,7 @@
  * The host surfaces of the resizable screen (a record whose segment is HOST_SEGMENT) are clipped to
  * the size their record gives. */
 #include "renderer.h"
+#include "dos/machine.h"
 #include "hd.h"
 
 #include <string.h>
@@ -246,7 +247,6 @@ static void vga_vertical_line(const Surface *surface, int16_t x, int16_t top, in
 
 /* ---- sprites (.SS: docs/FORMATS.md) ---- */
 
-enum { SPRITE_END_OF_ROW = 0xff, SPRITE_RUN = 0xfe, SPRITE_PAIRS = 0xfd, SPRITE_TRANSPARENT = 0xfd };
 
 /* The visible part of `size` pixels from `position` on a surface of `limit` (the sprite
  * drawers' clipping): the first visible one, and the end. Returns the count visible. */
@@ -593,10 +593,15 @@ static void vga_glyph(const Surface *surface, FarPointer font, uint8_t character
 
 /* ---- pictures and sprite sets ---- */
 
-/* (the pixels at the original's address of (x, y), whatever the surface) */
-static void vga_picture(const Surface *surface, int16_t x, int16_t y, int16_t width, int16_t height, const char *name)
+/* (read at the original's address of (x, y), whatever the surface) */
+static int vga_picture_read(const Surface *surface, int16_t x, int16_t y, int16_t width, int16_t height,
+                            const char *name, int (*read)(FarPointer to, void *context), void *context)
 {
-    hd_picture_loaded(name, &mem[LIN(surface->segment, pixel_offset(surface, x, y))], width, height);
+    FarPointer at = far_pointer(surface->segment, pixel_offset(surface, x, y));
+    int result = read(at, context);
+    if (result)
+        hd_picture_loaded(name, &mem[LIN(at.segment, at.offset)], width, height);
+    return result;
 }
 
 static void vga_sprite_set_loaded(FarPointer sheet, const char *name)
@@ -642,6 +647,176 @@ static void vga_show(const Surface *surface, uint16_t x, uint16_t y, uint16_t to
     }
 }
 
+/* ---- recolouring (surface_replace_color) ---- */
+
+static int vga_recolour(const Surface *surface, int16_t x, int16_t y, uint16_t width, uint16_t rows, uint8_t from,
+                        uint8_t to)
+{
+    Cursor row = surface_cursor(surface, x, y);
+    uint16_t skip = (uint16_t)(surface->width - width);
+    uint32_t count = width ? width : 0x10000;
+    int last = -1;
+    for (; rows; rows--) {
+        for (uint32_t i = 0; i < count; i++) {
+            uint8_t *pixel = memory_at(row.segment, (uint16_t)(row.offset + i));
+            last = *pixel;
+            if (*pixel == from) {
+                *pixel = to;
+                hd_recolour(pixel, from, to);
+            }
+        }
+        cursor_advance(&row, (uint16_t)(width + skip));
+    }
+    return last;
+}
+
+/* ---- copies at the original's offsets ---- */
+
+static void vga_copy_pixel(const Surface *to, uint16_t to_offset, const Surface *from, uint16_t from_offset)
+{
+    uint8_t *destination = memory_at(to->segment, (uint16_t)(to->offset + to_offset));
+    const uint8_t *source = memory_at(from->segment, (uint16_t)(from->offset + from_offset));
+    hd_copy(destination, source, 1);
+    *destination = *source;
+}
+
+static void vga_copy_offset_rows(const Surface *to, const Surface *from, uint16_t width, uint16_t height)
+{
+    uint16_t to_offset = to->offset, from_offset = from->offset;
+    for (; height; height--) {
+        for (uint16_t i = 0; i < width; i++) {
+            uint8_t *destination = memory_at(to->segment, (uint16_t)(to_offset + i));
+            const uint8_t *source = memory_at(from->segment, (uint16_t)(from_offset + i));
+            hd_copy(destination, source, 1);
+            *destination = *source;
+        }
+        from_offset = (uint16_t)(from_offset + from->width);
+        to_offset = (uint16_t)(to_offset + to->width);
+    }
+}
+
+/* ---- the mouse pointer ---- */
+
+static uint8_t vga_pointer_compose(const Surface *composed, const Surface *under, const Surface *image)
+{
+    uint8_t value = 0;
+    for (uint16_t i = 0; i < 0x100; i++) {
+        const uint8_t *top = memory_at(image->segment, (uint16_t)(image->offset + i));
+        const uint8_t *below = memory_at(under->segment, (uint16_t)(under->offset + i));
+        uint8_t *out = memory_at(composed->segment, (uint16_t)(composed->offset + i));
+        value = *top;
+        if (value == 0xff)
+            value = *below;
+        *out = value;
+        if (hd_n) {     /* (the HD layer: the image's HD pixels over what is under it) */
+            hd_copy(out, below, 1);
+            hd_overlay(out, top, 0xff);
+        }
+    }
+    return value;
+}
+
+static void vga_pointer_cover(int x, int y, int w, int h, const Surface *under)
+{
+    hd_pointer_cover(x, y, w, h, under ? &mem[LIN(under->segment, under->offset)] : NULL, 16);
+}
+
+/* ---- the map mode's reductions ---- */
+
+/* A pixel of either kind of surface inside it, or NULL. */
+static uint8_t *pixel_inside(const Surface *surface, int x, int y)
+{
+    if (x < 0 || y < 0 || y >= surface->height || x >= surface->width)
+        return NULL;
+    if (surface->host)
+        return surface->host + (int32_t)y * surface->stride + x;
+    if (surface->segment != HOST_SEGMENT)
+        return &mem[(LIN(surface->segment, surface->offset) + (uint32_t)(y * surface->width + x)) %
+                    (MEM_SIZE + 0x10000)];
+    return NULL;
+}
+
+static void vga_reduce_pixel(const Surface *to, int16_t x, int16_t y, const Surface *from, int pick_x, int pick_y,
+                             int x0, int y0, int x1, int y1)
+{
+    uint8_t *p = pixel_inside(to, x, y);
+    if (!p)
+        return;
+    const uint8_t *pick = from->host + (int32_t)pick_y * from->stride + pick_x;
+    *p = *pick;
+    if (hd_n)       /* (its HD block from the full-size pixels it stands for) */
+        hd_reduce_pixel(p, from->host, from->stride, x0, y0, x1, y1, pick);
+}
+
+static void vga_reduce_sprite_pixel(const Surface *to, int16_t x, int16_t y, const Surface *on_black,
+                                    const Surface *on_white, int pick_x, int pick_y, int x0, int y0, int x1, int y1)
+{
+    int32_t at = (int32_t)pick_y * on_black->stride + pick_x;
+    int drawn = on_black->host[at] == on_white->host[at];
+    if (drawn)
+        vga_put_pixel(to, x, y, on_black->host[at]);
+    uint8_t *p = hd_n ? pixel_inside(to, x, y) : NULL;
+    if (p)
+        hd_reduce_sprite_pixel(p, on_black->host, on_white->host, on_black->stride, x0, y0, x1, y1, drawn);
+}
+
+/* ---- the saves under dialogs in temporary files ---- */
+
+static void vga_area_row_saved(const Surface *from, int16_t x, int16_t y, int slot, int row, int rows, int bytes)
+{
+    hd_stash(slot, row, rows, memory_at(from->segment, pixel_offset(from, x, y)), bytes);
+}
+
+static void vga_area_row_restored(const Surface *to, int16_t x, int16_t y, int slot, int row, int bytes)
+{
+    hd_unstash(slot, row, memory_at(to->segment, pixel_offset(to, x, y)), bytes);
+}
+
+/* ---- targets ---- */
+
+static void vga_host_target(uint8_t *pixels, size_t size) { hd_register(pixels, size); }
+static void vga_host_target_gone(uint8_t *pixels) { hd_unregister(pixels); }
+
+/* ---- the display and the palette ---- */
+
+enum { VGA_MEMORY = 0xa0000 };
+
+static void vga_display_write(int x, int y, const uint8_t *pixels, int count)
+{
+    uint8_t *to = &mem[VGA_MEMORY + y * VGA_WIDTH + x];
+    memcpy(to, pixels, (size_t)count);
+    hd_plain(to, (size_t)count);
+}
+
+static void vga_display_cleared(void)
+{
+    memset(&mem[VGA_MEMORY], 0, VGA_RENDERED);     /* (the screen and the pointer's save-under) */
+    hd_plain(&mem[VGA_MEMORY], VGA_RENDERED);
+}
+
+enum { DAC_READ_INDEX = 0x3c7, DAC_WRITE_INDEX = 0x3c8, DAC_DATA = 0x3c9 };
+
+static void vga_palette_write_index(uint8_t first) { port_out8(DAC_WRITE_INDEX, first); }
+static void vga_palette_write(uint8_t value) { port_out8(DAC_DATA, value); }
+static void vga_palette_read_index(uint8_t first) { port_out8(DAC_READ_INDEX, first); }
+static uint8_t vga_palette_read(void) { return port_in8(DAC_DATA); }
+
+static void vga_palette_load(const uint8_t palette[768])
+{
+    for (int i = 0; i < 768; i++)
+        vga_dac[i] = palette[i] & 63;
+    vga_dac_dirty = 1;
+}
+
+static void vga_init(void) { hd_init(); }
+static int vga_presents(void) { return hd_n != 0; }
+
+static int vga_present(const uint8_t *pixels, int width, int height, int32_t stride, const uint8_t *pointer, int px,
+                       int py, const uint8_t dac[768])
+{
+    return hd_present(pixels, width, height, stride, pointer, px, py, dac);
+}
+
 const Renderer renderer_vga = {
     .name = "vga",
     .fill = vga_fill,
@@ -654,9 +829,30 @@ const Renderer renderer_vga = {
     .sprite = vga_sprite,
     .terrain_tile = vga_terrain_tile,
     .glyph = vga_glyph,
-    .picture = vga_picture,
     .sprite_set_loaded = vga_sprite_set_loaded,
     .show = vga_show,
+    .recolour = vga_recolour,
+    .copy_pixel = vga_copy_pixel,
+    .copy_rows = vga_copy_offset_rows,
+    .pointer_compose = vga_pointer_compose,
+    .pointer_cover = vga_pointer_cover,
+    .picture_read = vga_picture_read,
+    .reduce_pixel = vga_reduce_pixel,
+    .reduce_sprite_pixel = vga_reduce_sprite_pixel,
+    .area_row_saved = vga_area_row_saved,
+    .area_row_restored = vga_area_row_restored,
+    .host_target = vga_host_target,
+    .host_target_gone = vga_host_target_gone,
+    .display_write = vga_display_write,
+    .display_cleared = vga_display_cleared,
+    .palette_write_index = vga_palette_write_index,
+    .palette_write = vga_palette_write,
+    .palette_read_index = vga_palette_read_index,
+    .palette_read = vga_palette_read,
+    .palette_load = vga_palette_load,
+    .init = vga_init,
+    .presents = vga_presents,
+    .present = vga_present,
 };
 
 const Renderer *renderer = &renderer_vga;

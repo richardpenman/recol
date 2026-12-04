@@ -5,6 +5,8 @@
  *
  * Each of these sets MAP_ERROR and returns 0 when it succeeded, 1 when not. The file functions are
  * checked against the originals with the DOS calls replayed (lift.c). */
+#include <string.h>
+
 #include "reports.h"
 #include "helpers.h"
 
@@ -22,6 +24,118 @@ static void count_map_tiles(void)
 {
     set_map_tile_count((uint32_t)((int32_t)(int16_t)data_word(MAP_HEIGHT) * (int16_t)data_word(MAP_WIDTH)));
 }
+
+/* ---- the layers as data (frame.h: the standalone build's map generator) ----
+ * At the address the drawing primitives give a pixel of a surface record: its segment, and the
+ * 16-bit offset y * width + offset + x. */
+
+#ifdef RECOL_STANDALONE
+typedef struct {
+    int16_t height, width;
+    uint16_t offset, segment;
+} LayerRecord;
+
+static LayerRecord layer_record(uint16_t surface)
+{
+    LayerRecord r = {(int16_t)data_word(surface), (int16_t)data_word((uint16_t)(surface + 2)),
+                     data_word((uint16_t)(surface + 4)), data_word((uint16_t)(surface + 6))};
+    return r;
+}
+
+static uint8_t *layer_byte(const LayerRecord *r, uint16_t offset) { return &mem[LIN(r->segment, offset)]; }
+
+uint8_t map_layer_get(uint16_t surface, int16_t x, int16_t y)
+{
+    LayerRecord r = layer_record(surface);
+    return *layer_byte(&r, (uint16_t)(y * r.width + r.offset + x));
+}
+
+void map_layer_set(uint16_t surface, int16_t x, int16_t y, uint8_t value)
+{
+    LayerRecord r = layer_record(surface);
+    *layer_byte(&r, (uint16_t)(y * r.width + r.offset + x)) = value;
+}
+
+/* fill_rectangle's: clipped to the grid; its rows one after the other from the first pixel's
+ * address (the segment moved on as the offset passes 0x8000: linear). */
+void map_layer_fill(uint16_t surface, int16_t x, int16_t y, int16_t width, int16_t height, uint8_t value)
+{
+    LayerRecord r = layer_record(surface);
+    if (x < 0) {
+        width = (int16_t)(width + x);
+        x = 0;
+    }
+    if (y < 0) {
+        height = (int16_t)(height + y);
+        y = 0;
+    }
+    int16_t right = (int16_t)(width + x - 1), bottom = (int16_t)(height + y - 1);
+    if (right > (int16_t)(r.width - 1))
+        right = (int16_t)(r.width - 1);
+    if (bottom > (int16_t)(r.height - 1))
+        bottom = (int16_t)(r.height - 1);
+    width = (int16_t)(right - x + 1);
+    height = (int16_t)(bottom - y + 1);
+    if (width <= 0 || height <= 0 || !(r.segment | r.offset))
+        return;
+    uint32_t at = LIN(r.segment, (uint16_t)(y * r.width + r.offset + x));
+    for (uint16_t row = 0; row < (uint16_t)height; row++)
+        memset(&mem[at + (uint32_t)row * (uint16_t)r.width], value, (uint16_t)width);
+}
+
+/* The lines' runs: `count` bytes `step` apart from the offset (16-bit; 0 is 65536, and a run
+ * stops where the offset comes back to 0). */
+static void layer_run(const LayerRecord *r, uint16_t offset, uint16_t step, uint16_t count, uint8_t value)
+{
+    do {
+        *layer_byte(r, offset) = value;
+        offset = (uint16_t)(offset + step);
+    } while (--count && offset);
+}
+
+static void layer_horizontal(const LayerRecord *r, int16_t left, int16_t right, int16_t y, uint8_t value)
+{
+    if (y < 0 || y >= r->height)
+        return;
+    if (left < 0)
+        left = 0;
+    if (right > (int16_t)(r->width - 1))
+        right = (int16_t)(r->width - 1);
+    layer_run(r, (uint16_t)((uint16_t)(r->width * y + left) + r->offset), 1, (uint16_t)(right - left + 1), value);
+}
+
+static void layer_vertical(const LayerRecord *r, int16_t x, int16_t top, int16_t bottom, uint8_t value)
+{
+    if (x < 0 || x >= r->width)
+        return;
+    if (top < 0)
+        top = 0;
+    if (bottom > (int16_t)(r->height - 1))
+        bottom = (int16_t)(r->height - 1);
+    /* (without the pixels' offset, as the primitive) */
+    layer_run(r, (uint16_t)(r->width * top + x), (uint16_t)r->width, (uint16_t)(bottom - top + 1), value);
+}
+
+/* draw_rectangle_outline's: the corners in either order. */
+void map_layer_outline(uint16_t surface, int16_t left, int16_t top, int16_t right, int16_t bottom, uint8_t value)
+{
+    LayerRecord r = layer_record(surface);
+    if (right < left) {
+        int16_t swap = left;
+        left = right;
+        right = swap;
+    }
+    if (bottom < top) {
+        int16_t swap = top;
+        top = bottom;
+        bottom = swap;
+    }
+    layer_horizontal(&r, left, right, top, value);
+    layer_horizontal(&r, left, right, bottom, value);
+    layer_vertical(&r, left, top, bottom, value);
+    layer_vertical(&r, right, top, bottom, value);
+}
+#endif
 
 /* ---- the layers ---- */
 

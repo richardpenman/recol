@@ -491,7 +491,7 @@ static uint16_t exploits_body(uint16_t show, uint16_t rank)
     c_keyboard_flush();
     c_wait_for_key_or_click();
     c_screen_clear();
-    c_palette_set(far_pointer(0xa000, 0xfc00));
+    c_palette_set(far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE));
     set_data_word(PALETTE_CYCLING, local_word(CYCLING));
 done:;
     uint16_t exploits = local_word(RESULT);

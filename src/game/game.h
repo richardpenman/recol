@@ -187,6 +187,22 @@ enum {
                                        steps (the voyage) */
 };
 
+/* The VGA's memory (segment A000) past the screen's 64,000 bytes is not all pixels. The original
+ * keeps the mouse pointer's save-under there (A000:FA00 and FB00: mouse.c), which is the
+ * renderer's like the screen before it (A000:0000-FBFF), and from A000:FC00 data: the game's
+ * palette (768 bytes: palette_set after a picture with a palette of its own, start.c, options.c,
+ * fathers.c ...), a portrait's palette and a scratch area while a message shows one
+ * (message_boxes.c), and the colours of the palette's area A000:FF00 kept at FD50
+ * (palette_area_save). That part is plain memory, read and written as data, never drawn: the
+ * renderer has no target there (docs/RENDERER.md). */
+enum {
+    VGA_MEMORY_SEGMENT = 0xa000,
+    VGA_RENDERED = 0xfc00,              /* the end of the renderer's part */
+    KEPT_PALETTE = 0xfc00,              /* the game's palette (768 bytes) */
+    KEPT_PALETTE_AREA_SAVED = 0xfd50,   /* palette_area_save's copy of ... */
+    KEPT_PALETTE_AREA = 0xff00,         /* ... these 96 bytes */
+};
+
 /* A surface (draw.c): a rectangle of 8-bit pixels, as the game's surface record describes it:
  * +0 its height, +2 its width (the bytes per row), +4 a far pointer to its pixels. */
 typedef struct {
@@ -2610,7 +2626,6 @@ enum {
     PACIFIC_SEEN = 0x1e8,                   /* word: a human player's unit has been next to the Pacific */
     FIRST_EVENT_PACIFIC = 6,                /* first_event_show: the Pacific Ocean */
     /* the map view's cursor and the status line about units (map_cursor.c) */
-    AUX_SURFACE = 0x360,                    /* a surface record (aux_surface_plot's) */
     TURN_INDICATOR_X = 0x13b,               /* the turn indicator's box: 5 x 3 pixels */
     TURN_INDICATOR_Y = 0xc5,
     LABEL_SAILING_TO = 5,                   /* LABEL_WORDS: status_show_unit_sailing's (less certain) */

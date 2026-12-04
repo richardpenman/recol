@@ -30,7 +30,7 @@ games, saving and loading, with the AdLib music and the digitized sound effects.
 program's own code, recompiled to C:
 
 - **Static recompiler** (`tools/recomp/`): every function of `VICEROY.EXE` (resident code and the
-  31 .RTLink overlays, 1,334 functions and about 137,000 instructions) becomes a C function over
+  31 .RTLink overlays, 1,333 functions and about 137,000 instructions) becomes a C function over
   an emulated 8086/286 state (registers, lazily evaluated flags, 1 MB of memory). Calls stay
   calls, jumps become gotos, jump tables switches. The translation of every instruction form in
   the program is checked against the Unicorn CPU emulator (`make insn-test`).
@@ -60,7 +60,7 @@ chaining through DOS's EXEC runs the next program in place of the last). A key o
 them, as in the originals; `RECOL_OPENING=0` starts the game without the opening.
 `tests/verify_opening.py GAME` compares them with the originals, interpreted, screen by screen.
 
-Every function of the program has a descriptive name in `re/names.txt` (1,334, which the
+Every function of the program has a descriptive name in `re/names.txt` (1,333, which the
 generated C uses) and is replaced by hand-written C in `src/game`
 ([docs/FUNCTIONS_LEFT.md](docs/FUNCTIONS_LEFT.md): the last ones, and what the recompiler emitted
 that was not a function), with the

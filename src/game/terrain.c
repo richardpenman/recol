@@ -14,6 +14,7 @@
 #include "lift.h"
 #include "platform/platform.h"
 #include "helpers.h"
+#include "renderer.h"
 
 /* The 4 sides of a tile: north, east, south, west (signed bytes). */
 enum {
@@ -458,7 +459,8 @@ void terrain_beyond_map_extent(int16_t *left, int16_t *top, int16_t *right, int1
         *bottom = all_bottom;
 }
 
-enum { BEYOND_UNEXPLORED, BEYOND_OCEAN, BEYOND_SEA_LANE, BEYOND_KINDS, BEYOND_MAX_TILE = 16 };
+enum { BEYOND_UNEXPLORED, BEYOND_OCEAN, BEYOND_SEA_LANE, BEYOND_KINDS, BEYOND_KEPT = BEYOND_KINDS,
+       BEYOND_MAX_TILE = 16 };
 
 static int beyond_kind(int16_t x, int16_t y)
 {
@@ -486,7 +488,16 @@ static void draw_beyond_map(int16_t left, int16_t top, int16_t right, int16_t bo
     int16_t tile_width = data_int(VIEW_TILE_PIXELS_COPY), tile_height = data_int(VIEW_TILE_PIXELS);
     if (!surface.host || tile_width > BEYOND_MAX_TILE || tile_height > BEYOND_MAX_TILE)
         return;
-    uint8_t pictures[BEYOND_KINDS][BEYOND_MAX_TILE * BEYOND_MAX_TILE];
+    /* the tiles of each kind and what they were drawn over, kept in a render target of their own
+     * (a column of BEYOND_MAX_TILE x BEYOND_MAX_TILE places: the kinds', then BEYOND_KEPT) */
+    static uint8_t pictures[(BEYOND_KINDS + 1) * BEYOND_MAX_TILE * BEYOND_MAX_TILE];
+    static int registered;
+    if (!registered) {
+        render_host_target(pictures, sizeof pictures);
+        registered = 1;
+    }
+    Surface kept = {.height = (BEYOND_KINDS + 1) * BEYOND_MAX_TILE, .width = BEYOND_MAX_TILE,
+                    .segment = HOST_SEGMENT, .host = pictures, .stride = BEYOND_MAX_TILE};
     int drawn[BEYOND_KINDS] = {0};
     uint16_t pixel_x = data_word(DRAW_TILE_PIXEL_X), pixel_y = data_word(DRAW_TILE_PIXEL_Y);
     for (int16_t y = first_y; y <= last_y; y++)
@@ -497,35 +508,25 @@ static void draw_beyond_map(int16_t left, int16_t top, int16_t right, int16_t bo
             int at_y = (data_int(VIEW_MARGIN_Y) + y - data_int(VIEW_TOP)) * tile_height;
             int kind = beyond_kind(x, y);
             if (!drawn[kind]) {
-                /* drawn once, at the surface's top left (redrawn after), and kept */
-                uint8_t kept[BEYOND_MAX_TILE * BEYOND_MAX_TILE];
-                for (int row = 0; row < tile_height; row++)
-                    memcpy(kept + row * tile_width, surface.host + (int32_t)row * surface.stride, (size_t)tile_width);
-                for (int row = 0; row < tile_height; row++)
-                    memset(surface.host + (int32_t)row * surface.stride, 0, (size_t)tile_width);
+                /* drawn once, at the surface's top left (put back after), and kept */
+                render_copy(&kept, 0, BEYOND_KEPT * BEYOND_MAX_TILE, &surface, 0, 0, (uint16_t)tile_width,
+                            (uint16_t)tile_height);
+                render_fill(&surface, 0, 0, tile_width, tile_height, 0);
                 set_data_word(DRAW_TILE_PIXEL_X, (uint16_t)(tile_width >> 1));
                 set_data_word(DRAW_TILE_PIXEL_Y, (uint16_t)(tile_height - 1));
                 if (kind == BEYOND_UNEXPLORED)
                     draw_phys0_sprite(SPRITE_UNEXPLORED);
                 else
                     draw_terrain_sprite(kind == BEYOND_SEA_LANE ? TERRAIN_SEA_LANE : TERRAIN_OCEAN, 0);
-                for (int row = 0; row < tile_height; row++) {
-                    memcpy(pictures[kind] + row * tile_width, surface.host + (int32_t)row * surface.stride,
-                           (size_t)tile_width);
-                    memcpy(surface.host + (int32_t)row * surface.stride, kept + row * tile_width, (size_t)tile_width);
-                }
+                render_copy(&kept, 0, (int16_t)(kind * BEYOND_MAX_TILE), &surface, 0, 0, (uint16_t)tile_width,
+                            (uint16_t)tile_height);
+                render_copy(&surface, 0, 0, &kept, 0, BEYOND_KEPT * BEYOND_MAX_TILE, (uint16_t)tile_width,
+                            (uint16_t)tile_height);
                 drawn[kind] = 1;
             }
             /* (clipped to the surface) */
-            int columns = tile_width, skip = 0;
-            if (at_x < 0)
-                skip = -at_x;
-            if (at_x + columns > surface.width)
-                columns = surface.width - at_x;
-            for (int row = 0; row < tile_height && at_y + row < surface.height; row++)
-                if (at_y + row >= 0 && columns > skip)
-                    memcpy(surface.host + (int32_t)(at_y + row) * surface.stride + at_x + skip,
-                           pictures[kind] + row * tile_width + skip, (size_t)(columns - skip));
+            render_copy(&surface, (int16_t)at_x, (int16_t)at_y, &kept, 0, (int16_t)(kind * BEYOND_MAX_TILE),
+                        (uint16_t)tile_width, (uint16_t)tile_height);
         }
     set_data_word(DRAW_TILE_PIXEL_X, pixel_x);
     set_data_word(DRAW_TILE_PIXEL_Y, pixel_y);

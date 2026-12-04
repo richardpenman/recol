@@ -31,7 +31,8 @@ They take a surface record (height, width, far pointer to the pixels: game.h's `
 | `font_draw_text` (+ `font_set_colors`) | a string in a font (.FF), its 2-bit pixels in 4 colours | 15 |
 | `surface_copy_to_vga` | a rectangle of a surface to the VGA's memory: what is shown (`screen_show_rectangle`, 33 callers) | 1 |
 
-**Other writers of pixels** (each its own routine in the original, or an inlined loop):
+**Other writers of pixels** (each its own routine in the original, or an inlined loop; all of
+them draw through the renderer now, section 5):
 
 - `surface_replace_color` (`surface_tools.c`): a colour replaced by another in a rectangle (the
   opening picture's colours, `start.c`).
@@ -60,7 +61,8 @@ They take a surface record (height, width, far pointer to the pixels: game.h's `
 - the palette: `palette_set`, `palette_write_range`, the cycling (`vga.c`), the fades; read back by
   `palette_read_vga` (`hardware.c`).
 
-Not pixels, though they use the primitives: **the map's layers**. Terrain, flags, occupation and the
+Not pixels, though they use the primitives: **the map's layers** (data now in the standalone
+build, section 5). Terrain, flags, occupation and the
 map generator's scratch layer are byte arrays with surface records over them
 (`TERRAIN_LAYER_SURFACE`, `FLAGS_LAYER_SURFACE`, `OCCUPATION_LAYER_SURFACE`,
 `MAPGEN_SCRATCH_SURFACE`, `map_layers.c`), which the map generator fills, outlines, sets and reads
@@ -100,9 +102,11 @@ looks at a colour on the screen to decide what was clicked.
 So class (b) is three things: the map's layers reached through the drawing primitives, the
 pointer's hot spot found in its drawn image, and the palette kept in video memory past the
 screen. The first two must move to data; the third only needs the A000 segment to stay memory.
+All three are done (section 5).
 
-Also seen: `aux_surface_plot` (`map_cursor.c`, a pixel on the record at `AUX_SURFACE`) has no
-caller in the C, nor (by its name in `re/names.txt` only) in the original.
+Also seen: `aux_surface_plot` (`map_cursor.c`, a pixel on the record at `AUX_SURFACE`) had no
+caller in the C, nor in the original (it was in `re/entry_points.txt` only from Ghidra's list):
+removed, its name and entry point with it (docs/FUNCTIONS_LEFT.md).
 
 ## 3. The interface
 
@@ -135,21 +139,33 @@ layout (its characters, their widths, the right edge, the copy of the string wit
 into the colours). The geometry of the sprites (`sprite_frame`, `sprite_scale_keep`: which source
 rows and columns a reduced sprite keeps) is the game's too, used by both sides.
 
-To be added as the rest is routed (each takes a target, no address):
+Added in the second slice, routing the other writers (section 5):
 
-- `recolour` (target, rectangle, from, to): `surface_replace_color`.
-- `copy_enlarged_dithered` (target, source, rectangles): `surface_copy_enlarged_dithered`.
-- `dissolve` (source onto the display, speed): `screen_dissolve`.
-- `save_area` / `restore_area` (target, rectangle, slot): the saves under menus and boxes, both
-  of `memory.c`'s ways (the temporary file is then the 8-bit renderer's business).
-- `pointer_image` (sprite set, index, centred or not, shadow), `pointer_draw` / `pointer_erase`
-  (position, clip): the pointer and its save-under, which the HD layer already composes itself.
-- `palette_set`, `palette_write_range`, `palette_get`, `palette_cycle`: the DAC as the renderer's
-  state (the emulated DAC stays for the 8-bit implementation and the checks).
-- `frame` (pixels written straight to the screen: the cinematics' frames, the mode set's clear).
-- target lifetime: `surface_allocate*` / `surface_free` (`memory.c`) and the host surfaces'
-  registration (`widescreen.c`, `zoom.c`) tell the renderer of targets made and gone, so an HD
-  renderer can keep its own pixels per target instead of per byte of memory.
+| call | takes | 8-bit implementation | used by |
+|---|---|---|---|
+| `recolour` | target, rectangle, from, to; returns the last pixel compared | the original's loop (a row's offsets wrapping in the segment, the segment moved on at 0x8000), `hd_recolour` | `surface_replace_color` (its BL) |
+| `copy_pixel` | target and offset, source and offset (16-bit) | a byte copied with its shadow | the dissolve and its measuring |
+| `copy_rows` | target, source (their records' widths the row lengths), width, height | `vga_copy_rows`'s copy: each row's offsets wrapping in its segment | the pointer's save-under, its drawing, the merge into `screen_show`'s source and back |
+| `pointer_compose` | the composed, the under, the image (16 x 16 records); returns the last pixel | the image over what is under it, `hd_overlay` | `mouse_pointer_compose` (its AL) |
+| `pointer_cover` | where the pointer is drawn, its save-under | `hd_pointer_cover` | `mouse_pointer_draw_vga`, `_erase_vga` |
+| `picture_read` | target, rectangle, name, the file's reader | the reader given the original's address; the art | `picture_load*` (`madspack_read`) |
+| `reduce_pixel`, `reduce_sprite_pixel` | target pixel, full-size source(s), the pixel picked and those stood for | the picked pixel (where both passes agree, for a sprite), `hd_reduce_*` | `zoom.c`'s terrain and sprites |
+| `area_row_saved`, `area_row_restored` | target, place, slot, row | `hd_stash`, `hd_unstash` (the file's code moves the 8-bit pixels) | `files.c`'s temporary files under dialogs |
+| `host_target`, `host_target_gone` | host memory, size | `hd_register`, `hd_unregister` | the map mode's surfaces and display, the zoom's full-size pictures, the tiles beyond the map |
+| `display_write`, `display_cleared` | pixels to the VGA's picture; the mode set | written and plain (A000:0000-FBFF) | the cinematics; `src/dos/bios.c` |
+| `palette_write_index`, `palette_write`, `palette_read_index`, `palette_read`, `palette_load` | the DAC's index and bytes; a whole palette | the emulated DAC's ports (in their order); `vga_dac` | `vga.c`, `hardware.c` (the game's), the cinematics |
+| `init`, `presents`, `present` | the frame to show | `hd_init`, `hd_present` | `src/dos/bios.c` |
+
+The machine's side (`src/dos/bios.c`) and the cinematics reach the last ones through
+`render_display.h` (plain functions: they do not use the game's headers). `copy_enlarged_dithered`
+was not needed: the dither is the game's arithmetic on colour numbers, and each pixel it writes
+goes through `set_pixel` (at the original's address: the same offsets as its DI). Nor were a
+`dissolve` or `save_area` / `restore_area` as whole operations: the dissolve's timing loops and
+`memory.c`'s blits stay the game's, their pixels go through `copy_pixel` and `copy`.
+
+Still to come: target lifetime for the emulated memory's surfaces (`surface_allocate*` /
+`surface_free`, `memory.c`): the 8-bit renderer needs nothing there (the whole memory is
+shadowed); the HD renderer of step 3 will, to keep its pixels per target.
 
 The HD implementation then sits behind the same table. Today it is a shadow inside the 8-bit one
 (`hd_plain`, `hd_copy`, `hd_art_pixel` ... called where the 8-bit pixels are written, and
@@ -182,9 +198,9 @@ checked by the pixels it wrote, and so is every function that draws. So:
   writes no pixels into the emulated memory there; the surfaces may stay allocated (their
   addresses are part of the memory layout the game's data keeps) and shrink later.
 - The registers that carry pixel values out of a call (`mouse_pointer_compose`'s AL,
-  `surface_replace_color`'s BL) are compared by the check. In the test builds the 8-bit renderer
-  gives them; the native code would take them from the renderer's call, or the check is told
-  those registers are clobbered (to decide when those two are routed).
+  `surface_replace_color`'s BL) are compared by the check: the renderer's call returns the last
+  pixel handled (`pointer_compose`, `recolour`), and the game's side leaves it in the register,
+  the rest of the loop's registers (its pointer, counts) worked out without the pixels.
 - The screenshots (`RECOL_SHOTS`) come from the 8-bit frame in the test builds as now; in normal
   builds from the HD renderer's colour numbers at 1x (the same picture).
 
@@ -205,17 +221,60 @@ Done in this slice (no change in behaviour):
   byte-identical 8-bit and HD screenshots before and after (`tests/hd_test.py`'s scripted game,
   both builds), and the whole test run (the verify runs with 0 differing calls).
 
+Done in the second slice (steps 1 and 2 of the plan below; no change in the 8-bit output):
+
+- **The other writers routed** (section 3's second table): `surface_replace_color` (`recolour`,
+  its BL from the call), `surface_copy_enlarged_dithered` (each pixel through `set_pixel`), the
+  dissolve and its measuring (`copy_pixel`), the pictures' reading (`picture_read`: the renderer
+  gives `madspack_read` the place), the mouse pointer (`copy_rows` for `vga_copy_rows`,
+  `pointer_compose` with its AL, `pointer_cover`), the map mode's drawing (`widescreen.c`: the
+  surfaces as `host_target`s, `wide_show`'s copy to the display, the menu bar's and the panel's
+  extensions and the redraw's clear as `copy` and `fill` on the host surfaces; `zoom.c`: its
+  full-size pictures as targets, their clearing, the terrain's and sprites' reductions;
+  `terrain.c`: the tiles beyond the map's edges, drawn and kept in a target of their own), the
+  saves under dialogs (`memory.c`'s were blits already; `files.c`'s temporary files tell the
+  renderer of each row, `area_row_saved` / `_restored`), the cinematics' frames and dissolve
+  (`display_write`) and palette (`palette_load`), the mode set's clear (`display_cleared`), the
+  game's DAC writes and reads (`palette_*`), and presenting (`present`). Nothing outside
+  `render_vga.c` writes the game's pixels or calls `hd_*` now (the HD layer's own files, `hd.c`
+  and `hd_art.c`, aside).
+- **Class (b) moved to data:**
+  - the map's layers: `map_generate.c` reaches them through `layer_pixel`, `layer_put`,
+    `layer_clear`, `layer_fill_rectangle` and `layer_outline` (`frame.h`). In the standalone build
+    these are byte grids of their own (`map_layers.c`: the primitives' arithmetic, 16-bit offsets,
+    clipping, the vertical line's forgotten offset), never the renderer; in the builds that check
+    against the original they are the drawing primitives' calls as before, so every call is still
+    checked (`tests/verify_mapgen.py`), and `tests/standalone_compare.py` compares the two ways'
+    games;
+  - the pointer's hot spot: from the sprite's data (`sprite_unpack`, `draw.c`: the rows decoded and
+    clipped as the drawers do, onto 17 x 17 of colour 0xff), not read back from the drawn pixels.
+    The sprite is still drawn into the frame's surface, as the original's memory has it (checked);
+  - the palette past the screen: `game.h` names the VGA memory's parts: the renderer's
+    A000:0000-FBFF (the screen, the pointer's save-under) and the data from A000:FC00 (the game's
+    palette `KEPT_PALETTE`, the portraits' scratch, `KEPT_PALETTE_AREA` and its copy). The mode
+    set clears the renderer's part through the renderer and the rest as plain memory
+    (`src/dos/bios.c`); nothing draws there.
+- **Fixed in the HD layer** (docs/HD.md): the sea beyond the map's edges (`draw_beyond_map` used
+  `memcpy`) lost its HD art, and the HD layer counted every such pixel as a fallback (47,424
+  pixels in copies in `tests/hd_test.py`'s wide game, which now zooms out that far and fails on
+  them); the cinematics' frames were fallbacks too. Both draw through the renderer now.
+- `aux_surface_plot` removed (dead in the original and the C).
+- Checked: the 8-bit and HD screenshots against the first slice's (`tests/hd_test.py`'s scripted
+  game: RECOL_HD=0, RECOL_HD=4 with and without art, wide and 320 x 200, `build/recol-independent`
+  and the standalone build): every 8-bit screenshot byte-identical, every HD one too but the
+  zoomed-out map's (`zoom_out_far.hd.bmp`, the sea beyond the edges with its art), and no
+  fallback left where the first slice had 47,424; the whole test run (the verify runs with 0
+  differing calls).
+
+Left of steps 1 and 2: presenting the 8-bit picture stays the machine's (`src/dos/bios.c`'s
+`present`, with `wide_draw_pointer` drawing the pointer on the map mode's display as it is
+presented), and the cinematics' off-screen buffers (`cinematics.c`'s own, like the CineBuffer
+fills and copies) are theirs: both belong with step 4, when the 8-bit picture leaves normal play.
+
 Next, in order:
 
-1. **Route the other writers** (1's second list): `surface_replace_color`,
-   `surface_copy_enlarged_dithered`, the dissolve, the pointer, the saves under dialogs, the map
-   mode's own drawing (`widescreen.c`, `zoom.c`'s reductions, `terrain.c`'s tiles beyond the map),
-   the palette, the cinematics' frames, the mode set's clear; the target lifetime calls. After
-   this, nothing outside `render_vga.c` writes a pixel or calls `hd_*`.
-2. **Move class (b) to data**: the map's layers reached by byte-grid helpers of their own instead
-   of the drawing primitives (in the test builds the calls still go to the checked primitives,
-   whose 8-bit implementation is a byte grid anyway); the pointer's hot spot from the sprite's
-   data; the palette's copies in A000:FA00-FFFF named as data.
+1. ~~Route the other writers~~ (done, above).
+2. ~~Move class (b) to data~~ (done, above).
 3. **The HD renderer as an implementation**: its targets per surface (a colour-number plane and
    rich blocks), the calls drawn directly, the tee renderer and its check against the 8-bit one.
 4. **HD alone in normal play**: `render_vga.c` only in the test builds; `RECOL_HD=0` as N = 1;

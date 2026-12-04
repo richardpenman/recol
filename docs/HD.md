@@ -38,35 +38,46 @@ travels with its pixels.
 The primitives keep the shadows as they draw (`hd.h`):
 
 - **`hd_plain`**, after writing colour numbers: those pixels are plain, believed what they hold
-  (fills, lines, pixels, text, the 8-bit sprites, dithering, the mode set's clear);
+  (fills, lines, pixels, text, the 8-bit sprites, dithering, the mode set's clear, the cinematics'
+  frames);
 - **`hd_copy`**, before copying: the shadows go with the pixels (blits, copies to the VGA, scrolls,
   the tiled pattern, the terrain tiles from their pages, the dissolve, the pointer's save-under,
-  the display of the map mode, the menu bar and panel extended across a wide screen);
+  the display of the map mode, the menu bar and panel extended across a wide screen, the sea
+  beyond the map's edges);
 - **`hd_art_pixel`**: a sprite or picture with HD art puts its N x N block over the pixel (over
   what was there: soft edges keep the background), mirrored, scaled (`sprite_draw_scaled`: the art
   resampled to the size drawn, once per size), in one colour (silhouettes), or behind (only where
   colour 0 was);
-- **`hd_recolour`**: a colour replaced in place (`surface_replace_color`: the flags' nation
-  colours) tints rich pixels by the change of colour;
+- **`hd_recolour`**: a colour replaced in place (`surface_replace_color`: the opening picture's
+  colours 7, 8 and 15 made 6, 9 and 14, `start.c`) tints rich pixels by the change of colour;
 - **`hd_reduce_pixel`, `hd_reduce_sprite_pixel`**: the zoomed map's reductions (`zoom.c`) average
   the full-size HD pixels each reduced pixel stands for, so the HD art is resampled to the tile
   size, not dropped a row and column at a time as the 8-bit pixels are;
 - **`hd_overlay`**: the pointer's image over what is under it (`mouse_pointer_compose`).
 
-Wired in: the 8-bit renderer, `render_vga.c` (docs/RENDERER.md: what `draw.c`'s primitives draw
-through it: `fill_rectangle`, `surface_fill`, `surface_blit`, `surface_copy_rectangle`,
-`surface_blit_tiled`, `surface_set_pixel`, `surface_put_pixel`, the horizontal and vertical lines,
-`draw_rectangle_outline`, `sprite_draw`, `sprite_draw_silhouette`, `sprite_draw_scaled`,
-`sprite_draw_behind`, `sprite_draw_scaled_behind`, the four `terrain_tile_draw*`,
-`font_draw_text`, `surface_copy_to_vga`, and the host surfaces' versions of each; the minimap's
-pixels; its `picture` and `sprite_set_loaded` calls from `sprites.c`: the sprite sets' names as
-they load, `picture_load*` with the pictures' art), `mouse.c`
-(`vga_copy_rows`: the pointer's save-under, its drawing and the merge into `screen_show`'s
-source; `mouse_pointer_compose`), `surface_tools.c` (`surface_replace_color`),
-`screen_effects.c` (`surface_copy_enlarged_dithered`, the dissolve and its measuring),
-`widescreen.c` (the map mode's surfaces, `wide_show`, the panel's and menu bar's extensions, the
-redraw's clear), `zoom.c` (its surfaces, the terrain's and the sprites' reductions, the colony
-names), `src/dos/bios.c` (the mode set's clear of the VGA's memory).
+Wired in: only the 8-bit renderer, `render_vga.c`, calls these (docs/RENDERER.md): every pixel
+the game draws goes through it. What `draw.c`'s primitives draw (`fill_rectangle`, `surface_fill`,
+`surface_blit`, `surface_copy_rectangle`, `surface_blit_tiled`, `surface_set_pixel`,
+`surface_put_pixel`, the horizontal and vertical lines, `draw_rectangle_outline`, `sprite_draw`,
+`sprite_draw_silhouette`, `sprite_draw_scaled`, `sprite_draw_behind`, `sprite_draw_scaled_behind`,
+the four `terrain_tile_draw*`, `font_draw_text`, `surface_copy_to_vga`, and the host surfaces'
+versions of each); the minimap's pixels; the sprite sets' names as they load and the pictures read
+by `picture_load*` with their art (`sprites.c`); the pointer's save-under, its drawing, the merge
+into `screen_show`'s source and `mouse_pointer_compose` (`mouse.c`); `surface_replace_color`;
+`surface_copy_enlarged_dithered`, the dissolve and its measuring (`screen_effects.c`); the map
+mode's surfaces, `wide_show`, the panel's and menu bar's extensions and the redraw's clear
+(`widescreen.c`); the zoom's surfaces, the terrain's and the sprites' reductions and the colony
+names (`zoom.c`); the sea beyond the map's edges (`terrain.c`); the rows of the screen kept in a
+temporary file under a dialog (`files.c`); the cinematics' frames (`cinematics.c`); the mode
+set's clear of the VGA's memory (`src/dos/bios.c`); presenting (`hd_present`, `hd_init`).
+
+The sea beyond the map's edges (the map mode zoomed out, `terrain.c`'s `draw_beyond_map`) used
+to be copied with `memcpy`, which the HD layer did not see: the tiles there fell back to plain
+pixels at presenting (their HD art lost), and so did the tile drawn and put back at the
+background's top left. Drawn through the renderer, they keep their art now. The 8-bit picture is
+the same as before; only the HD picture changed (an HD-only fix: the original has no HD layer, so
+it is not in docs/FIXES.md). The cinematics' frames, written straight to the VGA's memory before,
+are plain pixels now instead of fallbacks (the same picture).
 
 ## Reconciliation
 
@@ -93,8 +104,9 @@ A stray write of the very colour number believed is not seen (the old block stay
 
 ## Presenting
 
-`src/dos/bios.c` hands the frame to `hd_present`: the VGA's 320 x 200 memory, or in the map mode
-the display with the pointer drawn over it from its image's shadow (the HD pointer). The HD frame
+`src/dos/bios.c` hands the frame to the renderer (`render_present`: `hd_present`): the VGA's
+320 x 200 memory, or in the map mode the display with the pointer drawn over it from its image's
+shadow (the HD pointer). The HD frame
 goes to the platform (`plat_present_hd`) as one texture (linear filtering when the window's size is
 not N x), shown exactly as the 8-bit picture is: the 320 x 200 screens fitted at 4:3 with their
 sides (blurred from the HD frame, or its edges carried outwards), the map mode at the window's
@@ -103,8 +115,8 @@ size. The screenshots stay 8-bit (`RECOL_HD_SHOTS=1` adds `NAME.hd.bmp`).
 The pointer cover: when the mouse is outside a 320 x 200 picture (in a side bar of a wider window,
 or out of the window), the system's pointer shows and the game's own must go from the picture.
 The game records where it drew its pointer and its save-under (`mouse_pointer_draw_vga`:
-`plat_set_pointer_cover` for the 8-bit picture, `hd_pointer_cover` for the HD layer). Each
-`hd_present` composes the save-under's shadows, the HD pixels under the pointer, into a small
+`plat_set_pointer_cover` for the 8-bit picture, the renderer's `pointer_cover`, that is
+`hd_pointer_cover`, for the HD layer). Each `hd_present` composes the save-under's shadows, the HD pixels under the pointer, into a small
 block (`plat_set_hd_pointer_cover`); while the mouse is outside, `plat_present_hd` puts that block
 over the pointer on the HD texture (the frame itself is untouched) and, when the mouse comes back
 or the pointer moves, uploads those rows from the frame again. So the picture stays HD as the
@@ -125,7 +137,8 @@ at least N times the original's, in the custom folder's `hd/`, `$RECOL_HD_ART` o
 ## Tests
 
 `tests/hd_test.py GAME_DIR` plays a scripted game (the menus, a new game, the voyage, the map
-scrolled and zoomed, a colony, five turns with the reports, Europe) with `RECOL_HD=0`, with
+scrolled and zoomed, out as far as the sea beyond the map's edges, a colony, five turns with the
+reports, Europe) with `RECOL_HD=0`, with
 `RECOL_HD=4` and no art (the 8-bit screenshots identical; every presented HD frame, sampled at the
 middle of each N x N block, equal to the 8-bit frame; no fallback), the same in the 320 x 200 screen,
 and with the demonstration art.

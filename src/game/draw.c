@@ -13,6 +13,19 @@
 
 #include <string.h>
 
+/* ---- the renderer's calls for the machine's side (render_display.h) ---- */
+
+void render_display_write(int x, int y, const uint8_t *pixels, int count) { renderer->display_write(x, y, pixels, count); }
+void render_display_cleared(void) { renderer->display_cleared(); }
+void render_palette_load(const uint8_t palette[768]) { renderer->palette_load(palette); }
+void render_init(void) { renderer->init(); }
+int render_presents(void) { return renderer->presents(); }
+int render_present(const uint8_t *pixels, int width, int height, int32_t stride, const uint8_t *pointer, int px,
+                   int py, const uint8_t dac[768])
+{
+    return renderer->present(pixels, width, height, stride, pointer, px, py, dac);
+}
+
 /* ---- surfaces ---- */
 
 Surface surface_record(uint16_t segment, uint16_t offset)
@@ -293,6 +306,76 @@ SpriteFrame sprite_frame(FarPointer sheet, uint16_t index)
     frame.width = (int16_t)RW(sheet.segment, (uint16_t)(record + SPRITE_FRAME_WIDTH));
     frame.height = (int16_t)RW(sheet.segment, (uint16_t)(record + SPRITE_FRAME_HEIGHT));
     return frame;
+}
+
+/* (The drawers' reading of the rows, render_vga.c's draw_sprite_row: a byte at a time, the offset
+ * wrapping in its segment; a row read up to the last column drawn, then skipped to its end.) */
+typedef struct {
+    uint32_t base;
+    uint16_t offset;
+} SpriteReader;
+
+static uint8_t sprite_read(SpriteReader *reader) { return mem[reader->base + reader->offset++]; }
+
+/* A row's pixels for the columns first..end - 1 (the others read past); whether its end was read. */
+static int sprite_unpack_row(SpriteReader *reader, int16_t first, int16_t end, uint8_t *row, int mirrored,
+                             int16_t width)
+{
+    int16_t column = 0;
+#define UNPACK(value)                                                                         \
+    do {                                                                                      \
+        if (column >= first && column < end && (value) != SPRITE_TRANSPARENT)                 \
+            row[mirrored ? width - 1 - column : column] = (value);                            \
+        column++;                                                                             \
+    } while (0)
+    uint8_t mode = sprite_read(reader);
+    if (mode == SPRITE_END_OF_ROW)
+        return 1;
+    if (mode == SPRITE_PAIRS) {
+        while (column < end) {
+            uint8_t count = sprite_read(reader);
+            if (count == SPRITE_END_OF_ROW)
+                return 1;
+            uint8_t value = sprite_read(reader);
+            do
+                UNPACK(value);
+            while (--count);
+        }
+        return 0;
+    }
+    while (column < end) {
+        uint8_t value = sprite_read(reader);
+        if (value == SPRITE_END_OF_ROW)
+            return 1;
+        if (value == SPRITE_RUN) {
+            uint8_t count = sprite_read(reader);
+            value = sprite_read(reader);
+            do
+                UNPACK(value);
+            while (--count);
+        } else
+            UNPACK(value);
+    }
+    return 0;
+#undef UNPACK
+}
+
+void sprite_unpack(FarPointer sheet, uint16_t index, int16_t width, int16_t height, uint8_t *pixels)
+{
+    memset(pixels, 0xff, (size_t)width * (size_t)height);
+    SpriteFrame frame = sprite_frame(sheet, index);
+    /* clipped to the surface as the drawers clip it: from the top left, the columns and rows that
+     * fit (mirrored: the sprite's last ones) */
+    int16_t columns = frame.width > width ? width : frame.width;
+    int16_t rows = frame.height > height ? height : frame.height;
+    if (columns <= 0 || rows <= 0)
+        return;
+    int mirrored = (index & 0x8000) != 0;
+    int16_t first = mirrored ? (int16_t)(frame.width - columns) : 0, end = mirrored ? frame.width : columns;
+    SpriteReader reader = {(uint32_t)frame.rows.segment << 4, frame.rows.offset};
+    for (int16_t row = 0; row < rows; row++)
+        if (!sprite_unpack_row(&reader, first, end, pixels + (size_t)row * width, mirrored, frame.width))
+            while (sprite_read(&reader) != SPRITE_END_OF_ROW) {}
 }
 
 void sprite_scale_keep(SpriteFrame frame, int16_t scale, uint8_t *keep, int16_t *width_drawn, int16_t *height_drawn)

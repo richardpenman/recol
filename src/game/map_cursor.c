@@ -3,12 +3,6 @@
  * (the box at the bottom right of the screen), the top line (the status line or the menu bar). */
 #include "frame.h"
 
-/* A pixel of the colour at (x, y) on the surface record at AUX_SURFACE. */
-NATIVE_FAR void aux_surface_plot_native(int16_t x, int16_t y, uint16_t colour)
-{
-    surface_fill_rectangle(AUX_SURFACE, x, y, 1, 1, (uint8_t)colour);
-}
-
 static void show_turn_indicator(void)
 {
     c_screen_show_rectangle(TURN_INDICATOR_X, TURN_INDICATOR_Y, TURN_INDICATOR_X, 3, 5, TURN_INDICATOR_Y);

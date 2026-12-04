@@ -121,7 +121,7 @@ void woodcut_show_body(void)
 
 cleanup:
     if (!no_wait) {
-        c_palette_set(far_pointer(0xa000, 0xfc00));
+        c_palette_set(far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE));
         set_data_word(PALETTE_CYCLING, (data_byte(HEADER_FLAGS_HIGH) & 1) == 0);
     }
     set_data_word(SPRITE_PALETTE_DESTINATION + 2, 0);

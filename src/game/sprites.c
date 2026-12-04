@@ -324,6 +324,19 @@ enum {
     PICTURE_PALETTE_SIZE = 0x300,
 };
 
+/* The picture's pixels read from its file (the record in the frame), where the renderer puts them. */
+typedef struct {
+    int32_t pixels;
+    uint16_t record;
+} PictureReading;
+
+static int read_picture_pixels(FarPointer to, void *context)
+{
+    const PictureReading *reading = context;
+    return c_madspack_read((uint16_t)reading->pixels, (uint16_t)((uint32_t)reading->pixels >> 16),
+                           far_pointer(SS, reading->record), 1, to) != 0;
+}
+
 static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette)
 {
     uint16_t record = (uint16_t)(BP - PICTURE_RECORD), name = (uint16_t)(BP - PICTURE_NAME);
@@ -335,24 +348,19 @@ static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette
         return SI;
     if (!c_madspack_read(8, 0, far_pointer(SS, record), 1, far_pointer(SS, size)))
         return SI;
-    /* the surface's pixels, or its bottom left */
+    /* the surface's pixels, or its bottom left (in DI, as the original's) */
     DI = RW(SS, (uint16_t)(BP + 0xc));
-    uint16_t segment = RW(SS, (uint16_t)(BP + 0xe));
     int16_t top = 0;
     if (RW(SS, (uint16_t)(BP + 0x10))) {
         top = (int16_t)(RW(SS, (uint16_t)(BP + 8)) - RW(SS, size));
-        FarPointer bottom_left = c_surface_pixel_address(0, top, (uint16_t)(BP + 8));
-        DI = bottom_left.offset;
-        segment = bottom_left.segment;
+        DI = c_surface_pixel_address(0, top, (uint16_t)(BP + 8)).offset;
     }
-    int32_t pixels = (int32_t)(int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)) * (int16_t)RW(SS, size);
-    uint16_t pixels_offset = DI;
-    if (!c_madspack_read((uint16_t)pixels, (uint16_t)((uint32_t)pixels >> 16), far_pointer(SS, record), 1, far_pointer(segment, pixels_offset)))
-        return SI;
-    /* (the renderer told: the picture is in the surface, read there as the original reads it) */
+    /* read into the surface by the renderer (the 8-bit one: at that address, as the original) */
+    PictureReading reading = {(int32_t)(int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)) * (int16_t)RW(SS, size), record};
     Surface surface = surface_record(SS, (uint16_t)(BP + 8));
-    render_picture(&surface, 0, top, (int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)), (int16_t)RW(SS, size),
-                   (const char *)&mem[LIN(SS, name)]);
+    if (!render_picture_read(&surface, 0, top, (int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)), (int16_t)RW(SS, size),
+                             (const char *)&mem[LIN(SS, name)], read_picture_pixels, &reading))
+        return SI;
     if (with_palette) {
         if (!c_madspack_read(PICTURE_PALETTE_SIZE, 0, far_pointer(SS, record), 1, far_pointer(RW(SS, (uint16_t)(BP + 0x14)), RW(SS, (uint16_t)(BP + 0x12)))))
             return SI;

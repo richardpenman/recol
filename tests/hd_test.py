@@ -1,9 +1,10 @@
 """The HD layer (docs/HD.md) against the 8-bit picture: hd_test.py GAME_DIR [--art DIR] [--keep DIR]
 
 Plays a scripted game (the opening menus, a new game, the voyage, the map zoomed out and in with
-Shift+X and Shift+Z and scrolled in view mode, Jamestown founded and its colony screen, five turns
-with the reports, Europe: as far as the script's keys land, which differs between the wide screen
-and the 320 x 200 one) in build/recol-independent (RECOL_BINARY names another):
+Shift+X and Shift+Z, out as far as the sea drawn beyond the map's edges, and scrolled in view mode,
+Jamestown founded and its colony screen, five turns with the reports, Europe: as far as the
+script's keys land, which differs between the wide screen and the 320 x 200 one) in
+build/recol-independent (RECOL_BINARY names another):
 
   1. RECOL_HD=0: the 8-bit screenshots (the reference);
   2. RECOL_HD=4 without HD art: the same 8-bit screenshots (the HD layer changes nothing the game
@@ -46,7 +47,12 @@ def script():
     # screen's finer steps), back to full size, the view moved about in view mode (V, then M)
     at = out.index('shot start\n') + 2
     out[at:at] = (keys('Shift_L+x', wait=1.5) + ['shot zoom_out1\n'] + keys('Shift_L+x', wait=1.5) +
-                  ['shot zoom_out2\n'] + keys('Shift_L+z', 'Shift_L+z', 'Shift_L+z', wait=1.5) + ['shot zoom_in\n'] +
+                  ['shot zoom_out2\n'] +
+                  # further out (4-pixel tiles): the map narrower than the view, the sea drawn beyond
+                  # its edges (terrain.c's draw_beyond_map), then back
+                  keys('Shift_L+x', 'Shift_L+x', 'Shift_L+x', 'Shift_L+x', wait=1.5) + ['shot zoom_out_far\n'] +
+                  keys('Shift_L+z', 'Shift_L+z', 'Shift_L+z', 'Shift_L+z', wait=1.5) +
+                  keys('Shift_L+z', 'Shift_L+z', 'Shift_L+z', wait=1.5) + ['shot zoom_in\n'] +
                   keys('v', wait=1) + keys('Left', 'Left', 'Left', 'Left', 'Left', 'Left', 'Up', 'Up', wait=0.5) +
                   ['shot scrolled\n'] + keys('m', wait=1))
     return out

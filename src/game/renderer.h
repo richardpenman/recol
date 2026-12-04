@@ -18,8 +18,11 @@
 #ifndef RECOL_RENDERER_H
 #define RECOL_RENDERER_H
 
+#include <stddef.h>
+
 #include "game.h"
 #include "lift.h"
+#include "render_display.h"
 
 /* A sprite of a sprite set (.SS) as drawn. */
 typedef struct {
@@ -62,16 +65,79 @@ typedef struct Renderer {
      * rows; its pixel values 0 to 3 in `colours` (0xff: transparent). */
     void (*glyph)(const Surface *to, FarPointer font, uint8_t character, int16_t x, int16_t y,
                   uint16_t skipped_rows, uint8_t rows, const uint8_t colours[4]);
-    /* A picture (NAME.PIK; `name` without its extension) has been read into the rectangle of the
-     * surface (the file's reader writes the colour numbers there): the 8-bit renderer has nothing
-     * to draw, the HD layer puts the picture's art over them. */
-    void (*picture)(const Surface *to, int16_t x, int16_t y, int16_t width, int16_t height, const char *name);
     /* A sprite set (its file's name, e.g. "PHYS0.SS") loaded at `sheet`: what the sprite calls
      * will name by that address. */
     void (*sprite_set_loaded)(FarPointer sheet, const char *name);
     /* A rectangle of the surface shown on the display (the VGA's 320 x 200, or the map mode's). */
     void (*show)(const Surface *from, uint16_t x, uint16_t y, uint16_t to_x, uint16_t to_y, uint16_t width,
                  uint16_t height);
+
+    /* In the rectangle (x, y, `width` x `rows`: 0 is 65536 pixels a row, the offsets kept within
+     * the segment along a row and below 0x8000 from row to row, as surface_replace_color's), the
+     * pixels of colour `from` made `to`. Returns the last pixel compared (what the original leaves
+     * in BL), or -1 when there were no rows. */
+    int (*recolour)(const Surface *target, int16_t x, int16_t y, uint16_t width, uint16_t rows, uint8_t from,
+                    uint8_t to);
+    /* A pixel copied from one surface to another at offsets in their pixels (16-bit, wrapping in
+     * the segment, as the dissolve's). */
+    void (*copy_pixel)(const Surface *to, uint16_t to_offset, const Surface *from, uint16_t from_offset);
+    /* A width x height rectangle from the top left of one surface to the top left of another, the
+     * offsets of each row wrapping in its segment (the mouse pointer's vga_copy_rows: between the
+     * VGA's memory, its save-under past the screen and screen_show's source). */
+    void (*copy_rows)(const Surface *to, const Surface *from, uint16_t width, uint16_t height);
+    /* The mouse pointer's 16 x 16 image (colour 0xff: see-through) composed over what is under it
+     * into `composed` (all three 16 x 16 surfaces). Returns the last pixel composed (the original's
+     * AL). */
+    uint8_t (*pointer_compose)(const Surface *composed, const Surface *under, const Surface *image);
+    /* Where the game drew its pointer on the VGA's 320 x 200 picture (w x h from x, y) and the
+     * save-under it keeps (`under`: its first pixel, rows 16 apart; NULL: no pointer drawn). */
+    void (*pointer_cover)(int x, int y, int w, int h, const Surface *under);
+    /* A picture's pixels read into the rectangle of the surface: `read` (the file's reader) is
+     * given where to put them (the rows contiguous); then the HD layer's art for NAME.PIK (`name`
+     * without its extension) is put over them. Returns what `read` returned (0: not read). */
+    int (*picture_read)(const Surface *to, int16_t x, int16_t y, int16_t width, int16_t height, const char *name,
+                        int (*read)(FarPointer to, void *context), void *context);
+    /* The pixels of a full-size picture of the map mode (a host surface) reduced to one pixel of a
+     * surface: (x, y) of `to` (inside it, else nothing) shows the pixel (pick_x, pick_y) of `from`,
+     * standing for its pixels x0..x1, y0..y1 (end exclusive; the HD layer resamples their art). */
+    void (*reduce_pixel)(const Surface *to, int16_t x, int16_t y, const Surface *from, int pick_x, int pick_y,
+                         int x0, int y0, int x1, int y1);
+    /* The same for a sprite drawn at full size twice, on colour 0 (`on_black`) and on colour 255
+     * (`on_white`, as large): drawn where both agree at the picked pixel, see-through elsewhere. */
+    void (*reduce_sprite_pixel)(const Surface *to, int16_t x, int16_t y, const Surface *on_black,
+                                const Surface *on_white, int pick_x, int pick_y, int x0, int y0, int x1, int y1);
+    /* A row of a rectangle kept under a dialog in a temporary file (files.c): row `row` of `rows`,
+     * `bytes` pixels from (x, y) of the surface, written to the slot's file; and read back into the
+     * surface. (The 8-bit renderer's pixels go to the file as they are, by the file's code: the
+     * HD layer keeps their shadows meanwhile.) */
+    void (*area_row_saved)(const Surface *from, int16_t x, int16_t y, int slot, int row, int rows, int bytes);
+    void (*area_row_restored)(const Surface *to, int16_t x, int16_t y, int slot, int row, int bytes);
+    /* Host memory that is a render target from now on (the map mode's surfaces, the zoom's full-size
+     * pictures, scratch tiles), or no more. */
+    void (*host_target)(uint8_t *pixels, size_t size);
+    void (*host_target_gone)(uint8_t *pixels);
+    /* `count` pixels written straight to the VGA's picture from (x, y) (the cinematics' frames). */
+    void (*display_write)(int x, int y, const uint8_t *pixels, int count);
+    /* The video mode set: the display's memory cleared (the 320 x 200 picture and the pointer's
+     * save-under after it, A000:0000-FBFF; the palette kept past them is memory, not the
+     * renderer's). */
+    void (*display_cleared)(void);
+    /* The DAC (the palette): its write index set, a byte written (red, green, blue, 6 bits each,
+     * the index moving on after each colour), its read index set and a byte read; a whole palette
+     * of 768 bytes put at once (the cinematics'). */
+    void (*palette_write_index)(uint8_t first);
+    void (*palette_write)(uint8_t value);
+    void (*palette_read_index)(uint8_t first);
+    uint8_t (*palette_read)(void);
+    void (*palette_load)(const uint8_t palette[768]);
+    /* Started (before anything is drawn), and the frame presented: `pixels` (width x height, rows
+     * `stride` apart: the VGA's memory or the map mode's display) with the pointer's 16 x 16 image
+     * (NULL: none) at px, py over it, `dac` the palette. Returns 0 when the renderer has nothing to
+     * present that way (the platform shows the 8-bit picture). */
+    void (*init)(void);
+    int (*presents)(void);      /* whether present does (else the platform shows the 8-bit picture) */
+    int (*present)(const uint8_t *pixels, int width, int height, int32_t stride, const uint8_t *pointer, int px,
+                   int py, const uint8_t dac[768]);
 } Renderer;
 
 extern const Renderer renderer_vga;
@@ -84,8 +150,17 @@ typedef struct {
     int16_t width, height;
 } SpriteFrame;
 
+/* A row's bytes: its first says how it is coded (SPRITE_PAIRS: count and colour pairs; else each
+ * byte a pixel, SPRITE_RUN followed by a count and a colour), SPRITE_END_OF_ROW ends it. */
+enum { SPRITE_END_OF_ROW = 0xff, SPRITE_RUN = 0xfe, SPRITE_PAIRS = 0xfd, SPRITE_TRANSPARENT = 0xfd };
+
 /* The frame of a sprite (its index's top bit, mirrored, left to the caller). */
 SpriteFrame sprite_frame(FarPointer sheet, uint16_t index);
+
+/* The pixels sprite `index` (its top bit: mirrored) draws with its top left at (0, 0) on a width x
+ * height surface of colour 0xff, as the drawers decode and clip it, into `pixels` (width x height
+ * bytes): data, read from the sprite set, not drawn (the mouse pointer's hot spot). */
+void sprite_unpack(FarPointer sheet, uint16_t index, int16_t width, int16_t height, uint8_t *pixels);
 
 /* A sprite reduced to `scale` percent (at most 100): which source columns and rows are drawn
  * (keep[i] 0xff, from the error carried from one to the next; `keep` SPRITE_KEEP_SIZE bytes), and
@@ -135,11 +210,6 @@ static inline void render_glyph(const Surface *to, FarPointer font, uint8_t char
 {
     renderer->glyph(to, font, character, x, y, skipped_rows, rows, colours);
 }
-static inline void render_picture(const Surface *to, int16_t x, int16_t y, int16_t width, int16_t height,
-                                  const char *name)
-{
-    renderer->picture(to, x, y, width, height, name);
-}
 static inline void render_sprite_set_loaded(FarPointer sheet, const char *name)
 {
     renderer->sprite_set_loaded(sheet, name);
@@ -149,5 +219,58 @@ static inline void render_show(const Surface *from, uint16_t x, uint16_t y, uint
 {
     renderer->show(from, x, y, to_x, to_y, width, height);
 }
+
+static inline int render_recolour(const Surface *target, int16_t x, int16_t y, uint16_t width, uint16_t rows,
+                                  uint8_t from, uint8_t to)
+{
+    return renderer->recolour(target, x, y, width, rows, from, to);
+}
+static inline void render_copy_pixel(const Surface *to, uint16_t to_offset, const Surface *from, uint16_t from_offset)
+{
+    renderer->copy_pixel(to, to_offset, from, from_offset);
+}
+static inline void render_copy_rows(const Surface *to, const Surface *from, uint16_t width, uint16_t height)
+{
+    renderer->copy_rows(to, from, width, height);
+}
+static inline uint8_t render_pointer_compose(const Surface *composed, const Surface *under, const Surface *image)
+{
+    return renderer->pointer_compose(composed, under, image);
+}
+static inline void render_pointer_cover(int x, int y, int w, int h, const Surface *under)
+{
+    renderer->pointer_cover(x, y, w, h, under);
+}
+static inline int render_picture_read(const Surface *to, int16_t x, int16_t y, int16_t width, int16_t height,
+                                      const char *name, int (*read)(FarPointer to, void *context), void *context)
+{
+    return renderer->picture_read(to, x, y, width, height, name, read, context);
+}
+static inline void render_reduce_pixel(const Surface *to, int16_t x, int16_t y, const Surface *from, int pick_x,
+                                       int pick_y, int x0, int y0, int x1, int y1)
+{
+    renderer->reduce_pixel(to, x, y, from, pick_x, pick_y, x0, y0, x1, y1);
+}
+static inline void render_reduce_sprite_pixel(const Surface *to, int16_t x, int16_t y, const Surface *on_black,
+                                              const Surface *on_white, int pick_x, int pick_y, int x0, int y0, int x1,
+                                              int y1)
+{
+    renderer->reduce_sprite_pixel(to, x, y, on_black, on_white, pick_x, pick_y, x0, y0, x1, y1);
+}
+static inline void render_area_row_saved(const Surface *from, int16_t x, int16_t y, int slot, int row, int rows,
+                                         int bytes)
+{
+    renderer->area_row_saved(from, x, y, slot, row, rows, bytes);
+}
+static inline void render_area_row_restored(const Surface *to, int16_t x, int16_t y, int slot, int row, int bytes)
+{
+    renderer->area_row_restored(to, x, y, slot, row, bytes);
+}
+static inline void render_host_target(uint8_t *pixels, size_t size) { renderer->host_target(pixels, size); }
+static inline void render_host_target_gone(uint8_t *pixels) { renderer->host_target_gone(pixels); }
+static inline void render_palette_write_index(uint8_t first) { renderer->palette_write_index(first); }
+static inline void render_palette_write(uint8_t value) { renderer->palette_write(value); }
+static inline void render_palette_read_index(uint8_t first) { renderer->palette_read_index(first); }
+static inline uint8_t render_palette_read(void) { return renderer->palette_read(); }
 
 #endif

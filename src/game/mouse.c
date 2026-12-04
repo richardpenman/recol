@@ -8,7 +8,7 @@
  * mouse_driver_callback when the mouse moves; the pointer's procedures (tables at DS:07da: erase,
  * draw, merge, show, redraw) are reached by jumps. */
 #include "frame.h"
-#include "hd.h"
+#include "renderer.h"
 #include "platform/platform.h"
 
 enum {
@@ -184,14 +184,12 @@ NATIVE_FAR void mouse_pointer_hold_if_drawn_native(void)
 LIFTED_NEAR(vga_copy_rows) /* void (rows in AH, bytes in AL, DS:SI, ES:DI, strides BX, DX) */
 {
     uint8_t rows = AH, bytes = AL;
-    do {
-        for (uint8_t i = 0; i < bytes; i++) {
-            hd_copy(&mem[LIN(ES, DI + i)], &mem[LIN(DS, SI + i)], 1);
-            WB(ES, (uint16_t)(DI + i), RB(DS, (uint16_t)(SI + i)));
-        }
-        SI = (uint16_t)(SI + BX);
-        DI = (uint16_t)(DI + DX);
-    } while (--rows != 0);
+    uint16_t height = rows ? rows : 0x100;  /* (counted down: 0 is 256) */
+    Surface to = {.height = (int16_t)height, .width = (int16_t)DX, .offset = DI, .segment = ES};
+    Surface from = {.height = (int16_t)height, .width = (int16_t)BX, .offset = SI, .segment = DS};
+    render_copy_rows(&to, &from, bytes, height);
+    SI = (uint16_t)(SI + BX * height);
+    DI = (uint16_t)(DI + DX * height);
     AX = bytes;
     CX = bytes;
 }
@@ -200,18 +198,10 @@ LIFTED_NEAR(vga_copy_rows) /* void (rows in AH, bytes in AL, DS:SI, ES:DI, strid
 LIFTED_NEAR(mouse_pointer_compose) /* void (void) */
 {
     uint16_t segment = data_word(POINTER_SEGMENT);
-    uint8_t value = 0;
-    for (uint16_t i = 0; i < 0x100; i++) {
-        value = data_byte((uint16_t)(MOUSE_POINTER_IMAGE + i));
-        if (value == 0xff)
-            value = RB(segment, (uint16_t)(POINTER_IMAGE_SAVED + i));
-        WB(segment, (uint16_t)(POINTER_IMAGE_COMPOSED + i), value);
-        if (hd_n) {     /* (the HD layer: the image's HD pixels over what is under it) */
-            uint8_t *composed = &mem[LIN(segment, POINTER_IMAGE_COMPOSED + i)];
-            hd_copy(composed, &mem[LIN(segment, POINTER_IMAGE_SAVED + i)], 1);
-            hd_overlay(composed, &mem[LIN(DS, MOUSE_POINTER_IMAGE + i)], 0xff);
-        }
-    }
+    Surface composed = {.height = 16, .width = 16, .offset = POINTER_IMAGE_COMPOSED, .segment = segment};
+    Surface under = {.height = 16, .width = 16, .offset = POINTER_IMAGE_SAVED, .segment = segment};
+    Surface image = {.height = 16, .width = 16, .offset = MOUSE_POINTER_IMAGE, .segment = DS};
+    uint8_t value = render_pointer_compose(&composed, &under, &image);
     SI = (uint16_t)(MOUSE_POINTER_IMAGE + 0x100);
     DI = (uint16_t)(POINTER_IMAGE_COMPOSED + 0x100);
     CX = 0;
@@ -554,7 +544,7 @@ LIFTED_NEAR(mouse_pointer_erase_vga) /* void (ES:DI the pointer's top left) */
     near_call_at(vga_copy_rows, 0x0454);
     DS = POP();
     plat_set_pointer_cover(0, 0, 0, 0, NULL, 0);
-    hd_pointer_cover(0, 0, 0, 0, NULL, 0);
+    render_pointer_cover(0, 0, 0, 0, NULL);
 }
 
 /* The pointer placed with its hot spot at MOUSE_POINTER_X, Y, clipped to the screen, then drawn by
@@ -632,9 +622,10 @@ LIFTED_NEAR(mouse_pointer_draw_vga) /* void (ES:DI the pointer's top left) */
     plat_set_pointer_cover(data_word(POINTER_LEFT), data_word(POINTER_TOP), data_byte(POINTER_COLUMNS),
                            data_byte(POINTER_ROWS),
                            &mem[(uint32_t)segment * 16 + POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START)], 16);
-    hd_pointer_cover(data_word(POINTER_LEFT), data_word(POINTER_TOP), data_byte(POINTER_COLUMNS),
-                     data_byte(POINTER_ROWS),
-                     &mem[(uint32_t)segment * 16 + POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START)], 16);
+    Surface under = {.height = 16, .width = 16,
+                     .offset = (uint16_t)(POINTER_IMAGE_SAVED + data_word(POINTER_IMAGE_START)), .segment = segment};
+    render_pointer_cover(data_word(POINTER_LEFT), data_word(POINTER_TOP), data_byte(POINTER_COLUMNS),
+                         data_byte(POINTER_ROWS), &under);
 }
 
 /* Before screen_show copies its rectangle: if the pointer (drawn and shown) overlaps it, the part
@@ -886,11 +877,15 @@ NATIVE_FAR_POPPING(AX) void mouse_pointer_set_image_native(uint16_t index, FarPo
     c_sprite_draw(local_word(INDEX), 0, local_address(SURFACE), 0, sheet);
     set_local_word(2, 0);
     set_local_word(4, local_address(PIXELS) + 0x10);
+    /* (found in the sprite's data, as it draws on the 17 x 17 surface filled with 0xff: not read
+       back from the pixels drawn) */
+    uint8_t image[0x11 * 0x11];
+    sprite_unpack(sheet, local_word(INDEX), 0x11, 0x11, image);
     uint16_t hot_y = 0, hot_x = 0;
     for (uint16_t i = 0; i < 0x10; i++) {
-        if (data_byte((uint16_t)(local_address(PIXELS) + 0x10 + 0x11 * i)) != 0xff)
+        if (image[0x10 + 0x11 * i] != 0xff)
             hot_y = i;
-        if (RB(SS, (uint16_t)(local_address(PIXELS) + 0x110 + i)) != 0xff)
+        if (image[0x110 + i] != 0xff)
             hot_x = i;
     }
     set_local_word(HOT_Y, hot_y);

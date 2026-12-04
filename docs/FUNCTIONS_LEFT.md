@@ -1,6 +1,6 @@
 # The functions left
 
-None: every function the recompiler emits (1,334) has a C replacement in `src/game`, registered
+None: every function the recompiler emits (1,333) has a C replacement in `src/game`, registered
 with the LIFTED macros, and the standalone build has C for every named function (no stand-ins).
 This page records how the last ones were found and written: what the recompiler emitted under
 several names, the 182 emitted functions that had no C (34 real functions, 148 that were not
@@ -52,6 +52,11 @@ piece of code once, under one name, and every caller calls that name:
 
 ("All in C": the 34 real functions below and the three other entries of `exit`; the three are
 the 1,334 - 1,331.)
+
+Since then one has gone: `aux_surface_plot` (0984:0040, a pixel on the surface record at DS:0360),
+which nothing in the program reaches, by a call, a jump or a pointer: it was in
+`re/entry_points.txt` only because Ghidra's list had it. Its C had no callers either
+(docs/RENDERER.md), so its name, its entry point and its C were removed: 1,333 functions.
 
 The remaining single-`ljmp` functions are `sound_driver_init`, `sound_driver_shutdown`,
 `sound_driver_tick` and `sound_driver_service`: their far jumps are patched at run time to point

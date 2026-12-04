@@ -3,8 +3,9 @@
  * the water and the fires, rotated by the timer's callback) and a pixel's address in mode 0x13.
  *
  * The port operations are the originals', in their order (the emulated ports answer from the
- * clock, and polling them lets the interrupts in). */
+ * clock, and polling them lets the interrupts in); the DAC's are the renderer's (renderer.h). */
 #include "frame.h"
+#include "renderer.h"
 
 enum {
     VGA_SEGMENT = 0xa000,
@@ -45,7 +46,7 @@ static void write_dac(uint16_t bytes, uint16_t per_retrace)
         PUSH(CX);
         uint32_t count = CX ? CX : 0x10000;     /* (loop: 0 is 65536) */
         for (uint32_t i = 0; i < count; i++) {
-            port_out8(DX, RB(DS, SI));
+            render_palette_write(RB(DS, SI));     /* (DX: the DAC's data port) */
             SI = (uint16_t)(SI + 1);
         }
         CX = 0;
@@ -69,7 +70,7 @@ NATIVE_FAR_POPPING() void palette_set_native(FarPointer palette)
     DS = palette.segment;
     DX = DAC_WRITE_INDEX;
     AL = 0;
-    port_out8(DX, AL);
+    render_palette_write_index(AL);
     write_dac(0x300, BX);
     DS = POP();
     set_data_word(PALETTE_READING, 0);
@@ -98,7 +99,7 @@ NATIVE_FAR_POPPING(AX, DX) void palette_write_range_native(uint16_t first, uint1
     DS = palette.segment;
     DX = DAC_WRITE_INDEX;
     AX = local_word(8);
-    port_out8(DX, AL);
+    render_palette_write_index(AL);
     write_dac(local_word(4), BX);
     DS = POP();
     set_data_word(PALETTE_READING, 0);
@@ -209,21 +210,24 @@ NATIVE_FAR void palette_cycle_step_native(void)
     frame_leave();
 }
 
-/* The 96 bytes at A000:FF00 (past the screen) kept at A000:FD50 (save), or put back. */
+/* The 96 bytes at A000:FF00 (past the screen: data, game.h) kept at A000:FD50 (save), or put
+ * back. */
 /* Returns what the original leaves in AX (the copy's destination offset). */
 NATIVE_FAR uint16_t palette_area_save_native(uint16_t restore)
 {
     frame_enter(0xa);
-    set_local_word(0xa, 0xff00);
+    set_local_word(0xa, KEPT_PALETTE_AREA);
     set_local_word(8, VGA_SEGMENT);
-    set_local_word(6, 0xfd50);
+    set_local_word(6, KEPT_PALETTE_AREA_SAVED);
     set_local_word(4, VGA_SEGMENT);
     set_local_word(2, 0x60);
     FarPointer copied;
     if (restore)
-        copied = c_crt_far_memcpy(far_pointer(VGA_SEGMENT, 0xff00), far_pointer(VGA_SEGMENT, 0xfd50), 0x60);
+        copied = c_crt_far_memcpy(far_pointer(VGA_SEGMENT, KEPT_PALETTE_AREA),
+                                  far_pointer(VGA_SEGMENT, KEPT_PALETTE_AREA_SAVED), 0x60);
     else
-        copied = c_crt_far_memcpy(far_pointer(VGA_SEGMENT, 0xfd50), far_pointer(VGA_SEGMENT, 0xff00), 0x60);
+        copied = c_crt_far_memcpy(far_pointer(VGA_SEGMENT, KEPT_PALETTE_AREA_SAVED),
+                                  far_pointer(VGA_SEGMENT, KEPT_PALETTE_AREA), 0x60);
     frame_leave();
     return copied.offset;
 }

@@ -95,7 +95,7 @@ static void show_choice_picture(uint16_t palette)
 static void leave_choice_screen(void)
 {
     c_screen_clear();
-    c_palette_set(far_pointer(0xa000, 0xfc00));
+    c_palette_set(far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE));
 }
 
 /* The mouse moved or a button is down (the boxes under it are chosen). */

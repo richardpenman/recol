@@ -20,7 +20,7 @@ Counts are from the DOS version (GOG's), 3.0 of 7 February 1995.
 | [Texts and rules](#texts-and-rules-txt) (`.TXT`) | 18 (13 used) | about 200 KB of text | all eleven written afresh and built in (`src/platform/game_text.c`, `src/platform/pack_texts.c`), the rules' numbers the original's |
 | [Map](#the-map-of-america-mp) (`AMER2.MP`) | 1 | 1 map | FreeCol's map, converted at build time (`make freecol-assets`; GPL v2, not in the repository) |
 | [Music and sound](#music-and-sound) | 5 (+ GOG's CD music) | the music, about 30 effects | FreeCol's music and some effects, downloaded at build time (`make freecol-assets`; CC BY 4.0 and GPL v2, not in the repository); the pack's own: every effect and two short pieces, synthesized (`tools/make_sounds.py`, CC0), no other music |
-| [Programs](#programs) | `VICEROY.EXE`, `OPENING.EXE`, `CLOSING.EXE` | the code | C: all 1,334 functions, and the opening and the ending |
+| [Programs](#programs) | `VICEROY.EXE`, `OPENING.EXE`, `CLOSING.EXE` | the code | C: all 1,333 functions, and the opening and the ending |
 
 `make custom-template GAME=...` exports every picture and sprite as an indexed PNG in the custom
 folder's layout (`tools/export_custom.py`), as a starting point and to see what each one is.
@@ -152,7 +152,7 @@ pack has no other music. What the original has:
 
 ## Programs
 
-- `VICEROY.EXE`: the game. All C: every one of its 1,334 functions (docs/FUNCTIONS_LEFT.md).
+- `VICEROY.EXE`: the game. All C: every one of its 1,333 functions (docs/FUNCTIONS_LEFT.md).
 - `OPENING.EXE` (the opening animation) and `CLOSING.EXE` (the ending): separate programs the
   game starts, now C in every build (`src/game/opening.c`, `closing.c`, on `cinematics.c`; see
   [STANDALONE.md](STANDALONE.md)), so neither file is needed. What they read: `OPENING.TXT`

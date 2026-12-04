@@ -1433,7 +1433,6 @@ res_10a5_0424 madspack_fab_refill_input_2
 res_05eb_14e4 selected_colony_building_family_slot
 res_05eb_1526 selected_colony_building_slot
 res_05eb_15c6 job_building_kind
-res_0984_0040 aux_surface_plot
 # The overlays' last functions (reached only through the overlay manager's table)
 ovl04_0000_462e king_welcome_show
 ovl25_00e7_000a empty_function copy

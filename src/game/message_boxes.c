@@ -347,7 +347,7 @@ static FarPointer load_portrait_sheet(uint16_t name)
 /* (The result: the palette cycling's setting, 0 without a portrait.) */
 NATIVE_NEAR_POPPING() uint16_t message_load_portrait_native(FarPointer message)
 {
-    enum { SCRATCH_SEGMENT = 0xa000, SCRATCH_OFFSET = 0xfc00, SCRATCH_SIZE = 0x30 };
+    enum { SCRATCH_SEGMENT = VGA_MEMORY_SEGMENT, SCRATCH_OFFSET = KEPT_PALETTE, SCRATCH_SIZE = 0x30 };
     FarPointer name_pointer = far_pointer_at(message, MESSAGE_PORTRAIT_NAME);
     if (far_pointer_is_null(name_pointer))
         return (uint16_t)(name_pointer.segment | name_pointer.offset);
@@ -894,7 +894,7 @@ NATIVE_FAR void message_load_colors_native(void)
             c_sprite_draw((uint16_t)(i + 1), 0, surface, 0, sheet);
             set_data_word((uint16_t)(MESSAGE_COLORS + colors[i]), RB(SS, pixel));
         }
-        c_palette_set(far_pointer(0xa000, 0xfc00));
+        c_palette_set(far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE));
         c_memory_free(sheet);
     }
     SP = entry;
@@ -1908,7 +1908,7 @@ void message_run_body(void)
     if (data_word(MESSAGE_GAME_STYLE)) {
         uint16_t cycling = data_word(PALETTE_CYCLING);
         set_data_word(PALETTE_CYCLING, 0);
-        c_palette_set(far_pointer(0xa000, 0xfc00));
+        c_palette_set(far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE));
         set_data_word(PALETTE_CYCLING, cycling);
     }
     if (far_byte(message, MESSAGE_FLAGS_FIELD) & MESSAGE_LATER) {

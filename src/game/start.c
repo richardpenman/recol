@@ -53,7 +53,7 @@ NATIVE_FAR void message_style_set_opening_native(void)
     AX = 0;
 }
 
-static void set_game_palette(void) { c_palette_set(far_pointer(0xa000, 0xfc00)); }
+static void set_game_palette(void) { c_palette_set(far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE)); }
 
 /* The screen cleared, the game's palette and message style. */
 static void prepare_for_game(void)
@@ -518,10 +518,10 @@ end:
 
 /* ---- the opening ---- */
 
-/* The opening picture's colours 6, 9 and 14 made 7, 8 and 15 in the background surface. */
+/* The opening picture's colours 7, 8 and 15 made 6, 9 and 14 in the background surface. */
 static void replace_opening_colors(void)
 {
-    static const uint16_t colors[][2] = {{6, 7}, {9, 8}, {0xe, 0xf}};
+    static const uint16_t colors[][2] = {{6, 7}, {9, 8}, {0xe, 0xf}};   /* (to, from: the arguments' order) */
     for (int i = 0; i < 3; i++) {
         c_surface_replace_color(0, 0, 0x140, colors[i][0], colors[i][1], 0xc8, surface_record(DS, BACKGROUND_SURFACE));
     }
@@ -533,7 +533,7 @@ static void opening_picture_missing(uint16_t palette)
 {
     c_surface_fill(0, surface_record(DS, BACKGROUND_SURFACE));
     c_screen_prepare_for_game();
-    c_crt_far_memcpy(far_pointer(SS, palette), far_pointer(0xa000, 0xfc00), 0x300);
+    c_crt_far_memcpy(far_pointer(SS, palette), far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE), 0x300);
 }
 
 #ifdef RECOL_STANDALONE
@@ -760,7 +760,7 @@ NATIVE_FAR_UNCHECKED void program_run_native(void)
     else
         set_data_word(VIDEO_MODE, local_word(MODE));
     c_mouse_initialize(1, local_word(MODE));
-    if (c_palette_load(PALETTE_FILE_NAME, far_pointer(0xa000, 0xfc00))) {
+    if (c_palette_load(PALETTE_FILE_NAME, far_pointer(VGA_MEMORY_SEGMENT, KEPT_PALETTE))) {
         set_data_word(STARTUP_ERROR, STARTUP_NO_PALETTE);
         goto shut_down;
     }
