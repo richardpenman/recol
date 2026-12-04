@@ -72,7 +72,9 @@ scripted game (to the coast, founding a colony, turns and reports) with `RECOL_V
 The functions are getting typed C signatures and direct C calls in place of the original's
 calling convention on the emulated machine, still checked call by call
 ([docs/NATIVE_SIGNATURES.md](docs/NATIVE_SIGNATURES.md); `tools/native_progress.py` counts what is
-left).
+left). The drawing is moving onto a renderer interface, so that normal play can use the HD
+renderer alone and the 8-bit one stay as the checks' reference
+([docs/RENDERER.md](docs/RENDERER.md)).
 
 ## Building and running
 

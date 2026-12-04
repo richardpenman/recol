@@ -6,10 +6,10 @@
  * a unit moving or blinking redraws only its tile from the background. The minimap is drawn
  * straight on the screen surface, a pixel per tile, to the right of the view. */
 #include "game.h"
-#include "hd.h"
 #include "lift.h"
 #include "platform/platform.h"
 #include "helpers.h"
+#include "renderer.h"
 
 enum {
     SELECTED_UNIT = HEADER_UNIT_INDEX,  /* word: the unit selected (with orders to give) */
@@ -368,9 +368,8 @@ static void minimap_draw_tiles(int16_t x, int16_t y, int16_t width, int16_t heig
     Surface screen = surface_record(DS, SCREEN_SURFACE);
     int16_t screen_x = (int16_t)(x - data_int(MINIMAP_LEFT) + MINIMAP_SCREEN_X_NOW);
     int16_t screen_y = (int16_t)(y - data_int(MINIMAP_TOP) + MINIMAP_SCREEN_Y);
-    FarPointer pixel = c_surface_pixel_address(screen_x, screen_y, SCREEN_SURFACE);
+    c_surface_pixel_address(screen_x, screen_y, SCREEN_SURFACE);   /* (the original's pointer to the first pixel) */
     uint16_t map_stride = (uint16_t)(data_int(MAP_WIDTH) - width);
-    uint16_t screen_stride = (uint16_t)(data_word((uint16_t)(SCREEN_SURFACE + 2)) - width);
     for (int16_t row = 0; row < height; row++) {
         for (int16_t column = 0; column < width; column++) {
             uint8_t terrain_bits = far_byte(terrain, 0), occupation_bits = far_byte(occupation, 0);
@@ -385,18 +384,14 @@ static void minimap_draw_tiles(int16_t x, int16_t y, int16_t width, int16_t heig
                 color = minimap_tile_color((int16_t)(x + column), (int16_t)(row + y), terrain_bits, occupation_bits,
                                            flag_bits, nation);
             if (screen.host)    /* (a host surface: in C) */
-                surface_put_pixel(&screen, (int16_t)(screen_x + column), (int16_t)(screen_y + row), color);
-            else {
-                set_far_byte(pixel, 0, color);
-                hd_plain(&mem[LIN(pixel.segment, pixel.offset)], 1);
-            }
-            pixel.offset++;
+                render_put_pixel(&screen, (int16_t)(screen_x + column), (int16_t)(screen_y + row), color);
+            else    /* (at the original's address, 16-bit: its pointer moved on a pixel at a time) */
+                render_set_pixel(&screen, (int16_t)(screen_x + column), (int16_t)(screen_y + row), color);
         }
         terrain.offset = (uint16_t)(terrain.offset + map_stride);
         flags.offset = (uint16_t)(flags.offset + map_stride);
         occupation.offset = (uint16_t)(occupation.offset + map_stride);
         visibility.offset = (uint16_t)(visibility.offset + map_stride);
-        pixel.offset = (uint16_t)(pixel.offset + screen_stride);
     }
 }
 

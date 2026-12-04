@@ -26,6 +26,7 @@
 #include "lift.h"
 #include "platform/platform.h"
 #include "helpers.h"
+#include "renderer.h"
 
 static const int16_t ZOOM_TILE_SIZES[] = {16, 14, 12, 10, 8, 6, 4, 2};
 enum {
@@ -173,16 +174,8 @@ static int view_right_limit(const Surface *to)
 
 static void put_clipped(const Surface *to, int x, int y, int right_limit, uint8_t colour)
 {
-    if (x >= right_limit)
-        return;
-    if (to->host) {
-        if (x >= 0 && y >= 0 && y < to->height) {
-            to->host[(int32_t)y * to->stride + x] = colour;
-            hd_plain(&to->host[(int32_t)y * to->stride + x], 1);
-        }
-    } else {
-        surface_put_pixel(to, (int16_t)x, (int16_t)y, colour);
-    }
+    if (x < right_limit)
+        render_put_pixel(to, (int16_t)x, (int16_t)y, colour);
 }
 
 /* The HD layer: the pixel at (x, y) of `to` (just drawn from the full-size sprite, or not) shows the

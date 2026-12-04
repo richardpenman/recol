@@ -2,9 +2,9 @@
  * ICONS.SS, BUILDING.SS) are loaded one after the other into a block of SPRITE_ARENA_SIZE bytes;
  * a font (*.FF) is read from its MADSPACK file into a block of its own. */
 #include "game.h"
-#include "hd.h"
 #include "lift.h"
 #include "helpers.h"
+#include "renderer.h"
 
 enum {
     SPRITE_LOAD_DESTINATION = 0x23f6,   /* far pointer: where sprite_sheet_load puts the next sheet
@@ -270,7 +270,7 @@ static FarPointer sprite_sheet_load_body(void)
     if (pixels_too && !sheet_read(local_long(SHEET_PIXELS_SIZE), pixels))
         goto done;
     result = sheet;
-    hd_sheet_loaded(LIN(sheet.segment, sheet.offset), (const char *)&mem[LIN(SS, short_name)]);
+    render_sprite_set_loaded(sheet, (const char *)&mem[LIN(SS, short_name)]);
 done:
     if (local_word(SHEET_RECORD))
         c_madspack_close(far_pointer(SS, (uint16_t)(BP - SHEET_RECORD)));
@@ -338,9 +338,10 @@ static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette
     /* the surface's pixels, or its bottom left */
     DI = RW(SS, (uint16_t)(BP + 0xc));
     uint16_t segment = RW(SS, (uint16_t)(BP + 0xe));
+    int16_t top = 0;
     if (RW(SS, (uint16_t)(BP + 0x10))) {
-        FarPointer bottom_left = c_surface_pixel_address(0, (int16_t)(RW(SS, (uint16_t)(BP + 8)) - RW(SS, size)),
-                                                         (uint16_t)(BP + 8));
+        top = (int16_t)(RW(SS, (uint16_t)(BP + 8)) - RW(SS, size));
+        FarPointer bottom_left = c_surface_pixel_address(0, top, (uint16_t)(BP + 8));
         DI = bottom_left.offset;
         segment = bottom_left.segment;
     }
@@ -348,9 +349,10 @@ static uint16_t picture_read(uint16_t extension, uint16_t mode, int with_palette
     uint16_t pixels_offset = DI;
     if (!c_madspack_read((uint16_t)pixels, (uint16_t)((uint32_t)pixels >> 16), far_pointer(SS, record), 1, far_pointer(segment, pixels_offset)))
         return SI;
-    /* (the HD layer: the picture's pixels, and its HD art if it has some) */
-    hd_picture_loaded((const char *)&mem[LIN(SS, name)], &mem[LIN(segment, pixels_offset)],
-                      (int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)), (int16_t)RW(SS, size));
+    /* (the renderer told: the picture is in the surface, read there as the original reads it) */
+    Surface surface = surface_record(SS, (uint16_t)(BP + 8));
+    render_picture(&surface, 0, top, (int16_t)RW(SS, (uint16_t)(BP - PICTURE_WIDTH)), (int16_t)RW(SS, size),
+                   (const char *)&mem[LIN(SS, name)]);
     if (with_palette) {
         if (!c_madspack_read(PICTURE_PALETTE_SIZE, 0, far_pointer(SS, record), 1, far_pointer(RW(SS, (uint16_t)(BP + 0x14)), RW(SS, (uint16_t)(BP + 0x12)))))
             return SI;

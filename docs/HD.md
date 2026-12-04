@@ -53,12 +53,14 @@ The primitives keep the shadows as they draw (`hd.h`):
   size, not dropped a row and column at a time as the 8-bit pixels are;
 - **`hd_overlay`**: the pointer's image over what is under it (`mouse_pointer_compose`).
 
-Wired in: `draw.c` (`fill_rectangle`, `surface_fill`, `surface_blit`, `surface_copy_rectangle`,
+Wired in: the 8-bit renderer, `render_vga.c` (docs/RENDERER.md: what `draw.c`'s primitives draw
+through it: `fill_rectangle`, `surface_fill`, `surface_blit`, `surface_copy_rectangle`,
 `surface_blit_tiled`, `surface_set_pixel`, `surface_put_pixel`, the horizontal and vertical lines,
 `draw_rectangle_outline`, `sprite_draw`, `sprite_draw_silhouette`, `sprite_draw_scaled`,
 `sprite_draw_behind`, `sprite_draw_scaled_behind`, the four `terrain_tile_draw*`,
-`font_draw_text`, `surface_copy_to_vga`, and the host surfaces' versions of each), `sprites.c`
-(the sprite sets' names as they load; `picture_load*` with the pictures' art), `mouse.c`
+`font_draw_text`, `surface_copy_to_vga`, and the host surfaces' versions of each; the minimap's
+pixels; its `picture` and `sprite_set_loaded` calls from `sprites.c`: the sprite sets' names as
+they load, `picture_load*` with the pictures' art), `mouse.c`
 (`vga_copy_rows`: the pointer's save-under, its drawing and the merge into `screen_show`'s
 source; `mouse_pointer_compose`), `surface_tools.c` (`surface_replace_color`),
 `screen_effects.c` (`surface_copy_enlarged_dithered`, the dissolve and its measuring),
