@@ -117,7 +117,48 @@ NATIVE_FAR_CHECKED_WHEN_POPPING(path_coarse_search_checked, AX, DX, BX) uint16_t
 
 A function that was `LIFTED_FAR_UNCHECKED` and checked itself with `check_unless_asking` on the
 calls that ask nothing (`report_score`, `score_show_exploits`) is `NATIVE_FAR_CHECKED_WHEN` with
-that condition.
+that condition. The condition may simulate the call to know whether it would ask: it runs at the
+entry, before the check, on the arguments there, and puts back what it changed (the data and the
+arguments in the frame), as `check_unless_asking`'s argument did. So `europe_screen_market.c`'s
+`european_market_adjust_prices_checked` runs the price changes with `simulate` set and restores
+the prices, volumes and selling prices; `nation_change_tax_rate_checked` works out the change
+(which the original keeps in its argument) and puts the rate and the argument back:
+
+```c
+int nation_change_tax_rate_checked(void)
+{
+    return !(tax_rate_change() != 0 && europe_nation_is_human());
+}
+NATIVE_FAR_CHECKED_WHEN(nation_change_tax_rate_checked) void nation_change_tax_rate_native(uint16_t section, int16_t change_asked)
+```
+
+### A result on some paths only
+
+A function whose original returns a value on some paths and leaves AX as it was on others (the
+entry said `return_nothing()` on those, so the check compared no result there) is marked after its
+kind:
+
+```c
+NATIVE_FAR_CHECKED_WHEN(unit_attack_checked) NATIVE_RESULT_SOMETIMES int16_t unit_attack_native(...)
+{
+    ...
+    return (int16_t)last_result;            /* a result: compared */
+done:
+    SP = saved;
+    return native_no_result(AX);            /* none: AX as it was, not compared */
+}
+```
+
+`native_no_result(AX)` sets a flag (`native_result_omitted`, `lift.c`) and returns AX unchanged;
+the entry then says void for that call (`native_result_void`), word otherwise; `c_NAME` clears the
+flag after the direct call and sets AX to the value returned, which is AX as it was. A 16-bit
+result only.
+
+An uninitialised local the original returns on one path is returned as it is: its word below the
+call's frame, which `c_NAME` makes as the original's call did (`unit_load_cargo` returns its
+`[bp - 2]`, `RW(SS, SP - 4)` at the entry, when all the goods went into holds in use; as
+`selected_colony_load_unit` does). The check then compares it as before on the other paths, and on
+that one too (the original reads the same word).
 
 A native function may still use the call's frame on the emulated stack, which `c_NAME` makes as
 the original's call did (`SP` is the same in both paths): the uninitialised words below it, and
@@ -225,44 +266,36 @@ The browser, Windows and macOS builds compile the same `src/game` and need nothi
    `tests/verify_*.py` that reach the file, `tests/standalone_compare.py`, `tests/pack_run.py`,
    `tests/pack_paths.py --saves`.
 
-What is left as it is for now (the entry stays a `LIFTED_` macro written by hand):
+What is left as it is for now (the entry stays a `LIFTED_` macro written by hand): 40 functions, all
+of the C library and the machine's routines; the game's code is all native.
 
-- functions that write their arguments in place, which the caller's stack then holds
-  (`set_arg_far`: `map_offset_within_radius`, `terrain_type_shown`, `tribe_select`,
-  `village_select`, `unit_stack_find_settler`; `message_expand_text` advances its source
-  argument), until the stack below `SP` no longer matters (the frame above);
-- register routines whose results are in the carry flag, SI or CX (the near heap's routines of
-  `crt_io.c`, `crt_sopen_attribute`), or which read their arguments from their caller's frame
-  through BP (`crt_output_*`, `crt_write_flush`, `screen_show_merge_pointer`,
-  `screen_show_copy_rows`) or move their caller's stack (`crt_chkstk`);
-- the mouse pointer's routines of `mouse.c` that the original reaches by jumps, which return for
-  their caller (`mouse_pointer_redraw`, `_erase`, `_draw`, `_show`, `_hide_if_in_area`,
-  `_erase_vga`, `_draw_vga`), and those called with the original's return address on the mouse
-  handler's own stack (`vga_copy_rows`, `mouse_pointer_compose`: `near_call_at`), whose
-  arguments are in AH/AL, DS:SI and ES:DI;
-- variadic functions whose callers push different counts (`crt_sprintf`, `crt_printf`,
-  `crt_fprintf`; `crt_sopen` keeps one caller through the machine, which passes three words);
-- `LIFTED_INTERRUPT` (`timer_interrupt`, `crt_divide_error_handler`, `critical_error_handler`);
-- calls that push more words than the signature has (two callers of `random_seed` push a long,
-  `reports.h`'s `tiny_width` pushes three words to `tiny_text_width`): they keep calling through
-  the machine, which still works (the entry is there); so do `independence.c`'s two calls of
-  `unit_stack_total`, which push its arguments by hand around a call of `stack_at`;
-- the register routines of the fourth slice's files: `madspack_fab.c`'s refill and flush
-  procedures (`madspack_fab_refill_input`, `_refill_input_2`, `madspack_fab_flush_output`: their
-  state in DS, SI, DI, BP), `screen_dissolve_frame_pixels` (its result in CX), `crt_start.c`'s
-  `crt_fatal_error` (reached by jumps), `crt_setargv` (moves the stack) and `crt_start` (the
-  program's entry);
-- `messages.c`'s `message_expand_text` (it advances its source argument in place, which its
-  callers read);
-- `units.c`'s `unit_load_cargo`: on one path it returns the original's uninitialised variable
-  (`return_nothing` there only), so a typed result would compare an AX the original does not set;
-- `europe_screen_market.c`'s `european_market_adjust_prices`, `europe_screen_transfer_goods_amount`,
-  `europe_offer_lift_boycott` and `nation_change_tax_rate`: `check_unless_asking` with a
-  simulation of the asking path (`adjust_prices(simulate)`, the tax rate's in-place argument),
-  which `NATIVE_FAR_CHECKED_WHEN`'s condition does not express as it is;
-- the files not reached yet in the order (the screens and the turns at the top: `independence.c`,
-  `colony_turn.c`, `europe_screen_input.c`, `natives.c`, `fathers.c`, `map_generate.c`,
-  `start.c`, `game_loop.c`, `ai_turn.c`, ...: `python tools/native_progress.py --order`).
+- register routines whose results are in the carry flag, SI or CX, or whose state is in
+  registers: `crt_io.c`'s near heap (`crt_heap_search`, `crt_heap_last_block`,
+  `crt_heap_grow_dos_block`, `crt_heap_grow`), `crt_sopen_attribute`, `crt_write_flush`;
+  `madspack_fab.c`'s refill and flush procedures (`madspack_fab_refill_input`, `_refill_input_2`,
+  `madspack_fab_flush_output`: their state in DS, SI, DI, BP); `screen_dissolve_frame_pixels` (its
+  result in CX);
+- routines that work in their caller's frame through BP: `crt_io.c`'s `crt_output_next_word`,
+  `_next_long`, `_next_pointer`, `_put_char`, `_put_chars`, `_put_repeated`,
+  `_convert_number` and `crt_output` (printf's engine, its arguments a `va_list`), `mouse.c`'s
+  `screen_show_merge_pointer` and `screen_show_copy_rows`;
+- routines that move or replace the stack: `crt_chkstk`, `crt_setargv`, `crt_start` (the program's
+  entry), `crt_spawn.c`'s `crt_dos_exec` (the loader: SS:SP moved, the new program started);
+- routines reached by jumps, which return for their caller: `crt_start.c`'s `crt_fatal_error`,
+  `mouse.c`'s pointer routines (`mouse_pointer_redraw`, `_erase`, `_draw`, `_show`,
+  `_hide_if_in_area`, `_erase_vga`, `_draw_vga`), and those called with the original's return
+  address on the mouse handler's own stack (`vga_copy_rows`, `mouse_pointer_compose`:
+  `near_call_at`), whose arguments are in AH/AL, DS:SI and ES:DI;
+- the variadic `crt_sprintf`, `crt_printf` and `crt_fprintf` (their callers push different counts;
+  `crt_sopen` keeps one caller through the machine, `crt_spawn_file`, which passes three words);
+- `LIFTED_INTERRUPT`: `timer_interrupt`, `crt_divide_error_handler`, `critical_error_handler`;
+- calls that push more words than the signature has: two callers of `random_seed` push a long,
+  `reports.h`'s `tiny_width` pushes three words to `tiny_text_width`; they keep calling through
+  the machine, which still works (the entry is there).
+
+None of these has a kind that expresses it as it is: each would need its own (a result in the
+carry flag or CX, a body that runs in its caller's frame, a variable argument count, an entry
+reached by a jump).
 
 Some converted functions still work in the call's frame, which `c_NAME` makes as the original's
 call did (each says so in a comment): `widescreen.c`'s entries run the other files' bodies
@@ -302,6 +335,28 @@ call `return_nothing` are `void`, the AX they happened to leave dropped. A funct
 does not read (`tribe_change_alarm`'s `kind`), or the caller pushes it by hand around the call
 (`text_file_read_line`'s callers in the colony and Europe screens).
 
+In the seventh slice the functions that change their arguments in place were converted the same
+way, the change made in the call's frame (`set_arg_far`) where the original makes it, since no C
+caller reads it back: `tribe_select` and `village_select` (an index out of range becomes 0),
+`map_offset_within_radius` (the absolute offsets), `terrain_type_shown` (the type),
+`unit_stack_find_settler` (the walk's last unit), `unit_load_cargo` (the amount left),
+`message_expand_text` (its source advances; it returns what the original leaves in AX, the
+destination when the text's last part is not empty), `nation_change_tax_rate` (the change),
+`europe_screen_run` (the unit becomes the nation argument), `crt_spawn_build_blocks` (a null envp
+becomes environ); and the bodies that read their arguments in the frame where they change them keep
+doing so, the parameters unread (`unit_attack`'s attacker, `nations_negotiate`'s and
+`unit_meet_tribe`'s unit and direction, `selected_colony_show_message`'s x and y, `map_generate.c`'s
+walks). Where the other bodies read an argument once at their start (`frame_int(0)` after
+`frame_enter`), they take it as a parameter. An entry that compared AX with
+`result_word_keeping_void` (the result compared unless a nested call had said void) returns it and
+the check compares it always. Two entries whose original is void, ending with a call whose AX they
+left (`ai_unit_turn`, `ai_colony_turn`), are `void`: that AX is no longer compared (as for the
+entries that said `return_nothing`). Callers that push a word more than the function reads:
+`nation_add_founding_father` and `ai_buy_unit` take it as a parameter they do not read;
+`empty_function`'s callers in `combat_attack.c` and `rumours.c` push it by hand around the call.
+`independence.c`'s two calls of `unit_stack_total` (which pushed its second argument before
+`stack_at`'s call) and `unit_try_move.c`'s calls with the tile's `XY` macro are direct calls now.
+
 ### `tools/native_callers.py`
 
 For each converted function (all, or the names given), the calls in `src/game`, `CALLF(NAME, a,
@@ -327,7 +382,8 @@ its C makes direct calls only, and its callers' conversion removes the most call
 machine. `python tools/native_progress.py --order` lists the files still to convert: first those
 whose callees (the functions of `re/names.txt` they name that other files define) are all native,
 then by the number of callees still to convert; among equals the most called first. After the
-sixth slice (1 to 5 below done but for the functions listed above as left for now, 6 begun):
+seventh slice all of it is done but for the functions listed above as left for now (the C
+library's and the machine's routines, the last rows of `--order`):
 
 | order | files | why |
 |---|---|---|
@@ -336,7 +392,8 @@ sixth slice (1 to 5 below done but for the functions listed above as left for no
 | 3 | `text.c`, `messages.c`, `strings.c`, `mouse.c`, `surface_tools.c`, `madspack_files.c`, `terrain.c`, `game_files.c`, `files.c`, `europe.c`, `ai_settling.c` | the text, the files and the screen's tools (done) |
 | 4 | `text_files.c`, `madspack_fab.c`, `madspack_entries.c`, `memory.c`, `errors.c`, `hardware.c`, `crt_start.c`, `status.c`, `input.c`, `screen.c`, `tribes.c`, `widescreen.c`, `sprites.c`, `forms.c`, the pedia's files, ... | no callees left or one or two (done) |
 | 5 | `message_boxes.c`, `icons.c`, `map_cursor.c`, `units.c`, `combat_rewards.c`, `voyages.c`, `saves.c`, `europe_screen_draw.c`, `colonies.c`, `unit_moves.c`, `trade_routes.c`, `mapview.c`, `zoom.c`, ... | the game's records (done) |
-| 6 | the screens (`colony_screen*.c` done, `europe_screen_input.c`, `europe_screen_market.c` (4 left)), the AI's turns (`ai_turn.c`, `ai_colony_plan.c`, ...), `independence.c`, `colony_turn.c`, `natives.c`, `fathers.c`, `map_generate.c`, `start.c`, `game_loop.c` | the callers at the top, last (next: `independence.c`, then `europe_screen_market.c`'s rest, `unit_trade_routes.c`, `natives.c`, `map_input.c`) |
+| 6 | the screens (`colony_screen*.c`, `europe_screen_input.c`, `europe_screen_market.c`), the AI's turns (`ai_turn.c`, `ai_colony_plan.c`, ...), `independence.c`, `colony_turn.c`, `natives.c`, `fathers.c`, `map_generate.c`, `start.c`, `game_loop.c` | the callers at the top, last (done) |
+| 7 | `crt_io.c`, `mouse.c`, `madspack_fab.c`, `crt_start.c`, `crt_spawn.c`'s `crt_dos_exec`, the interrupts | the routines left for now (above) |
 
 The files with the most emulated-register and stack references (`mouse.c`, `crt_io.c`,
 `madspack_fab.c`, `message_boxes.c`, `ai_nation_plan.c`) are register routines or keep the
@@ -361,13 +418,13 @@ with the counts at the commit before the first conversion (`1016b74`) and the pe
 since. `--files` gives each file's counts. (Macros that hide a reference, such as a file's own
 `L(offset)` for `local_int`, count once, at their definition.)
 
-| | before (`1016b74`) | after the first slice | after the second | after the third | after the fourth | after the fifth | after the sixth |
-|---|---|---|---|---|---|---|---|
-| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) | 369 (27.7%) | 589 (44.2%) | 752 (56.4%) | 1,132 (84.9%) |
-| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) | 8,395 (12.6% removed) | 7,802 (18.8% removed) | 7,313 (23.9% removed) | 6,725 (30.0% removed) |
-| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) | 8,004 (7.0% removed) | 7,677 (10.8% removed) | 7,441 (13.6% removed) | 6,931 (19.5% removed) |
-| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) | 3,140 (46.3% removed) | 2,413 (58.8% removed) | 1,691 (71.1% removed) | 383 (93.5% removed) |
-| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) | 19,539 (18.8% removed) | 17,892 (25.7% removed) | 16,445 (31.7% removed) | 14,039 (41.7% removed) |
+| | before (`1016b74`) | after the first slice | after the second | after the third | after the fourth | after the fifth | after the sixth | after the seventh |
+|---|---|---|---|---|---|---|---|---|
+| functions native | 0 of 1,334 | 70 (5.2%) | 234 (17.5%) | 369 (27.7%) | 589 (44.2%) | 752 (56.4%) | 1,132 (84.9%) | 1,294 (97.0%) |
+| registers | 9,610 | 9,509 (1.1% removed) | 8,934 (7.0% removed) | 8,395 (12.6% removed) | 7,802 (18.8% removed) | 7,313 (23.9% removed) | 6,725 (30.0% removed) | 6,511 (32.2% removed) |
+| stack | 8,611 | 8,476 (1.6% removed) | 8,202 (4.7% removed) | 8,004 (7.0% removed) | 7,677 (10.8% removed) | 7,441 (13.6% removed) | 6,931 (19.5% removed) | 6,751 (21.6% removed) |
+| calls | 5,852 | 4,898 (16.3% removed) | 4,056 (30.7% removed) | 3,140 (46.3% removed) | 2,413 (58.8% removed) | 1,691 (71.1% removed) | 383 (93.5% removed) | 91 (98.4% removed) |
+| all | 24,073 | 22,883 (4.9% removed) | 21,192 (12.0% removed) | 19,539 (18.8% removed) | 17,892 (25.7% removed) | 16,445 (31.7% removed) | 14,039 (41.7% removed) | 13,353 (44.5% removed) |
 
 The first slice: `map.c` (40 of its 42 functions: the map's layers, the tiles' nations, regions
 and terrain, the view's layout and clipping), `distances.c` (5), `nations.c` (20 of 22: relations,
@@ -446,3 +503,18 @@ drawings, the slide, the click, the zoom), `colony_screen.c` (all 40), `colony_s
 words (`colony_at`, `unit_animate_move`, `unit_explore_rumour`, `unit_check_contacts`) pass x and
 y. A call that used the AX a void function left (`map_view_draw_area`'s in `combat_attack.c`,
 `map_view_handle_click`'s in `map_input.c`) reads AX after the `c_` call, as before.
+
+The seventh slice (162 functions; some 290 calls through the machine became direct C calls), with
+`NATIVE_RESULT_SOMETIMES` and the simulating conditions of `NATIVE_FAR_CHECKED_WHEN`: the blockers
+(`nations.c`'s `tribe_select` and `village_select`, `map.c`'s `map_offset_within_radius` and
+`terrain_type_shown`, `ai_settling.c`'s `unit_stack_find_settler`, `units.c`'s `unit_load_cargo`,
+`messages.c`'s `message_expand_text`, `europe_screen_market.c`'s last 4), then the rest of the
+game: `independence.c` (all 21), `fathers.c` (all 13), `natives.c` (all 9), `natives_visit.c` (all
+8), `orders_stack.c` (all 4), `unit_trade_routes.c` (all 4), `map_input.c` (all 10),
+`diplomacy_negotiations.c`, `diplomacy_meetings.c`, `ai_colony_plan.c`, `ai_nation_plan.c`,
+`ai_europe.c`, `ai_unit_plan.c`, `unit_try_move.c`, `combat_attack.c`, `colony_screen_keys.c`,
+`ai_turn.c` (all 6, `unit_set_ai_goto` with its registers), `colony_turn.c` (all 14),
+`europe_screen_input.c` (all 16), `map_generate.c` (all 13, `path_grid_cell_tile` with its
+registers), `start.c` (all 13), `game_loop.c` (all 6) and `crt_spawn.c` (5 of 6: all but
+`crt_dos_exec`). The game's code is all native; what is left is the C library's and the machine's
+routines (above).
