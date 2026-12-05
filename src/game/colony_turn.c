@@ -1357,6 +1357,13 @@ static void other_independence_check(void)
     }
 }
 
+/* other_independence_check for the all-AI trials (ai_trial.c), whose rounds do not end with
+ * game_check_end_conditions (the human player's end of the game). */
+void colony_turn_independence_grants(void)
+{
+    other_independence_check();
+}
+
 /* At the end of a turn: the game is lost with no colony from 1600 (LOSENOCOLONIES); the war of
  * independence decided, or other nations' independence; the retirement announced (SOONRETIRING0
  * in the spring of 1790, SOONRETIRING1 of 1840 after the declaration) and done in 1800 (1850 after

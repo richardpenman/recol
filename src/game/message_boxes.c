@@ -1,6 +1,7 @@
 /* The message boxes (overlay 23): a message's record, its elements (the choices, check boxes and
  * text fields it lists), its portrait, and the pieces its drawing is made of. A message is one
  * block: the record, then an arena its elements and texts are taken from. */
+#include "ai_trial.h"
 #include "game.h"
 #include "lift.h"
 #include "helpers.h"
@@ -1977,6 +1978,8 @@ void message_run_body(void)
         AX = 0;
         c_wait_for_next_tick((uint16_t)(running && data_word(MOUSE_PREVIOUS_BUTTONS)));
         if (data_word(WAIT_TIMES_OUT) && (int32_t)clock_now() >= (int32_t)(start + RUN_TIME_OUT_TICKS))
+            running = 0;
+        if (ai_trial_active())      /* (an all-AI trial: at once, as when it times out) */
             running = 0;
     } while (running);
     FarPointer field = far_pointer_at(message, MESSAGE_FIRST_FIELD);

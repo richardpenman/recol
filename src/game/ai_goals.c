@@ -2,6 +2,7 @@
  * and one of 16 local goals (AI_LOCAL_GOALS), 4-byte records {x, y, kind, priority} kept in
  * descending order of priority (kind -1: an empty place); and a list of 16 candidates
  * (AI_CANDIDATES: {key, priority, two bytes}, key -1: empty) also by priority. */
+#include "ai_strategy.h"
 #include "helpers.h"
 
 enum { GOAL_COUNT = 64, LOCAL_GOAL_COUNT = 16, CANDIDATE_COUNT = 16 };
@@ -116,13 +117,50 @@ static void add_goal(uint16_t (*record_of)(int16_t, int16_t), void (*make_room)(
     }
 }
 
+/* A strategy's priority for a goal (ai_strategy.h: the knob of its kind, then its hook); 0 when
+ * the strategy wants none of the kind. */
+static int strategy_priority(int16_t nation, uint16_t x, uint16_t y, uint16_t kind, int priority)
+{
+    AiKnob knob;
+    switch ((uint8_t)kind) {
+    case AI_GOAL_KIND_SETTLE: knob = AI_KNOB_SETTLE_PRIORITY; break;
+    case AI_GOAL_KIND_ATTACK: knob = AI_KNOB_ATTACK_PRIORITY; break;
+    case AI_GOAL_KIND_CAPTURE: knob = AI_KNOB_CAPTURE_PRIORITY; break;
+    case AI_GOAL_KIND_DEFEND: knob = AI_KNOB_DEFEND_PRIORITY; break;
+    case AI_GOAL_KIND_SHIP: knob = AI_KNOB_NAVAL_PRIORITY; break;
+    default: knob = AI_KNOB_COUNT; break;
+    }
+    if (knob != AI_KNOB_COUNT) {
+        if (ai_knob(nation, knob) == 0)
+            return 0;
+        priority = ai_knob_scale(nation, knob, priority);
+        if (priority < 1)
+            priority = 1;
+    }
+    priority = ai_strategy_decide(nation, AI_DECIDE_GOAL_PRIORITY, priority, (int8_t)kind,
+                                  ((x & 0xff) << 8) | (y & 0xff));
+    return priority < 0 ? 0 : priority > 127 ? 127 : priority;
+}
+
 NATIVE_FAR void ai_goal_add_native(int16_t nation, uint16_t x, uint16_t y, uint16_t kind, uint16_t priority)
 {
+    if (ai_strategy_on(nation)) {
+        int wanted = strategy_priority(nation, x, y, kind, (int8_t)priority);
+        if (!wanted)
+            return;
+        priority = (uint16_t)wanted;
+    }
     add_goal(goal, goals_make_room, GOAL_COUNT, nation, (uint8_t)x, (uint8_t)y, (uint8_t)kind, (int8_t)priority);
 }
 
 NATIVE_FAR void ai_local_goal_add_native(int16_t nation, uint16_t x, uint16_t y, uint16_t kind, uint16_t priority)
 {
+    if (ai_strategy_on(nation)) {
+        int wanted = strategy_priority(nation, x, y, kind, (int8_t)priority);
+        if (!wanted)
+            return;
+        priority = (uint16_t)wanted;
+    }
     add_goal(local_goal, local_goals_make_room, LOCAL_GOAL_COUNT, nation, (uint8_t)x, (uint8_t)y, (uint8_t)kind,
              (int8_t)priority);
 }

@@ -214,6 +214,11 @@ The free asset pack ([docs/ASSETS.md](docs/ASSETS.md), [docs/ART_SPEC.md](docs/A
 (contact sheets, a test map); `python3 tests/pack_run.py` plays a new game, saves and loads with no
 Colonization at all.
 
+Strategies for the computer players and all-AI trials ([docs/AI_STRATEGIES.md](docs/AI_STRATEGIES.md)):
+`tools/ai_trials.py --games 4 --rotate baseline,trader,militarist,expansionist` plays headless games in
+which the computer plays all four nations (the original AI, its knobs, strategies in C) and reports
+each (results.json, a timeline, the territory's picture) in `build/ai_trials`.
+
 Development aids: `tools/recomp/disasm.py EXE SEG:OFF` disassembles the recompiler's memory
 image; `RECOL_TRACE_DOS`, `RECOL_TRACE_CALLS` (or `RECOL_TRACE_AFTER=ms`),
 `RECOL_TRACE_INTERP`, `RECOL_TRACE_EXIT` trace the program; `tools/recomp/learn.sh` runs

@@ -4,6 +4,7 @@
  *
  * program_main never comes back while the game runs: LIFTED_FAR_UNCHECKED. The others are checked
  * (config_load with its DOS file calls replayed). */
+#include "ai_trial.h"
 #include "reports.h"
 #include "helpers.h"
 
@@ -137,6 +138,8 @@ NATIVE_FAR_UNCHECKED void program_main_native(uint16_t argc, uint16_t argv)
         for (set_local_word(CURSOR, argument); data_byte(local_word(CURSOR)); local_word_add(CURSOR, 1))
             c_command_line_option(local_address(CURSOR), data_word(argv));
     }
+    if (ai_trial_active())      /* (an all-AI trial runs by itself: ai_trial.h) */
+        ai_trial_program_start();
     c_crt_strcpy(MAP_FILE_NAME, PROGRAM_MAP_NAME);
     c_program_run();
     if (data_word(STARTUP_ERROR))

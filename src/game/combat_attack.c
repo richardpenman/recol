@@ -2,6 +2,7 @@
  * modifiers), the battle shown, the loser's fate (combat_losses.c) and the winner's promotion
  * (combat_rewards.c); colonies captured or burned, villages destroyed for their treasure and
  * converts, the natives' raids on colonies. */
+#include "ai_trial.h"
 #include "combat.h"
 
 /* What is on the tile: a bit per nation with units, a colony or a village there; `weak_village`:
@@ -280,6 +281,8 @@ NATIVE_FAR_CHECKED_WHEN(unit_attack_checked) NATIVE_RESULT_SOMETIMES int16_t uni
         won = 0;
         forced = 1;
     }
+    if (real)
+        ai_trial_note_battle(nation, defender_nation, won);
     if (show) {
         int16_t first = 0;
         if (nation >= EUROPEAN_NATION_COUNT && is_human_european(defender_nation)) {

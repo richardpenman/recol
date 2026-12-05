@@ -6,6 +6,7 @@
  *
  * The functions that wait for the player or animate are LIFTED_FAR_UNCHECKED; the others are
  * checked against the originals. */
+#include "ai_trial.h"
 #include "start.h"
 
 #include <stdio.h>
@@ -280,7 +281,7 @@ NATIVE_FAR_UNCHECKED int16_t new_game_choose_settings_native(void)
         if (c_difficulty_choose())
             goto end;
     } else {
-        set_data_byte(DIFFICULTY, 2);
+        set_data_byte(DIFFICULTY, ai_trial_active() ? (uint8_t)ai_trial_difficulty() : 2);
     }
     if (!data_byte(DIFFICULTY))
         set_data_byte(HEADER_FLAGS, data_byte(HEADER_FLAGS) | HEADER_FLAG_TUTORIAL);
@@ -591,13 +592,15 @@ NATIVE_FAR_UNCHECKED int16_t opening_menu_native(void)
     }
     if (data_byte(QUIT_REQUESTED)) {
         c_save_file_name(name, DEMONSTRATION_SLOT);
-        if (!c_save_file_read_header(name, local_address(HEADER_READ), 0) &&
+        if (!ai_trial_active() && !c_save_file_read_header(name, local_address(HEADER_READ), 0) &&
             local_int(U(HEADER_READ - (YEAR - GAME_HEADER))) < 1700 && !c_game_load_file(name))
             goto loaded;
         if (c_new_game_create(0))
             goto leave;
         for (set_local_word(I, 0); local_int(I) < 4; local_word_add(I, 1))
             set_data_byte(U(PLAYERS + local_word(I) * PLAYER_SIZE + PLAYER_CONTROL), PLAYER_CONTROL_COMPUTER);
+        if (ai_trial_active())
+            ai_trial_game_started();
         goto ready;
     }
     if (c_picture_load(OPENING_PICTURE, surface_record(DS, BACKGROUND_SURFACE), 0, far_pointer(SS, palette))) {

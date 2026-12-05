@@ -3,6 +3,7 @@
  * first), the natives', then the next season or year; in a demonstration (DEMONSTRATION_MODE) the
  * computer plays every nation and the screens are shown now and then. At the end of the game, or of
  * the demonstration, VICEROY.EXE runs CLOSING.EXE or OPENING.EXE in its place (program_chain). */
+#include "ai_trial.h"
 #include "frame.h"
 
 enum {
@@ -308,6 +309,8 @@ NATIVE_FAR_UNCHECKED void game_loop_native(void)
             } else {
                 set_data_word(YEAR, (uint16_t)(year + 1));
             }
+            if (ai_trial_active())      /* (an all-AI trial: its timeline and its end, ai_trial.h) */
+                ai_trial_round_end();
         }
         if (!data_byte(DEMONSTRATION_MODE) && !data_word(WAIT_TIMES_OUT) && data_word(DEMONSTRATION_RUNNING)) {
             c_game_check_end_conditions();
@@ -317,7 +320,7 @@ NATIVE_FAR_UNCHECKED void game_loop_native(void)
                 c_program_run_closing();
             }
         }
-        if (data_byte(DEMONSTRATION_MODE)) {
+        if (data_byte(DEMONSTRATION_MODE) && !ai_trial_active()) {
             demonstration_show();
             if ((data_byte(HEADER_FLAGS) & 1) || (int16_t)data_word(YEAR) > DEMONSTRATION_LAST_YEAR)
                 set_data_byte(AI_DEMONSTRATION_KEEP_GOING, 1);
@@ -331,6 +334,8 @@ NATIVE_FAR_UNCHECKED void game_loop_native(void)
         if (!data_word(DEMONSTRATION_RUNNING))
             done = 1;
     }
+    if (ai_trial_active())
+        ai_trial_game_ended();
     SI = POP();
     frame_leave();
 }

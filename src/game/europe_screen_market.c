@@ -6,6 +6,8 @@
  * against the original on the calls that cannot (a computer player's turn, prices that do not move
  * for the human player, no amount asked): NATIVE_FAR_CHECKED_WHEN, whose condition may simulate
  * the call at the entry and put the data back. */
+#include "ai_strategy.h"
+#include "ai_trial.h"
 #include "europe_screen.h"
 #include "helpers.h"
 
@@ -709,10 +711,30 @@ int nation_change_tax_rate_checked(void)
     return !(tax_rate_change() != 0 && europe_nation_is_human());
 }
 
+/* A computer player's strategy that will not have the rise (its tax_tolerance: ai_strategy.h): the
+ * rate put back and the goods it trades most boycotted, as a human player's tea party. 1 if so. */
+static int strategy_refuses_tax(int16_t change)
+{
+    int16_t nation = europe_nation();
+    uint16_t rate = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_TAX_RATE);
+    if (change <= 0 || !ai_strategy_on(nation) || !ai_strategy_refuses_tax(nation, (int8_t)data_byte(rate)))
+        return 0;
+    int cargo = ai_strategy_boycott_cargo(nation);
+    if (cargo < 0)
+        return 0;
+    set_data_byte(rate, (uint8_t)(data_byte(rate) - (uint8_t)change));
+    uint16_t boycotts = (uint16_t)(selected_nation_record() + EUROPEAN_NATION_BOYCOTTS);
+    set_data_word(boycotts, (uint16_t)(data_word(boycotts) | (1u << cargo)));
+    ai_trial_note_tax_refused(nation, cargo);
+    return 1;
+}
+
 NATIVE_FAR_CHECKED_WHEN(nation_change_tax_rate_checked) void nation_change_tax_rate_native(uint16_t section, int16_t change_asked)
 {
     int16_t change;
     change_tax_rate(change_asked, &change);
+    if (!europe_nation_is_human() && strategy_refuses_tax(change))
+        return;
     if (change == 0 || !europe_nation_is_human())
         return;
     int16_t nation = europe_nation();

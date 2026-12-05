@@ -8,6 +8,7 @@
  * replacement therefore keeps its locals where the original does: in a frame of the same size on
  * the emulated stack, BP pointing at it, so that every read of a local sees what the original
  * would. The locals are named by their offsets below BP. */
+#include "ai_strategy.h"
 #include "helpers.h"
 
 enum { JOB_SIZE_SHIFT = 3 };
@@ -139,6 +140,36 @@ static int16_t terrain_byte(int16_t type, int field) { return data_byte((uint16_
 static uint16_t flags_at(uint16_t xo, uint16_t yo) { return c_map_flags(local_word(xo), local_word(yo)); }
 static int16_t chain_byte(int16_t chain, int field) { return data_byte((uint16_t)(AI_FACTORY_CHAINS + chain * 4 + field)); }
 
+/* A strategy's say in what the selected colony builds (ai_strategy.h): build_defenses (the
+ * stockade, the fort, the fortress first), trade_focus from 150 (docks, a custom house), then its
+ * hook. Only what the colony can build now. */
+static void strategy_colony_build(int16_t nation, int16_t colony)
+{
+    int16_t people = (int8_t)selected_colony_byte(COLONY_POPULATION);
+    int producing = selected_colony_byte(COLONY_PRODUCING);
+    int wanted = -1;
+    if (ai_knob(nation, AI_KNOB_BUILD_DEFENSES)) {
+        static const int levels[3][2] = {{STOCKADE, 3}, {FORT, 4}, {FORTRESS, 8}};
+        for (int i = 0; i < 3 && wanted < 0; i++)
+            if (!selected_colony_has(levels[i][0])) {
+                if (people >= levels[i][1] && c_selected_colony_can_build(levels[i][0]))
+                    wanted = levels[i][0];
+                break;
+            }
+    }
+    if (wanted < 0 && ai_knob(nation, AI_KNOB_TRADE_FOCUS) >= 150) {
+        if ((selected_colony_byte(COLONY_FLAGS) & COLONY_FLAG_COASTAL) && !selected_colony_has(DOCKS) &&
+            c_selected_colony_can_build(DOCKS))
+            wanted = DOCKS;
+        else if (people >= 3 && !selected_colony_has(CUSTOM_HOUSE) && c_selected_colony_can_build(CUSTOM_HOUSE))
+            wanted = CUSTOM_HOUSE;
+    }
+    if (wanted >= 0)
+        producing = wanted;
+    producing = ai_strategy_decide(nation, AI_DECIDE_COLONY_BUILD, producing, colony, 0);
+    set_selected_colony_byte(COLONY_PRODUCING, (uint8_t)producing);
+}
+
 NATIVE_FAR void ai_colony_plan_native(int16_t colony)
 {
     uint16_t saved_ax;
@@ -244,6 +275,12 @@ NATIVE_FAR void ai_colony_plan_native(int16_t colony)
         set_local_word(F_SOLDIERS, local_int(F_SOLDIERS) + 1);
     if (local_int(F_ADJACENT_EUROPEANS) != 0 && selected_colony_population() + tile_colonists() > 1 && local_int(F_SOLDIERS) < 1)
         set_local_word(F_SOLDIERS, 1);
+    if (ai_strategy_on(local_int(F_NATION))) {
+        /* (a strategy's colony_defenders, then its hook) */
+        int wanted = ai_knob_scale(local_int(F_NATION), AI_KNOB_COLONY_DEFENDERS, local_int(F_SOLDIERS));
+        wanted = ai_strategy_decide(local_int(F_NATION), AI_DECIDE_COLONY_DEFENDERS, wanted, colony, 0);
+        set_local_word(F_SOLDIERS, wanted < 0 ? 0 : wanted > 16 ? 16 : wanted);
+    }
     set_selected_colony_byte(0x8e, (uint8_t)local_word(F_SOLDIERS));
     /* the units on its tile belong to it; its armed ones count as soldiers */
     for (set_local_word(F_UNIT, stack_at(local_int(F_TX), local_int(F_TY))); local_int(F_UNIT) >= 0; set_local_word(F_UNIT, next_unit_on_tile(local_int(F_UNIT)))) {
@@ -1148,6 +1185,8 @@ done_building:
     selected_colony_set_bits(0x1d, 0x80);
 
 school:
+    if (ai_strategy_on(local_int(F_NATION)))
+        strategy_colony_build(local_int(F_NATION), colony);
     /* the schoolhouse teaches a colonist a specialty */
     set_local_word(F_SCHOOL, c_selected_colony_building_level(SCHOOLHOUSE));
     set_local_word(F_SCHOOL_COST, (int16_t)((local_int(F_SCHOOL) + (local_int(F_SCHOOL) == 3)) << 2));

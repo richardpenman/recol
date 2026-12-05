@@ -729,7 +729,8 @@ int machine_run(void)
             return 1;
         }
     }
-    vclock = getenv("RECOL_VCLOCK") != NULL;
+    /* (the all-AI trials, src/game/ai_trial.c, are reproducible: always the virtual clock) */
+    vclock = getenv("RECOL_VCLOCK") != NULL || (getenv("RECOL_AI_TRIAL") && atoi(getenv("RECOL_AI_TRIAL")));
     bios_init();
     ports_init();
     sound_init();

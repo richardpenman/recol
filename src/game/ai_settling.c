@@ -1,5 +1,6 @@
 /* The computer players' settling (overlay 13): how much a nation wants new colonies, where its
  * colonists should found them, and the enemies next to a tile. */
+#include "ai_strategy.h"
 #include "helpers.h"
 
 static int8_t leader_trait(int16_t nation, uint16_t trait)
@@ -28,7 +29,16 @@ static int16_t expansion_score(int16_t nation)
     int16_t size = (int16_t)data_word((uint16_t)(NATION_AVERAGE_COLONY_SIZE + nation * 2));
     if (wanted > size)
         score = (int16_t)(score + (int16_t)(-1 - (wanted - size)) * (int16_t)colonies);
-    return score < 0 ? 0 : score;
+    if (score < 0)
+        score = 0;
+    if (ai_strategy_on(nation)) {
+        /* (a strategy's settle_rate scales the wish, its hook has the last word) */
+        score = (int16_t)ai_knob_scale(nation, AI_KNOB_SETTLE_RATE, score);
+        score = (int16_t)ai_strategy_decide(nation, AI_DECIDE_EXPANSION, score, 0, 0);
+        if (score < 0)
+            score = 0;
+    }
+    return score;
 }
 
 NATIVE_FAR int16_t ai_nation_expansion_score_native(int16_t nation)
@@ -70,7 +80,7 @@ static int16_t founding_modifier(int16_t nation, int16_t unit, int16_t region)
     if (data_byte((uint16_t)(NATION_COLONY_COUNTS + nation)) != 0) {
         int16_t found = (int16_t)c_colony_find_nearest(unit_byte(unit, UNIT_X), unit_byte(unit, UNIT_Y), nation, region);
         if (found >= 0)
-            modifier = (int16_t)((int16_t)data_word(NEAREST_DISTANCE) / 5 - 1);
+            modifier = (int16_t)((int16_t)data_word(NEAREST_DISTANCE) / ai_knob(nation, AI_KNOB_COLONY_SPACING) - 1);
         else
             modifier = 2;
     }
@@ -91,7 +101,14 @@ static int16_t founding_modifier(int16_t nation, int16_t unit, int16_t region)
         modifier = (int16_t)(modifier + ((int16_t)(data_word(TURN) -
                                                    data_word((uint16_t)(nation_record(nation) +
                                                                         EUROPEAN_NATION_LAST_COLONY_TURN))) >> 4));
-    return modifier > 0 ? 0 : modifier;
+    if (modifier > 0)
+        modifier = 0;
+    if (ai_strategy_on(nation)) {
+        modifier = (int16_t)ai_strategy_decide(nation, AI_DECIDE_FOUNDING, modifier, unit, region);
+        if (modifier > 0)
+            modifier = 0;
+    }
+    return modifier;
 }
 
 NATIVE_FAR int16_t ai_unit_colony_founding_modifier_native(int16_t nation, int16_t unit, int16_t region)
@@ -184,13 +201,16 @@ static int16_t enemy_nation(int16_t nation, int16_t other, int16_t natives, int1
     if (!natives)
         return -1;
     int hostile = 0;
-    if ((int16_t)c_tribe_alarm(other - 4, nation) >= 75)
+    int16_t alarm = (int16_t)c_tribe_alarm(other - 4, nation);
+    if (alarm >= ai_knob(nation, AI_KNOB_NATIVE_ALARM))
         hostile = 1;
     if (unit >= 0) {
         int16_t village = (int8_t)unit_byte(unit, UNIT_HOME_VILLAGE);
         if ((int16_t)data_word((uint16_t)(VILLAGES + 10 + (village * 9 + nation) * 2)) >= 0x80)
             hostile = 1;
     }
+    if (ai_strategy_on(nation))
+        hostile = ai_strategy_decide(nation, AI_DECIDE_ENEMY_TRIBE, hostile, other - 4, alarm);
     return hostile ? other : -1;
 }
 

@@ -1,5 +1,7 @@
 /* The computer players' turns (overlay 13): each unit's, each colony's, and what is bought in
  * Europe. */
+#include "ai_strategy.h"
+#include "ai_trial.h"
 #include "helpers.h"
 
 /* Sends the unit (AX) to x (BL), y (the stack) for the plan DL (UNIT_AI_PLAN). Returns what the
@@ -107,6 +109,8 @@ static void adjust_byte(uint16_t offset, int delta) { set_data_byte(offset, (uin
 /* Whether the turn of the nation is shown: the view follows its units, and each waits a moment. */
 static int turn_shown(int16_t nation)
 {
+    if (ai_trial_active())      /* (the trials show nothing: ai_trial.h) */
+        return 0;
     return data_word(WAIT_TIMES_OUT) && (nation == (int16_t)data_word(VIEWING_NATION) || data_word(REVEAL_MAP));
 }
 
@@ -119,6 +123,7 @@ NATIVE_FAR_UNCHECKED void ai_nation_turn_native(int16_t nation)
     /* the original compares the unit count with a local it sets only when the turn is shown:
      * otherwise what the stack held there (its frame's word at bp - 6) */
     int16_t unit_count = (int16_t)RW(SS, (uint16_t)(SP - 8));
+    ai_strategy_turn_begin(nation);     /* (nothing unless a strategy plays it: ai_strategy.h) */
     set_data_word(AI_STUCK_UNIT, 0xffff);
     set_data_word(AI_UNKNOWN_1740, 0);
     c_random_reseed(data_word(GAME_RANDOM_SEED));
@@ -263,7 +268,8 @@ NATIVE_FAR_UNCHECKED void ai_nation_turn_native(int16_t nation)
             }
         }
         AX = 0;
-        c_wait_for_next_tick(moved);
+        c_wait_for_next_tick(moved && !ai_trial_active());  /* (the trials do not wait for the clock) */
     } while (moved);
     c_turn_indicator_mark(5, indicator);
+    ai_strategy_turn_end(nation);
 }

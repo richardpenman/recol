@@ -2,6 +2,7 @@
  * artillery bought, colonists recruited and armed, pioneers and missionaries made of colonists on
  * the docks, soldiers recruited for the ships, then the ships loaded (goods its colonies want) and
  * sent. */
+#include "ai_strategy.h"
 #include "helpers.h"
 
 /* Fields of the European nations' records the Europe screen also uses. */
@@ -62,8 +63,60 @@ static int16_t difficulty_discount(int16_t price)
     return (int16_t)(tenths / -100);
 }
 
+/* ---- a strategy's say (ai_strategy.h); none unless ai_strategy_on(nation) ---- */
+
+static int boycotted(int16_t nation, int cargo)
+{
+    return (data_word((uint16_t)(nation_record(nation) + EUROPEAN_NATION_BOYCOTTS)) >> cargo) & 1;
+}
+
+/* military_purchases: the original's choice to arm a colonist kept or not, or made. */
+static int strategy_arm(int16_t nation, int arm, int16_t unit)
+{
+    int percent = ai_knob(nation, AI_KNOB_MILITARY_PURCHASES);
+    if (arm && percent < 100)
+        arm = ai_strategy_random(nation, 100) < percent;
+    else if (!arm && percent > 100 && (int16_t)data_word(TURN) >= 20)
+        arm = ai_strategy_random(nation, 400) < percent - 100;
+    return ai_strategy_decide(nation, AI_DECIDE_ARM_COLONIST, arm, unit, 0);
+}
+
+/* military_purchases: soldiers recruited to fill the ships. */
+static int strategy_recruit_soldiers(int16_t nation)
+{
+    int percent = ai_knob(nation, AI_KNOB_MILITARY_PURCHASES);
+    int recruit = percent >= 100 || ai_strategy_random(nation, 100) < percent;
+    return ai_strategy_decide(nation, AI_DECIDE_RECRUIT_SOLDIERS, recruit, 0, 0);
+}
+
+/* ship_purchases: one of the original's optional ships bought or not. */
+static int16_t buy_ship(int16_t nation, int16_t purchase, uint16_t priority)
+{
+    if (ai_strategy_on(nation)) {
+        int percent = ai_knob(nation, AI_KNOB_SHIP_PURCHASES);
+        int buy = percent >= 100 || ai_strategy_random(nation, 100) < percent;
+        if (!ai_strategy_decide(nation, AI_DECIDE_BUY_SHIP, buy, purchase, 0))
+            return 0;
+    }
+    return (int16_t)c_ai_buy_unit(purchase, priority);
+}
+
+/* ship_purchases above 100: a merchantman or a galleon the original did not buy, sometimes. */
+static int16_t extra_ship(int16_t nation)
+{
+    int percent = ai_knob(nation, AI_KNOB_SHIP_PURCHASES);
+    if (percent <= 100 || nation_statistic(NATION_SHIP_HOLDS, nation) >= 24 ||
+        ai_strategy_random(nation, 200) >= percent - 100)
+        return 0;
+    int16_t purchase = nation_statistic(NATION_SHIP_HOLDS, nation) >= 8 ? 3 : 2;
+    if (!ai_strategy_decide(nation, AI_DECIDE_BUY_SHIP, 1, purchase, 0))
+        return 0;
+    return (int16_t)c_ai_buy_unit(purchase, 20);
+}
+
 NATIVE_FAR void ai_nation_buy_in_europe_native(int16_t nation)
 {
+    int strategy = ai_strategy_on(nation);
     int16_t europe = (int16_t)(nation - 20);
     /* locals the original may read before setting: what its frame held */
     int16_t bought = (int16_t)RW(SS, (uint16_t)(SP - 2 - 0x3c));
@@ -162,15 +215,17 @@ NATIVE_FAR void ai_nation_buy_in_europe_native(int16_t nation)
         if (!bought && privateer)
             return;
         if (!bought && nation_statistic(NATION_WARSHIPS, nation) < 8 && random_up_to(1) && warship_wanted)
-            bought = (int16_t)c_ai_buy_unit(5, 0x23);
+            bought = buy_ship(nation, 5, 0x23);
         if (!bought && random_up_to(3))
-            bought = (int16_t)c_ai_buy_unit(3, 50);
+            bought = buy_ship(nation, 3, 50);
         if (!bought && !random_up_to(1) && nation_statistic(NATION_SHIP_HOLDS, nation) < 12)
-            bought = (int16_t)c_ai_buy_unit(2, 20);
+            bought = buy_ship(nation, 2, 20);
         if (!bought && nation_statistic(NATION_SHIP_HOLDS, nation) <= 2)
             bought = (int16_t)c_ai_buy_unit(1, 20);
         if (!bought && nation_statistic(NATION_WARSHIPS, nation) < 4 && !random_up_to(3) && warship_wanted && !holds_short)
-            bought = (int16_t)c_ai_buy_unit(4, 30);
+            bought = buy_ship(nation, 4, 30);
+        if (!bought && strategy)
+            bought = extra_ship(nation);
     }
     if (!bought && no_ships)
         return;
@@ -241,6 +296,8 @@ NATIVE_FAR void ai_nation_buy_in_europe_native(int16_t nation)
                     arm = 1;
                 else
                     arm = expansion != 0 && random_up_to((int16_t)(is_expert + 2)) == 0 && (int16_t)data_word(TURN) >= 100;
+                if (strategy)
+                    arm = strategy_arm(nation, arm, unit);
                 if (arm) {
                     price18 = (int16_t)(buy_price(MUSKETS) * 50);
                     if (selected_nation_byte(NATION_MUSKETS_IN_EUROPE))
@@ -294,7 +351,8 @@ NATIVE_FAR void ai_nation_buy_in_europe_native(int16_t nation)
             adjust_need(TOOLS, -1);
             continue;
         missionary:
-            if (unit_type_of(unit) != COLONIST || nation_unit_type_count(nation, MISSIONARY) != 0 || (int16_t)data_word(TURN) <= 50)
+            if (unit_type_of(unit) != COLONIST || nation_unit_type_count(nation, MISSIONARY) >= ai_knob(nation, AI_KNOB_MISSIONARIES) ||
+                (int16_t)data_word(TURN) <= 50)
                 continue;
             if ((int16_t)data_word(TURN) >= 200 && random_up_to(3) != 0)
                 continue;
@@ -313,7 +371,8 @@ NATIVE_FAR void ai_nation_buy_in_europe_native(int16_t nation)
     int16_t largest = 0, room = 0;
     if (independence_declared())
         soldiers = (int16_t)(soldiers + c_unit_stack_total(first, STACK_ARTILLERY));
-    if (soldiers != 0 && !holds_short && !no_recruits && !independence_declared()) {
+    if (soldiers != 0 && !holds_short && !no_recruits && !independence_declared() &&
+        (!strategy || strategy_recruit_soldiers(nation))) {
         largest = (int16_t)c_unit_stack_total(first, STACK_LARGEST_HOLDS);
         room = (int16_t)(largest - soldiers);
         if ((int16_t)data_word(TURN) > 80) {
@@ -434,6 +493,8 @@ ships:;
                 } else if (cargo == HORSES) {
                     c_unit_unload_hold(unit, 0);
                     set_nrec_word(NATION_HORSES_IN_EUROPE, (uint16_t)(nrec_word(NATION_HORSES_IN_EUROPE) + data_word(HOLD_AMOUNT)));
+                } else if (strategy && boycotted(nation, (int)cargo)) {
+                    c_unit_unload_hold(unit, 0);    /* (boycotted: thrown away, a strategy's refused tax) */
                 } else {
                     int32_t income = (int16_t)c_european_market_sell(unit, 0, 100);
                     c_nation_add_gold(data_word(SELECTED_EUROPEAN_NATION), income);
@@ -459,6 +520,8 @@ ships:;
                 }
                 price18 = (int16_t)(buy_price((uint16_t)cargo) * (int16_t)data_word(HOLD_AMOUNT));
                 if (selected_nation_gold() < price18)
+                    continue;
+                if (strategy && boycotted(nation, cargo))
                     continue;
                 c_european_market_buy(unit, cargo, 100);
                 adjust_need(cargo, -1);

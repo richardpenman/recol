@@ -6,6 +6,7 @@
  * The original keeps its many locals in a 0x1e4-byte stack frame and reads some of them before
  * setting them on some paths; this keeps them in the same frame, in the emulated stack (L(offset)
  * below is the word at bp - offset), so that every path reads what the original would. */
+#include "ai_strategy.h"
 #include "helpers.h"
 
 
@@ -116,6 +117,8 @@ static void own_colony(int16_t nation)
         uint16_t count = (uint16_t)(AI_COLONIES_WITH_GOODS + nation * 2);
         set_data_word(count, (uint16_t)(data_word(count) + 1));
         worth += (int16_t)((int8_t)selected_colony_byte(COLONY_AI_GOODS_BONUS) << 3);
+        if (ai_strategy_on(nation))     /* (a strategy's trade_focus: the goods fetched sooner or later) */
+            worth = (int32_t)((int64_t)worth * ai_knob(nation, AI_KNOB_TRADE_FOCUS) / 100);
         if (worth > 0x7fff)
             worth = 0x7fff;
         SET(0x18, (uint16_t)worth);
@@ -417,9 +420,13 @@ static void village_goals(int16_t nation)
         uint16_t count = WORDS_14C(data_word(SELECTED_TRIBE) * 16 + region);
         WW(SS, count, (uint16_t)(RW(SS, count) + data_byte((uint16_t)(village + VILLAGE_POPULATION))));
         if (region_byte(REGION_COLONY_COUNTS, nation, region) + region_byte(REGION_UNIT_COUNTS, nation, region) != 0 &&
-            (L(0x1dc) >= 75 || (c_nation_relation(nation, data_word(SELECTED_TRIBE_NATION)) & 2))) {
+            (L(0x1dc) >= ai_knob(nation, AI_KNOB_NATIVE_ALARM) || (c_nation_relation(nation, data_word(SELECTED_TRIBE_NATION)) & 2))) {
             village = data_word(SELECTED_VILLAGE_RECORD);
-            c_ai_goal_add(nation, data_byte(village), data_byte((uint16_t)(village + 1)), AI_GOAL_KIND_ATTACK, (int8_t)data_byte((uint16_t)(village + 5)) < 0 ? 2 : 4);
+            int16_t priority = (int8_t)data_byte((uint16_t)(village + 5)) < 0 ? 2 : 4;
+            if (ai_strategy_on(nation))     /* (a strategy's native_aggression) */
+                priority = (int16_t)ai_knob_scale(nation, AI_KNOB_NATIVE_AGGRESSION, priority);
+            if (priority > 0 || !ai_strategy_on(nation))
+                c_ai_goal_add(nation, data_byte(village), data_byte((uint16_t)(village + 1)), AI_GOAL_KIND_ATTACK, priority);
         }
         if ((data_word(AI_REGIONS_TO_TAKE) & region_bit(L(0x12))) || (data_word(AI_REGIONS_TO_SETTLE) & region_bit(L(0x12))) ||
             region_byte(REGION_COLONY_COUNTS, nation, L(0x12)) != 0)

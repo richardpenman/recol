@@ -2,6 +2,7 @@
  * the computer players), units meeting other nations' units (contacts, ships evading or slowed),
  * scouts and wagon trains entering foreign colonies, and the GAME.TXT texts of the diplomats.
  * unit_meet_tribe and nations_negotiate are in diplomacy_meetings.c. */
+#include "ai_strategy.h"
 #include "helpers.h"
 #include "diplomacy.h"
 
@@ -133,7 +134,7 @@ static int met_without_treaty(int16_t nation, int16_t other)
  * then its enemies count against it, its aggression for it, and its forces in the regions where it
  * has colonies must outweigh the other's there. (The second human comparison takes the first
  * nation's people again.) */
-static int wants_war_with_ranked(int16_t nation, int16_t other, int ranking)
+static int original_wants_war_with_ranked(int16_t nation, int16_t other, int ranking)
 {
     if (ranking == RANKING_PLAYER_FIRST || (ranking == RANKING_AS_IS && data_byte(NATION_RANK_ORDER + 3) == data_byte(PLAYER_NATION)))
         return 0;
@@ -184,6 +185,20 @@ static int wants_war_with_ranked(int16_t nation, int16_t other, int ranking)
     if (ratio < enemies + 4 && contested != 0)
         return 0;
     return 1;
+}
+
+/* The original's wish, and a strategy's say (ai_strategy.h: its hook), but never before turn 40,
+ * against the leader's player or with the king's no-war flag. */
+static int wants_war_with_ranked(int16_t nation, int16_t other, int ranking)
+{
+    int wants = original_wants_war_with_ranked(nation, other, ranking);
+    if (!ai_strategy_on(nation))
+        return wants;
+    if (ranking == RANKING_PLAYER_FIRST || (ranking == RANKING_AS_IS && data_byte(NATION_RANK_ORDER + 3) == data_byte(PLAYER_NATION)) ||
+        S16(data_word(TURN)) < 40 || (data_byte(nation_record(nation) + EUROPEAN_NATION_FLAGS) & EUROPEAN_NATION_FLAG_NO_WAR) ||
+        (data_byte(nation_record(other) + EUROPEAN_NATION_FLAGS) & EUROPEAN_NATION_FLAG_NO_WAR))
+        return wants;
+    return ai_strategy_decide(nation, AI_DECIDE_WANTS_WAR, wants, other, 0) != 0;
 }
 
 static int wants_war_with(int16_t nation, int16_t other) { return wants_war_with_ranked(nation, other, RANKING_AS_IS); }

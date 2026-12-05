@@ -1,4 +1,5 @@
 /* Input (segment 0262): the keyboard (BIOS), the mouse position, waiting for the player. */
+#include "ai_trial.h"
 #include "game.h"
 #include "lift.h"
 #include "native.h"
@@ -138,6 +139,8 @@ NATIVE_FAR_UNCHECKED uint16_t wait_for_key_or_click_native(void)
             if ((int32_t)c_clock_ticks() >= (int32_t)(start + WAIT_TICKS))
                 waiting = 0;
         }
+        if (ai_trial_active())      /* (an all-AI trial waits for nobody) */
+            waiting = 0;
     }
     return key;
 }

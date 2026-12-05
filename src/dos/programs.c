@@ -125,6 +125,8 @@ void machine_programs_start(void)
 {
     const char *setting = getenv("RECOL_OPENING");
     int opening = setting && *setting ? atoi(setting) != 0 : !getenv("RECOL_SCRIPT");
+    if (getenv("RECOL_AI_TRIAL") && atoi(getenv("RECOL_AI_TRIAL")))
+        opening = 0;    /* (the all-AI trials: src/game/ai_trial.c) */
     /* (RECOL_FIRST_PROGRAM: another command to start with, "closing -gok" for the ending) */
     const char *first = getenv("RECOL_FIRST_PROGRAM");
     if (first && *first)
