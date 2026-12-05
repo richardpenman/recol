@@ -92,6 +92,11 @@ int ai_trial_active(void)
 
 int ai_trial_difficulty(void) { return difficulty; }
 
+int ai_trial_skips_succession(void)
+{
+    return ai_trial_active() && !(getenv("RECOL_AI_SUCCESSION") && atoi(getenv("RECOL_AI_SUCCESSION")));
+}
+
 /* ---- the clock, the watchdog ---- */
 
 /* The host's time in seconds (not the PC's: the trials run on the virtual clock). */
@@ -544,8 +549,8 @@ static void make_settings_json(void)
 {
     Buffer b = {0};
     put(&b, "  \"settings\": {\"difficulty\": %d, \"end_year\": %d, \"turn_cap\": %d, \"timeline_every\": %d, "
-            "\"watchdog_seconds\": %d, \"fixes\": \"%s\", \"strategies\": \"%s\", \"knobs\": \"%s\"},\n",
-        difficulty, end_year, turn_cap, timeline_every, watchdog_seconds,
+            "\"watchdog_seconds\": %d, \"succession\": %s, \"fixes\": \"%s\", \"strategies\": \"%s\", \"knobs\": \"%s\"},\n",
+        difficulty, end_year, turn_cap, timeline_every, watchdog_seconds, ai_trial_skips_succession() ? "false" : "true",
         getenv("RECOL_FIXES") ? getenv("RECOL_FIXES") : "all",
         getenv("RECOL_AI_STRATEGY") ? getenv("RECOL_AI_STRATEGY") : "",
         getenv("RECOL_AI_KNOBS") ? getenv("RECOL_AI_KNOBS") : "");

@@ -3,6 +3,7 @@
     tools/ai_trials.py [--games N] [--strategies ASSIGNMENT | --rotate S1,S2,...] [--knobs KNOBS]
                        [--seed N | --seeds N,M,...] [--difficulty 0-4] [--end-year Y | --turns N | --full]
                        [--out DIR] [--binary PROGRAM] [--game-dir DIR] [--no-lock] [--watchdog S]
+                       [--succession]
 
 Plays N games one after the other in the standalone build (build/recol-standalone: no
 Colonization needed; --game-dir plays on your Colonization's files instead), the computer playing
@@ -94,6 +95,7 @@ def run_game(args, index, seed, out_root, stamp):
         env['RECOL_AI_TURNS'] = str(args.turns)
     if args.full:
         env['RECOL_AI_FULL'] = '1'
+    env['RECOL_AI_SUCCESSION'] = '1' if args.succession else '0'
     log_path = os.path.join(folder, 'log.txt')
     start = time.time()
     with Locks(args.lock), open(log_path, 'w') as log:
@@ -149,6 +151,8 @@ def main():
     p.add_argument('--out', default=os.path.join(REPO, 'build', 'ai_trials'))
     p.add_argument('--binary', default=os.path.join(REPO, 'build', 'recol-standalone'))
     p.add_argument('--game-dir', help='a Colonization folder to play on (default: an empty one, the free pack)')
+    p.add_argument('--succession', action='store_true',
+                   help='keep the war of succession the "human player\'s" nation\'s rebels bring (off in trials)')
     p.add_argument('--watchdog', type=int, default=120, help='seconds without progress before a game is aborted')
     p.add_argument('--timeout', type=int, default=7200, help='seconds a game may take at most')
     p.add_argument('--no-lock', dest='lock', action='store_false', help='take no lock (the caller holds them)')

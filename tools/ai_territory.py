@@ -61,7 +61,7 @@ def draw(out_dir, png=None):
     width, height = m['width'], m['height']
     tile = max(8, min(16, 1000 // max(height, 1)))
     map_w, map_h = width * tile, height * tile
-    panel = 330
+    panel = 380
     image = Image.new('RGB', (map_w + panel, max(map_h, 640)), (24, 26, 30))
     d = ImageDraw.Draw(image)
     terrain, owner = m['terrain'], m['owner']
@@ -139,6 +139,8 @@ def draw(out_dir, png=None):
                                                          n.get('ships', 0))
             if n.get('independence', {}).get('granted'):
                 extra += ', independent %s' % n['independence'].get('year')
+            if n.get('eliminated'):
+                extra += ', eliminated'
             d.text((x0 + 32, y), extra, font=small, fill=(190, 190, 190))
             y += 16
         y += 10

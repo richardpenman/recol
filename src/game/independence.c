@@ -8,6 +8,7 @@
  * entry); the parts they use are. The REF_UNIT_COUNTS, INTERVENTION_UNIT_COUNTS and
  * MERCENARY_FORCE hold 4 words each: regulars (or soldiers), cavalry (dragoons), men-of-war,
  * artillery (war_unit_type gives each kind's unit type for a nation). */
+#include "ai_trial.h"
 #include "fathers.h"
 
 /* The kinds of the forces' words. */
@@ -1513,7 +1514,7 @@ static void update_rebel_sentiment_body(int16_t nation)
     if (!local_word(INVOLVED))
         return;
     set_data_word(REBEL_PERCENT, local_word(PERCENT));
-    if (local_int(PERCENT) >= 50 && tory_nation() < 0)
+    if (local_int(PERCENT) >= 50 && tory_nation() < 0 && !ai_trial_skips_succession())
         c_war_of_succession();
     if (nation_statistic(NATION_PEOPLE, nation) < 4)
         return;

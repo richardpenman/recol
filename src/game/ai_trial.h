@@ -21,6 +21,11 @@ void ai_trial_round_end(void);
 /* The game loop ended on its own: the report, then the end. */
 void ai_trial_game_ended(void);
 
+/* Whether the war of succession (the weakest computer player leaves, when the human player's rebels
+ * reach half) is left out: in a trial the "human player's" nation is a computer player like the
+ * others (RECOL_AI_SUCCESSION=1 keeps it). */
+int ai_trial_skips_succession(void);
+
 /* Events counted for the report. */
 void ai_trial_note_battle(int attacker, int defender, int attacker_won);
 void ai_trial_note_tax_refused(int nation, int cargo);

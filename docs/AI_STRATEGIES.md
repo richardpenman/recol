@@ -56,6 +56,7 @@ games; `--no-lock` when the caller holds them).
 | `--binary P` | the program (`build/recol-standalone`; `build/recol-independent` with `--game-dir`) |
 | `--game-dir D` | play on your Colonization's files (default: an empty folder, the free asset pack) |
 | `--watchdog S` | seconds without a turn's progress before a game is aborted (120) |
+| `--succession` | keep the war of succession (below; `RECOL_AI_SUCCESSION=1`) |
 | `--timeout S` | seconds a game may take at most (7200) |
 
 The game's folder gets nothing written into it (the trials save no game).
@@ -74,6 +75,7 @@ The game's folder gets nothing written into it (the trials save no game).
 | `RECOL_AI_TIMELINE_EVERY=N` | the timeline's step in turns (10) |
 | `RECOL_AI_WATCHDOG=S` | the watchdog (120) |
 | `RECOL_AI_GAME_ID=ID` | the game's name in the report (`seed<N>`) |
+| `RECOL_AI_SUCCESSION=1` | keep the war of succession (below) |
 | `RECOL_AI_STRATEGY=A`, `RECOL_AI_KNOBS=K` | the strategies and the knobs, as above. They also work outside the trials, in a game you play: the computer players then play them |
 
 `RECOL_FIXES` (docs/FIXES.md) applies as usual: on by default, which the trials want (with
@@ -96,6 +98,13 @@ plays every nation and the game runs by itself; a trial is that mode
   independence granted as the original grants it (`other_independence_check`: rebels reaching
   80% less 10 a level of the nation's people), the timeline, the wars started (from the
   relations), and the end: the cap, 1850, every nation independent or without colonies;
+- the game still has a human player's nation (`PLAYER_NATION`, at random), which the computer
+  plays like the others, but a few of the original's rules look at it: the war of succession (when
+  its rebels reach half, the weakest other computer player leaves the New World, its colonies to
+  the strongest) is left out of the trials, since it only prepares the human player's
+  independence and would eliminate a nation for nothing it did (`--succession` keeps it); the
+  others stay (the computer players never want war while that nation is ranked last, compare
+  their warships with its ...);
 - the human player's end of the game (`game_check_end_conditions`: retirement in 1800, the war of
   independence) is not run: there is no human player. A computer player does not declare
   independence and fight the Crown in the original (only the human player does); its independence
@@ -182,7 +191,7 @@ holds it.
 | `wall_seconds` | the game's time on the host |
 | `difficulty`, `player_nation` | the level (0-4); the nation the game would give a human player (it changes a few rules of the original's: `nation_wants_war_with` never wants war while that nation is ranked last...) |
 | `map` | `width`, `height`, `villages_left`, `colonies`, `units` (all nations') |
-| `settings` | `difficulty`, `end_year`, `turn_cap`, `timeline_every`, `watchdog_seconds`, `fixes`, `strategies` and `knobs` (the settings' text) |
+| `settings` | `difficulty`, `end_year`, `turn_cap`, `timeline_every`, `watchdog_seconds`, `succession` (the war of succession kept), `fixes`, `strategies` and `knobs` (the settings' text) |
 | `strategies` | per nation its `strategy` and every knob's value (`null`: NAMES.TXT's trait) |
 | `nations` | per nation (`england`, `france`, `spain`, `netherlands`): |
 | &nbsp; `title`, `strategy`, `knobs` | its name, strategy and knobs |
