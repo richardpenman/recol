@@ -49,7 +49,7 @@ jobs:
           cp README.md LICENSE $d/
           tar -C dist -czf recol-linux-x86_64.tar.gz recol-linux-x86_64
       - uses: actions/upload-artifact@v7
-        with: { name: release-linux, path: recol-linux-x86_64.tar.gz }
+        with: { name: release-linux, path: recol-linux-x86_64.tar.gz, retention-days: 1 }
 
   windows:
     runs-on: ubuntu-latest
@@ -82,7 +82,7 @@ jobs:
             (cd dist && zip -qr ../recol-windows-$arch.zip recol-windows-$arch)
           done
       - uses: actions/upload-artifact@v7
-        with: { name: release-windows, path: 'recol-windows-*.zip' }
+        with: { name: release-windows, path: 'recol-windows-*.zip', retention-days: 1 }
 
   macos:
     runs-on: ubuntu-latest
@@ -117,7 +117,7 @@ jobs:
             (cd dist && zip -qry ../recol-macos-$arch.zip recol-macos-$arch)
           done
       - uses: actions/upload-artifact@v7
-        with: { name: release-macos, path: 'recol-macos-*.zip' }
+        with: { name: release-macos, path: 'recol-macos-*.zip', retention-days: 1 }
 
   web:
     runs-on: ubuntu-latest
